@@ -23,12 +23,22 @@ struct Daemon {
 
 impl Daemon {
     fn start(name: &str) -> Daemon {
+        // A concurrent fork can inherit another copy's write descriptor until
+        // exec closes it, causing ETXTBSY when that copy is launched. Finish
+        // each copy and exec before another test opens its executable to write.
+        static LAUNCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let launch = LAUNCH.lock().unwrap();
         // (Short: a socket's path is limited to ~100 bytes.)
         let dir = std::env::temp_dir().join(format!("tsd-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("tessera-test.sock");
-        let child = Command::new(env!("CARGO_BIN_EXE_tesserad"))
+        // Devloop may replace the build during a long runtime matrix. Keep
+        // this daemon on the exact binary under test, including its upgrade
+        // watcher, rather than upgrading halfway through a cell.
+        let binary = dir.join("tesserad");
+        std::fs::copy(env!("CARGO_BIN_EXE_tesserad"), &binary).unwrap();
+        let child = Command::new(binary)
             .arg("--socket")
             .arg(&sock)
             .env("XDG_STATE_HOME", dir.join("state"))
@@ -37,6 +47,7 @@ impl Daemon {
             .env("SHELL", "/bin/sh")
             .spawn()
             .unwrap();
+        drop(launch);
         let t = Instant::now();
         while UnixStream::connect(&sock).is_err() {
             assert!(t.elapsed() < Duration::from_secs(5), "tesserad didn't start");
@@ -223,7 +234,7 @@ fn kernels_report_directory_on_handoff() {
     let mut keepalive = d.conn();
     write_frame(&mut keepalive, T_SUBSCRIBE, b"").unwrap();
     assert_eq!(read_frame(&mut keepalive).unwrap().0, T_SUBSCRIBED);
-    let dest = d.dir.join("src with 'quotes' and ü");
+    let dest = d.dir.join(std::env::var("CWD_DESTINATION").unwrap_or_else(|_| "src with 'quotes' and ü".into()));
     std::fs::create_dir(&dest).unwrap();
     let path = dest.to_str().unwrap();
     let q = serde_json::to_string(path).unwrap();
@@ -242,6 +253,23 @@ fn kernels_report_directory_on_handoff() {
         ("tessera-repl-php", format!("chdir({q});"), "echo getcwd();".to_string()),
         ("tessera-repl-racket", format!("(current-directory {q})"), "(display (current-directory))".to_string()),
         ("tessera-repl-sql", format!(".cd {q}"), ".shell pwd".to_string()),
+        ("tessera-lua", format!("assert(require('lfs').chdir({q}))"), "print(require('lfs').currentdir())".to_string()),
+        ("tessera-scheme", format!("(current-directory {q})"), "(display (current-directory))".to_string()),
+        ("tessera-c", format!("#include <unistd.h>\nchdir({q});"), "puts(getcwd(NULL, 0));".to_string()),
+        ("tessera-cpp", format!("#include <unistd.h>\nchdir({q});"), "puts(getcwd(NULL, 0));".to_string()),
+        ("tessera-deno", format!("Deno.chdir({q});"), "console.log(Deno.cwd());".to_string()),
+        ("tessera-julia", format!("cd({})", q.replace('$', "\\$")), "println(pwd())".to_string()),
+        ("tessera-rust", format!("std::env::set_current_dir({q}).unwrap();"), "println!(\"{}\", std::env::current_dir().unwrap().display());".to_string()),
+        ("tessera-go", format!("import \"os\"\nos.Chdir({q})"), "import \"fmt\"\np, _ := os.Getwd(); fmt.Println(p)".to_string()),
+        ("tessera-haskell", format!("import System.Directory\nsetCurrentDirectory {q}"), "getCurrentDirectory >>= putStrLn".to_string()),
+        ("tessera-octave", format!("cd('{}');", path.replace('\'', "''")), "disp(pwd());".to_string()),
+        ("tessera-gnuplot", format!("cd '{}'", path.replace('\'', "''")), "print system('pwd')".to_string()),
+        ("tessera-repl-fennel", format!("(assert ((. (require :lfs) :chdir) {q}))"), "(print ((. (require :lfs) :currentdir)))".to_string()),
+        ("tessera-repl-swift", format!("import Glibc\n_ = chdir({q})"), "print(String(cString: getcwd(nil, 0)))".to_string()),
+        ("tessera-repl-nim", format!("cd({q})"), "echo getCurrentDir()".to_string()),
+        ("tessera-repl-crystal", format!("Dir.cd({q})"), "puts Dir.current".to_string()),
+        ("tessera-repl-c-sharp", format!("System.IO.Directory.SetCurrentDirectory({q});"), "System.Console.WriteLine(System.IO.Directory.GetCurrentDirectory());".to_string()),
+        ("tessera-repl-amber", format!("let target = {}\ntrust $ cd -- \"{{target}}\" $", q.replace('{', "\\{")), "trust $ pwd $".to_string()),
     ];
     let only = std::env::var("CWD_KERNELS").unwrap_or_default();
     let pid = 4_000_000_000u32;
@@ -276,10 +304,12 @@ fn kernels_report_directory_on_handoff() {
         let cd = events.iter().find(|e| e["type"] == "done" && e["cell"] == "cd").unwrap();
         let pwd = events.iter().find(|e| e["type"] == "done" && e["cell"] == "pwd").unwrap();
         assert_eq!(cd["status"], "ok", "{spec}: {events:?}");
+        assert_eq!(pwd["status"], "ok", "{spec}: {events:?}");
         assert_eq!(Path::new(cd["cwd_after"].as_str().unwrap()), dest, "{spec}: {events:?}");
         assert_eq!(Path::new(pwd["cwd"].as_str().unwrap()), dest, "{spec}: {events:?}");
         assert_eq!(Path::new(pwd["cwd_after"].as_str().unwrap()), dest, "{spec}: {events:?}");
-        let output: String = events.iter().filter(|e| e["type"] == "output" && e["cell"] == "pwd").filter_map(|e| e["output"]["text"].as_str()).collect();
+        let output: String = events.iter().filter(|e| e["type"] == "output" && e["cell"] == "pwd")
+            .flat_map(|e| [e["output"]["text"].as_str().unwrap_or(""), e["output"]["data"]["text/plain"].as_str().unwrap_or("")]).collect();
         assert!(output.contains(path), "{spec}: directory reported by the language disagrees: {output:?}");
         assert_eq!(Path::new(&std::fs::read_to_string(envdir.join(format!("{pid}.cwd"))).unwrap()), dest, "{spec}");
         // Another kernel (or the pane) hands back a different directory.
@@ -296,5 +326,65 @@ fn kernels_report_directory_on_handoff() {
         assert_eq!(Path::new(back.unwrap()["cwd_after"].as_str().unwrap()), d.dir, "{spec}: didn't accept another kernel's directory");
         eprintln!("{spec}: directory reported and handed back before next cell");
         d.rpc("kernel.stop", json!({"key": spec}));
+    }
+}
+
+/// A JVM's real cwd stays fixed. Preserve its variables, report its actual
+/// folder, and leave the shared notebook directory for other kernels alone.
+#[test]
+#[ignore]
+fn fixed_kernels_preserve_state_and_report_their_actual_directory() {
+    let d = Daemon::start("fixed-cwd");
+    let mut keepalive = d.conn();
+    write_frame(&mut keepalive, T_SUBSCRIBE, b"").unwrap();
+    read_frame(&mut keepalive).unwrap();
+    let dest = d.dir.join("next");
+    std::fs::create_dir(&dest).unwrap();
+    let pid = 4_000_000_001u32;
+    let envdir = d.dir.join("tessera-env");
+    std::fs::create_dir_all(&envdir).unwrap();
+    let only = std::env::var("CWD_KERNELS").unwrap_or_default();
+    let cases = [
+        ("tessera-repl-java", "int directoryTestValue = 41;", "System.out.println(directoryTestValue + 1); java.nio.file.Files.writeString(java.nio.file.Path.of(\"relative-marker\"), \"ok\");"),
+        ("tessera-repl-groovy", "directoryTestValue = 41", "println(directoryTestValue + 1); new File('relative-marker').text = 'ok'"),
+        ("tessera-repl-clojure", "(def directoryTestValue 41)", "(println (inc directoryTestValue)) (spit \"relative-marker\" \"ok\")"),
+    ];
+    for (spec, define, use_value) in cases {
+        if !only.is_empty() && !only.split(',').any(|s| s == spec) { continue; }
+        let _ = std::fs::remove_file(d.dir.join("relative-marker"));
+        let _ = std::fs::remove_file(envdir.join(format!("{pid}.cwd")));
+        let wait = |cell: Option<&str>| {
+            let mut events = Vec::<Value>::new();
+            wait_for(spec, 300, || {
+                let a = d.rpc("kernel.attach", json!({"key": spec, "sub": 0}));
+                events.extend(a["events"].as_array().unwrap().iter().map(|v| v["event"].clone()));
+                assert!(!events.iter().any(|e| e["state"] == "dead"), "{spec}: {events:?}");
+                events.iter().any(|e| match cell {
+                    None => e["type"] == "status" && e["state"] == "idle",
+                    Some(cell) => e["type"] == "done" && e["cell"] == cell,
+                })
+            });
+            events
+        };
+        d.rpc("kernel.start", json!({"key": spec, "spec": spec, "cwd": d.dir, "pid": pid}));
+        wait(None);
+        d.rpc("kernel.execute", json!({"key": spec, "cell": "define", "code": define}));
+        wait(Some("define"));
+        std::fs::write(envdir.join(format!("{pid}.cwd")), dest.to_str().unwrap()).unwrap();
+        d.rpc("kernel.sync", json!({"key": spec, "pid": pid, "cwd": dest}));
+        d.rpc("kernel.execute", json!({"key": spec, "cell": "use", "code": use_value}));
+        let events = wait(Some("use"));
+        let done = events.iter().find(|e| e["type"] == "done" && e["cell"] == "use").unwrap();
+        assert_eq!(done["status"], "ok", "{spec}: {events:?}");
+        assert_eq!(done["directory_mode"], "fixed", "{spec}: {events:?}");
+        assert_eq!(done["cwd_after"], d.dir.to_str().unwrap(), "{spec}: {events:?}");
+        assert!(done["directory_warning"].as_str().unwrap().contains(dest.to_str().unwrap()));
+        let output: String = events.iter().filter(|e| e["type"] == "output" && e["cell"] == "use").filter_map(|e| e["output"]["text"].as_str()).collect();
+        assert!(output.contains("42"), "{spec}: {events:?}");
+        assert_eq!(std::fs::read_to_string(d.dir.join("relative-marker")).unwrap(), "ok");
+        assert!(!dest.join("relative-marker").exists());
+        assert_eq!(std::fs::read_to_string(envdir.join(format!("{pid}.cwd"))).unwrap(), dest.to_str().unwrap());
+        d.rpc("kernel.stop", json!({"key": spec}));
+        eprintln!("{spec}: retained variables and real cwd without overwriting shared directory");
     }
 }

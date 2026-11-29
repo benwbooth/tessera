@@ -130,6 +130,11 @@ FocusScope {
     property string kernelMessage: ""
     property string language: "bash"
     property string languageVersion: ""
+    property var directoryReports: ({})
+    function directoryFor(l) {
+        const k = sameLang(l, runsIn) ? key : langKey(l), r = directoryReports[k]
+        return r && r.cwd && (r.mode === "fixed" || r.mode === "blocked" || path !== "") ? r.cwd : shellDir
+    }
     readonly property var kernel: kernels.find(k => k.name === kernelName) || null
     readonly property bool shellKernel: kernelName === "tessera-shell"
     // (A language with no kernel at all, Jupyter's or Tessera's own (replk:
@@ -195,7 +200,7 @@ FocusScope {
         if (!controller || kernelName === "" || viaShell) return
         kernelState = "starting"
         kernelMessage = ""
-        controller.jupyterStart(key, kernelName, folder, shellPid, storeKey)
+        controller.jupyterStart(key, kernelName, path !== "" ? folder : shellDir, shellPid, storeKey)
     }
     function stopRunning() {
         // (Background jobs go on: they're not the kernel's.)
@@ -205,6 +210,7 @@ FocusScope {
     function restartKernel() {
         if (viaShell) return
         controller.jupyterStop(key)
+        const dirs = Object.assign({}, directoryReports); delete dirs[key]; directoryReports = dirs
         stopRunning()
         kernelState = ""
         startKernel()
@@ -216,6 +222,7 @@ FocusScope {
     function setKernel(name) {
         if (name === kernelName) return
         controller.jupyterStop(key)
+        const dirs = Object.assign({}, directoryReports); delete dirs[key]; directoryReports = dirs
         stopRunning()
         kernelState = ""
         kernelName = name
@@ -270,6 +277,12 @@ FocusScope {
         setAsking(cid, null)
     }
     function kernelEvent(e, fromKey) {
+        const reported = e.cwd_after || (e.type === "info" ? e.cwd : "")
+        if (reported) {
+            const dirs = Object.assign({}, directoryReports)
+            dirs[fromKey || key] = { cwd: reported, mode: e.directory_mode || "mutable" }
+            directoryReports = dirs
+        }
         // (A tessh program to run in the terminal: the event's tty, or, through
         // an older tesserad that passes only the prompt on, in the prompt.)
         if (e.type === "input") {
@@ -317,8 +330,9 @@ FocusScope {
                 if (e.cwd) cells.setProperty(i, "cwd", e.cwd)
                 if (e.cwd_after) {
                     cells.setProperty(i, "cwdAfter", e.cwd_after)
-                    if (path === "") kernelDir = e.cwd_after
+                    if (path === "" && e.directory_mode !== "fixed" && e.directory_mode !== "unavailable" && e.directory_mode !== "blocked") kernelDir = e.cwd_after
                 }
+                if (e.directory_warning) addOutput(i, { output_type: "stream", name: "stderr", text: e.directory_warning + "\n" })
                 // The backend reads and hands back directory changes before
                 // sending done, including while no window is attached.
                 // (Stopped at an error: the cells waiting after it don't run.)
@@ -1382,7 +1396,9 @@ FocusScope {
                 for (let i = 0; i < cells.count; ++i) if (cells.get(i).running && cells.get(i).lang === l && cells.get(i).tid <= 0 && cells.get(i).job <= 0) cells.setProperty(i, "running", false)
                 setLang(l, { queue: [] })
             }
-        } else if (e.type !== "info" && e.type !== "complete") kernelEvent(e, langKey(l))
+        } else if (e.type === "info") {
+            if (e.cwd) { const dirs = Object.assign({}, directoryReports); dirs[langKey(l)] = { cwd: e.cwd, mode: e.directory_mode || "mutable" }; directoryReports = dirs }
+        } else if (e.type !== "complete") kernelEvent(e, langKey(l))
     }
     function stopLangKernels() { for (const l in langKernels) controller.jupyterStop(langKey(l)); langKernels = ({}) }
     // Code in another language from the pane's editor: a cell in that

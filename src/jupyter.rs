@@ -775,11 +775,13 @@ pub struct Kernel {
     unacked: Arc<Mutex<HashMap<String, (String, String, Instant, u32)>>>,
     /// Its ports (shell, iopub, stdin, control, hb).
     ports: Vec<u16>,
+    _port_lease: KernelPorts,
     started: Instant,
     /// The environment and folder it has (as started, then as synced).
     synced: Mutex<(HashMap<String, String>, String)>,
     pane_pid: AtomicU32,
     context: Mutex<(u32, String)>,
+    requested_cwd: Mutex<String>,
     cells: Mutex<std::collections::VecDeque<(String, String, u32, String)>>,
     executing: AtomicBool,
     /// A shell kernel's own environment and folder, as last looked at (just
@@ -789,8 +791,33 @@ pub struct Kernel {
     looking: Arc<std::sync::atomic::AtomicBool>,
 }
 
-fn free_port() -> std::io::Result<u16> {
-    Ok(std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
+// Keep concurrent startups distinct, including kernels that take time to fetch.
+// Stay below the ephemeral client range so our own ZMQ connections cannot
+// occupy a kernel's not-yet-bound listening port.
+struct KernelPorts(Vec<u16>);
+static PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+impl KernelPorts {
+    fn reserve() -> std::io::Result<(Self, Vec<std::net::TcpListener>)> {
+        let mut used = PORTS.lock().unwrap();
+        let mut listeners = Vec::new();
+        let mut ports = Vec::new();
+        let start = u16::from_str_radix(&random_hex(2), 16).unwrap_or(0) % 10000;
+        for offset in 0..10000 {
+            let port = 20000 + (start + offset) % 10000;
+            if used.contains(&port) { continue; }
+            if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+                listeners.push(listener);
+                ports.push(port);
+                if ports.len() == 5 { break; }
+            }
+        }
+        if ports.len() != 5 { return Err(std::io::Error::other("No free kernel ports")); }
+        used.extend(&ports);
+        Ok((Self(ports), listeners))
+    }
+}
+impl Drop for KernelPorts {
+    fn drop(&mut self) { PORTS.lock().unwrap().retain(|port| !self.0.contains(port)); }
 }
 
 /// iopub content as an nbformat output.
@@ -810,7 +837,8 @@ impl Kernel {
     pub fn start(spec_name: &str, cwd: &str, shell_env: Option<Vec<(String, String)>>, sink: Sink) -> Result<Arc<Kernel>, String> {
         let spec = specs().into_iter().find(|s| s.name == spec_name).ok_or_else(|| format!("No kernel named {spec_name}"))?;
         sink(json!({"type": "status", "state": "starting", "message": format!("Starting {}…", spec.display)}));
-        let ports: Vec<u16> = (0..5).map(|_| free_port()).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        let (port_lease, listeners) = KernelPorts::reserve().map_err(|e| e.to_string())?;
+        let ports = port_lease.0.clone();
         let key = random_hex(32);
         let conn = json!({"transport": "tcp", "ip": "127.0.0.1", "shell_port": ports[0], "iopub_port": ports[1],
                           "stdin_port": ports[2], "control_port": ports[3], "hb_port": ports[4],
@@ -851,7 +879,17 @@ impl Kernel {
             let base = shell_env.as_ref().and_then(|e| e.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.clone())).or_else(|| std::env::var("PATH").ok()).unwrap_or_default();
             spec_env.insert("PATH".into(), format!("{p}:{base}"));
         }
-        cmd.args(&argv[1..]).envs(&spec_env).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        if spec.name == "tessera-lua" {
+            let mut lua_env: HashMap<String, String> = shell_env.clone().map(|e| e.into_iter().collect()).unwrap_or_else(|| std::env::vars().collect());
+            lua_env.extend(spec_env.clone());
+            let interpreter = argv.windows(2).find(|a| matches!(a[0].as_str(), "-i" | "--lua-interpreter"))
+                .map(|a| a[1].as_str()).or_else(|| lua_env.get("ILUA_LUA_INTERPRETER").map(String::as_str)).unwrap_or("lua");
+            let version = Command::new(interpreter).args(["-e", "io.write(_VERSION)"]).env_clear().envs(&lua_env).output()
+                .ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_start_matches("Lua ").to_string())
+                .ok_or("Could not determine the Lua interpreter version")?;
+            spec_env.insert("LUA_CPATH".into(), lua_cpath(&version, lua_env.get("LUA_CPATH").map(String::as_str))?);
+        }
+        cmd.args(&argv[1..]).envs(&spec_env).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if !cwd.is_empty() && Path::new(cwd).is_dir() {
             cmd.current_dir(cwd);
         }
@@ -861,11 +899,14 @@ impl Kernel {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
+        drop(listeners);
         let mut child = cmd.spawn().map_err(|e| format!("Couldn't start {}: {e}", argv[0]))?;
         // Its complaints, for when it dies before answering.
         let running: Arc<Mutex<String>> = Arc::default();
         let stderr_tail: Arc<Mutex<String>> = Arc::default();
-        if let Some(mut err) = child.stderr.take() {
+        let logs: Vec<Box<dyn Read + Send>> = child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>).into_iter()
+            .chain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>)).collect();
+        for mut err in logs {
             let tail = stderr_tail.clone();
             std::thread::spawn(move || {
                 let mut buf = [0u8; 4096];
@@ -895,6 +936,7 @@ impl Kernel {
             state_at: Mutex::new(Instant::now()),
             unacked: Arc::default(),
             ports: ports.clone(),
+            _port_lease: port_lease,
             started: Instant::now(),
             asking: Mutex::new(None),
             asked: Mutex::new(None),
@@ -910,6 +952,7 @@ impl Kernel {
             synced: Mutex::new((shell_env.clone().map(|e| e.into_iter().collect()).unwrap_or_else(|| std::env::vars().collect()), cwd.to_string())),
             pane_pid: AtomicU32::new(0),
             context: Mutex::new((0, cwd.to_string())),
+            requested_cwd: Mutex::new(cwd.to_string()),
             cells: Mutex::default(),
             executing: AtomicBool::new(false),
         });
@@ -994,12 +1037,12 @@ impl Kernel {
                 if k2.gone.load(Ordering::SeqCst) {
                     break;
                 }
-                let exited = k2.child.lock().unwrap().as_mut().map(|c| c.try_wait().ok().flatten().is_some()).unwrap_or(true);
-                if exited {
+                let exited = k2.child.lock().unwrap().as_mut().and_then(|c| c.try_wait().ok().flatten());
+                if let Some(exit) = exited {
                     k2.gone.store(true, Ordering::SeqCst);
                     let tail = stderr_tail.lock().unwrap().clone();
                     let last: Vec<&str> = tail.trim().lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
-                    sink(json!({"type": "status", "state": "dead", "message": format!("The kernel died.\n{}", last.join("\n"))}));
+                    sink(json!({"type": "status", "state": "dead", "message": format!("The kernel died ({exit}).\n{}", last.join("\n"))}));
                     break;
                 }
             }
@@ -1128,6 +1171,7 @@ impl Kernel {
                         if !k.ready.swap(true, Ordering::SeqCst) {
                             let li = &c["language_info"];
                             sink(json!({"type": "info", "language": li["name"], "version": li["version"],
+                                        "cwd": k.synced.lock().unwrap().1, "directory_mode": directory_mode(&k.spec.language),
                                         "extension": li["file_extension"], "banner": c["banner"], "implementation": c["implementation"]}));
                             // (C and C++: the standard library there from the start.)
                             if let Some(p) = preamble(&k.spec.language) {
@@ -1174,10 +1218,12 @@ impl Kernel {
     }
 
     fn send_execute(&self, cell: &str, code: &str) -> bool {
+        let mut content = json!({"code": code, "silent": false, "store_history": true, "user_expressions": {}, "allow_stdin": true, "stop_on_error": true});
+        if self.spec.language == "tessh" { content["tessera_tty"] = json!(true); }
         let id = self.send_shell_id(
             "execute_request",
             // (tessera_tty: this side runs a tessh kernel's programs in the pane's terminal.)
-            json!({"code": code, "silent": false, "store_history": true, "user_expressions": {}, "allow_stdin": true, "stop_on_error": true, "tessera_tty": true}),
+            content,
             cell,
         );
         if let Some(id) = &id {
@@ -1258,28 +1304,40 @@ impl Kernel {
             return;
         };
         drop(queue);
-        self.pane_pid.store(pid, Ordering::SeqCst);
+        let k = self.clone();
+        std::thread::spawn(move || {
+        k.pane_pid.store(pid, Ordering::SeqCst);
+        let pending = pending_cwd(pid);
+        let requested = pending.clone().unwrap_or_else(|| cwd.clone());
+        *k.requested_cwd.lock().unwrap() = requested.clone();
+        *k.seen.lock().unwrap() = None;
         if let Some(env) = crate::prompt::shell_env(pid) {
-            let pending = std::fs::read_to_string(env_dir().join(format!("{pid}.cwd"))).ok().filter(|d| !d.is_empty());
-            self.sync(&env.into_iter().collect(), pending.as_deref().unwrap_or(&cwd));
+            k.sync(&env.into_iter().collect(), &requested);
         }
-        if let Some(look) = look_at(self, "before") {
-            self.looking.store(true, Ordering::SeqCst);
-            let k = self.clone();
-            std::thread::spawn(move || {
-                if let Some(now) = look() { *k.seen.lock().unwrap() = Some(now); }
-                k.looking.store(false, Ordering::SeqCst);
-            });
+        if let Some(look) = look_at(&k, "before") {
+            k.looking.store(true, Ordering::SeqCst);
+            if let Some(now) = look() { *k.seen.lock().unwrap() = Some(now); }
+            k.looking.store(false, Ordering::SeqCst);
         } else {
-            let mut before = self.synced.lock().unwrap().clone();
-            let pwd = self.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default();
+            let mut before = k.synced.lock().unwrap().clone();
+            let pwd = k.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default();
             if !pwd.is_empty() { before.1 = pwd; }
-            *self.seen.lock().unwrap() = Some(before);
+            *k.seen.lock().unwrap() = Some(before);
         }
-        *self.running.lock().unwrap() = cell.clone();
-        if !self.send_execute(&cell, &code) {
-            self.finish_cell(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "exit": 0}));
+        let actual = k.seen.lock().unwrap().as_ref().map(|s| s.1.clone()).unwrap_or_default();
+        if pid > 0 && directory_mode(&k.spec.language) == "mutable" && !same_directory(&actual, &requested) {
+            // A failed setter must be retried on the next handoff, even when
+            // the requested directory hasn't changed.
+            k.synced.lock().unwrap().1 = actual.clone();
+            let warning = format!("This kernel could not change directory to {requested}. It remains in {actual}; the cell was not run.");
+            k.finish_cell(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "directory_mode": "blocked", "directory_warning": warning}));
+            return;
         }
+        *k.running.lock().unwrap() = cell.clone();
+        if !k.send_execute(&cell, &code) {
+            k.finish_cell(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "exit": 0}));
+        }
+        });
     }
 
     /// Code run quietly (no output, no count): the sync below.
@@ -1306,7 +1364,9 @@ impl Kernel {
             let pwd = after.as_ref().map(|s| s.1.clone())
                 .filter(|s| !s.is_empty())
                 .or_else(|| done["cwd_after"].as_str().filter(|s| !s.is_empty()).map(str::to_string))
-                .unwrap_or_else(|| k.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default());
+                .unwrap_or_else(|| if cwd_probe_code(&k.spec.language, "").is_none() && !exports_environment(&k.spec.language) {
+                    k.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default()
+                } else { String::new() });
             let mut set = Vec::new();
             let mut unset = Vec::new();
             if exports_environment(&k.spec.language) {
@@ -1317,19 +1377,23 @@ impl Kernel {
             }
             let pid = k.pane_pid.load(Ordering::SeqCst);
             let shared_pwd = k.synced.lock().unwrap().1.clone();
-            let cd = (!pwd.is_empty() && (pwd != before.1 || pwd != shared_pwd)).then(|| pwd.clone());
+            let blocked = done["directory_mode"] == "blocked";
+            let mode = if blocked { "blocked" } else if pwd.is_empty() { "unavailable" } else { directory_mode(&k.spec.language) };
+            let cd = (mode == "mutable" && !pwd.is_empty() && (pwd != before.1 || pwd != shared_pwd)).then(|| pwd.clone());
             if pid > 0 {
                 let mut had = k.synced.lock().unwrap();
                 for (a, b) in &set { had.0.insert(a.clone(), b.clone()); }
                 for a in &unset { had.0.remove(a); }
-                if !pwd.is_empty() { had.1 = pwd.clone(); }
+                if !pwd.is_empty() && mode == "mutable" { had.1 = pwd.clone(); }
             }
             if let Some(after) = after { *k.seen.lock().unwrap() = Some(after); }
             if pid > 0 && (!set.is_empty() || !unset.is_empty() || cd.is_some()) {
                 write_apply(pid, set, unset, cd);
             }
             if done["cwd"].as_str().unwrap_or("").is_empty() { done["cwd"] = json!(before.1); }
-            done["cwd_after"] = json!(pwd);
+            done["cwd_after"] = if pwd.is_empty() { Value::Null } else { json!(pwd) };
+            done["directory_mode"] = json!(mode);
+            if !blocked { done["directory_warning"] = json!(directory_warning(mode, &pwd, &k.requested_cwd.lock().unwrap())); }
             let failed = done["status"] != "ok";
             (k.sink)(done);
             let mut queue = k.cells.lock().unwrap();
@@ -1556,21 +1620,21 @@ fn sync_code(language: &str, set: &[(&String, &String)], unset: &[&String], cd: 
         }
         "typescript" | "javascript" => {
             for (k, v) in set {
-                out.push(format!("Deno.env.set({}, {});", js(k), js(v)));
+                out.push(format!("if (typeof Deno !== 'undefined') Deno.env.set({}, {}); else process.env[{}] = {};", js(k), js(v), js(k), js(v)));
             }
             for k in unset {
-                out.push(format!("Deno.env.delete({});", js(k)));
+                out.push(format!("if (typeof Deno !== 'undefined') Deno.env.delete({}); else delete process.env[{}];", js(k), js(k)));
             }
             if let Some(d) = cd {
-                out.push(format!("Deno.chdir({});", js(d)));
+                out.push(format!("if (typeof Deno !== 'undefined') Deno.chdir({}); else process.chdir({});", js(d), js(d)));
             }
         }
         "rust" => {
             for (k, v) in set {
-                out.push(format!("std::env::set_var({k:?}, {v:?});"));
+                out.push(format!("unsafe {{ std::env::set_var({k:?}, {v:?}); }}"));
             }
             for k in unset {
-                out.push(format!("std::env::remove_var({k:?});"));
+                out.push(format!("unsafe {{ std::env::remove_var({k:?}); }}"));
             }
             if let Some(d) = cd {
                 out.push(format!("std::env::set_current_dir({d:?}).ok();"));
@@ -1628,6 +1692,12 @@ fn sync_code(language: &str, set: &[(&String, &String)], unset: &[&String], cd: 
         }
         "gnuplot" => {
             if let Some(d) = cd { out.push(format!("cd {}", js(d))); }
+        }
+        "lua" => {
+            if let Some(d) = cd { out.push(format!("assert(require('lfs').chdir({}));", js(d))); }
+        }
+        "scheme" => {
+            if let Some(d) = cd { out.push(format!("(current-directory {})", js(d))); }
         }
         _ => return None,
     }
@@ -1713,8 +1783,33 @@ pub(crate) fn directory_change_code(language: &str, cwd: &str) -> Option<String>
         "ocaml" => format!("Sys.chdir {q};;"),
         "sml" => format!("OS.FileSys.chDir {q};"),
         "fsharp" => format!("System.IO.Directory.SetCurrentDirectory({q});;"),
+        "fennel" => format!("(let [lfs (require :lfs)] (assert (lfs.chdir {q})))"),
         _ => return sync_code(language, &[], &[], Some(cwd)),
     })
+}
+
+pub(crate) fn directory_mode(language: &str) -> &'static str {
+    match language.to_ascii_lowercase().as_str() {
+        "java" | "groovy" | "clojure" | "kotlin" | "scala" | "luau" | "nix" | "koto" => "fixed",
+        _ => "mutable",
+    }
+}
+
+pub(crate) fn directory_warning(mode: &str, actual: &str, requested: &str) -> String {
+    if mode == "unavailable" { return "This host could not read the completed program's directory.".into(); }
+    if mode == "blocked" { return format!("This kernel could not change directory to {requested}. It remains in {actual}; the cell was not run."); }
+    if mode == "fixed" && !requested.is_empty() && !same_directory(actual, requested) {
+        return format!("This kernel remains in {actual}. Its runtime cannot change directory while running. Restart this kernel to use {requested}; restarting clears its variables.");
+    }
+    String::new()
+}
+
+pub(crate) fn same_directory(a: &str, b: &str) -> bool {
+    if a.is_empty() || b.is_empty() { return false; }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => Path::new(a) == Path::new(b),
+    }
 }
 
 fn sh_quote(s: &str) -> String {
@@ -1736,11 +1831,12 @@ pub(crate) fn cwd_probe_code(language: &str, file: &str) -> Option<String> {
         "ruby" => format!("File.write({}, Dir.pwd); nil", q.replace('#', "\\#")),
         "typescript" | "javascript" => format!("{{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync({q}, p); else require('fs').writeFileSync({q}, p); }}"),
         "rust" => format!("std::fs::write({q}, std::env::current_dir().unwrap().to_string_lossy().as_bytes()).unwrap();"),
-        "go" => format!("import \"os\"\n{{ p, _ := os.Getwd(); os.WriteFile({q}, []byte(p), 0600) }}"),
+        "go" => format!("import \"os\"\n{{ p, _ := os.Getwd(); f, e := os.Create({q}); if e == nil {{ f.WriteString(p); f.Close() }} }}"),
         "haskell" => format!("import qualified System.Directory as TesseraDir\nTesseraDir.getCurrentDirectory >>= writeFile {}", hs_str(file)),
         "c" | "c++" | "cpp" => format!("#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{{ char *p = getcwd(NULL, 0); FILE *f = fopen({}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }}", c_str(file)),
         "octave" | "matlab" => format!("__tessera_f = fopen('{}', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;", file.replace('\'', "''")),
-        "lua" => format!("do local p = io.popen('pwd'); local f = assert(io.open({q}, 'w')); f:write(p:read('*l')); f:close(); p:close() end"),
+        "lua" => format!("do local f = assert(io.open({q}, 'w')); f:write(require('lfs').currentdir()); f:close() end"),
+        "scheme" => format!("(python-exec {})", serde_json::to_string(&format!("__import__('pathlib').Path({q}).write_text(__import__('os').getcwd())")).ok()?),
         "kotlin" => format!("java.io.File({q}).writeText(java.nio.file.Paths.get(\"\").toAbsolutePath().toString())"),
         "scala" => format!("java.nio.file.Files.write(java.nio.file.Paths.get({q}), java.nio.file.Paths.get(\"\").toAbsolutePath.toString.getBytes(\"UTF-8\"))"),
         "gnuplot" => format!("system {}", serde_json::to_string(&format!("{} > {}", if cfg!(windows) { "cd" } else { "pwd" }, sh_quote(file))).ok()?),
@@ -1751,6 +1847,23 @@ pub(crate) fn cwd_probe_code(language: &str, file: &str) -> Option<String> {
         "java" => format!("{{ java.nio.file.Files.writeString(java.nio.file.Path.of({q}), java.nio.file.Path.of(\"\").toAbsolutePath().toString()); }}"),
         _ => return None,
     })
+}
+
+/// Lua has no chdir in its core library. Supply LuaFileSystem for the
+/// interpreter's exact ABI, so Lua and Fennel use a real in-process chdir.
+pub(crate) fn lua_cpath(version: &str, existing: Option<&str>) -> Result<String, String> {
+    static MODULES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    let mut modules = MODULES.lock().unwrap();
+    let cache = modules.get_or_insert_with(HashMap::new);
+    if let Some(path) = cache.get(version) { return Ok(format!("{path};{};;", existing.unwrap_or(""))); }
+    if !on_path("nix") { return Ok(existing.unwrap_or(";;").to_string()); }
+    let abi = match version { "5.1" => "51", "5.2" => "52", "5.3" => "53", "5.4" => "54", "5.5" => "55", _ => return Err(format!("Unsupported Lua ABI {version}")) };
+    let output = Command::new("nix").args(["build", "--no-link", "--print-out-paths", &format!("nixpkgs#lua{abi}Packages.luafilesystem")]).output().map_err(|e| e.to_string())?;
+    if !output.status.success() { return Err(format!("Could not get LuaFileSystem for Lua {version}: {}", String::from_utf8_lossy(&output.stderr))); }
+    let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let path = format!("{root}/lib/lua/{version}/?.so");
+    cache.insert(version.to_string(), path.clone());
+    Ok(format!("{path};{};;", existing.unwrap_or("")))
 }
 
 /// Ask a shell's kernel for its exported environment and folder (queued
@@ -2195,9 +2308,13 @@ mod tests {
             }
         };
         let only: Vec<String> = std::env::var("TESSERA_KERNELS").map(|v| v.split(',').map(String::from).collect()).unwrap_or_default();
-        let handles: Vec<_> = FETCHED
+        let selected: Vec<_> = FETCHED
             .iter()
             .filter(|f| only.is_empty() || only.iter().any(|o| o == f.name || o == f.language))
+            .collect();
+        let mut results = Vec::new();
+        for batch in selected.chunks(3) {
+        let handles: Vec<_> = batch.iter()
             .map(|f| {
                 let (name, lang) = (f.name.to_string(), f.language.to_string());
                 let c = code(&lang).to_string();
@@ -2234,6 +2351,7 @@ mod tests {
                     k.execute("c1", &c);
                     let mut text = String::new();
                     let mut status = String::from("timeout");
+                    let mut directory = None;
                     while let Ok(v) = rx.recv_timeout(Duration::from_secs(600)) {
                         if std::env::var_os("TESSERA_KERNEL_DEBUG").is_some() {
                             eprintln!("{name} event: {v}");
@@ -2248,6 +2366,7 @@ mod tests {
                         }
                         if v["type"] == "done" {
                             status = v["status"].as_str().unwrap_or("").to_string();
+                            directory = v["cwd_after"].as_str().map(str::to_string);
                             // (Output can come just after.)
                             while let Ok(v) = rx.recv_timeout(Duration::from_millis(1500)) {
                                 if v["type"] == "output" {
@@ -2263,13 +2382,18 @@ mod tests {
                         }
                     }
                     k.stop();
+                    if directory.as_deref().is_none_or(|d| !same_directory(d, "/tmp")) || !text.contains("hi") { status = format!("FAILED ({status}, cwd={directory:?})"); }
                     format!("{name}: {status} in {:.0}s: {:?}", t0.elapsed().as_secs_f64(), text.trim())
                 })
             })
             .collect();
         for h in handles {
-            eprintln!("{}", h.join().unwrap_or_else(|_| "panicked".into()));
+            let result = h.join().unwrap_or_else(|_| "panicked".into());
+            eprintln!("{result}");
+            results.push(result);
         }
+        }
+        assert!(results.iter().all(|r| r.contains(": ok ")), "{}", results.join("\n"));
     }
 
     /// A kernel asking for input, answered (Python from Nix): run with --ignored.

@@ -98,6 +98,22 @@ over to later cells and other kernels. A `cd` card keeps the folder it reached,
 even after another cell moves elsewhere. This handoff also runs while the
 notebook window is detached.
 
+Runtimes that support changing directory use their own directory API, preserving
+their variables. JVM kernels (Java, Groovy, Clojure, Kotlin and Scala) keep their
+real startup directory: changing `user.dir` would not change relative file I/O.
+Their prompt and completed cells show that directory, and a cell warns when it
+differs from the notebook's shared directory. Restart that kernel explicitly to
+use the new directory; restarting clears its variables. Persistent Nix kernels
+have the same limitation. No kernel is silently restarted to change folders.
+
+Compiled/replayed kernels run in the notebook's directory. On Linux, Tessera
+observes the executed program's directory before it exits, including on failure;
+a compiler's temporary build folder or a child-only `cd` does not become the
+notebook directory. Earlier top-level cells replay from their original base,
+then a native directory change restores the current notebook folder before the
+new cell. Hosts without this observation facility report the directory as
+unavailable instead of claiming the launch directory was the final directory.
+
 **Writing cells.** + Code and + Markdown add cells to write and run; Enter
 runs and moves on, Ctrl+Enter runs, Alt+Enter runs and adds one below. The
 kernel's completion, `input()` prompts, plots and tracebacks show in the card.

@@ -127,7 +127,7 @@ const LANGS: &[Lang] = &[
     Lang { lang: "crystal", display: "Crystal", prog: "crystal", pkg: "crystal", args: &[], how: How::Replay { entry: None, stub: "", hoist: None } },
     Lang { lang: "d", display: "D", prog: "ldc2", pkg: "ldc", args: &[], how: How::Replay { entry: Some(r"\bmain\s*\("), stub: "void main() {}", hoist: None } },
     Lang { lang: "v", display: "V", prog: "v", pkg: "vlang", args: &[], how: How::Replay { entry: Some(r"\bfn\s+main\s*\("), stub: "fn main() {}", hoist: Some(r"^\s*(module|import)\s") } },
-    Lang { lang: "c-sharp", display: "C#", prog: "dotnet", pkg: "dotnet-sdk", args: &[], how: How::Replay { entry: None, stub: "", hoist: Some(r"^\s*using\s+[\w.]+\s*;") } },
+    Lang { lang: "c-sharp", display: "C#", prog: "dotnet", pkg: "dotnet-sdk", args: &[], how: How::Replay { entry: Some(r"\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\("), stub: "", hoist: Some(r"^\s*using\s+[\w.]+\s*;") } },
     Lang { lang: "fortran", display: "Fortran", prog: "gfortran", pkg: "gfortran", args: &[], how: How::Replay { entry: Some(r"(?im)^\s*program\b"), stub: "program main\nend program main", hoist: None } },
     Lang { lang: "hare", display: "Hare", prog: "hare", pkg: "hare", args: &[], how: How::Replay { entry: Some(r"\bfn\s+main\s*\("), stub: "export fn main() void = void;", hoist: Some(r"^\s*use\s") } },
     Lang { lang: "koka", display: "Koka", prog: "koka", pkg: "koka", args: &[], how: How::Replay { entry: Some(r"\bfun\s+main\s*\("), stub: "fun main() ()", hoist: Some(r"^\s*import\s") } },
@@ -206,8 +206,11 @@ pub struct Kernel {
     prog: String,
     dir: PathBuf,
     cwd: Mutex<String>,
+    replay_base: Mutex<String>,
+    requested_cwd: Mutex<String>,
     pane_pid: AtomicU32,
     executing: AtomicBool,
+    directory_blocked: AtomicBool,
     env: HashMap<String, String>,
     child: Mutex<Option<Child>>,
     feed: Mutex<Option<std::process::ChildStdin>>,
@@ -256,7 +259,15 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
                 }
             }
         };
-        let env: HashMap<String, String> = crate::prompt::shell_env(pid).map(|e| e.into_iter().collect()).unwrap_or_else(|| std::env::vars().collect());
+        let mut env: HashMap<String, String> = crate::prompt::shell_env(pid).map(|e| e.into_iter().collect()).unwrap_or_else(|| std::env::vars().collect());
+        if l.lang == "fennel" {
+            let version = Command::new(&prog).args(["-e", "(print _VERSION)"]).output().ok().filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_start_matches("Lua ").to_string()).unwrap_or_default();
+            match crate::jupyter::lua_cpath(&version, env.get("LUA_CPATH").map(String::as_str)) {
+                Ok(path) => { env.insert("LUA_CPATH".into(), path); }
+                Err(error) => { sink(json!({"type": "status", "state": "dead", "message": error})); return; }
+            }
+        }
         let tag: String = key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
         let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("tessera-replk").join(format!("{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -268,9 +279,12 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
             lang: l,
             prog,
             dir,
+            replay_base: Mutex::new(cwd.clone()),
+            requested_cwd: Mutex::new(cwd.clone()),
             cwd: Mutex::new(if Path::new(&cwd).is_dir() { cwd } else { std::env::var("HOME").unwrap_or_default() }),
             pane_pid: AtomicU32::new(pid),
             executing: AtomicBool::new(false),
+            directory_blocked: AtomicBool::new(false),
             env,
             child: Mutex::new(None),
             feed: Mutex::new(None),
@@ -288,8 +302,8 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
                 return;
             }
         }
-        kernels().lock().unwrap().insert(key, k);
-        sink(json!({"type": "info", "language": l.lang, "version": ""}));
+        kernels().lock().unwrap().insert(key, k.clone());
+        sink(json!({"type": "info", "language": l.lang, "version": "", "cwd": *k.cwd.lock().unwrap(), "directory_mode": crate::jupyter::directory_mode(l.lang)}));
         sink(json!({"type": "status", "state": "idle"}));
     });
 }
@@ -386,7 +400,8 @@ impl Kernel {
             .map(|p| p.trim_end_matches(['\r', '\n']).to_string())
             .filter(|p| !p.is_empty())
             .unwrap_or_else(|| self.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default());
-        let pwd = if pwd.is_empty() { self.cwd.lock().unwrap().clone() } else { pwd };
+        let observed = !pwd.is_empty();
+        let pwd = if observed { pwd } else { self.cwd.lock().unwrap().clone() };
         *self.cwd.lock().unwrap() = pwd.clone();
         if run.cell.is_empty() {
             if !matches!(self.lang.how, How::Replay { .. }) { self.dispatch(); }
@@ -401,10 +416,16 @@ impl Kernel {
             *self.busy.lock().unwrap() = "idle".into();
         }
         let pid = self.pane_pid.load(Ordering::SeqCst);
-        if pid > 0 && pwd != run.cwd {
+        let mode = if self.directory_blocked.swap(false, Ordering::SeqCst) { "blocked" }
+            else if matches!(self.lang.how, How::Replay { .. }) { if observed { "mutable" } else { "unavailable" } }
+            else { crate::jupyter::directory_mode(self.lang.lang) };
+        if pid > 0 && pwd != run.cwd && mode == "mutable" {
             crate::jupyter::write_apply(pid, Vec::new(), Vec::new(), Some(pwd.clone()));
         }
-        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": run.cwd, "cwd_after": pwd}));
+        let requested = self.requested_cwd.lock().unwrap().clone();
+        let warning = crate::jupyter::directory_warning(mode, &pwd, &requested);
+        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": run.cwd,
+            "cwd_after": if observed { json!(pwd) } else { Value::Null }, "directory_mode": mode, "directory_warning": warning}));
         if self.runs.lock().unwrap().is_empty() {
             (self.sink)(json!({"type": "status", "state": "idle"}));
         }
@@ -427,7 +448,16 @@ impl Kernel {
         };
         run.cwd = self.cwd.lock().unwrap().clone();
         let code = run.code.clone();
+        let cell = run.cell.clone();
         drop(runs);
+        let pid = self.pane_pid.load(Ordering::SeqCst);
+        if let Some(pending) = crate::jupyter::pending_cwd(pid) { *self.requested_cwd.lock().unwrap() = pending; }
+        if !cell.is_empty() && pid > 0 && !matches!(self.lang.how, How::Replay { .. }) && crate::jupyter::directory_mode(self.lang.lang) == "mutable"
+            && !crate::jupyter::same_directory(&self.cwd.lock().unwrap(), &self.requested_cwd.lock().unwrap()) {
+            self.directory_blocked.store(true, Ordering::SeqCst);
+            self.finished(126);
+            return;
+        }
         // (Perl: a cell's own `my` variables would end with it; at the top
         // level they're `our`, so the next cells have them.)
         let code = if self.lang.lang == "perl" { perl_toplevel_our(&code) } else { code };
@@ -462,6 +492,11 @@ impl Kernel {
             };
             let has_entry = |c: &str| entry_re.is_some_and(|re| regex::Regex::new(re).is_ok_and(|r| r.is_match(c)));
             let mut all = kept.clone();
+            // Adding a top-level C# statement would replace an explicit Main.
+            // Such a program starts from the latest directory directly.
+            if k.lang.lang == "c-sharp" && has_entry(&code) {
+                *k.replay_base.lock().unwrap() = k.cwd.lock().unwrap().clone();
+            } else if let Some(restore) = replay_restore(k.lang.lang, &k.cwd.lock().unwrap()) { all.push(restore); }
             all.push(code.clone());
             if !stub.is_empty() && !all.iter().any(|c| has_entry(c)) {
                 all.push(stub.to_string());
@@ -472,14 +507,17 @@ impl Kernel {
                     let mut rest: Vec<String> = Vec::new();
                     for c in &all {
                         let mut body = Vec::new();
+                        let mut conditional = 0usize;
                         for l in c.lines() {
-                            if re.is_match(l) {
+                            if l.trim_start().starts_with("#if ") { conditional += 1; }
+                            if re.is_match(l) && conditional == 0 {
                                 if !top.contains(&l) {
                                     top.push(l);
                                 }
                             } else {
                                 body.push(l);
                             }
+                            if l.trim() == "#endif" { conditional = conditional.saturating_sub(1); }
                         }
                         rest.push(body.join("\n"));
                     }
@@ -498,12 +536,14 @@ impl Kernel {
             let after = |now: &[u8], was: &[u8]| -> Vec<u8> { if !was.is_empty() && now.starts_with(was) { now[was.len()..].to_vec() } else { now.to_vec() } };
             k.emit(&after(&out, &before.0));
             k.emit(&after(&err, &before.1));
-            if status == 0 && !has_entry(&code) {
+            let entry = has_entry(&code);
+            if status == 0 && !entry {
                 let mut g = k.kept.lock().unwrap();
                 g.0.push(code);
                 g.1 = (out, err);
             }
             k.finished(status);
+            if entry { *k.replay_base.lock().unwrap() = k.cwd.lock().unwrap().clone(); }
             k.dispatch();
         });
     }
@@ -511,28 +551,18 @@ impl Kernel {
     /// The program, run: its status, stdout and stderr.
     fn run_replay(&self, line: &str) -> (i64, Vec<u8>, Vec<u8>) {
         let mut cmd = self.command("bash", &["-c".to_string(), line.to_string()]);
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => return (127, Vec::new(), format!("Couldn't run it: {e}\n").into_bytes()),
-        };
-        *self.replay_pid.lock().unwrap() = child.id();
-        let mut e = child.stderr.take();
-        let errs = std::thread::spawn(move || {
-            let mut v = Vec::new();
-            if let Some(e) = e.as_mut() {
-                let _ = e.read_to_end(&mut v);
-            }
-            v
-        });
-        let mut out = Vec::new();
-        if let Some(mut o) = child.stdout.take() {
-            let _ = o.read_to_end(&mut out);
-        }
-        let err = errs.join().unwrap_or_default();
-        let status = child.wait().ok().and_then(|s| s.code()).unwrap_or(1) as i64;
+        let base = self.replay_base.lock().unwrap().clone();
+        cmd.stdin(Stdio::null()).current_dir(&base);
+        let _ = std::fs::remove_file(self.dir.join("cwd"));
+        let result = crate::replay_cwd::output(&mut cmd, self.lang.lang, &base, |pid| *self.replay_pid.lock().unwrap() = pid);
         *self.replay_pid.lock().unwrap() = 0;
-        (status, out, err)
+        match result {
+            Ok((o, cwd)) => {
+                if let Some(cwd) = cwd { let _ = std::fs::write(self.dir.join("cwd"), cwd); }
+                (o.status.code().unwrap_or(1) as i64, o.stdout, o.stderr)
+            }
+            Err(e) => (127, Vec::new(), format!("Couldn't observe the program's directory: {e}\n").into_bytes()),
+        }
     }
 
     fn interrupt(&self) {
@@ -573,6 +603,22 @@ impl Kernel {
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Earlier cells are replayed from their original base. Restore the latest
+/// notebook directory at the boundary before evaluating the new cell, using
+/// the language's own API (never rewriting or dropping previous code).
+fn replay_restore(language: &str, cwd: &str) -> Option<String> {
+    let q = serde_json::to_string(cwd).ok()?;
+    Some(match language {
+        "swift" => format!("#if os(Linux)\nimport Glibc\n#else\nimport Darwin\n#endif\n_ = chdir({q})"),
+        "nim" => format!("when defined(nimscript):\n  cd({q})\nelse:\n  import std/os\n  setCurrentDir({q})"),
+        "crystal" => format!("Dir.cd({q})"),
+        "c-sharp" => format!("System.IO.Directory.SetCurrentDirectory({q});"),
+        "forth" => format!("s\\\" {}\" set-dir throw", cwd.bytes().map(|b| format!("\\x{b:02x}")).collect::<String>()),
+        "amber" => format!("let tessera_cwd = {}\ntrust $ cd -- \"{{tessera_cwd}}\" $", q.replace('{', "\\{")),
+        _ => return None,
+    })
 }
 
 /// Perl code with its top-level `my` declarations (outside any braces,
@@ -662,11 +708,16 @@ pub fn sync(key: &str, pid: u32, cwd: &str) -> bool {
     k.pane_pid.store(pid, Ordering::SeqCst);
     let pending = crate::jupyter::pending_cwd(pid);
     let cwd = pending.as_deref().unwrap_or(cwd);
+    *k.requested_cwd.lock().unwrap() = cwd.to_string();
     if cwd.is_empty() || !Path::new(cwd).is_dir() || *k.cwd.lock().unwrap() == cwd { return true; }
     if matches!(k.lang.how, How::Replay { .. }) {
         *k.cwd.lock().unwrap() = cwd.to_string();
+        if replay_restore(k.lang.lang, cwd).is_none() || k.kept.lock().unwrap().0.is_empty() {
+            *k.replay_base.lock().unwrap() = cwd.to_string();
+        }
         return true;
     }
+    if crate::jupyter::directory_mode(k.lang.lang) == "fixed" { return true; }
     if let Some(code) = crate::jupyter::directory_change_code(k.lang.lang, cwd) {
         k.send("", &code);
         true
@@ -876,6 +927,7 @@ const LISP: &str = r#"(require :sb-posix)
 "#;
 
 const FENNEL: &str = r#"(local fennel (require :fennel))
+(local lfs (require :lfs))
 (fn unhex [s] (pick-values 1 (s:gsub "%x%x" (fn [h] (string.char (tonumber h 16))))))
 (each [l (io.lines)]
   (let [c (unhex (pick-values 1 (l:gsub "%s" "")))
@@ -883,8 +935,8 @@ const FENNEL: &str = r#"(local fennel (require :fennel))
                            (let [v (fennel.eval c {:env _G :allowedGlobals false})]
                              (when (not= nil v) (print (fennel.view v))))))]
     (when (not ok?) (print (.. "\027[31m" (tostring err) "\027[0m")))
-    (let [p (io.popen "pwd") f (io.open (os.getenv "TESSERA_CWD_FILE") "w")]
-      (f:write (p:read "*l")) (f:close) (p:close))
+    (let [f (io.open (os.getenv "TESSERA_CWD_FILE") "w")]
+      (f:write (lfs.currentdir)) (f:close))
     (io.write (.. "\027]7777;tessera-done;" (if ok? 0 1) "\007"))
     (io.flush)))
 "#;
@@ -977,7 +1029,7 @@ mod tests {
                     text.push_str(v["output"]["text"].as_str().unwrap_or(""));
                 }
                 if v["type"] == "done" {
-                    let reported = v["cwd_after"].as_str().expect("a completed cell reports its current directory");
+                    let reported = v["cwd_after"].as_str().unwrap_or_else(|| panic!("{lang}: no directory: {v}; output {text:?}"));
                     assert_eq!(std::fs::canonicalize(reported).unwrap(), std::fs::canonicalize("/tmp").unwrap(), "{lang}: {v}");
                     out.push((text.trim().to_string(), v["exit"].as_i64().unwrap_or(-1)));
                     break;
@@ -1022,6 +1074,7 @@ mod tests {
             ("pascal", &["var x: integer;", "begin\n  x := 41;\n  writeln(x + 1);\nend."], "42"),
             ("fsharp", &["let x = 41", "printfn \"%d\" (x + 1)"], "42"),
             ("c-sharp", &["var x = 41;", "using System.Linq;\nConsole.WriteLine(new[] { x }.Select(v => v + 1).First());"], "42"),
+            ("c-sharp", &["class Program { static void Main() { System.Console.WriteLine(42); } }"], "42"),
             ("v", &["const x = 41", "fn main() { println(x + 1) }"], "42"),
             ("hare", &["def X: int = 41;", "use fmt;\nexport fn main() void = { fmt::println(X + 1)!; };"], "42"),
             ("koka", &["val x = 41", "fun main() println(x + 1)"], "42"),
@@ -1034,14 +1087,20 @@ mod tests {
             ("amber", &["let x = 41", "echo(x + 1)"], "42"),
             ("d", &["int x = 41;", "import std.stdio;\nvoid main() { writeln(x + 1); }"], "42"),
         ];
+        let mut failures = Vec::new();
         for (lang, codes, want) in cases {
             if !only.is_empty() && !only.split(',').any(|o| o == *lang) {
                 continue;
             }
-            let r = run_in(lang, codes);
-            eprintln!("{lang}: {r:?}");
-            assert!(r.last().unwrap().0.contains(want), "{lang}: {r:?}");
-            assert_eq!(r.last().unwrap().1, 0, "{lang}: {r:?}");
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let r = run_in(lang, codes);
+                eprintln!("{lang}: {r:?}");
+                assert!(r.last().unwrap().0.contains(want), "{lang}: {r:?}");
+                assert_eq!(r.last().unwrap().1, 0, "{lang}: {r:?}");
+            }));
+            stop(&format!("test-{lang}"));
+            if result.is_err() { failures.push(*lang); }
         }
+        assert!(failures.is_empty(), "Runtime failures: {failures:?}");
     }
 }

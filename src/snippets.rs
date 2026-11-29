@@ -84,7 +84,7 @@ fn runners(lang: &str) -> &'static [Runner] {
         "scheme" => &[r!("guile", "guile -c", Inline, "guile")],
         "common-lisp" | "lisp" => &[r!("sbcl", "sbcl --script", Stdin, "sbcl")],
         "dart" => &[r!("dart", "dart run /dev/stdin", Stdin, "dart")],
-        "swift" => &[r!("swift", "swift {f}", File("swift"), "swift")],
+        "swift" => &[r!("swift", "swift -frontend -interpret {f}", File("swift"), "swift")],
         "zig" => &[r!("zig", "zig run {f}", File("zig"), "zig")],
         "nim" => &[r!("nim", "nim --hints:off --eval:{c}", Inline, "nim"), r!("nim", "nim r --hints:off {f}", File("nim"), "nim")],
         "crystal" => &[r!("crystal", "crystal eval", Inline, "crystal")],
@@ -96,7 +96,7 @@ fn runners(lang: &str) -> &'static [Runner] {
         // .NET 8 runs: nixpkgs has no dotnet-script.)
         "c-sharp" => &[
             r!("dotnet-script", "dotnet-script {f}", File("csx"), ""),
-            r!("dotnet", "cd {d} && export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 && dotnet new console -o app >/dev/null && cp {f} app/Program.cs && cd app && dotnet run", File("cs"), "dotnet-sdk"),
+            r!("dotnet", "export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 && dotnet new console -o {d}/app --no-restore >/dev/null && cp {f} {d}/app/Program.cs && dotnet build {d}/app -o {d}/out --disable-build-servers -p:UseSharedCompilation=false >/dev/null && dotnet {d}/out/app.dll", File("cs"), "dotnet-sdk"),
         ],
         "prolog" => &[r!("swipl", "swipl {f}", File("pl"), "swi-prolog")],
         "fortran" => &[r!("gfortran", "gfortran -o {b} {f} && {b}", File("f90"), "gfortran")],
@@ -115,7 +115,7 @@ fn runners(lang: &str) -> &'static [Runner] {
         "ada" => &[r!("gnatmake", "cd {d} && gnatchop -q -w {f} && gnatmake -q -o snippet \"$(ls *.adb | head -1)\" && ./snippet", File("ada"), "gnat")],
         "gleam" => &[r!(
             "gleam",
-            "cd {d} && gleam new --skip-git --skip-github app >/dev/null && cp {f} app/src/app.gleam && cd app && gleam run --no-print-progress",
+            "gleam new --skip-git --skip-github {d}/app >/dev/null && cp {f} {d}/app/src/app.gleam && (cd {d}/app && gleam build --no-print-progress) && erl -noshell -pa {d}/app/build/dev/erlang/*/ebin -eval 'app:main(), halt().'",
             File("gleam"),
             "gleam nixpkgs#erlang nixpkgs#rebar3"
         )],

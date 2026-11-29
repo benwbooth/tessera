@@ -40,6 +40,7 @@ mod manual;
 mod net;
 mod nixcmds;
 mod procinfo;
+mod replay_cwd;
 mod prompt;
 mod prompt_widgets;
 mod proto;

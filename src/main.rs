@@ -27,6 +27,7 @@ mod keymap;
 mod net;
 mod nixcmds;
 mod procinfo;
+mod replay_cwd;
 mod launchers;
 mod lsp;
 mod manual;

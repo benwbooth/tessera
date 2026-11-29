@@ -103,7 +103,8 @@ Item {
     property string job: ""            // the program running in it (empty at a prompt)
     property string procCwd: ""        // its folder, read from the process
     // A notebook kernel's handoff is current before the shell's next prompt.
-    readonly property string effectiveCwd: notebook.path === "" && notebook.kernelDir !== "" ? notebook.kernelDir : term.pwd || procCwd
+    readonly property string effectiveCwd: notebook.shown ? notebook.directoryFor(compose.runShellUsed || compose.runLang || notebook.language)
+        : notebook.path === "" && notebook.kernelDir !== "" ? notebook.kernelDir : term.pwd || procCwd
     property string shellName: ""      // the shell at the prompt
     property int zoomPercent: 100
     // The input editor (ComposeBox) and what it needs from the window.
