@@ -957,9 +957,11 @@ ApplicationWindow {
     // ---- layouts: session restore and window arrangements ------------------
 
     function serializeNode(n, withIds) {
+        // Background tabs attach when first shown. Keep their pending ID;
+        // losing it makes every restore create another shell beside the old one.
         if (n.view !== undefined)
             return { t: "pane", profile: n.profileName, cwd: n.effectiveCwd || n.view.cwd, cmd: n.commandOverride,
-                     mode: n.viewMode, doc: n.docPath, id: withIds ? n.view.sessionId : "", host: n.sshHost, noInput: n.inputHidden ? true : undefined, w: n.width, h: n.height }
+                     mode: n.viewMode, doc: n.docPath, id: withIds ? (n.view.sessionId || n.attachId) : "", host: n.sshHost, noInput: n.inputHidden ? true : undefined, w: n.width, h: n.height }
         const c = []
         for (let i = 0; i < n.count; ++i) c.push(serializeNode(n.itemAt(i), withIds))
         return { t: n.orientation === Qt.Horizontal ? "h" : "v", c: c, w: n.width, h: n.height }
