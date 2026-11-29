@@ -20,6 +20,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Instant;
 
 pub type Sink = crate::jupyter::Sink;
@@ -197,13 +198,16 @@ struct Run {
     cell: String,
     /// Replay: the cell's code (kept once it runs with no error).
     code: String,
+    cwd: String,
 }
 
 pub struct Kernel {
     lang: &'static Lang,
     prog: String,
     dir: PathBuf,
-    cwd: String,
+    cwd: Mutex<String>,
+    pane_pid: AtomicU32,
+    executing: AtomicBool,
     env: HashMap<String, String>,
     child: Mutex<Option<Child>>,
     feed: Mutex<Option<std::process::ChildStdin>>,
@@ -264,7 +268,9 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
             lang: l,
             prog,
             dir,
-            cwd: if Path::new(&cwd).is_dir() { cwd } else { std::env::var("HOME").unwrap_or_default() },
+            cwd: Mutex::new(if Path::new(&cwd).is_dir() { cwd } else { std::env::var("HOME").unwrap_or_default() }),
+            pane_pid: AtomicU32::new(pid),
+            executing: AtomicBool::new(false),
             env,
             child: Mutex::new(None),
             feed: Mutex::new(None),
@@ -291,7 +297,8 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
 impl Kernel {
     fn command(&self, program: &str, args: &[String]) -> Command {
         let mut cmd = Command::new(program);
-        cmd.args(args).env_clear().envs(self.env.clone()).env("TERM", "xterm-256color").current_dir(&self.cwd);
+        cmd.args(args).env_clear().envs(self.env.clone()).env("TERM", "xterm-256color").current_dir(self.cwd.lock().unwrap().clone())
+            .env("TESSERA_CWD_FILE", self.dir.join("cwd"));
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -317,7 +324,8 @@ impl Kernel {
         // (A REPL: its settings, then a first run no cell sees, which takes
         // its banner and whatever it says starting up.)
         if let (How::Raw { init, mark }, Some(s)) = (&self.lang.how, stdin.as_mut()) {
-            self.runs.lock().unwrap().push_back(Run { cell: String::new(), code: String::new() });
+            self.executing.store(true, Ordering::SeqCst);
+            self.runs.lock().unwrap().push_back(Run { cell: String::new(), code: String::new(), cwd: self.cwd.lock().unwrap().clone() });
             let _ = s.write_all(format!("{init}{mark}").as_bytes()).and_then(|_| s.flush());
         }
         *self.feed.lock().unwrap() = stdin;
@@ -372,9 +380,16 @@ impl Kernel {
         (self.sink)(json!({"type": "output", "cell": cell, "output": {"output_type": "stream", "name": "stdout", "text": text}}));
     }
 
-    fn finished(&self, status: i64) {
+    fn finished(self: &Arc<Self>, status: i64) {
         let Some(run) = self.runs.lock().unwrap().pop_front() else { return };
+        let pwd = std::fs::read_to_string(self.dir.join("cwd")).ok()
+            .map(|p| p.trim_end_matches(['\r', '\n']).to_string())
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| self.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default());
+        let pwd = if pwd.is_empty() { self.cwd.lock().unwrap().clone() } else { pwd };
+        *self.cwd.lock().unwrap() = pwd.clone();
         if run.cell.is_empty() {
+            if !matches!(self.lang.how, How::Replay { .. }) { self.dispatch(); }
             return;
         }
         let n = {
@@ -385,34 +400,53 @@ impl Kernel {
         if self.runs.lock().unwrap().is_empty() {
             *self.busy.lock().unwrap() = "idle".into();
         }
-        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": self.cwd}));
+        let pid = self.pane_pid.load(Ordering::SeqCst);
+        if pid > 0 && pwd != run.cwd {
+            crate::jupyter::write_apply(pid, Vec::new(), Vec::new(), Some(pwd.clone()));
+        }
+        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": run.cwd, "cwd_after": pwd}));
         if self.runs.lock().unwrap().is_empty() {
             (self.sink)(json!({"type": "status", "state": "idle"}));
         }
+        if !matches!(self.lang.how, How::Replay { .. }) { self.dispatch(); }
     }
 
     fn send(self: &Arc<Self>, cell: &str, code: &str) -> bool {
-        self.runs.lock().unwrap().push_back(Run { cell: cell.to_string(), code: code.to_string() });
+        let mut runs = self.runs.lock().unwrap();
+        runs.push_back(Run { cell: cell.to_string(), code: code.to_string(), cwd: String::new() });
+        drop(runs);
+        if !self.executing.swap(true, Ordering::SeqCst) { self.dispatch(); }
+        true
+    }
+
+    fn dispatch(self: &Arc<Self>) {
+        let mut runs = self.runs.lock().unwrap();
+        let Some(run) = runs.front_mut() else {
+            self.executing.store(false, Ordering::SeqCst);
+            return;
+        };
+        run.cwd = self.cwd.lock().unwrap().clone();
+        let code = run.code.clone();
+        drop(runs);
         // (Perl: a cell's own `my` variables would end with it; at the top
         // level they're `our`, so the next cells have them.)
-        let code = if self.lang.lang == "perl" { perl_toplevel_our(code) } else { code.to_string() };
+        let code = if self.lang.lang == "perl" { perl_toplevel_our(&code) } else { code };
         let code = code.as_str();
         let text = match &self.lang.how {
             How::Driver { enc, .. } => format!("{}\n", encode(*enc, code)),
-            How::Raw { mark, .. } => format!("{}\n{mark}", code.trim_end()),
+            How::Raw { mark, .. } => {
+                let probe = crate::jupyter::cwd_probe_code(self.lang.lang, &self.dir.join("cwd").to_string_lossy()).unwrap_or_default();
+                format!("{}\n{mark_prefix}{probe}\n{mark}", code.trim_end(), mark_prefix = if self.lang.lang == "ocaml" || self.lang.lang == "fsharp" { ";;\n" } else if matches!(self.lang.lang, "sml" | "sql") { ";\n" } else { "" })
+            }
             How::Replay { .. } => {
-                // (One at a time, in order: the next waits for this one.)
-                if self.runs.lock().unwrap().len() == 1 {
-                    self.replay_next();
-                }
-                return true;
+                self.replay_next();
+                return;
             }
         };
         let ok = self.feed.lock().unwrap().as_mut().is_some_and(|f| f.write_all(text.as_bytes()).and_then(|_| f.flush()).is_ok());
         if !ok {
-            self.runs.lock().unwrap().pop_back();
+            self.finished(127);
         }
-        ok
     }
 
     /// Replay: the run at the front of the queue, as one program with the
@@ -453,7 +487,7 @@ impl Kernel {
                 }
                 None => all.join("\n\n"),
             };
-            let cmd_line = crate::snippets::command(k.lang.lang, &program, &k.cwd, "bash");
+            let cmd_line = crate::snippets::command(k.lang.lang, &program, &k.cwd.lock().unwrap(), "bash");
             let (status, out, err) = if cmd_line.is_empty() {
                 (127, Vec::new(), format!("Tessera can't run {} here (no {}, and no Nix to fetch it).\n", k.lang.display, k.lang.prog).into_bytes())
             } else {
@@ -470,9 +504,7 @@ impl Kernel {
                 g.1 = (out, err);
             }
             k.finished(status);
-            if !k.runs.lock().unwrap().is_empty() {
-                k.replay_next();
-            }
+            k.dispatch();
         });
     }
 
@@ -625,6 +657,24 @@ pub fn execute(key: &str, cell: &str, code: &str) -> bool {
     k.send(cell, code)
 }
 
+pub fn sync(key: &str, pid: u32, cwd: &str) -> bool {
+    let Some(k) = get(key) else { return false };
+    k.pane_pid.store(pid, Ordering::SeqCst);
+    let pending = crate::jupyter::pending_cwd(pid);
+    let cwd = pending.as_deref().unwrap_or(cwd);
+    if cwd.is_empty() || !Path::new(cwd).is_dir() || *k.cwd.lock().unwrap() == cwd { return true; }
+    if matches!(k.lang.how, How::Replay { .. }) {
+        *k.cwd.lock().unwrap() = cwd.to_string();
+        return true;
+    }
+    if let Some(code) = crate::jupyter::directory_change_code(k.lang.lang, cwd) {
+        k.send("", &code);
+        true
+    } else {
+        false
+    }
+}
+
 pub fn interrupt(key: &str) {
     if let Some(k) = get(key) {
         k.interrupt();
@@ -661,6 +711,7 @@ pub fn running() -> Vec<Value> {
 // last left off, and prints the mark with 0 (or 1 after an error) ----
 
 const PERL: &str = r#"use MIME::Base64;
+use Cwd ();
 binmode STDOUT, ':utf8';
 $| = 1; select(STDERR); $| = 1; select(STDOUT);
 while (my $__tessera_l = <STDIN>) {
@@ -669,6 +720,7 @@ while (my $__tessera_l = <STDIN>) {
   my $__tessera_s = 0;
   { no strict; no warnings; package main; eval $__tessera_c; }
   if ($@) { print "\e[31m$@\e[0m"; $__tessera_s = 1 }
+  if (open(my $f, '>', $ENV{TESSERA_CWD_FILE})) { print $f Cwd::getcwd(); close($f); }
   print "\e]7777;tessera-done;$__tessera_s\a";
 }
 "#;
@@ -680,6 +732,7 @@ while (($__tessera_l = fgets($__tessera_in)) !== false) {
   $__tessera_c = preg_replace('/^\s*<\?php/', '', $__tessera_c);
   $__tessera_s = 0;
   try { eval($__tessera_c); } catch (\Throwable $__tessera_e) { echo "\033[31m", get_class($__tessera_e), ": ", $__tessera_e->getMessage(), "\033[0m\n"; $__tessera_s = 1; }
+  file_put_contents(getenv('TESSERA_CWD_FILE'), getcwd());
   echo "\033]7777;tessera-done;$__tessera_s\007";
   flush();
 }
@@ -702,6 +755,7 @@ const ELIXIR: &str = r#"defmodule TesseraRepl do
           catch
             k, e -> IO.puts("\e[31m" <> Exception.format(k, e, __STACKTRACE__) <> "\e[0m"); {b, 1}
           end
+        File.write!(System.get_env("TESSERA_CWD_FILE"), File.cwd!())
         IO.write("\e]7777;tessera-done;#{s}\a")
         loop(b)
     end
@@ -728,6 +782,8 @@ loop(B) ->
           {NB, 0}
         catch K:E -> io:format("\e[31m~p: ~tp\e[0m~n", [K, E]), {B, 1}
         end,
+      {ok, Cwd} = file:get_cwd(),
+      file:write_file(os:getenv("TESSERA_CWD_FILE"), unicode:characters_to_binary(Cwd)),
       io:format("\e]7777;tessera-done;~p~c", [S, 7]),
       loop(B2)
   end.
@@ -741,6 +797,7 @@ while ((__tesseraLine = __tesseraIn.readLine()) != null) {
   int s = 0
   try { def v = __tesseraShell.evaluate(c); if (v != null) println v }
   catch (Throwable e) { println "\u001b[31m${e}\u001b[0m"; s = 1 }
+  new File(System.getenv('TESSERA_CWD_FILE')).text = new File('.').canonicalPath
   System.out.print("\u001b]7777;tessera-done;${s}\u0007"); System.out.flush()
 }
 "#;
@@ -755,6 +812,9 @@ while {[gets stdin __tessera_l] >= 0} {
   } elseif {$__tessera_r ne ""} {
     puts $__tessera_r
   }
+  set __tessera_f [open $::env(TESSERA_CWD_FILE) w]
+  puts -nonewline $__tessera_f [pwd]
+  close $__tessera_f
   puts -nonewline "\x1b\]7777;tessera-done;$__tessera_s\x07"
   flush stdout
 }
@@ -766,6 +826,7 @@ const CLOJURE: &str = r#"(require '[clojure.string :as str])
     (let [c (String. (.decode (java.util.Base64/getDecoder) (str/trim l)) "UTF-8")
           s (try (let [v (load-string c)] (when-not (nil? v) (prn v)) 0)
                  (catch Throwable e (println (str "\u001b[31m" (or (ex-message e) e) "\u001b[0m")) 1))]
+      (spit (System/getenv "TESSERA_CWD_FILE") (.getCanonicalPath (java.io.File. ".")))
       (print (str "\u001b]7777;tessera-done;" s "\u0007"))
       (flush)
       (recur))))
@@ -788,12 +849,15 @@ const RACKET: &str = r#"#lang racket/base
               (lambda vs (for-each (lambda (v) (unless (void? v) (println v))) vs)))
             (rd)))
         0))
+    (call-with-output-file (getenv "TESSERA_CWD_FILE") #:exists 'truncate
+      (lambda (p) (display (current-directory) p)))
     (printf "\e]7777;tessera-done;~a\a" s)
     (flush-output)
     (loop)))
 "#;
 
-const LISP: &str = r#"(defun tessera-unhex (s)
+const LISP: &str = r#"(require :sb-posix)
+(defun tessera-unhex (s)
   (let ((b (make-array (floor (length s) 2) :element-type '(unsigned-byte 8))))
     (dotimes (i (length b)) (setf (aref b i) (parse-integer s :start (* 2 i) :end (+ 2 (* 2 i)) :radix 16)))
     (sb-ext:octets-to-string b :external-format :utf-8)))
@@ -805,6 +869,8 @@ const LISP: &str = r#"(defun tessera-unhex (s)
                 do (let ((vals (multiple-value-list (eval f))))
                      (when vals (format t "~{~S~^~%~}~%" vals)))))
       (error (e) (format t "~C[31m~A~C[0m~%" #\Esc e #\Esc) (setf s 1)))
+    (with-open-file (f (sb-ext:posix-getenv "TESSERA_CWD_FILE") :direction :output :if-exists :supersede)
+      (princ (namestring (truename *default-pathname-defaults*)) f))
     (format t "~C]7777;tessera-done;~D~C" #\Esc s (code-char 7))
     (finish-output)))
 "#;
@@ -817,6 +883,8 @@ const FENNEL: &str = r#"(local fennel (require :fennel))
                            (let [v (fennel.eval c {:env _G :allowedGlobals false})]
                              (when (not= nil v) (print (fennel.view v))))))]
     (when (not ok?) (print (.. "\027[31m" (tostring err) "\027[0m")))
+    (let [p (io.popen "pwd") f (io.open (os.getenv "TESSERA_CWD_FILE") "w")]
+      (f:write (p:read "*l")) (f:close) (p:close))
     (io.write (.. "\027]7777;tessera-done;" (if ok? 0 1) "\007"))
     (io.flush)))
 "#;
@@ -833,6 +901,7 @@ const JANET: &str = r#"(defn unhex [s]
   (var s 0)
   (try (do (def v (eval-string c)) (unless (nil? v) (pp v)))
        ([e] (print "\e[31m" e "\e[0m") (set s 1)))
+  (with [f (file/open (os/getenv "TESSERA_CWD_FILE") :w)] (file/write f (os/cwd)))
   (prin "\e]7777;tessera-done;" s "\x07")
   (flush))
 "#;
@@ -846,6 +915,8 @@ run_line(L) :-
     ->  ( var(S) -> S = 0 ; true )
     ;   format("\e[31mfalse.\e[0m~n"), S = 1
     ),
+    working_directory(Cwd, Cwd), getenv('TESSERA_CWD_FILE', CwdFile),
+    setup_call_cleanup(open(CwdFile, write, CwdOut), format(CwdOut, '~w', [Cwd]), close(CwdOut)),
     format("\e]7777;tessera-done;~w\a", [S]), flush_output.
 run_cell(C) :-
     split_string(C, "", " \t\n", [T]),
@@ -872,6 +943,7 @@ const ELISP: &str = r#"(setq debug-on-error nil)
               (setq v (eval (car r) t) pos (cdr r) any t))))
       (error (setq s 1) (princ (format "\e[31m%s\e[0m\n" (error-message-string e)))))
     (when (and any (= s 0)) (princ (format "%S\n" v)))
+    (with-temp-file (getenv "TESSERA_CWD_FILE") (insert (expand-file-name default-directory)))
     (princ (format "\e]7777;tessera-done;%d\a" s))))
 "#;
 
@@ -905,6 +977,8 @@ mod tests {
                     text.push_str(v["output"]["text"].as_str().unwrap_or(""));
                 }
                 if v["type"] == "done" {
+                    let reported = v["cwd_after"].as_str().expect("a completed cell reports its current directory");
+                    assert_eq!(std::fs::canonicalize(reported).unwrap(), std::fs::canonicalize("/tmp").unwrap(), "{lang}: {v}");
                     out.push((text.trim().to_string(), v["exit"].as_i64().unwrap_or(-1)));
                     break;
                 }

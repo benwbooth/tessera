@@ -391,7 +391,8 @@ fn execute(py: Python<'_>, ns: &Bound<'_, PyDict>, msg: &Msg) -> Value {
     // (The exit status of the last program it ran, for the card's ✓ or ✘:
     // a program failing isn't an error to tessh, but it is to the card.)
     let exit = if RAN_PROGRAM.load(Ordering::SeqCst) { runtime::STATUS.load(Ordering::SeqCst) } else { 0 };
-    let ok = json!({"status": "ok", "execution_count": count, "user_expressions": {}, "payload": [], "tessera_exit": exit, "tessera_cwd": start_cwd});
+    let end_cwd = std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let ok = json!({"status": "ok", "execution_count": count, "user_expressions": {}, "payload": [], "tessera_exit": exit, "tessera_cwd": start_cwd, "tessera_cwd_after": end_cwd});
     let (ename, evalue, tb) = match r {
         Ok(()) => return ok,
         Err(TesshError::Py(e)) => {
@@ -417,7 +418,7 @@ fn execute(py: Python<'_>, ns: &Bound<'_, PyDict>, msg: &Msg) -> Value {
         }
     };
     publish("error", json!({"ename": ename, "evalue": evalue, "traceback": tb}));
-    json!({"status": "error", "execution_count": count, "ename": ename, "evalue": evalue, "traceback": tb, "tessera_cwd": start_cwd})
+    json!({"status": "error", "execution_count": count, "ename": ename, "evalue": evalue, "traceback": tb, "tessera_cwd": start_cwd, "tessera_cwd_after": end_cwd})
 }
 
 fn complete(py: Python<'_>, ns: &Bound<'_, PyDict>, msg: &Msg) -> Value {

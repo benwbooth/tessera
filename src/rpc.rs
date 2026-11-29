@@ -295,7 +295,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
             if crate::shellk::has(&key) {
                 json!(crate::shellk::sync(&key, pid(), &s("cwd")))
             } else if crate::replk::has(&key) {
-                json!(true)
+                json!(crate::replk::sync(&key, pid(), &s("cwd")))
             } else {
                 json!(crate::jupyter::sync(&key, pid(), &s("cwd")))
             }

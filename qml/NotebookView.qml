@@ -124,7 +124,7 @@ FocusScope {
         if (n !== "" && n !== kernelName) setKernel(n)
     }
     onKernelsChanged: takeDefault()
-    onViewChanged: takeDefault()
+    onViewChanged: { kernelDir = ""; takeDefault() }
     Timer { interval: 2000; repeat: true; running: nb.visible && nb.controller !== null && nb.kernels.length === 0; onTriggered: nb.listKernels() }
     property string kernelState: ""     // "", starting, idle, busy, dead
     property string kernelMessage: ""
@@ -315,10 +315,12 @@ FocusScope {
                 cells.setProperty(i, "failed", e.status !== "ok" || (e.exit || 0) !== 0)
                 if (e.exit) cells.setProperty(i, "status", e.exit)
                 if (e.cwd) cells.setProperty(i, "cwd", e.cwd)
-                // (A shell's kernel: its folder and exports go back to the
-                // pane's shell, so the next shell carries on from there.)
-                const L = cells.get(i).lang
-                if (L !== "" && ["bash", "zsh", "xonsh", "powershell", "sh"].indexOf(L) >= 0) controller.jupyterExport(langKey(L), shellPid)
+                if (e.cwd_after) {
+                    cells.setProperty(i, "cwdAfter", e.cwd_after)
+                    if (path === "") kernelDir = e.cwd_after
+                }
+                // The backend reads and hands back directory changes before
+                // sending done, including while no window is attached.
                 // (Stopped at an error: the cells waiting after it don't run.)
                 if (e.status === "error") for (let j = 0; j < cells.count; ++j) if (cells.get(j).running && cells.get(j).tid <= 0 && cells.get(j).job <= 0 && cells.get(j).started > cells.get(i).started) cells.setProperty(j, "running", false)
                 touch()
@@ -462,7 +464,7 @@ FocusScope {
     function newCell(type, source) {
         return { cid: "c" + (nextId++) + "-" + Math.random().toString(36).slice(2, 8), nbid: Math.random().toString(36).slice(2, 10),
                  type: type, source: source || "", tid: 0, mine: false, outputs: "[]", count: -1, running: false, failed: false,
-                 started: 0, ended: 0, cwd: "", status: 0, tkind: "", tsize: 0,
+                 started: 0, ended: 0, cwd: "", cwdAfter: "", status: 0, tkind: "", tsize: 0,
                  editing: false, meta: "{}", clearPending: false, hideOutput: false, lang: "", ranIn: "", viewPath: "", viewLang: "", execs: "[]", job: 0, jobAt: 0, jobTty: false, bgHidden: false }
     }
     function insertCell(at, type, edit) {
@@ -614,6 +616,7 @@ FocusScope {
         cells.setProperty(i, "outputs", "[]")
         cells.setProperty(i, "count", -1)
         cells.setProperty(i, "ended", 0)
+        cells.setProperty(i, "cwdAfter", "")
         cells.setProperty(i, "editing", true)
         touch()
     }
@@ -717,7 +720,9 @@ FocusScope {
         }
     }
     // The shell's folder now (kernels follow it, and its environment).
-    readonly property string shellDir: { const p = view ? view.pwd : ""; let x = (p || "").replace(/^file:\/\/[^/]*/, ""); try { x = decodeURIComponent(x) } catch (e) {} return x !== "" ? x : folder }
+    // A kernel can move before the pane's next prompt applies its handoff.
+    property string kernelDir: ""
+    readonly property string shellDir: { const p = view ? view.pwd : ""; let x = (p || "").replace(/^file:\/\/[^/]*/, ""); try { x = decodeURIComponent(x) } catch (e) {} return kernelDir || (x !== "" ? x : folder) }
     function execute(cid) {
         const i = indexOf(cid)
         if (i < 0) return
@@ -1734,7 +1739,9 @@ FocusScope {
     }
     Connections {
         target: nb.view
+        function onPwdChanged() { if (nb.view && nb.localPath(nb.view.pwd) === nb.kernelDir) nb.kernelDir = "" }
         function onCellsChanged(id, done) {
+            if (done && id > 0 && !nb.ttyRun) nb.kernelDir = ""
             // (0: the terminal's kept cells came back after a restart.)
             // (The kept notebook first, then the terminal's cells.)
             if (id === 0 && nb.path === "" && !nb.storeFound) { nb.loadStore(() => { nb.termRev++; nb.syncTerm() }); return }
@@ -2047,6 +2054,7 @@ FocusScope {
     // shell's own if it's the last; cd's options, ~user and CDPATH included.)
     function cwdAfter(cid) {
         const i = indexOf(cid)
+        if (i >= 0 && cells.get(i).cwdAfter) return localPath(cells.get(i).cwdAfter)
         for (let j = i + 1; j >= 1 && j < cells.count; ++j) { const c = cells.get(j); if (c.cwd) return localPath(c.cwd) }
         return shellDir
     }
@@ -2111,6 +2119,7 @@ FocusScope {
             x.meta = JSON.stringify(m)
             if (keepTids && tm.tid > 0) { x.tid = tm.tid; x.mine = !!tm.mine; if (tm.cid) x.cid = tm.cid }
             if (tm.cwd) x.cwd = tm.cwd
+            if (tm.cwd_after) x.cwdAfter = tm.cwd_after
             if (!(tm.tid > 0) && tm.started > 1) { x.started = tm.started; x.ended = tm.started + (tm.duration_ms || 0); x.failed = !!tm.failed }
             if (keepTids && !(tm.tid > 0) && tm.cid) { x.cid = tm.cid; if (tm.running) { x.running = true; x.ended = 0 } }
             if (keepTids && tm.job > 0) { x.job = tm.job; x.jobAt = tm.job_at || 0; x.jobTty = !!tm.job_tty; x.bgHidden = !!tm.bg_hidden }
@@ -2375,7 +2384,7 @@ FocusScope {
                 } else {
                     try { outs = JSON.parse(c.outputs) } catch (e) {}
                     // (Where, when and how it ran, kept with it.)
-                    if (c.started > 1) meta.tessera = Object.assign({}, meta.tessera || {}, { cwd: c.cwd, started: c.started, duration_ms: Math.max(0, c.ended - c.started), failed: !!c.failed })
+                    if (c.started > 1) meta.tessera = Object.assign({}, meta.tessera || {}, { cwd: c.cwd, cwd_after: c.cwdAfter, started: c.started, duration_ms: Math.max(0, c.ended - c.started), failed: !!c.failed })
                     // (Kept with the pane: its id, for the kernel's output that
                     // comes after a restart, and whether it was still running.)
                     if (kept) meta.tessera = Object.assign({}, meta.tessera || {}, { cid: c.cid, running: !!c.running })

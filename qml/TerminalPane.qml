@@ -102,6 +102,8 @@ Item {
     property real prefH: -1
     property string job: ""            // the program running in it (empty at a prompt)
     property string procCwd: ""        // its folder, read from the process
+    // A notebook kernel's handoff is current before the shell's next prompt.
+    readonly property string effectiveCwd: notebook.path === "" && notebook.kernelDir !== "" ? notebook.kernelDir : term.pwd || procCwd
     property string shellName: ""      // the shell at the prompt
     property int zoomPercent: 100
     // The input editor (ComposeBox) and what it needs from the window.
@@ -302,7 +304,7 @@ Item {
             anchors.leftMargin: 8
             anchors.rightMargin: 8
             verticalAlignment: Text.AlignVCenter
-            text: term.title || (term.pwd ? term.pwd : pane.profileName)
+            text: pane.effectiveCwd || term.title || pane.profileName
             color: pane.focused ? Theme.text : Theme.textDim
             elide: Text.ElideMiddle
             font.pixelSize: 11
@@ -396,7 +398,7 @@ Item {
         // completions, colors and checks, and what's typed goes to it.)
         autoLang: forNotebook ? notebook.language : pane.replLang !== "" ? pane.replLang : pane.shellName === "tessh" ? "tessh" : "bash"
         themeData: { try { return JSON.parse(pane.themeJson) } catch (e) { return {} } }
-        cwd: term.pwd !== "" ? term.pwd : pane.procCwd
+        cwd: pane.effectiveCwd
         showPrompt: pane.editorPrompt
         aiInline: pane.aiSettings.inline !== false
         aiCheck: pane.aiSettings.check !== false
@@ -504,7 +506,7 @@ Item {
         anchors.right: termHome.right
         anchors.margins: 14
         text: pane.badge
-            .replace("{title}", term.title).replace("{cwd}", term.pwd)
+            .replace("{title}", term.title).replace("{cwd}", pane.effectiveCwd)
             .replace("{profile}", pane.profileName)
         color: Theme.fg
         opacity: 0.18
@@ -778,7 +780,7 @@ Item {
             // (Another host's shell: the files go there first, into its
             // folder, and their paths there are what's typed.)
             if (pane.sshHost !== "") {
-                const dir = term.pwd !== "" ? term.pwd.replace(/^file:\/\/[^/]*/, "") : pane.procCwd
+                const dir = pane.effectiveCwd.replace(/^file:\/\/[^/]*/, "")
                 pane.controller.uploadFiles("drop-" + term.sessionId, pane.sshHost, dir, JSON.stringify(local))
                 return
             }

@@ -210,3 +210,91 @@ fn host_info_and_missing_nix() {
     assert!(info["no_nix"].as_str().unwrap().contains("install.determinate.systems"));
     assert!(info["state_dir"].as_str().unwrap().starts_with(d.dir.to_str().unwrap()));
 }
+
+/// Every backend must report the directory before handing control back,
+/// without a window asking it to export. Nix fetches missing runtimes.
+/// CWD_KERNELS=tessh,tessera-sh-sh,... limits the matrix for development.
+#[test]
+#[ignore]
+fn kernels_report_directory_on_handoff() {
+    let d = Daemon::start("cwd");
+    // Keep the daemon alive while Nix fetches a runtime; none of the kernels
+    // below is attached to this subscriber.
+    let mut keepalive = d.conn();
+    write_frame(&mut keepalive, T_SUBSCRIBE, b"").unwrap();
+    assert_eq!(read_frame(&mut keepalive).unwrap().0, T_SUBSCRIBED);
+    let dest = d.dir.join("src with 'quotes' and ü");
+    std::fs::create_dir(&dest).unwrap();
+    let path = dest.to_str().unwrap();
+    let q = serde_json::to_string(path).unwrap();
+    let shell_q = format!("'{}'", path.replace('\'', "'\\''"));
+    let cases = [
+        ("tessera-sh-sh", format!("cd {shell_q}"), "pwd".to_string()),
+        ("tessera-sh-nu", format!("cd {q}"), "print $env.PWD".to_string()),
+        ("tessera-sh-tcsh", format!("cd {shell_q}"), "pwd".to_string()),
+        ("tessera-sh-elvish", format!("cd '{}'", path.replace('\'', "''")), "echo $pwd".to_string()),
+        ("tessh", format!("cd {shell_q}"), "import os\nprint (os.getcwd)".to_string()),
+        ("tessera-nix-python", format!("import os; os.chdir({q})"), "import os; print(os.getcwd())".to_string()),
+        ("tessera-r", format!("setwd({q})"), "cat(getwd())".to_string()),
+        ("tessera-ruby", format!("Dir.chdir({q})"), "puts Dir.pwd".to_string()),
+        ("tessera-repl-perl", format!("chdir({q}) or die $!;"), "use Cwd; use Encode; print decode('UTF-8', getcwd());".to_string()),
+        ("tessera-repl-tcl", format!("cd {{{path}}}"), "puts [pwd]".to_string()),
+        ("tessera-repl-php", format!("chdir({q});"), "echo getcwd();".to_string()),
+        ("tessera-repl-racket", format!("(current-directory {q})"), "(display (current-directory))".to_string()),
+        ("tessera-repl-sql", format!(".cd {q}"), ".shell pwd".to_string()),
+    ];
+    let only = std::env::var("CWD_KERNELS").unwrap_or_default();
+    let pid = 4_000_000_000u32;
+    let envdir = d.dir.join("tessera-env");
+    std::fs::create_dir_all(&envdir).unwrap();
+    let env: Vec<u8> = std::env::vars().flat_map(|(k, v)| format!("{k}={v}\0").into_bytes()).collect();
+    std::fs::write(envdir.join(pid.to_string()), env).unwrap();
+    for (spec, change, query) in cases {
+        if !only.is_empty() && !only.split(',').any(|s| s == spec) { continue; }
+        for suffix in ["apply", "cwd"] { let _ = std::fs::remove_file(envdir.join(format!("{pid}.{suffix}"))); }
+        d.rpc("kernel.start", json!({"key": spec, "spec": spec, "cwd": d.dir, "pid": pid}));
+        let mut events = Vec::<Value>::new();
+        let mut poll = |cell: Option<&str>| {
+            wait_for(spec, 300, || {
+                let a = d.rpc("kernel.attach", json!({"key": spec, "sub": 0}));
+                events.extend(a["events"].as_array().unwrap().iter().map(|v| v["event"].clone()).filter(|e| e["type"] != "exec"));
+                assert!(!events.iter().any(|e| e["state"] == "dead"), "{spec}: {events:?}");
+                events.iter().any(|e| match cell {
+                    Some(c) => e["type"] == "done" && e["cell"] == c,
+                    None => e["type"] == "status" && e["state"] == "idle",
+                })
+            });
+        };
+        poll(None);
+        d.rpc("kernel.sync", json!({"key": spec, "pid": pid, "cwd": d.dir}));
+        assert_eq!(d.rpc("kernel.execute", json!({"key": spec, "cell": "cd", "code": change})), true);
+        // Queue the next cell immediately. Its sync still carries the pane's
+        // old directory: the completed handoff must win over that stale UI.
+        d.rpc("kernel.sync", json!({"key": spec, "pid": pid, "cwd": d.dir}));
+        assert_eq!(d.rpc("kernel.execute", json!({"key": spec, "cell": "pwd", "code": query})), true);
+        poll(Some("pwd"));
+        let cd = events.iter().find(|e| e["type"] == "done" && e["cell"] == "cd").unwrap();
+        let pwd = events.iter().find(|e| e["type"] == "done" && e["cell"] == "pwd").unwrap();
+        assert_eq!(cd["status"], "ok", "{spec}: {events:?}");
+        assert_eq!(Path::new(cd["cwd_after"].as_str().unwrap()), dest, "{spec}: {events:?}");
+        assert_eq!(Path::new(pwd["cwd"].as_str().unwrap()), dest, "{spec}: {events:?}");
+        assert_eq!(Path::new(pwd["cwd_after"].as_str().unwrap()), dest, "{spec}: {events:?}");
+        let output: String = events.iter().filter(|e| e["type"] == "output" && e["cell"] == "pwd").filter_map(|e| e["output"]["text"].as_str()).collect();
+        assert!(output.contains(path), "{spec}: directory reported by the language disagrees: {output:?}");
+        assert_eq!(Path::new(&std::fs::read_to_string(envdir.join(format!("{pid}.cwd"))).unwrap()), dest, "{spec}");
+        // Another kernel (or the pane) hands back a different directory.
+        // The same kernel must accept it without losing its session.
+        std::fs::write(envdir.join(format!("{pid}.cwd")), d.dir.to_str().unwrap()).unwrap();
+        d.rpc("kernel.sync", json!({"key": spec, "pid": pid, "cwd": dest}));
+        assert_eq!(d.rpc("kernel.execute", json!({"key": spec, "cell": "back", "code": query})), true);
+        let mut back = None;
+        wait_for("the other kernel's directory", 30, || {
+            let a = d.rpc("kernel.attach", json!({"key": spec, "sub": 0}));
+            back = a["events"].as_array().unwrap().iter().find(|v| v["event"]["cell"] == "back" && v["event"]["type"] == "done").map(|v| v["event"].clone());
+            back.is_some()
+        });
+        assert_eq!(Path::new(back.unwrap()["cwd_after"].as_str().unwrap()), d.dir, "{spec}: didn't accept another kernel's directory");
+        eprintln!("{spec}: directory reported and handed back before next cell");
+        d.rpc("kernel.stop", json!({"key": spec}));
+    }
+}

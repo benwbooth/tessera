@@ -242,7 +242,7 @@ ApplicationWindow {
                 // own titles differ, fish's shortens the path.)
                 : (win.settings.tab_titles_per_tab && titleView && titleView.title && !(lastPane && lastPane.editorOn) ? titleView.title
                    : launchTitle !== "" ? launchTitle
-                   : win.folderName(titleView && titleView.pwd ? titleView.pwd : (lastPane ? (lastPane.procCwd || lastPane.cwd) : ""))
+                   : win.folderName(lastPane ? (lastPane.effectiveCwd || lastPane.cwd) : (titleView ? titleView.pwd : ""))
                      || (lastPane && lastPane.shellName) || prof.name)
             PaneSplit {
                 id: rootSplit
@@ -423,7 +423,9 @@ ApplicationWindow {
     // Directory for a new session from `source`'s profile.
     function cwdFor(prof, sourceView) {
         if (prof.initial_dir_mode === "custom" && prof.directory !== "") return prof.directory
-        if (prof.initial_dir_mode === "recycle" && sourceView && sourceView.pwd) return sourceView.pwd
+        const source = sourceView ? paneOf(sourceView) : null
+        const dir = source ? source.effectiveCwd : sourceView ? sourceView.pwd : ""
+        if (prof.initial_dir_mode === "recycle" && dir !== "") return dir
         return ""
     }
 
@@ -956,7 +958,7 @@ ApplicationWindow {
 
     function serializeNode(n, withIds) {
         if (n.view !== undefined)
-            return { t: "pane", profile: n.profileName, cwd: n.view.pwd || n.view.cwd, cmd: n.commandOverride,
+            return { t: "pane", profile: n.profileName, cwd: n.effectiveCwd || n.view.cwd, cmd: n.commandOverride,
                      mode: n.viewMode, doc: n.docPath, id: withIds ? n.view.sessionId : "", host: n.sshHost, noInput: n.inputHidden ? true : undefined, w: n.width, h: n.height }
         const c = []
         for (let i = 0; i < n.count; ++i) c.push(serializeNode(n.itemAt(i), withIds))
@@ -1112,7 +1114,7 @@ ApplicationWindow {
         newTab({ doc: path, cwd: path.replace(/\/[^/]*$/, "") || undefined })
     }
     function newNotebook() {
-        const dir = (activeView && activeView.pwd) || controller.homeDir()
+        const dir = (activePane && activePane.effectiveCwd) || controller.homeDir()
         // (The first free name: each one read in the background, then the next.)
         const tryName = (n) => {
             const path = n === 1 ? dir + "/Untitled.ipynb" : dir + "/Untitled-" + n + ".ipynb"
@@ -1538,7 +1540,7 @@ ApplicationWindow {
         case "tab-color-none": if (tabs[currentTab]) tabs[currentTab].tabColor = "transparent"; break
         case "edit-session": case "edit-profiles": prefs.showProfile(activeProfile.name); break
         case "restart-session": if (v) confirmJobs([paneOf(v)], function() { v.restart() }); break
-        case "duplicate-session": if (v) newTab({ profile: activeProfile.name, cwd: v.pwd }); break
+        case "duplicate-session": if (v) newTab({ profile: activeProfile.name, cwd: paneOf(v) ? paneOf(v).effectiveCwd : v.pwd }); break
         case "reset": if (v) v.resetTerminal(); break
         case "log-start": if (v && !v.logging) logDialog.open(); break
         case "log-stop": if (v && v.logging) v.stopLogging(); break

@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -778,6 +778,10 @@ pub struct Kernel {
     started: Instant,
     /// The environment and folder it has (as started, then as synced).
     synced: Mutex<(HashMap<String, String>, String)>,
+    pane_pid: AtomicU32,
+    context: Mutex<(u32, String)>,
+    cells: Mutex<std::collections::VecDeque<(String, String, u32, String)>>,
+    executing: AtomicBool,
     /// A shell kernel's own environment and folder, as last looked at (just
     /// before a cell: what the cell changes is told from it), and whether a
     /// look is under way.
@@ -904,6 +908,10 @@ impl Kernel {
             seen: Arc::new(Mutex::new(None)),
             looking: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             synced: Mutex::new((shell_env.clone().map(|e| e.into_iter().collect()).unwrap_or_else(|| std::env::vars().collect()), cwd.to_string())),
+            pane_pid: AtomicU32::new(0),
+            context: Mutex::new((0, cwd.to_string())),
+            cells: Mutex::default(),
+            executing: AtomicBool::new(false),
         });
         // Connect (Nix may take minutes to fetch Python the first time), then
         // ask who it is; its reply means it's ready.
@@ -1136,8 +1144,12 @@ impl Kernel {
                         }
                         // (tessh: the last program's exit status, for the card.)
                         // (tessh: also the folder the cell started in.)
-                        sink(json!({"type": "done", "cell": what, "status": status, "count": c["execution_count"],
-                                    "exit": c["tessera_exit"].as_i64().unwrap_or(0), "cwd": c["tessera_cwd"].as_str().unwrap_or("")}));
+                        let done = json!({"type": "done", "cell": what, "status": status, "count": c["execution_count"],
+                                    "exit": c["tessera_exit"].as_i64().unwrap_or(0), "cwd": c["tessera_cwd"].as_str().unwrap_or(""),
+                                    "cwd_after": c["tessera_cwd_after"].as_str().unwrap_or("")});
+                        if !what.is_empty() {
+                            k.finish_cell(done);
+                        }
                     }
                     "complete_reply" => {
                         sink(json!({"type": "complete", "request": what, "matches": c["matches"],
@@ -1178,7 +1190,7 @@ impl Kernel {
     /// unanswered, it's woken by a connection of another (ipykernel picks
     /// up the waiting request then; the answers come back as usual), up to
     /// three times; still nothing, the cell's given up on.
-    fn wake_if_stuck(&self) {
+    fn wake_if_stuck(self: &Arc<Self>) {
         let idle_for = { if *self.state.lock().unwrap() == "idle" { self.state_at.lock().unwrap().elapsed() } else { Duration::ZERO } };
         if idle_for < Duration::from_secs(2) {
             return;
@@ -1215,14 +1227,15 @@ impl Kernel {
                 z.shutdown();
             }
         }
-        for (_, cell) in give_up {
+        for (id, cell) in give_up {
+            self.pending.lock().unwrap().remove(&id);
             (self.sink)(json!({"type": "output", "cell": cell, "output": {"output_type": "error", "ename": "No answer", "evalue": "", "traceback": ["The kernel never started this: run it again, or restart the kernel."]}}));
-            (self.sink)(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "exit": 0}));
+            self.finish_cell(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "exit": 0}));
         }
     }
 
-    pub fn execute(&self, cell: &str, code: &str) -> bool {
-        *self.running.lock().unwrap() = cell.to_string();
+    pub fn execute(self: &Arc<Self>, cell: &str, code: &str) -> bool {
+        if self.gone.load(Ordering::SeqCst) || self.shell.lock().unwrap().is_none() { return false; }
         // (import std; in C++: the library's all there already (the
         // preamble); an interpreter can't import modules.)
         let cleaned;
@@ -1232,13 +1245,103 @@ impl Kernel {
         } else {
             code
         };
-        self.send_execute(cell, code)
+        let (pid, cwd) = self.context.lock().unwrap().clone();
+        self.cells.lock().unwrap().push_back((cell.to_string(), code.to_string(), pid, cwd));
+        if !self.executing.swap(true, Ordering::SeqCst) { self.next_cell(); }
+        true
+    }
+
+    fn next_cell(self: &Arc<Self>) {
+        let queue = self.cells.lock().unwrap();
+        let Some((cell, code, pid, cwd)) = queue.front().cloned() else {
+            self.executing.store(false, Ordering::SeqCst);
+            return;
+        };
+        drop(queue);
+        self.pane_pid.store(pid, Ordering::SeqCst);
+        if let Some(env) = crate::prompt::shell_env(pid) {
+            let pending = std::fs::read_to_string(env_dir().join(format!("{pid}.cwd"))).ok().filter(|d| !d.is_empty());
+            self.sync(&env.into_iter().collect(), pending.as_deref().unwrap_or(&cwd));
+        }
+        if let Some(look) = look_at(self, "before") {
+            self.looking.store(true, Ordering::SeqCst);
+            let k = self.clone();
+            std::thread::spawn(move || {
+                if let Some(now) = look() { *k.seen.lock().unwrap() = Some(now); }
+                k.looking.store(false, Ordering::SeqCst);
+            });
+        } else {
+            let mut before = self.synced.lock().unwrap().clone();
+            let pwd = self.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default();
+            if !pwd.is_empty() { before.1 = pwd; }
+            *self.seen.lock().unwrap() = Some(before);
+        }
+        *self.running.lock().unwrap() = cell.clone();
+        if !self.send_execute(&cell, &code) {
+            self.finish_cell(json!({"type": "done", "cell": cell, "status": "error", "count": Value::Null, "exit": 0}));
+        }
     }
 
     /// Code run quietly (no output, no count): the sync below.
     pub fn execute_quiet(&self, code: &str) -> bool {
+        self.execute_quiet_id(code).is_some()
+    }
+
+    fn execute_quiet_id(&self, code: &str) -> Option<String> {
         // (Not "silent": xeus-cpp dies on that. Output for no cell is dropped.)
-        self.send_shell("execute_request", json!({"code": code, "silent": false, "store_history": false, "user_expressions": {}, "allow_stdin": false, "stop_on_error": false}), "")
+        self.send_shell_id("execute_request", json!({"code": code, "silent": false, "store_history": false, "user_expressions": {}, "allow_stdin": false, "stop_on_error": false}), "")
+    }
+
+    /// A cell hands control back only after its directory has been read and
+    /// handed to the pane. This belongs to the backend, even with no window.
+    fn finish_cell(self: &Arc<Self>, mut done: Value) {
+        let look = look_at(self, "after");
+        let k = self.clone();
+        std::thread::spawn(move || {
+            while k.looking.load(Ordering::SeqCst) && !k.gone.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let before = k.seen.lock().unwrap().clone().unwrap_or_else(|| k.synced.lock().unwrap().clone());
+            let after = look.and_then(|look| look());
+            let pwd = after.as_ref().map(|s| s.1.clone())
+                .filter(|s| !s.is_empty())
+                .or_else(|| done["cwd_after"].as_str().filter(|s| !s.is_empty()).map(str::to_string))
+                .unwrap_or_else(|| k.child.lock().unwrap().as_ref().map(|c| crate::procinfo::cwd(c.id())).unwrap_or_default());
+            let mut set = Vec::new();
+            let mut unset = Vec::new();
+            if exports_environment(&k.spec.language) {
+                if let Some((env, _)) = &after {
+                    set = env.iter().filter(|(a, b)| !SKIP_ENV.contains(&a.as_str()) && before.0.get(*a) != Some(b)).map(|(a, b)| (a.clone(), b.clone())).collect();
+                    unset = before.0.keys().filter(|a| !SKIP_ENV.contains(&a.as_str()) && !env.contains_key(*a)).cloned().collect();
+                }
+            }
+            let pid = k.pane_pid.load(Ordering::SeqCst);
+            let shared_pwd = k.synced.lock().unwrap().1.clone();
+            let cd = (!pwd.is_empty() && (pwd != before.1 || pwd != shared_pwd)).then(|| pwd.clone());
+            if pid > 0 {
+                let mut had = k.synced.lock().unwrap();
+                for (a, b) in &set { had.0.insert(a.clone(), b.clone()); }
+                for a in &unset { had.0.remove(a); }
+                if !pwd.is_empty() { had.1 = pwd.clone(); }
+            }
+            if let Some(after) = after { *k.seen.lock().unwrap() = Some(after); }
+            if pid > 0 && (!set.is_empty() || !unset.is_empty() || cd.is_some()) {
+                write_apply(pid, set, unset, cd);
+            }
+            if done["cwd"].as_str().unwrap_or("").is_empty() { done["cwd"] = json!(before.1); }
+            done["cwd_after"] = json!(pwd);
+            let failed = done["status"] != "ok";
+            (k.sink)(done);
+            let mut queue = k.cells.lock().unwrap();
+            queue.pop_front();
+            if failed {
+                for (cell, _, _, _) in queue.drain(..) {
+                    (k.sink)(json!({"type": "done", "cell": cell, "status": "aborted", "count": Value::Null}));
+                }
+            }
+            drop(queue);
+            k.next_cell();
+        });
     }
 
     /// The shell's environment and folder (now) into the kernel, as its
@@ -1523,6 +1626,9 @@ fn sync_code(language: &str, set: &[(&String, &String)], unset: &[&String], cd: 
                 out.push(format!("cd({});", m(d)));
             }
         }
+        "gnuplot" => {
+            if let Some(d) = cd { out.push(format!("cd {}", js(d))); }
+        }
         _ => return None,
     }
     Some(out.join("\n"))
@@ -1569,34 +1675,82 @@ pub fn input(key: &str, value: &str) -> bool {
     get(key).is_some_and(|k| k.input_reply(value))
 }
 
-/// Bring a kernel up to the shell's environment and folder (before a run).
-/// (A folder handed to the shell by another kernel, not applied there yet,
-/// counts as the shell's.) A shell's kernel is then looked at, so what the
-/// cell changes can go back (export_to_shell).
+/// Remember the pane for the next cell. Its latest environment and pending
+/// directory handoff are read when that cell actually starts, after earlier
+/// cells have finished reporting their changes.
 pub fn sync(key: &str, pid: u32, cwd: &str) -> bool {
     let Some(k) = get(key) else { return false };
-    let Some(env) = crate::prompt::shell_env(pid) else { return false };
-    let pending = std::fs::read_to_string(env_dir().join(format!("{pid}.cwd"))).ok().filter(|d| !d.is_empty());
-    let sent = k.sync(&env.into_iter().collect(), pending.as_deref().unwrap_or(cwd));
-    if let Some(look) = look_at(&k, "before") {
-        let (seen, looking) = (k.seen.clone(), k.looking.clone());
-        looking.store(true, Ordering::SeqCst);
-        std::thread::spawn(move || {
-            if let Some(now) = look() {
-                *seen.lock().unwrap() = Some(now);
-            }
-            looking.store(false, Ordering::SeqCst);
-        });
-    }
-    sent
+    *k.context.lock().unwrap() = (pid, cwd.to_string());
+    true
 }
 
 fn env_dir() -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| "/tmp".into()).join("tessera-env")
 }
 
+pub(crate) fn pending_cwd(pid: u32) -> Option<String> {
+    std::fs::read_to_string(env_dir().join(format!("{pid}.cwd"))).ok().filter(|d| !d.is_empty())
+}
+
+pub(crate) fn directory_change_code(language: &str, cwd: &str) -> Option<String> {
+    let q = serde_json::to_string(cwd).ok()?;
+    let single = format!("'{}'", cwd.replace('\\', "\\\\").replace('\'', "\\'"));
+    Some(match language {
+        "perl" => format!("chdir({single}) or die $!;"),
+        "php" => format!("if (!chdir({single})) throw new \\RuntimeException('Could not change directory');"),
+        "elixir" => format!("File.cd!({q})"),
+        "erlang" => format!("ok = file:set_cwd({q})."),
+        "tcl" => format!("cd [encoding convertfrom utf-8 [binary decode base64 {}]]", {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.encode(cwd)
+        }),
+        "racket" => format!("(current-directory {q})"),
+        "common-lisp" => format!("(setf *default-pathname-defaults* (pathname {})) (sb-posix:chdir {q})", serde_json::to_string(&format!("{}/", cwd.trim_end_matches('/'))).ok()?),
+        "janet" => format!("(os/cd {q})"),
+        "prolog" => format!("?- working_directory(_, {q})."),
+        "elisp" => format!("(setq default-directory (file-name-as-directory {q}))"),
+        "sql" => format!(".cd {q}"),
+        "ocaml" => format!("Sys.chdir {q};;"),
+        "sml" => format!("OS.FileSys.chDir {q};"),
+        "fsharp" => format!("System.IO.Directory.SetCurrentDirectory({q});;"),
+        _ => return sync_code(language, &[], &[], Some(cwd)),
+    })
+}
+
 fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+fn exports_environment(language: &str) -> bool {
+    matches!(language.to_ascii_lowercase().as_str(), "tessh" | "bash" | "zsh" | "sh" | "xonsh" | "powershell")
+}
+
+/// Ask the runtime itself: wrappers (bash_kernel, Octave, evcxr, etc.) can
+/// have a different directory from the language process they supervise.
+pub(crate) fn cwd_probe_code(language: &str, file: &str) -> Option<String> {
+    let q = serde_json::to_string(file).ok()?;
+    Some(match language.to_ascii_lowercase().as_str() {
+        "python" | "xonsh" => format!("import os as _tessera_os\nwith open({q}, 'w') as _tessera_f: _tessera_f.write(_tessera_os.getcwd())\ndel _tessera_f, _tessera_os"),
+        "r" => format!("writeChar(getwd(), {q}, eos = NULL); invisible(NULL)"),
+        "julia" => format!("write({}, pwd()); nothing", q.replace('$', "\\$")),
+        "ruby" => format!("File.write({}, Dir.pwd); nil", q.replace('#', "\\#")),
+        "typescript" | "javascript" => format!("{{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync({q}, p); else require('fs').writeFileSync({q}, p); }}"),
+        "rust" => format!("std::fs::write({q}, std::env::current_dir().unwrap().to_string_lossy().as_bytes()).unwrap();"),
+        "go" => format!("import \"os\"\n{{ p, _ := os.Getwd(); os.WriteFile({q}, []byte(p), 0600) }}"),
+        "haskell" => format!("import qualified System.Directory as TesseraDir\nTesseraDir.getCurrentDirectory >>= writeFile {}", hs_str(file)),
+        "c" | "c++" | "cpp" => format!("#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{{ char *p = getcwd(NULL, 0); FILE *f = fopen({}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }}", c_str(file)),
+        "octave" | "matlab" => format!("__tessera_f = fopen('{}', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;", file.replace('\'', "''")),
+        "lua" => format!("do local p = io.popen('pwd'); local f = assert(io.open({q}, 'w')); f:write(p:read('*l')); f:close(); p:close() end"),
+        "kotlin" => format!("java.io.File({q}).writeText(java.nio.file.Paths.get(\"\").toAbsolutePath().toString())"),
+        "scala" => format!("java.nio.file.Files.write(java.nio.file.Paths.get({q}), java.nio.file.Paths.get(\"\").toAbsolutePath.toString.getBytes(\"UTF-8\"))"),
+        "gnuplot" => format!("system {}", serde_json::to_string(&format!("{} > {}", if cfg!(windows) { "cd" } else { "pwd" }, sh_quote(file))).ok()?),
+        "sql" => format!(".shell {} > {}", if cfg!(windows) { "cd" } else { "pwd" }, sh_quote(file)),
+        "ocaml" => format!("let () = let f = open_out {q} in output_string f (Sys.getcwd ()); close_out f;;"),
+        "sml" => format!("val _ = let val f = TextIO.openOut {q} in TextIO.output(f, OS.FileSys.getDir()); TextIO.closeOut f end;"),
+        "fsharp" => format!("System.IO.File.WriteAllText({q}, System.IO.Directory.GetCurrentDirectory());;"),
+        "java" => format!("{{ java.nio.file.Files.writeString(java.nio.file.Path.of({q}), java.nio.file.Path.of(\"\").toAbsolutePath().toString()); }}"),
+        _ => return None,
+    })
 }
 
 /// Ask a shell's kernel for its exported environment and folder (queued
@@ -1619,17 +1773,21 @@ fn look_at(k: &Arc<Kernel>, what: &str) -> Option<Box<dyn FnOnce() -> Option<(Ha
         "powershell" => format!(
             "[IO.File]::WriteAllText({e:?}, ((Get-ChildItem env: | ForEach-Object {{ \"$($_.Name)=$($_.Value)`0\" }}) -join ''))\n[IO.File]::WriteAllText({w:?}, (Get-Location).Path)"
         ),
-        _ => return None,
+        _ => {
+            let code = cwd_probe_code(&k.spec.language, &w)?;
+            // Only shells export environment changes. Other runtimes report
+            // their directory without leaking language-local environment edits.
+            let _ = std::fs::write(&envf, []);
+            code
+        }
     };
-    if !k.execute_quiet(&code) {
-        return None;
-    }
+    let request = k.execute_quiet_id(&code)?;
+    let k = k.clone();
     Some(Box::new(move || {
         let start = std::time::Instant::now();
-        while !pwdf.exists() && start.elapsed() < Duration::from_secs(20) {
-            std::thread::sleep(Duration::from_millis(50));
+        while !k.answered.lock().unwrap().contains(&request) && !k.gone.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(50));
         let got = (std::fs::read(&envf), std::fs::read_to_string(&pwdf));
         let _ = std::fs::remove_file(&envf);
         let _ = std::fs::remove_file(&pwdf);
@@ -1642,7 +1800,7 @@ fn look_at(k: &Arc<Kernel>, what: &str) -> Option<Box<dyn FnOnce() -> Option<(Ha
                 Some((a.to_string(), b.to_string()))
             })
             .collect();
-        Some((env, pwd))
+        Some((env, pwd.trim_end_matches(['\r', '\n']).to_string()))
     }))
 }
 
@@ -2182,20 +2340,17 @@ mod tests {
         let env: Vec<u8> = std::env::vars().flat_map(|(a, b)| format!("{a}={b}\0").into_bytes()).collect();
         let _ = std::fs::write(super::env_dir().join(pid.to_string()), env);
         super::sync("test-hand", pid, "/");
-        assert!(k.execute("c1", "cd /tmp && export TESSERA_T1='a b' && unset TESSERA_T0"));
+        assert!(k.execute("c1", "cd /tmp && export TESSERA_T1='a b' && unset TESSERA_T0 && false"));
         loop {
-            if rx.recv_timeout(Duration::from_secs(60)).expect("event")["type"] == "done" {
+            let event = rx.recv_timeout(Duration::from_secs(60)).expect("event");
+            if event["type"] == "done" {
+                assert_eq!(event["status"], "error");
+                assert_eq!(event["cwd_after"], "/tmp");
                 break;
             }
         }
         let apply = super::env_dir().join(format!("{pid}.apply"));
-        let _ = std::fs::remove_file(&apply);
-        super::export_to_shell("test-hand", pid);
-        let start = std::time::Instant::now();
-        while !apply.exists() && start.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        std::thread::sleep(Duration::from_millis(300));
+        // The handoff is complete before done, without a frontend export.
         let text = std::fs::read_to_string(&apply).unwrap_or_default();
         let _ = std::fs::remove_file(&apply);
         let _ = std::fs::remove_file(super::env_dir().join(format!("{pid}.cwd")));

@@ -23,6 +23,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 pub type Sink = crate::jupyter::Sink;
@@ -219,6 +220,7 @@ fn read_env(path: &Path) -> Option<HashMap<String, String>> {
 struct Run {
     /// "" for one of Tessera's own (the environment brought in).
     cell: String,
+    code: String,
 }
 
 pub struct Kernel {
@@ -230,6 +232,7 @@ pub struct Kernel {
     /// The pipe the loop reads (opened once it's up).
     feed: Mutex<Option<std::fs::File>>,
     runs: Mutex<VecDeque<Run>>,
+    executing: AtomicBool,
     /// Its environment and folder after the last run.
     state: Mutex<(HashMap<String, String>, String)>,
     /// What the pane's shell had when last brought in (to send only changes).
@@ -284,6 +287,7 @@ pub fn start(key: &str, spec: &str, cwd: &str, pid: u32, sink: Sink) {
             child: Mutex::new(None),
             feed: Mutex::new(None),
             runs: Mutex::new(VecDeque::new()),
+            executing: AtomicBool::new(false),
             state: Mutex::new((env.clone(), cwd.clone())),
             given: Mutex::new((env, cwd.clone())),
             pane_pid: Mutex::new(pid),
@@ -418,7 +422,7 @@ impl Kernel {
     }
 
     /// A run ended: its status, and what it changed back to the pane's shell.
-    fn finished(&self, status: i64) {
+    fn finished(self: &Arc<Self>, status: i64) {
         let run = self.runs.lock().unwrap().pop_front();
         let after = (read_env(&self.dir.join("env")), std::fs::read_to_string(self.dir.join("pwd")).ok());
         let (was_env, was_pwd) = self.state.lock().unwrap().clone();
@@ -452,6 +456,7 @@ impl Kernel {
         }
         let Some(run) = run else { return };
         if run.cell.is_empty() {
+            self.dispatch();
             return;
         }
         let n = {
@@ -463,47 +468,72 @@ impl Kernel {
             *self.busy.lock().unwrap() = "idle".into();
         }
         // (cwd: the folder it ran in.)
-        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": was_pwd}));
+        let pwd = self.state.lock().unwrap().1.clone();
+        (self.sink)(json!({"type": "done", "cell": run.cell, "status": if status == 0 { "ok" } else { "error" }, "exit": status, "count": n, "cwd": was_pwd, "cwd_after": pwd}));
         if self.runs.lock().unwrap().is_empty() {
             (self.sink)(json!({"type": "status", "state": "idle"}));
         }
+        self.dispatch();
     }
 
     fn send(self: &Arc<Self>, cell: &str, code: &str) -> bool {
+        self.runs.lock().unwrap().push_back(Run { cell: cell.to_string(), code: code.to_string() });
+        if !self.executing.swap(true, Ordering::SeqCst) { self.dispatch(); }
+        true
+    }
+
+    fn dispatch(self: &Arc<Self>) {
+        let runs = self.runs.lock().unwrap();
+        let Some(run) = runs.front() else {
+            self.executing.store(false, Ordering::SeqCst);
+            return;
+        };
+        let code = run.code.clone();
+        drop(runs);
         if stateless(&self.shell) {
-            return self.run_afresh(cell, code);
+            self.run_afresh(&code);
+            return;
         }
-        self.runs.lock().unwrap().push_back(Run { cell: cell.to_string() });
         let line = base64::engine::general_purpose::STANDARD.encode(code.as_bytes());
         let ok = self.feed.lock().unwrap().as_mut().is_some_and(|f| writeln!(f, "{line}").and_then(|_| f.flush()).is_ok());
         if !ok {
-            self.runs.lock().unwrap().pop_back();
+            self.finished(127);
         }
-        ok
     }
 
     /// nushell, elvish, tcsh: each run its own process, in the environment
     /// and folder the last one left (nushell's written back by it).
-    fn run_afresh(self: &Arc<Self>, cell: &str, code: &str) -> bool {
+    fn run_afresh(self: &Arc<Self>, code: &str) {
         let k = self.clone();
-        let (cell, code) = (cell.to_string(), code.to_string());
-        self.runs.lock().unwrap().push_back(Run { cell: cell.clone() });
+        let code = code.to_string();
         std::thread::spawn(move || {
             let (env, cwd) = k.state.lock().unwrap().clone();
             let d = k.dir.to_string_lossy().to_string();
             let script = match k.shell.as_str() {
-                // (Not in a try: a block's environment doesn't outlive it. An
-                // error stops it before the write-back, and nothing changes.)
+                // do --env retains directory changes even when the cell
+                // fails; capture its status before the snapshot runs env.
                 "nu" => format!(
-                    "{code}\n^env -0 | save -f {e}\n$env.PWD | save -f {w}\nprint -n $\"\\e]7777;tessera-done;($env.LAST_EXIT_CODE? | default 0)\\a\"",
-                    e = format!("'{d}/env'"),
-                    w = format!("'{d}/pwd'")
+                    "$env._TESSERA_CELL_STATUS = 0\ntry {{ do --env --capture-errors {{\n{code}\n}} }} catch {{|e| print -e $e.msg; $env._TESSERA_CELL_STATUS = ($e.exit_code? | default 1) }}\nlet __tessera_status = $env._TESSERA_CELL_STATUS\nhide-env _TESSERA_CELL_STATUS\n^env -0 | save -f {e}\n$env.PWD | save -f {w}\nprint -n $\"\\e]7777;tessera-done;($__tessera_status)\\a\"",
+                    e = serde_json::to_string(&format!("{d}/env")).unwrap(),
+                    w = serde_json::to_string(&format!("{d}/pwd")).unwrap()
                 ),
+                "tcsh" => format!(
+                    "{code}\nset __tessera_status = $status\nenv -0 > {e}\nprintf '%s' \"$cwd\" > {w}\nprintf '\\033]7777;tessera-done;%s\\007' \"$__tessera_status\"",
+                    e = q(&format!("{d}/env")), w = q(&format!("{d}/pwd"))
+                ),
+                "elvish" => {
+                    let eq = |s: &str| format!("'{}'", s.replace('\'', "''"));
+                    format!(
+                        "var __tessera_status = 0\ntry {{\n{code}\n}} catch err {{ set __tessera_status = 1; echo $err >&2 }}\ne:env -0 > {e}\ne:printf '%s' $pwd > {w}\ne:printf '\\033]7777;tessera-done;%s\\007' $__tessera_status",
+                        e = eq(&format!("{d}/env")), w = eq(&format!("{d}/pwd")))
+                }
                 _ => code.clone(),
             };
             let mut cmd = Command::new(&k.prog);
             if k.shell == "nu" {
                 cmd.args(["--no-config-file", "-c", &script]);
+            } else if k.shell == "tcsh" {
+                cmd.args(["-f", "-c", &script]);
             } else {
                 cmd.args(["-c", &script]);
             }
@@ -537,7 +567,6 @@ impl Kernel {
                 }
             }
         });
-        true
     }
 
     /// The pane's shell's environment and folder, what changed since last time.
@@ -702,6 +731,34 @@ mod tests {
         let r = run_in("bash", &["x=41; cd /tmp", "echo $((x+1)) $PWD", "false"]);
         assert_eq!(r[1].0, "42 /tmp", "{r:?}");
         assert_eq!(r[2].1, 1);
+    }
+
+    #[test]
+    fn queued_cells_report_their_own_directories() {
+        let (tx, rx) = std::sync::mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let sink: Sink = Arc::new(move |v| { let _ = tx.lock().unwrap().send(v); });
+        let key = "test-queued-directories";
+        start(key, "tessera-sh-sh", "/", 0, sink);
+        loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+            assert!(v["state"] != "dead", "{v}");
+            if v["state"] == "idle" { break; }
+        }
+        for (cell, code) in [("a", "cd /tmp"), ("b", "cd /"), ("c", "false")] {
+            assert!(execute(key, cell, code));
+        }
+        let mut done = Vec::new();
+        while done.len() < 3 {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+            if v["type"] == "done" { done.push(v); }
+        }
+        stop(key);
+        for (v, (before, after)) in done.iter().zip([("/", "/tmp"), ("/tmp", "/"), ("/", "/")]) {
+            assert_eq!(v["cwd"], before, "{done:?}");
+            assert_eq!(v["cwd_after"], after, "{done:?}");
+        }
+        assert_eq!(done[2]["exit"], 1);
     }
 
     /// The other shells (fetched with Nix when missing): --ignored.

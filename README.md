@@ -91,6 +91,13 @@ fish is there in zsh next. Each card remembers what ran it. The notebook
 bar's kernel picker sets the default for written cells, and **Kernels** lists
 the running ones with Restart and Stop.
 
+When a cell finishes, its backend checks the runtime's current folder and
+reports it to Tessera before starting the next queued cell. Directory changes
+such as `cd src`, Python's `os.chdir(...)`, and R's `setwd(...)` therefore carry
+over to later cells and other kernels. A `cd` card keeps the folder it reached,
+even after another cell moves elsewhere. This handoff also runs while the
+notebook window is detached.
+
 **Writing cells.** + Code and + Markdown add cells to write and run; Enter
 runs and moves on, Ctrl+Enter runs, Alt+Enter runs and adds one below. The
 kernel's completion, `input()` prompts, plots and tracebacks show in the card.
