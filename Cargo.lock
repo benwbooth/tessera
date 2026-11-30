@@ -3817,7 +3817,7 @@ dependencies = [
 
 [[package]]
 name = "tessera"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "base64",
@@ -3876,7 +3876,7 @@ dependencies = [
 
 [[package]]
 name = "tesserad"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "base64",
