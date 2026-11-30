@@ -665,6 +665,7 @@ const SIGNALS: &[(&str, i32)] = &[
     ("PIPE", libc::SIGPIPE),
     ("ALRM", libc::SIGALRM),
     ("TERM", libc::SIGTERM),
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     ("STKFLT", libc::SIGSTKFLT),
     ("CHLD", libc::SIGCHLD),
     ("CONT", libc::SIGCONT),
@@ -679,7 +680,13 @@ const SIGNALS: &[(&str, i32)] = &[
     ("PROF", libc::SIGPROF),
     ("WINCH", libc::SIGWINCH),
     ("IO", libc::SIGIO),
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     ("PWR", libc::SIGPWR),
+    // (macOS and the BSDs: EMT, and INFO for Ctrl+T.)
+    #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    ("EMT", libc::SIGEMT),
+    #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    ("INFO", libc::SIGINFO),
     ("SYS", libc::SIGSYS),
 ];
 
@@ -696,16 +703,20 @@ pub fn signal_number(s: &str) -> Option<i32> {
         "CLD" => return Some(libc::SIGCHLD),
         _ => {}
     }
-    if let Some(k) = u.strip_prefix("RTMIN+").and_then(|k| k.parse::<i32>().ok()) {
-        return Some(libc::SIGRTMIN() + k);
-    }
-    if let Some(k) = u.strip_prefix("RTMAX-").and_then(|k| k.parse::<i32>().ok()) {
-        return Some(libc::SIGRTMAX() - k);
-    }
-    match u {
-        "RTMIN" => return Some(libc::SIGRTMIN()),
-        "RTMAX" => return Some(libc::SIGRTMAX()),
-        _ => {}
+    // (Real-time signals: Linux's; macOS has none.)
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Some(k) = u.strip_prefix("RTMIN+").and_then(|k| k.parse::<i32>().ok()) {
+            return Some(libc::SIGRTMIN() + k);
+        }
+        if let Some(k) = u.strip_prefix("RTMAX-").and_then(|k| k.parse::<i32>().ok()) {
+            return Some(libc::SIGRTMAX() - k);
+        }
+        match u {
+            "RTMIN" => return Some(libc::SIGRTMIN()),
+            "RTMAX" => return Some(libc::SIGRTMAX()),
+            _ => {}
+        }
     }
     SIGNALS.iter().find(|(n, _)| *n == u).map(|(_, v)| *v)
 }
@@ -925,13 +936,31 @@ extern "C" fn on_hup(_: libc::c_int) {
     }
 }
 
+/// A pipe whose ends close on exec (macOS has no pipe2: set just after).
+fn cloexec_pipe(fds: &mut [i32; 2]) -> bool {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) == 0 }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    {
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return false;
+        }
+        for f in fds.iter() {
+            unsafe { libc::fcntl(*f, libc::F_SETFD, libc::FD_CLOEXEC) };
+        }
+        true
+    }
+}
+
 /// An interactive tessh: SIGHUP (the terminal closed) passes it on to the
 /// jobs, then ends tessh as it would have.
 pub fn on_hangup() {
     static THREAD: std::sync::Once = std::sync::Once::new();
     THREAD.call_once(|| {
         let mut fds = [0; 2];
-        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        if !cloexec_pipe(&mut fds) {
             return;
         }
         // (Out of the way, high: the low numbers are for redirections and <(…).)
