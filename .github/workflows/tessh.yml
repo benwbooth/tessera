@@ -60,7 +60,7 @@ jobs:
           d=dist/tessh-${{ matrix.arch }}-linux
           time "$d-gnu" -c 'echo tessh runs on glibc'
           time "$d-musl" -c 'echo tessh runs on musl'
-          docker run --rm -v "$PWD/$d-musl:/tessh:ro" alpine:latest /tessh -c 'echo tessh runs on musl in Alpine'
+          docker run --rm -v "$PWD/$d-musl:/tessh:ro" alpine:latest /tessh -c "echo 'tessh runs on musl in Alpine'"
       - uses: actions/upload-artifact@v4
         with:
           name: tessh-${{ matrix.arch }}-linux
