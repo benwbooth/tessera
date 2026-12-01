@@ -43,7 +43,7 @@
           qtEnv = qtEnvFor pkgs;
           src = pkgs.lib.cleanSourceWith {
             src = ./.;
-            filter = path: type: !(pkgs.lib.hasInfix "/target" path) && baseNameOf path != ".qt-env" && baseNameOf path != "result";
+            filter = path: type: !(type == "directory" && baseNameOf path == "target") && baseNameOf path != ".qt-env" && baseNameOf path != "result";
           };
           ghosttyEnv = {
             GHOSTTY_SOURCE_DIR = "${ghosttySrc}";
@@ -55,21 +55,119 @@
             cp -r ${ghosttySrc} $TMPDIR/ghostty && chmod -R u+w $TMPDIR/ghostty
             export GHOSTTY_SOURCE_DIR=$TMPDIR/ghostty
           '';
+          # The vendored crates (the same sources for every target).
+          cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
+          # Build scripts' outputs another nixbld user left in a persistent
+          # target directory (each build may run as a different one). Any
+          # build-script run whose out/ holds a file this user can't write
+          # goes, fingerprint included (with only out/ removed cargo thinks
+          # the script ran and the crate can't find its outputs). And since
+          # a build script's fs::copy also chmods its destination, which
+          # only the owner may, the other user's writable files are copied
+          # over themselves (mode and times kept) so this user owns them.
+          ownBuildOutputs = ''
+            for d in "$workDir"/target/*/build/* "$workDir"/target/*/*/build/*; do
+              [ -d "$d/out" ] || continue
+              if [ -n "$(find "$d/out" -type f ! -writable -print -quit 2>/dev/null)" ]; then
+                rm -rf "$d" "$(dirname "$(dirname "$d")")/.fingerprint/$(basename "$d")"
+              fi
+            done
+            find "$workDir/target" -path '*/build/*/out/*' -type f ! -user "$(id -u)" -print0 2>/dev/null |
+              while IFS= read -r -d "" f; do
+                cp -p "$f" "$f.own" 2>/dev/null && mv -f "$f.own" "$f" || rm -f "$f.own"
+              done
+          '';
+          # Build in a persistent target directory (/var/tmp/cargo-nix/NAME,
+          # exposed to the sandbox by Ben's system flake through
+          # extra-sandbox-paths) so a rebuild only recompiles what changed.
+          # Falls back to a throwaway directory when it isn't there. The
+          # sources go in by content (cargo's freshness check reads mtimes,
+          # and the store's are all the same). Leaves ./target pointing at it.
+          persistentCargo = { name, cargo, cxxqt ? false, mold ? true }: ''
+            workDir=$TMPDIR/cargo-nix
+            if [ -w /var/tmp/cargo-nix ]; then
+              workDir=/var/tmp/cargo-nix/${name}
+            fi
+            # The store vendor copy only changes with Cargo.lock; the per-build
+            # copy gets new mtimes, which would rebuild every dependency.
+            sed -i "s|^directory = .*|directory = \"${cargoDeps}\"|" "$NIX_BUILD_TOP/.cargo/config.toml"
+            (
+              # Writable by everyone: each build may run as a different nixbld
+              # user. Kept to this subshell so the outputs get normal modes.
+              umask 000
+              mkdir -p "$workDir/src" "$workDir/target"
+              touch "$workDir"
+              # One build at a time in this directory: devloop's builds of the
+              # working tree (home-services devloop/nix-dev-build) run these
+              # same steps, and two syncs into src/ would mix their files.
+              exec {lock}>>"$workDir/.lock"
+              flock "$lock"
+              # Nix seeds GCC with the output's hash (-frandom-seed), which
+              # differs per commit and in devloop's builds; bindgen reruns on
+              # any change to its clang flags, and everything above it with
+              # it. A fixed seed keeps builds deterministic and reusable.
+              for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*-frandom-seed=.*/\1/p'); do
+                case ''${!v} in *-frandom-seed=*)
+                  export "$v=$(sed 's/-frandom-seed=[^ ]*/-frandom-seed=${name}/g' <<<"''${!v}")" ;;
+                esac
+              done
+              rsync -rc --no-times --no-perms --chmod=a+rwX --delete --exclude /target ./ "$workDir/src/"
+              ${pkgs.lib.optionalString mold ''
+                # mold links several times faster than the default linker.
+                export RUSTFLAGS="''${RUSTFLAGS:-} -C link-arg=-fuse-ld=mold"
+              ''}
+              # The linker wrapper rejects output paths outside the build dir.
+              export NIX_ENFORCE_PURITY=0
+              cd "$workDir/src"
+              ${pkgs.lib.optionalString cxxqt ''
+                # cxx-qt copies its QML exports with fs::copy, which also
+                # chmods the destination: that fails on a file left by another
+                # nixbld user. The exports are regenerated every build anyway.
+                rm -rf "$workDir/target/cxxqt"
+              ''}
+              ${ownBuildOutputs}
+              export CARGO_HOME="$NIX_BUILD_TOP/.cargo" CARGO_TARGET_DIR="$workDir/target"
+              ${cargo}
+              find "$workDir/target" -mindepth 1 -user "$(id -u)" ! -perm -o+w -exec chmod a+rwX {} + 2>/dev/null || true
+            )
+            ln -sfn "$workDir/target" target
+          '';
           # tesserad alone, static (musl): it runs on any Linux of its
           # architecture, so the window copies it to SSH hosts that lack it.
-          tesseradStatic = pkgs.pkgsStatic.rustPlatform.buildRustPackage {
+          # Release-optimized, but incremental and without LTO in a persistent
+          # target directory: the tessera package carries it, so every
+          # tessera rebuild needs it rebuilt quickly too.
+          tesseradStatic = let
+            static = pkgs.pkgsStatic;
+            target = static.stdenv.hostPlatform.rust.rustcTargetSpec;
+          in static.rustPlatform.buildRustPackage {
             pname = "tesserad";
             version = (pkgs.lib.importTOML ./tesserad/Cargo.toml).package.version;
-            inherit src;
-            cargoLock.lockFile = ./Cargo.lock;
-            cargoBuildFlags = [ "-p" "tesserad" ];
-            nativeBuildInputs = [ pkgs.zig_0_15 ];
+            inherit src cargoDeps;
+            nativeBuildInputs = [ pkgs.zig_0_15 pkgs.rsync pkgs.mold pkgs.flock ];
             dontUseZigBuild = true;
             dontUseZigInstall = true;
             dontUseZigCheck = true;
             doCheck = false;
             env = ghosttyEnv;
             preBuild = ghosttyPreBuild;
+            buildPhase = ''
+              runHook preBuild
+            '' + persistentCargo {
+              name = "tesserad-static";
+              # (The C compilers and linker for musl, as nixpkgs' cargo hook sets them.)
+              cargo = ''
+                CARGO_PROFILE_RELEASE_INCREMENTAL=true CARGO_PROFILE_RELEASE_LTO=false \
+                  ${static.rust.envVars.setEnv} cargo build --release -p tesserad --target ${target} --offline --locked -j "$NIX_BUILD_CORES"
+              '';
+            } + ''
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 target/${target}/release/tesserad $out/bin/tesserad
+              runHook postInstall
+            '';
             meta = {
               description = "Tessera's backend (shells, notebook kernels, cells, Nix runs), static";
               license = pkgs.lib.licenses.mit;
@@ -170,7 +268,7 @@
               # scratch. Without that directory, a throwaway one as before.
               # (The sources go in by content: cargo's freshness check reads
               # mtimes, and the store's are all the same.)
-              persistentBuild = { name, deps, cargo, artifact, release ? false }: ''
+              persistentBuild = { name, deps, cargo, artifact, release ? false, mold ? false }: ''
                 runHook preBuild
                 workDir=$TMPDIR/cargo-nix
                 if [ -w /var/tmp/cargo-nix ]; then
@@ -182,12 +280,27 @@
                   umask 000
                   mkdir -p "$workDir/src" "$workDir/target"
                   touch "$workDir"
+              # One build at a time in this directory: devloop's builds of the
+              # working tree (home-services devloop/nix-dev-build) run these
+              # same steps, and two syncs into src/ would mix their files.
+              exec {lock}>>"$workDir/.lock"
+              flock "$lock"
+              # Nix seeds GCC with the output's hash (-frandom-seed), which
+              # differs per commit and in devloop's builds; bindgen reruns on
+              # any change to its clang flags, and everything above it with
+              # it. A fixed seed keeps builds deterministic and reusable.
+              for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*-frandom-seed=.*/\1/p'); do
+                case ''${!v} in *-frandom-seed=*)
+                  export "$v=$(sed 's/-frandom-seed=[^ ]*/-frandom-seed=${name}/g' <<<"''${!v}")" ;;
+                esac
+              done
                   rsync -rc --no-times --no-perms --chmod=a+rwX --delete --exclude /target ./ "$workDir/src/"
                   # (Build scripts' outputs another build user left: made this
-                  # one's. A build script's fs::copy sets the copy's mode,
-                  # which only a file's owner may.)
-                  find "$workDir/target" -path '*/build/*/out/*' -type f ! -user "$(id -u)" \
-                    -exec sh -c 'for f; do cp -p "$f" "$f.own" && mv -f "$f.own" "$f"; done' _ {} + 2>/dev/null || true
+                  # one's, or rerun.)
+                  ${ownBuildOutputs}
+                  ${pkgs.lib.optionalString mold ''
+                    export RUSTFLAGS="''${RUSTFLAGS:-} -C link-arg=-fuse-ld=mold"
+                  ''}
                   # (The linker wrapper rejects output paths outside the build dir.)
                   export NIX_ENFORCE_PURITY=0
                   cd "$workDir/src"
@@ -207,10 +320,11 @@
                 version = (pkgs.lib.importTOML ./tessh/Cargo.toml).package.version;
                 inherit src;
                 cargoDeps = muslDeps;
-                nativeBuildInputs = [ pkgs.rsync ];
+                nativeBuildInputs = [ pkgs.rsync pkgs.mold pkgs.flock ];
                 buildPhase = persistentBuild {
                   name = "tessh-musl";
                   inherit release;
+                  mold = true;
                   deps = muslDeps;
                   cargo = "cargo build --release --offline -p tessh --no-default-features --features standalone --target ${muslTarget} -j $NIX_BUILD_CORES";
                   artifact = "${muslTarget}/release/tessh";
@@ -351,9 +465,8 @@
           tessera = pkgs.rustPlatform.buildRustPackage {
             pname = "tessera";
             version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
-            inherit src;
-            cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = [ pkgs.pkg-config pkgs.zig_0_15 pkgs.qt6.wrapQtAppsHook pkgs.qt6.qtbase tesshPython pkgs.makeWrapper ];
+            inherit src cargoDeps;
+            nativeBuildInputs = [ pkgs.pkg-config pkgs.zig_0_15 pkgs.qt6.wrapQtAppsHook pkgs.qt6.qtbase tesshPython pkgs.makeWrapper pkgs.rsync pkgs.mold pkgs.flock ];
             buildInputs = qtFor pkgs ++ [ qtEnv pkgs.libGL tesshPython ];
             dontUseZigBuild = true;
             dontUseZigInstall = true;
@@ -368,6 +481,30 @@
               # (Qt's setup hook sets QMAKE to qtbase's alone.)
               export QMAKE=${qtEnv}/bin/qmake
             '' + ghosttyPreBuild;
+            # The dev profile (incremental: devloop builds this package on
+            # every commit, so small changes must rebuild in seconds), but
+            # optimized as for everyday use (it's the installed app): -O3, no
+            # debug info, assertions or overflow checks, whatever Cargo.toml says.
+            buildPhase = ''
+              runHook preBuild
+            '' + persistentCargo {
+              name = "tessera";
+              cxxqt = true;
+              cargo = ''
+                CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=false \
+                CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false CARGO_PROFILE_DEV_OVERFLOW_CHECKS=false \
+                  cargo build --profile dev --bin tessera --bin tesserad --bin tessh --offline --locked -j "$NIX_BUILD_CORES"
+              '';
+            } + ''
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              for b in tessera tesserad tessh; do
+                install -Dm755 target/debug/$b $out/bin/$b
+              done
+              runHook postInstall
+            '';
             # (tessh, built with it: a plain program, not a Qt one.)
             dontWrapQtApps = true;
             postFixup = ''
