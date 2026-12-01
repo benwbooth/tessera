@@ -112,6 +112,13 @@
                 esac
               done
               rsync -rc --no-times --no-perms --chmod=a+rwX --delete --exclude /target ./ "$workDir/src/"
+              # Ghostty's engine (zig writes into its tree): a writable copy at a
+              # fixed path, not the build's temporary one, so cargo doesn't
+              # rebuild it on every build (its build script tracks the path).
+              if [ -n "''${GHOSTTY_SOURCE_DIR:-}" ]; then
+                rsync -rc --no-times --no-perms --chmod=a+rwX "$GHOSTTY_SOURCE_DIR/" "$workDir/ghostty/"
+                export GHOSTTY_SOURCE_DIR="$workDir/ghostty" ZIG_GLOBAL_CACHE_DIR="$workDir/zig-cache"
+              fi
               ${pkgs.lib.optionalString mold ''
                 # mold links several times faster than the default linker.
                 export RUSTFLAGS="''${RUSTFLAGS:-} -C link-arg=-fuse-ld=mold"
