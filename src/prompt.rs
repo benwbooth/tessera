@@ -121,15 +121,21 @@ pub fn shell_env(pid: u32) -> Option<Vec<(String, String)>> {
         _ if cfg!(target_os = "linux") => std::fs::read(format!("/proc/{pid}/environ")).ok()?,
         _ => return None,
     };
-    Some(
-        raw.split(|&b| b == 0)
-            .filter_map(|kv| {
-                let s = String::from_utf8_lossy(kv);
-                let (k, v) = s.split_once('=')?;
-                Some((k.to_string(), v.to_string()))
-            })
-            .collect(),
-    )
+    let env: Vec<(String, String)> = raw
+        .split(|&b| b == 0)
+        .filter_map(|kv| {
+            let s = String::from_utf8_lossy(kv);
+            let (k, v) = s.split_once('=')?;
+            Some((k.to_string(), v.to_string()))
+        })
+        .collect();
+    // (A shell that has exited (a zombie) reads back with no environment at
+    // all: run with that and Starship had no HOME (the whole path, no ~) and
+    // no PATH (no node, no gcloud). Ours instead.)
+    if !env.iter().any(|(k, _)| k == "HOME") || !env.iter().any(|(k, _)| k == "PATH") {
+        return None;
+    }
+    Some(env)
 }
 
 /// Starship's prompt for this folder and last command, as lines of colored

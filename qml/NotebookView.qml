@@ -2889,7 +2889,7 @@ FocusScope {
                 visible: nb.guideLang !== ""
                 label: nb.narrow ? "?" : "Guide"
                 tip: nb.guideLang === "tessh" ? "The tessh guide, in a tab: every feature, with examples (F1)"
-                    : "The " + (Window.window.guides[nb.guideLang] || nb.guideLang) + ", in a tab: the language's own documentation (F1)"
+                    : "The " + ((Window.window && Window.window.guides ? Window.window.guides[nb.guideLang] : "") || nb.guideLang) + ", in a tab: the language's own documentation (F1)"
                 onClicked: nb.openGuide()
             }
             // (Saving, one menu: the notebook as a .ipynb, or as Jupytext.)
