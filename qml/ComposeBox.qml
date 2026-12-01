@@ -2492,9 +2492,11 @@ Rectangle {
                     x: 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: 14
-                    text: ({ history: "\u21ba", command: "\u276f", subcommand: "\u25b8", option: "\u2013", dir: "\u25a2", file: "\u25ab", branch: "\u2442", host: "@", variable: "$", value: "\u2022" })[modelData.kind] || "\u2022"
+                    text: ({ history: "\u21ba", command: "\u276f", subcommand: "\u25b8", option: "\u2013", dir: "\uf07b", file: "\uf15b", branch: "\u2442", host: "@", variable: "$", value: "\u2022" })[modelData.kind] || "\u2022"
                     color: ({ command: box.ansi(4, "#61afef"), subcommand: box.ansi(5, "#c678dd"), option: box.ansi(6, "#56b6c2"), dir: box.ansi(3, "#d19a66"), branch: box.ansi(2, "#98c379") })[modelData.kind] || Theme.textDim
                     font.pixelSize: 11
+                    // (Folders and files: Nerd Font icons, as tessh's ls draws them.)
+                    font.family: modelData.kind === "dir" || modelData.kind === "file" ? "Symbols Nerd Font Mono" : Qt.application.font.family
                     horizontalAlignment: Text.AlignHCenter
                 }
                 Text {
