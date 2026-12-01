@@ -69,7 +69,11 @@
             for d in "$workDir"/target/*/build/* "$workDir"/target/*/*/build/*; do
               [ -d "$d/out" ] || continue
               if [ -n "$(find "$d/out" -type f ! -writable -print -quit 2>/dev/null)" ]; then
-                rm -rf "$d" "$(dirname "$(dirname "$d")")/.fingerprint/$(basename "$d")"
+                # (Zig makes its cache folders 755: one left by another
+                # nixbld user, after a killed build, can't be emptied. Its
+                # parent is writable, so it can still be moved out of the way.)
+                rm -rf "$d" "$(dirname "$(dirname "$d")")/.fingerprint/$(basename "$d")" 2>/dev/null ||
+                  mv -f "$d" "$(dirname "$d")/.stale.$(basename "$d").$$"
               fi
             done
             find "$workDir/target" -path '*/build/*/out/*' -type f ! -user "$(id -u)" -print0 2>/dev/null |
