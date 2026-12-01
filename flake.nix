@@ -56,7 +56,21 @@
             export GHOSTTY_SOURCE_DIR=$TMPDIR/ghostty
           '';
           # The vendored crates (the same sources for every target).
-          cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
+          # libghostty-vt-sys's build script declares rerun-if-changed on
+          # crates/libghostty-vt-sys/build.rs (its path in the upstream workspace),
+          # which doesn't exist in the published crate: cargo reran it, and
+          # recompiled everything above it, on every build. The file it names, so
+          # it's fresh. (Cargo checks only the files .cargo-checksum.json lists.)
+          cargoDeps =
+            let vendored = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; }; in
+            pkgs.runCommand "cargo-vendor-dir" { } ''
+              cp -a ${vendored} $out
+              chmod u+w $out
+              for c in $out/libghostty-vt-sys-*; do
+                t=$(readlink -f "$c"); rm "$c"; cp -r "$t" "$c"; chmod -R u+w "$c"
+                install -Dm644 "$c/build.rs" "$c/crates/libghostty-vt-sys/build.rs"
+              done
+            '';
           # Build scripts' outputs another nixbld user left in a persistent
           # target directory (each build may run as a different one). Any
           # build-script run whose out/ holds a file this user can't write
