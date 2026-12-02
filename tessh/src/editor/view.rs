@@ -87,6 +87,20 @@ pub struct ViewIn<'a> {
     pub final_: bool,
     pub tooltip_pos: Option<(u16, u16)>,
     pub screen_top: u16,
+    /// The most rows a popup may take, its box's edges included: the room
+    /// beside the editor (above or below), so a popup never covers it in a
+    /// short window. None: as many as it wants.
+    pub popup_room: Option<usize>,
+}
+
+/// The rows a popup may use inside its box (its edges taken off).
+fn inner_room(v: &ViewIn) -> usize {
+    v.popup_room.map_or(usize::MAX, |r| r.saturating_sub(2))
+}
+
+/// How many of vi's : line choices show: up to 8, as room allows.
+fn vi_choices(ed: &Ed, v: &ViewIn) -> usize {
+    ed.cmd.choices.len().min(8).min(inner_room(v).saturating_sub(1))
 }
 
 /// How wide the options menu's button is, with the gap after it.
@@ -355,7 +369,7 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
     if ed.keys == Keys::Vi && ed.cmd.visible() {
         let w = cols.saturating_sub(2);
         let mut lines: Vec<Line> = vec![];
-        for (i, (name, desc)) in ed.cmd.choices.iter().enumerate().take(8) {
+        for (i, (name, desc)) in ed.cmd.choices.iter().enumerate().take(vi_choices(ed, v)) {
             let bg = if i == ed.cmd.pick { Some(sel_bg) } else { None };
             let mut row = vec![Span::new(format!(" {name}"), Sty { bg, bold: true, ..Default::default() }), Span::new(format!("  {desc}"), v.pal.dimmed().with_bg(bg))];
             let rw = super::width(&row);
@@ -375,11 +389,13 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
         let need = if m.kind == MenuKind::Options { m.items.iter().filter(|i| !i.section || !i.key.is_empty()).map(|i| cols_of(&i.label) + cols_of(&i.key) + 7).max().unwrap_or(30) } else { 60 };
         let w = (cols.saturating_sub(4)).min(60).min(need.max(24));
         let mut lines: Vec<Line> = vec![];
-        if m.items.len() > 10 && !matches!(m.kind, MenuKind::Indent | MenuKind::Options) {
+        let filter = m.items.len() > 10 && !matches!(m.kind, MenuKind::Indent | MenuKind::Options);
+        // (No room for the filter's row: it goes, typing still filters.)
+        if filter && inner_room(v) >= 3 {
             let q = if m.filter.is_empty() { Span::new("Filter…", v.pal.dimmed()) } else { Span::new(m.filter.text.clone(), Sty::default()) };
             lines.push(vec![Span::new(" ⌕ ", v.pal.dimmed()), q]);
         }
-        let room = 14usize;
+        let room = 14usize.min(inner_room(v).saturating_sub(lines.len())).max(1);
         ed.list_room.set(room);
         let top = m.top.min(shown.len().saturating_sub(room));
         let sel_at = shown.iter().position(|&i| i == m.sel).unwrap_or(0);
@@ -429,7 +445,7 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
         search.push(Span::new(" ".repeat(w.saturating_sub(sw + cols_of(&count) + 1)), Sty::default()));
         search.push(Span::new(count, v.pal.dimmed()));
         let mut lines = vec![search, vec![Span::new("─".repeat(w), Sty { fg: Some(Col::Ansi(8)), ..Default::default() })]];
-        let room = 14usize.min(v.rows.saturating_sub(12)).max(3);
+        let room = 14usize.min(inner_room(v).saturating_sub(2)).max(1);
         ed.list_room.set(room);
         let top = if ed.comp.index < ed.comp.top { ed.comp.index } else if ed.comp.index >= ed.comp.top + room { ed.comp.index + 1 - room } else { ed.comp.top.min(n.saturating_sub(room)) };
         ed.list_top.set(top);
@@ -461,9 +477,14 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
         let any_doc = items.iter().any(|i| !i.doc.is_empty());
         let any_long = any_doc || items.iter().any(|i| i.detail.chars().count() > 60);
         let mut lines: Vec<Line> = vec![];
-        if any_long {
+        // (Short of rows: the list keeps its own, the help gets what's left
+        // and goes when that's under two rows.)
+        let room = 10usize.min(inner_room(v)).max(1);
+        ed.list_room.set(room);
+        let help_room = inner_room(v).saturating_sub(room.min(items.len()) + 1);
+        if any_long && help_room >= 2 {
             let text = if !it.doc.is_empty() { it.doc.clone() } else { it.detail.clone() };
-            let h = if any_doc { 13 } else { 5 };
+            let h = (if any_doc { 13 } else { 5 }).min(help_room);
             // (Help is Markdown: laid out, not shown as written.)
             let shown = md_lines(text.trim(), w.saturating_sub(2), spans_for);
             let scroll = ed.comp.doc_scroll.min(shown.len().saturating_sub(h));
@@ -474,9 +495,9 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
             }
             lines.push(vec![Span::new("─".repeat(w), Sty { fg: Some(Col::Ansi(8)), ..Default::default() })]);
         }
-        let room = 10usize;
         let n = items.len();
         let top = if ed.comp.index < ed.comp.top { ed.comp.index } else if ed.comp.index >= ed.comp.top + room { ed.comp.index + 1 - room } else { ed.comp.top.min(n.saturating_sub(room)) };
+        ed.list_top.set(top);
         let label_w = (w * 45 / 100).max(8);
         for (i, it) in items.iter().enumerate().skip(top).take(room) {
             let on = i == ed.comp.index;
@@ -510,7 +531,7 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
         let w = cols.saturating_sub(4).min(78);
         let lines: Vec<Line> = md_lines(doc.trim(), w.saturating_sub(2), spans_for)
             .into_iter()
-            .take(15)
+            .take(15.min(inner_room(v)).max(1))
             .map(|l| {
                 let mut r = vec![Span::new(" ", Sty::default()).hit(Hit::Doc)];
                 r.extend(l);
@@ -522,7 +543,7 @@ fn popup(ed: &Ed, v: &ViewIn, anchor_col: usize, spans_for: &dyn Fn(&str) -> Vec
     }
     if let Some((c, _, tip)) = &ed.tooltip {
         let w = tip.lines().map(cols_of).max().unwrap_or(0).min(cols.saturating_sub(4)).max(1);
-        let lines: Vec<Line> = tip.lines().flat_map(|l| wrap(l, w)).map(|l| vec![Span::new(l, Sty::default())]).collect();
+        let lines: Vec<Line> = tip.lines().flat_map(|l| wrap(l, w)).map(|l| vec![Span::new(l, Sty::default())]).take(inner_room(v).max(1)).collect();
         let x = (*c as usize).saturating_sub(w / 2).min(cols.saturating_sub(w + 2));
         return Some((boxed(lines, w, v), x));
     }
@@ -974,7 +995,7 @@ pub fn build(ed: &Ed, v: &ViewIn, spans_for: &dyn Fn(&str) -> Vec<(usize, usize,
         if let Some((lines, x)) = popup(ed, v, anchor_col, spans_for) {
             let mut ocur = None;
             if ed.keys == Keys::Vi && ed.cmd.is_open() {
-                let n = ed.cmd.choices.len().min(8);
+                let n = vi_choices(ed, v);
                 ocur = Some((1 + n, 1 + 1 + cols_of(&ed.cmd.text[..ed.cmd.cursor.min(ed.cmd.text.len())])));
             } else if ed.comp.hist && ed.comp.open {
                 ocur = Some((1, 1 + 3 + cols_of(&ed.comp.query.text[..ed.comp.query.cursor])));

@@ -176,6 +176,35 @@ impl Screen {
         self.rows.saturating_sub(self.top + self.height) as usize
     }
 
+    /// Where a popup goes for a frame `h` rows tall whose first `bare` rows
+    /// are the ls listing (which it may cover): (its first row, the rows it
+    /// gets). Under the editor if `n` rows fit there, else just above the
+    /// editor's own rows if they fit there, else the bigger side, cut to it.
+    /// Never over the editor: the input always shows.
+    fn popup_place(&self, h: usize, bare: usize, n: usize) -> (i32, usize) {
+        let rows = self.rows as usize;
+        let skip = h.saturating_sub(rows);
+        let h = h - skip;
+        // (Where the editor will be: moved up when it's taller than the room left.)
+        let top = (self.top as usize).min(rows - h);
+        let below = rows - (top + h);
+        let above = top + bare.saturating_sub(skip);
+        if below >= n {
+            ((top + h) as i32, n)
+        } else if above >= n {
+            ((above - n) as i32, n)
+        } else if below >= above {
+            ((top + h) as i32, below)
+        } else {
+            (0, above)
+        }
+    }
+
+    /// The most rows a popup can have beside a frame (see popup_place).
+    pub fn popup_room(&self, f: &Frame) -> usize {
+        self.popup_place(f.rows.len(), f.bare, usize::MAX).1
+    }
+
     /// What's at a screen cell (the mouse): None when it's not the editor's.
     pub fn hit(&self, col: u16, row: u16) -> Option<&Hit> {
         if let Some((_, h)) = self.pop_hits.iter().find(|(r, _)| *r == row) {
@@ -222,17 +251,18 @@ impl Screen {
         let mut pop_hits = vec![];
         let mut cursor = f.cursor.filter(|(r, _)| *r >= skip).map(|(r, c)| (self.top + (r - skip) as u16, c));
         if let Some(ov) = &f.overlay {
+            // (Over the ls listing's last rows when it's above the editor, not
+            // above the listing, which can reach the screen's top. Too tall
+            // for either side, which the view avoids by sizing it to the
+            // room: cut, keeping its rows nearest the editor.)
             let n = ov.lines.len();
-            let below = self.rows.saturating_sub(self.top + h) as usize;
-            // (Else just above the editor's own rows: over the ls listing's
-            // last ones when there is one, not above the listing, which can
-            // reach the screen's top. No room there either: from the
-            // screen's top, never moving the editor.)
-            let ed_top = self.top as i32 + f.bare.saturating_sub(skip) as i32;
-            let start: i32 = if below >= n { (self.top + h) as i32 } else { (ed_top - n as i32).max(0) };
+            let (at, fits) = self.popup_place(f.rows.len(), f.bare, n);
+            let below = at >= (self.top + h) as i32;
+            let first = if below { 0 } else { n - fits };
+            let start = at - first as i32;
             for (i, l) in ov.lines.iter().enumerate() {
                 let r = start + i as i32;
-                if r < 0 || r >= self.rows as i32 {
+                if i < first || i >= first + fits || r < 0 || r >= self.rows as i32 {
                     continue;
                 }
                 let r = r as u16;
@@ -243,7 +273,7 @@ impl Screen {
                 pop_hits.push((r, row));
                 new_pop.push((r, ov.col, w, s));
             }
-            if let Some((cr, cc)) = ov.cursor {
+            if let Some((cr, cc)) = ov.cursor.filter(|c| c.0 >= first && c.0 < first + fits) {
                 let r = start + cr as i32;
                 if r >= 0 {
                     cursor = Some((r as u16, ov.col + cc));
@@ -361,4 +391,30 @@ pub fn line_text(l: &Line, cols: usize) -> String {
 /// Columns a string takes.
 pub fn cols_of(s: &str) -> usize {
     UnicodeWidthStr::width(s)
+}
+
+#[cfg(test)]
+mod popup_tests {
+    use super::Screen;
+
+    fn at(top: u16, rows: u16) -> Screen {
+        let mut s = Screen::new();
+        s.top = top;
+        s.rows = rows;
+        s
+    }
+
+    #[test]
+    fn a_popup_never_covers_the_editor() {
+        // (12 rows, the editor's 3 at rows 5–7: 5 free above, 4 below.)
+        let s = at(5, 12);
+        assert_eq!(s.popup_place(3, 0, 4), (8, 4), "fits under it");
+        assert_eq!(s.popup_place(3, 0, 5), (0, 5), "fits above it");
+        assert_eq!(s.popup_place(3, 0, 9), (0, 5), "too tall: the bigger side, cut");
+        assert_eq!(at(3, 12).popup_place(3, 0, 9), (6, 6), "the bigger side is below");
+        // (The ls listing's 2 rows above the editor's own: the popup may cover them.)
+        assert_eq!(at(5, 12).popup_place(5, 2, 9), (0, 7));
+        // (Taller than the screen: the editor fills it, no room either side.)
+        assert_eq!(at(5, 4).popup_place(6, 0, 3).1, 0);
+    }
 }

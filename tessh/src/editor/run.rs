@@ -122,13 +122,16 @@ impl Editor {
             final_,
             tooltip_pos: None,
             screen_top: self.screen.top,
+            popup_room: None,
         };
         let mut hl = |s: &str| h.highlight(s);
         let cache = std::cell::RefCell::new(&mut hl);
         let spans_for = |s: &str| (cache.borrow_mut())(s);
         let mut built = view::build(&self.ed, &v, &spans_for);
+        let mut v = v;
         // The ls listing, above it all (not when the prompt's done: it's
         // been printed by then, freeze_ls).
+        let mut ls_dialog = false;
         if !final_ {
             let pal = self.palette();
             let cols = self.screen.cols();
@@ -149,8 +152,17 @@ impl Editor {
                     let w = lines.first().map(|l| super::width(l)).unwrap_or(0);
                     let col = cols.saturating_sub(w) / 2;
                     f.overlay = Some(super::screen::Overlay { lines, col, cursor: cur });
+                    ls_dialog = true;
                 }
             }
+        }
+        // (A popup taller than the room beside the editor, in a short
+        // window: made again to fit it. The editor's rows come out the same;
+        // only the popup's are taken.)
+        let room = self.screen.popup_room(&built.frame);
+        if !final_ && !ls_dialog && built.frame.overlay.as_ref().is_some_and(|o| o.lines.len() > room) {
+            v.popup_room = Some(room);
+            built.frame.overlay = view::build(&self.ed, &v, &spans_for).frame.overlay;
         }
         if final_ {
             self.screen.finish(&built.frame);
