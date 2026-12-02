@@ -173,7 +173,10 @@
             pname = "tesserad";
             version = (pkgs.lib.importTOML ./tesserad/Cargo.toml).package.version;
             inherit src cargoDeps;
-            nativeBuildInputs = [ pkgs.zig_0_15 pkgs.rsync pkgs.mold pkgs.flock ];
+            nativeBuildInputs = [ pkgs.zig_0_15 pkgs.rsync pkgs.mold pkgs.flock static.buildPackages.pkg-config ];
+            # NixOS 26.11's cargo hook sets LIBSQLITE3_SYS_USE_PKG_CONFIG=1,
+            # overriding rusqlite's "bundled": link nixpkgs' static sqlite.
+            buildInputs = [ static.sqlite ];
             dontUseZigBuild = true;
             dontUseZigInstall = true;
             dontUseZigCheck = true;
