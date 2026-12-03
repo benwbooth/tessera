@@ -294,6 +294,12 @@ pub mod ffi {
         fn last_layout(self: &Controller) -> QString;
         #[qinvokable]
         fn save_last_layout(self: &Controller, layout: &QString);
+        /// The main window's last size and position, as JSON
+        /// {width, height, x, y, maximized} ("" if none).
+        #[qinvokable]
+        fn window_geometry(self: &Controller) -> QString;
+        #[qinvokable]
+        fn save_window_geometry(self: &Controller, geometry: &QString);
         /// Write text to a file (path or file:// URL).
         #[qinvokable]
         fn write_file(self: &Controller, path: &QString, text: &QString) -> bool;
@@ -936,6 +942,14 @@ impl ffi::Controller {
 
     fn save_last_layout(&self, layout: &ffi::QString) {
         crate::settings::save_last_layout(&layout.to_string());
+    }
+
+    fn window_geometry(&self) -> ffi::QString {
+        qs(&crate::settings::window_geometry())
+    }
+
+    fn save_window_geometry(&self, geometry: &ffi::QString) {
+        crate::settings::save_window_geometry(&geometry.to_string());
     }
 
     fn write_file(&self, path: &ffi::QString, text: &ffi::QString) -> bool {

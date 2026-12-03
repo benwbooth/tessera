@@ -18,16 +18,31 @@ ApplicationWindow {
     readonly property var savedSize: {
         // (Not a New Window: that's the profile's columns × rows.)
         if (!controller.restoreAllowed()) return null
+        // window.json (saved as it moves and resizes, session restore on or
+        // off), else the size in the last layout (from before window.json).
         let l = null
-        try { l = JSON.parse(controller.lastLayout()) } catch (e) {}
+        try { l = JSON.parse(controller.windowGeometry()) } catch (e) {}
+        if (!l || !(l.width > 200) || !(l.height > 100))
+            try { l = JSON.parse(controller.lastLayout()) } catch (e) { l = null }
         if (!l || !(l.width > 200) || !(l.height > 100)) return null
         const availW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 1e9
         const availH = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 1e9
-        return { w: Math.min(l.width, availW), h: Math.min(l.height, availH), max: !!l.maximized }
+        const w = Math.min(l.width, availW), h = Math.min(l.height, availH)
+        // The position, where the app may place itself (X11, Windows, macOS;
+        // a Wayland desktop puts the window back itself, arbor and KWin with
+        // its rule, src/kde.rs), and only while some of it stays on screen.
+        const placeable = Qt.platform.pluginName !== "wayland" && Qt.platform.pluginName !== "offscreen"
+        const onScreen = typeof l.x === "number" && typeof l.y === "number"
+            && l.x + w > 100 && l.y + 40 > 0 && l.x < availW - 100 && l.y < availH - 40
+        return { w: w, h: h, max: !!l.maximized, x: placeable && onScreen ? l.x : undefined, y: placeable && onScreen ? l.y : undefined }
     }
     width: savedSize ? savedSize.w : 1100
     height: savedSize ? savedSize.h : 700
     property bool startMaximized: !!(savedSize && savedSize.max)
+    // (Set before the window is first shown, from C++.)
+    QtObject {
+        Component.onCompleted: if (win.savedSize && win.savedSize.x !== undefined) { win.x = win.savedSize.x; win.y = win.savedSize.y }
+    }
     // Shown from C++ once named, so the desktop can put it back where it was.
     visible: false
     objectName: "tessera-main"
@@ -949,6 +964,7 @@ ApplicationWindow {
 
     function finishClose() {
         for (const p of allPanes()) p.closingWithWindow = true
+        saveGeometryNow()
         for (const p of allPanes()) if (p.docPath !== "" && p.docDirty) p.saveDoc()
         // Closed sessions waiting for Undo end now.
         for (const e of closedStack) { if (e.timer) e.timer.stop(); for (const id of e.ids) controller.killSession(id) }
@@ -1100,6 +1116,27 @@ ApplicationWindow {
     // Saved as things change too: a rebuild (devloop) or crash never runs onClosing.
     Timer { id: layoutSaver; interval: 1500; onTriggered: win.saveLayoutNow() }
     onTreeRevChanged: if (startupDone) layoutSaver.restart()
+    // The size and position, saved as they change: the next start opens the
+    // window as it was (a rebuild or crash included). Maximized or full
+    // screen keeps the normal size under it.
+    function saveGeometryNow() {
+        if (!controller.restoreAllowed()) return
+        const max = win.visibility === Window.Maximized
+        let g = { width: win.width, height: win.height, x: win.x, y: win.y, maximized: max }
+        if (max || win.visibility === Window.FullScreen) {
+            let old = null
+            try { old = JSON.parse(controller.windowGeometry()) } catch (e) {}
+            if (old && old.width > 200 && old.height > 100) g = { width: old.width, height: old.height, x: old.x, y: old.y, maximized: max }
+            else if (win.visibility === Window.FullScreen) return
+        }
+        controller.saveWindowGeometry(JSON.stringify(g))
+    }
+    Timer { id: geometrySaver; interval: 800; onTriggered: win.saveGeometryNow() }
+    onWidthChanged: if (startupDone) geometrySaver.restart()
+    onHeightChanged: if (startupDone) geometrySaver.restart()
+    onXChanged: if (startupDone) geometrySaver.restart()
+    onYChanged: if (startupDone) geometrySaver.restart()
+    onVisibilityChanged: if (startupDone && visibility !== Window.Hidden && visibility !== Window.Minimized) geometrySaver.restart()
     onCurrentTabChanged: if (startupDone) layoutSaver.restart()
     property bool startupDone: false
 

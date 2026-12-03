@@ -582,6 +582,29 @@ pub fn save_last_layout(json: &str) {
     let _ = std::fs::write(p, json);
 }
 
+/// The main window's size and position, kept apart from the layout so it's
+/// remembered with session restore off too, and saved as it changes (a
+/// rebuild or crash never closes the window).
+fn window_geometry_path() -> PathBuf {
+    state_dir().join("window.json")
+}
+
+pub fn window_geometry() -> String {
+    std::fs::read_to_string(window_geometry_path()).unwrap_or_default()
+}
+
+pub fn save_window_geometry(json: &str) {
+    let p = window_geometry_path();
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    // (Written whole and renamed: a kill mid-write keeps the old one.)
+    let tmp = p.with_extension("json.tmp");
+    if std::fs::write(&tmp, json).is_ok() {
+        let _ = std::fs::rename(tmp, p);
+    }
+}
+
 pub fn save(s: &Settings) -> std::io::Result<()> {
     std::fs::create_dir_all(config_dir())?;
     let tmp = settings_path().with_extension("json.tmp");
