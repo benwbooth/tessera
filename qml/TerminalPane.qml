@@ -262,7 +262,10 @@ Item {
         // the notebook.)
         property bool sawJob: false
         property bool asking: false     // (a tick's question still in flight: the next is skipped)
-        onTriggered: {
+        onTriggered: check(2)
+        // `need`: "no job" answers in a row before it's idle (two: a command
+        // just typed may not have taken the terminal yet).
+        function check(need) {
             if (!pane.controller || asking) return
             asking = true
             const id = term.sessionId
@@ -274,13 +277,20 @@ Item {
                 if (job !== "") {
                     idleCheck.tries = 0
                     if (!pane.runningLong) { pane.runningLong = true; idleCheck.sawJob = true }
-                } else if (++idleCheck.tries >= 2) {
+                } else if (++idleCheck.tries >= need) {
                     if (idleCheck.sawJob) { pane.runningLong = false; idleCheck.sawJob = false }
                     pane.idleShell = true
                     idleCheck.tries = 0
                 }
             })
         }
+    }
+    // A reattached pane has no prompt mark until the next prompt: asked at
+    // once, and one "no job" is enough (nothing was typed into it yet), so
+    // its editor and the assistant's Run are ready right away.
+    Connections {
+        target: term
+        function onSessionIdChanged() { if (term.attachId !== "" && term.sessionId !== "" && idleCheck.running) Qt.callLater(() => idleCheck.check(1)) }
     }
     Connections { target: term; function onPromptChanged() { pane.idleShell = false; idleCheck.tries = 0; if (idleCheck.sawJob) { pane.runningLong = false; idleCheck.sawJob = false } } }      // the window's text zoom, shown with the size
     signal contextMenu(var view, real x, real y)
