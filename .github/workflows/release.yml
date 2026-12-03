@@ -111,8 +111,26 @@ jobs:
     with:
       tag: ${{ needs.version.outputs.tag == '' && 'tessh-dev' || '' }}
 
+  # The fonts and Breeze icons the Linux desktop has, for Windows (made here:
+  # the fonts script and the icons' links want a Unix tar).
+  windows-assets:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fonts and icons
+        run: |
+          sudo apt-get install -y -qq qt6-base-dev-tools >/dev/null
+          packaging/macos/fetch-fonts.sh assets/fonts
+          packaging/icons/make-breeze-rcc.sh assets/breeze-icons.rcc /usr/lib/qt6/libexec/rcc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-assets
+          path: assets
+
   windows:
-    needs: [version, tesserad]
+    needs: [version, tesserad, windows-assets]
     if: needs.version.outputs.skip != 'true'
     # Visual Studio 2022's image, not windows-latest (Visual Studio 2026): Zig
     # builds Ghostty's library with MSVC's C++ library, and 2026's wants
@@ -127,6 +145,10 @@ jobs:
           pattern: tesserad-*
           path: static
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-assets
+          path: assets
       - name: Find the Qt build for MSVC
         id: qt
         shell: bash
@@ -174,6 +196,10 @@ jobs:
           $dll = Get-ChildItem target\release\build -Recurse -Filter ghostty-vt.dll | Select-Object -First 1
           if (-not $dll) { throw "ghostty-vt.dll not found" }
           Copy-Item $dll.FullName $dist
+          # The Linux desktop's fonts (fonts\) and Breeze icons (one resource
+          # file): Windows has neither (include/bundled_fonts.h).
+          Copy-Item -Recurse assets\fonts $dist
+          Copy-Item assets\breeze-icons.rcc $dist
           & (Join-Path $env:QT_ROOT_DIR 'bin\windeployqt.exe') --release --qmldir qml --no-compiler-runtime "$dist\tessera.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The Visual C++ runtime, app-local, so nothing else needs installing.

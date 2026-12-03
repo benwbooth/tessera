@@ -17,6 +17,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
+#include <QtCore/QResource>
 #include <QtCore/QStringList>
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
@@ -60,11 +61,22 @@ inline QString bundledDir(const char* what = "fonts")
 // packaging/icons/breeze-icons.tar.xz, unpacked into <Resources>/icons.
 inline void tessera_load_bundled_icons()
 {
-    const QString dir = tessera_fonts::bundledDir("icons");
-    if (dir.isEmpty()) return;
+    // (Windows: one Qt resource file, breeze-icons.rcc, beside tessera.exe,
+    // where the themes' hundred thousand files and links would be.)
+    QString root = tessera_fonts::bundledDir("icons");
+    if (root.isEmpty()) {
+        const QString app = QCoreApplication::applicationDirPath();
+        for (const QString& f : {app + QStringLiteral("/breeze-icons.rcc"), app + QStringLiteral("/../Resources/breeze-icons.rcc")}) {
+            if (QFileInfo::exists(f) && QResource::registerResource(f, QStringLiteral("/tessera-icons"))) {
+                root = QStringLiteral(":/tessera-icons");
+                break;
+            }
+        }
+    }
+    if (root.isEmpty()) return;
     QStringList paths = QIcon::themeSearchPaths();
-    paths.removeAll(dir);
-    paths.prepend(dir);
+    paths.removeAll(root);
+    paths.prepend(root);
     QIcon::setThemeSearchPaths(paths);
 }
 
