@@ -341,6 +341,10 @@ pub mod ffi {
         /// The input editor's syntax analysis (src/syntax.rs) as JSON.
         #[qinvokable]
         fn syntax(self: &Controller, lang: &QString, text: &QString) -> QString;
+        /// A code block's syntax analysis (as `syntax`), its fence name
+        /// ("py", "sh", …) taken as the editor's language, in the background.
+        #[qinvokable]
+        fn code_syntax(self: &Controller, reply: &QString, lang: &QString, text: &QString);
         /// The shell's own syntax check (zsh -n, bash -n, fish -n, tessh
         /// --check), in the background: JSON [[start, length, message]]
         /// (UTF-16), [] when it parses.
@@ -1019,6 +1023,11 @@ impl ffi::Controller {
 
     fn syntax(&self, lang: &ffi::QString, text: &ffi::QString) -> ffi::QString {
         qs(&crate::syntax::analyze(&lang.to_string(), &text.to_string()))
+    }
+
+    fn code_syntax(&self, reply: &ffi::QString, lang: &ffi::QString, text: &ffi::QString) {
+        let (lang, text) = (crate::snippets::normalize(&lang.to_string()), text.to_string());
+        self.answer_on(reply, None, move || crate::syntax::analyze(&lang, &text))
     }
 
     fn complete_tessh(&self, reply: &ffi::QString, text: &ffi::QString, cursor: i32, cwd: &ffi::QString) {

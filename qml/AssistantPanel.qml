@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Tessera
+import Tessera.Native
 
 // The AI assistant, beside the terminal: ask questions, have output
 // explained, get commands. Each command it suggests has Run (it goes to the
@@ -224,6 +225,28 @@ Rectangle {
     readonly property var notRunnable: ["text", "txt", "plain", "plaintext", "json", "jsonc", "yaml", "yml", "toml", "ini", "xml", "html", "css",
                                         "diff", "patch", "markdown", "md", "log", "output", "csv", "conf", "nix", "dockerfile", "sql"]
     readonly property var shellLangs: ["", "bash", "sh", "zsh", "shell", "console", "terminal"]
+    // A code block's language to highlight it as: a shell's fence ("bash",
+    // "sh", none) is the pane's own shell (tessh's code comes as bash);
+    // plain text and output aren't highlighted ("").
+    function highlightLang(lang) {
+        const L = (lang || "").toLowerCase()
+        if (["text", "txt", "plain", "plaintext", "output", "log", "console", "terminal"].indexOf(L) >= 0) return ""
+        if (shellLangs.indexOf(L) >= 0) return (pane && pane.shellName) || "bash"
+        return L
+    }
+    // (The terminal theme's colors, as the file viewer's.)
+    readonly property var codeColors: {
+        const a = Theme.term.ansi || []
+        const c = (n, d) => a[n] || d
+        return {
+            keyword: c(5, "#c678dd"), string: c(2, "#98c379"), comment: Theme.textDim,
+            number: c(3, "#d19a66"), constant: c(3, "#d19a66"), function: c(4, "#61afef"),
+            operator: c(6, "#56b6c2"), property: c(6, "#56b6c2"), variable: Theme.text,
+            embedded: c(13, "#c678dd"), type: c(3, "#e5c07b"), constructor: c(3, "#e5c07b"),
+            punctuation: Theme.textDim, escape: c(6, "#56b6c2"), attribute: c(3, "#e5c07b"),
+            tag: c(1, "#e06c75")
+        }
+    }
     function runnable(lang) { return notRunnable.indexOf((lang || "").toLowerCase()) < 0 }
     // In a notebook, a command it suggests becomes a card there (its
     // language's kernel, else the shell's); in the terminal, it's typed at
@@ -538,6 +561,27 @@ Rectangle {
                                     font.family: panel.pane && panel.pane.view ? panel.pane.view.fontFamily : "monospace"
                                     font.pointSize: 10
                                     renderType: Text.NativeRendering
+                                    // Highlighted as the editor would (tree-sitter), in the
+                                    // background, again as a streamed reply grows.
+                                    SyntaxHighlighter {
+                                        id: codeHl
+                                        document: code.textDocument
+                                        errorColor: "transparent"
+                                        colors: panel.codeColors
+                                    }
+                                    readonly property string hlLang: panel.highlightLang(part.modelData.lang)
+                                    function highlight() {
+                                        if (!panel.controller || code.hlLang === "" || code.text.length > 200000) return
+                                        const t = code.text
+                                        Async.call(panel.controller, k => panel.controller.codeSyntax(k, code.hlLang, t), r => {
+                                            if (code.text !== t) return
+                                            try { const a = JSON.parse(r); a.errors = []; codeHl.analysis = JSON.stringify(a) } catch (e) {}
+                                        })
+                                    }
+                                    Timer { id: hlTimer; interval: 150; onTriggered: code.highlight() }
+                                    onTextChanged: hlTimer.restart()
+                                    onHlLangChanged: hlTimer.restart()
+                                    Component.onCompleted: code.highlight()
                                 }
                                 Row {
                                     id: actions
