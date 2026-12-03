@@ -138,7 +138,8 @@ raw: $name \n
 ```
 
 `${…}` takes any expression, a `!r` or `!s` conversion and a format spec, as
-f-strings do. Use it to glue text right after a variable. Inside is plain
+f-strings do. Use it to glue text right after a variable. A name, alone or
+indexed (`${file}`, `${items[:5]}`), is the variable. Inside is plain
 tessh, nothing else: bash's `${x%.gz}`, `${x:-d}`, `${#x}` and the rest are
 Python's string methods here, `${x.removesuffix ".gz"}`, `${$x or "d"}`,
 `${len $x}` (help abs-by-design lists them).
@@ -146,11 +147,11 @@ Python's string methods here, `${x.removesuffix ".gz"}`, `${$x or "d"}`,
 ```tessh
 items = [a b]
 file = notes
-print "${file}.txt" "${items!r}" "${len $items}"
+print "${file}.txt" "${items!r}" "${len $items}" "${items[-1]}"
 ```
 
 ```output
-notes.txt ['a', 'b'] 2
+notes.txt ['a', 'b'] 2 b
 ```
 
 Triple quotes span lines. `b"…"` is bytes and `r"…"` a raw string.

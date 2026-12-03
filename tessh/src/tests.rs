@@ -949,6 +949,12 @@ fn globs_are_glob_objects() {
 }
 
 #[test]
+fn braced_name_indexed_is_the_variable() {
+    let (_, out) = run("dirs = [a b c d e f]\nd = {k: [1 2]}\nprint \"${dirs[:2]} ${dirs[-1]!r} ${d['k'][0]} ${len $dirs[1:]}\"");
+    assert_eq!(out, "['a', 'b'] 'f' 1 5\n");
+}
+
+#[test]
 fn backslash_escapes_in_words() {
     let (ns, out) = run("x = 7th\\ Heaven/\nprint $x a\\(b \\$HOME \\*\necho one \\\n  two");
     Python::attach(|py| assert_eq!(ns.bind(py).get_item("x").unwrap().unwrap().str().unwrap().to_string(), "7th Heaven/"));

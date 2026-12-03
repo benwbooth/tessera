@@ -690,6 +690,17 @@ fn to_line_cols(f: Form, idx: &LineIndex, first_line: u32, base: usize) -> Form 
     })
 }
 
+/// Whether a ${…} body starts name[ (or a.b[): a variable, indexed.
+fn indexed_name(body: &str) -> bool {
+    let Some(i) = body.find('[') else { return false };
+    let head = &body[..i];
+    !head.is_empty()
+        && head.split('.').all(|p| {
+            let mut cs = p.chars();
+            cs.next().is_some_and(|c| c.is_alphabetic() || c == '_') && cs.all(|c| c.is_alphanumeric() || c == '_')
+        })
+}
+
 /// Read the ${…} bodies (kept as text so far).
 fn read_braced(f: Form, text: &str) -> Result<Form, ReadError> {
     let mut err: Option<ReadError> = None;
@@ -698,7 +709,10 @@ fn read_braced(f: Form, text: &str) -> Result<Form, ReadError> {
             if let Kind::Str { value, kind: '{' } = &expr.kind {
                 let start = expr.pos.map(|p| p.col as usize).unwrap_or(0);
                 let (body, conv, spec) = split_format(value);
-                let inner = format!("({body})");
+                // (${name[…]}: the variable indexed, as ${name} is the variable;
+                // a bare name[…] would be a glob pattern, no use in here.)
+                let var = indexed_name(&body);
+                let inner = if var { format!("(${body})") } else { format!("({body})") };
                 let parsed = lines_parser().parse(inner.as_str()).into_result().map_err(|_| ());
                 match parsed {
                     Ok(ls) => {
@@ -707,7 +721,7 @@ fn read_braced(f: Form, text: &str) -> Result<Form, ReadError> {
                             Some(Form { kind: Kind::Group { items, .. }, .. }) => items,
                             _ => vec![],
                         };
-                        let items: Vec<Form> = items.into_iter().map(|i| shift_all(i, start as isize - 1)).collect();
+                        let items: Vec<Form> = items.into_iter().map(|i| shift_all(i, start as isize - 1 - var as isize)).collect();
                         let g = Form::group('(', items, Some(Pos { line: 0, col: start as u32, end_line: 0, end_col: (start + body.len()) as u32 }));
                         return Form::new(Kind::Interp { expr: Box::new(g), conv, spec, braced: true }, x.pos);
                     }
