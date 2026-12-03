@@ -35,7 +35,7 @@ for s in "${sources[@]}"; do
   archive="$cache/$name"
   if [ ! -f "$archive" ] || [ "$(sha256 "$archive")" != "$sum" ]; then
     echo "fetch-fonts: downloading $name" >&2
-    curl -fL --retry 3 -o "$archive.part" "$url"
+    curl -fsSL --retry 3 -o "$archive.part" "$url"
     got=$(sha256 "$archive.part")
     if [ "$got" != "$sum" ]; then
       echo "fetch-fonts: $name: sha256 $got, expected $sum" >&2
@@ -44,7 +44,7 @@ for s in "${sources[@]}"; do
     fi
     mv "$archive.part" "$archive"
   fi
-  out="$work/${name%%.*}"
+  out="$work/$name.d"
   mkdir -p "$out"
   case "$name" in
     *.tar.xz) tar -xJf "$archive" -C "$out" ;;
@@ -55,7 +55,9 @@ for s in "${sources[@]}"; do
     [ -n "$src" ] || { echo "fetch-fonts: $f not in $name" >&2; exit 1; }
     install -m644 "$src" "$dest/$f"
   done
-  lic=$(find "$out" -maxdepth 2 \( -iname 'LICENSE*' -o -iname 'OFL*' \) -type f | head -1)
-  [ -n "$lic" ] && install -m644 "$lic" "$dest/licenses/${name%%.*}-$(basename "$lic")"
+  base=${name%.tar.xz}; base=${base%.zip}
+  find "$out" -maxdepth 2 \( -iname 'LICEN[CS]E*' -o -iname 'OFL*' \) -type f | while read -r lic; do
+    install -m644 "$lic" "$dest/licenses/$base-$(basename "$lic")"
+  done
 done
 echo "fetch-fonts: $(ls "$dest" | grep -c -E '\.(ttf|otf|ttc)$') fonts in $dest" >&2
