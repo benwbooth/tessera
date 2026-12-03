@@ -2251,7 +2251,7 @@ ApplicationWindow {
         // -- the session
         P.Menu {
             title: "Broadcast Input"
-            icon.name: "network-transmit"
+            icon.name: "network-wireless-hotspot"
             P.MenuItemGroup { id: ctxBroadcastGroup }
             P.MenuItem { text: "Send Input to Current Session Only"; checkable: true; group: ctxBroadcastGroup; checked: broadcastMode === "off"; onTriggered: broadcastMode = "off" }
             P.MenuItem { text: "Broadcast to All Panes in Current Tab"; checkable: true; group: ctxBroadcastGroup; checked: broadcastMode === "tab"; onTriggered: broadcastMode = "tab" }
