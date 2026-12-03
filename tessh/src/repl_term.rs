@@ -297,7 +297,7 @@ pub fn run_term(ns: Py<PyDict>, hist: std::path::PathBuf, bar: Option<BarFn>) ->
             write_env();
             let cwd = std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
             osc(&format!("7;file://{host}{cwd}"));
-            osc("133;A");
+            osc("133;A;redraw=1");
             editor.ed.status = runtime::STATUS.load(Ordering::SeqCst);
             if editor.ed.visited.first() != Some(&cwd) {
                 editor.ed.visited.retain(|p| *p != cwd);

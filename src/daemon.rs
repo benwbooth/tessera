@@ -1014,6 +1014,18 @@ fn handle_client(mut stream: UnixStream, registry: &Registry) -> std::io::Result
         sh.client = Some(out);
         sh.client_gen = my_gen;
     }
+    // (Reattached at tessh's prompt: the snapshot carries no prompt marks,
+    // so the window can't tell the prompt from output and would reflow it
+    // on the next resize, not clear it. tessh draws its prompt again,
+    // marked, on a SIGWINCH.)
+    #[cfg(unix)]
+    if reattach {
+        if let Some(pg) = foreground_pgid(&session) {
+            if crate::procinfo::name(pg) == "tessh" {
+                signal_group(pg, libc::SIGWINCH);
+            }
+        }
+    }
     attached_loop(registry, &key, stream, my_gen);
     Ok(())
 }

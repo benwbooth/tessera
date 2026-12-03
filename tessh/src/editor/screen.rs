@@ -158,7 +158,10 @@ impl Screen {
         }
         self.top = self.top.min(rows.saturating_sub(1));
         let mut o = std::io::stdout();
-        let _ = write!(o, "\x1b[{};1H\x1b[J", self.top + 1);
+        // (Marked as the prompt again: a terminal that lost the mark — one
+        // reattached from a snapshot — then clears it on the next resize
+        // rather than reflowing it into stale copies.)
+        let _ = write!(o, "\x1b[{};1H\x1b[J\x1b]133;A;redraw=1\x07", self.top + 1);
         self.last.clear();
         self.pop.clear();
         self.pop_hits.clear();

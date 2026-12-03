@@ -2192,6 +2192,15 @@ ApplicationWindow {
     // (Test hook: TESSERA_TEST_TAB=<n> goes to that tab once the window is restored.)
     Timer { id: tabTestTimer; interval: 5000; onTriggered: { currentTab = parseInt(controller.testEnv("TAB")); if (activePane) focusPane(activePane) } }
     Timer { id: richTestTimer; interval: 6000; onTriggered: if (activePane) activePane.openRich() }
+    // (Test hook: TESSERA_TEST_TOGGLE_ASSISTANT=<n> shows and hides the
+    // assistant n times, a second apart, from 3 s in.)
+    Timer {
+        property int left: parseInt(controller.testEnv("TOGGLE_ASSISTANT")) || 0
+        running: left > 0
+        interval: left === (parseInt(controller.testEnv("TOGGLE_ASSISTANT")) || 0) ? 3000 : 1000
+        repeat: true
+        onTriggered: { win.toggleAssistant(); left-- }
+    }
     Timer { id: assistantTestTimer; interval: controller.testEnv("NOTEBOOK") !== "" ? 12000 : 3000; onTriggered: { win.toggleAssistant(); assistant.send(controller.testEnv("ASSISTANT")) } }
     Timer { id: composeTestTimer; interval: Number(controller.testEnv("COMPOSE_DELAY") || 4000); onTriggered: if (activePane) { activePane.compose.focusEditor(); if (controller.testEnv("COMPOSE_LANG") !== "") activePane.compose.pickLanguage(controller.testEnv("COMPOSE_LANG")); activePane.compose.insert(controller.testEnv("COMPOSE").replace(/\\n/g, "\n")); if (controller.testEnv("COMPOSE_TAB") !== "") activePane.compose.openComp(); if (controller.testEnv("COMPOSE_RUN") !== "") activePane.compose.submit(); if (controller.testEnv("COMPOSE_HISTORY") !== "") activePane.compose.openHistory(); if (controller.testEnv("COMPOSE_GUIDE") !== "") activePane.compose.openGuideAtWord() } }
     Timer { id: contextTestTimer; interval: 2500; onTriggered: { const c = controller.testEnv("CONTEXT"); if (c === "app") appMenu.openAt(menuButton, 0, menuButton.height + 4); else if (c === "launch") showMenu(launchMenu, win.contentItem, 300, 40); else if (c === "tab") { win.menuTab = tabs[0]; win.openMenuAt(tabMenu, win.contentItem, 120, 40) } else if (c === "zoom") showMenu(zoomMenu, win.contentItem, 300, 200); else if (c === "hideinput") toggleInputBox(); else if (c === "termtwice" && activePane) { activePane.contextMenu(activeView, 200, 150); later(1200, () => { for (const b of bridges) b.close(); later(1500, () => { activeView.selectAll(); activePane.contextMenu(activeView, 200, 150) }) }) } else if (activePane) activePane.contextMenu(activeView, 200, 150) } }
