@@ -279,6 +279,10 @@ Rectangle {
         }
     }
     property int startLine: 0
+    function textMenuFor(t, pos) {
+        textMenu.target = t
+        textMenu.popup(t, pos.x, pos.y)
+    }
     function insert(cmd) {
         if (!pane) return
         pane.compose.setText(cmd)
@@ -433,12 +437,18 @@ Rectangle {
                         height: youText.implicitHeight + 14
                         radius: 10
                         color: Theme.mix(Theme.bg, Theme.accent, 0.25)
-                        Text {
+                        // (Selectable, to copy: TextEdit, read-only.)
+                        TextEdit {
                             id: youText
                             anchors.centerIn: parent
                             width: Math.min(body.width * 0.9 - 20, implicitWidth)
                             text: msg.modelData.shown || msg.modelData.content
-                            wrapMode: Text.Wrap
+                            readOnly: true
+                            selectByMouse: true
+                            MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onPressed: (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y)) }
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.bg
+                            wrapMode: TextEdit.Wrap
                             color: Theme.text
                             font.pixelSize: 13
                             textFormat: Text.PlainText
@@ -453,12 +463,17 @@ Rectangle {
                         font.pixelSize: 11
                         elide: Text.ElideRight
                     }
-                    Text {
+                    TextEdit {
                         visible: msg.modelData.role === "error"
                         width: parent.width
                         text: "⚠ " + msg.modelData.content
                         color: "#e06c75"
-                        wrapMode: Text.Wrap
+                        readOnly: true
+                        selectByMouse: true
+                        MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onPressed: (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y)) }
+                        selectionColor: Theme.accent
+                        selectedTextColor: Theme.bg
+                        wrapMode: TextEdit.Wrap
                         font.pixelSize: 12
                     }
                     // The assistant: text and code blocks
@@ -469,17 +484,23 @@ Rectangle {
                             required property var modelData
                             width: body.width
                             height: modelData.code ? codeBox.height : mdText.implicitHeight
-                            Text {
+                            TextEdit {
                                 id: mdText
                                 visible: !part.modelData.code
                                 width: parent.width
                                 text: part.modelData.text.trim()
-                                textFormat: Text.MarkdownText
-                                wrapMode: Text.Wrap
+                                textFormat: TextEdit.MarkdownText
+                                readOnly: true
+                                selectByMouse: true
+                                MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onPressed: (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y)) }
+                                selectionColor: Theme.accent
+                                selectedTextColor: Theme.bg
+                                wrapMode: TextEdit.Wrap
                                 color: Theme.text
-                                linkColor: Theme.accent
+                                palette.link: Theme.accent
                                 font.pixelSize: 13
                                 onLinkActivated: (l) => Qt.openUrlExternally(l)
+                                HoverHandler { cursorShape: mdText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor }
                             }
                             Rectangle {
                                 id: codeBox
@@ -496,6 +517,7 @@ Rectangle {
                                     text: part.modelData.text
                                     readOnly: true
                                     selectByMouse: true
+                                    MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onPressed: (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y)) }
                                     wrapMode: TextEdit.Wrap
                                     color: Theme.text
                                     font.family: panel.pane && panel.pane.view ? panel.pane.view.fontFamily : "monospace"
@@ -566,6 +588,26 @@ Rectangle {
             }
         }
         TextEdit { id: clip; visible: false }
+        // Right click on any text here: copy what's selected (or all of
+        // it), and paste into the input.
+        MacMenu {
+            id: textMenu
+            property var target: null
+            dark: Theme.dark
+            accent: Theme.accent
+            MacMenuItem {
+                text: textMenu.target && textMenu.target.selectedText !== "" ? "Copy" : "Copy All"
+                icon.name: "edit-copy"; shortcutText: "Ctrl+C"
+                onTriggered: { const t = textMenu.target; if (t.selectedText !== "") t.copy(); else { t.selectAll(); t.copy(); t.deselect() } }
+            }
+            MacMenuItem {
+                text: "Paste"; icon.name: "edit-paste"; shortcutText: "Ctrl+V"
+                visible: !!textMenu.target && !textMenu.target.readOnly
+                height: visible ? implicitHeight : 0
+                onTriggered: { textMenu.target.forceActiveFocus(); textMenu.target.paste() }
+            }
+            MacMenuItem { text: "Select All"; icon.name: "edit-select-all"; shortcutText: "Ctrl+A"; onTriggered: { textMenu.target.forceActiveFocus(); textMenu.target.selectAll() } }
+        }
 
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
         // Options
@@ -612,6 +654,8 @@ Rectangle {
                 TextEdit {
                     id: input
                     width: inFlick.width
+                    selectByMouse: true
+                    MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onPressed: (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y)) }
                     wrapMode: TextEdit.Wrap
                     color: Theme.text
                     selectionColor: Theme.accent
