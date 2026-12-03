@@ -134,6 +134,13 @@ Rectangle {
         })
     }
     property int openSeq: 0
+    // Deleting is for good: the window asks first (its confirm sheet).
+    signal confirmRequested(string title, string text, var yes)
+    function askRemove(id, title, then) {
+        confirmRequested("Delete Conversation",
+                         (title ? "\u201c" + title + "\u201d" : "This conversation") + " will be deleted. This can't be undone.",
+                         function() { panel.remove(id); if (then) then() })
+    }
     function remove(id) {
         controller.chatDelete(id)
         if (id === chatId) { stop(); openSeq++; messages = []; chatId = newId(); chatTitle = ""; saveTimer.stop() }
@@ -368,6 +375,7 @@ Rectangle {
                 ToolTip.delay: 600
                 ToolTip.text: "Past conversations"
             }
+            BarButton { icon: "trash"; tip: "Delete this conversation"; visible: panel.messages.length > 0; onClicked: panel.askRemove(panel.chatId, panel.chatTitle) }
             BarButton { icon: "plus"; tip: "New conversation"; onClicked: panel.clear() }
             BarButton { icon: "close"; tip: "Close (Ctrl+Shift+I)"; onClicked: panel.closeRequested() }
         }
@@ -815,7 +823,7 @@ Rectangle {
                         id: rowCol
                         x: 8
                         y: 5
-                        width: row.width - 16 - (rowHover.hovered ? 22 : 0)
+                        width: row.width - 16 - (rowHover.hovered ? 26 : 0)
                         spacing: 1
                         RowLayout {
                             Layout.fillWidth: true
@@ -842,20 +850,15 @@ Rectangle {
                     }
                     HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: history.choose(row.index) }
-                    // Forget it.
-                    Rectangle {
+                    // Delete it (asks first).
+                    BarButton {
                         visible: rowHover.hovered
                         anchors.right: parent.right
-                        anchors.rightMargin: 4
+                        anchors.rightMargin: 2
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 20; height: 20; radius: 4
-                        color: delHover.hovered ? Theme.mix(Theme.bg, Theme.fg, 0.15) : "transparent"
-                        Text { anchors.centerIn: parent; text: "✕"; color: delHover.hovered ? "#e06c75" : Theme.textDim; font.pixelSize: 11 }
-                        HoverHandler { id: delHover }
-                        TapHandler { onTapped: { panel.remove(row.modelData.id); history.refresh() } }
-                        ToolTip.visible: delHover.hovered
-                        ToolTip.delay: 600
-                        ToolTip.text: "Delete this conversation"
+                        icon: "trash"
+                        tip: "Delete this conversation"
+                        onClicked: panel.askRemove(row.modelData.id, row.modelData.title, () => history.refresh())
                     }
                 }
                 Text {

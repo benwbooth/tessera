@@ -753,7 +753,7 @@ ApplicationWindow {
     // Confirmations and prompts: a sheet in the theme's colors.
     function confirm(title, text, yes, okText) {
         sheet.ask({ title: title, message: text, okText: okText || title.split(" ")[0],
-                    destructive: /^(Close|Quit|Restart)/.test(title), onAccept: function() { yes() } })
+                    destructive: /^(Close|Quit|Restart|Delete)/.test(title), onAccept: function() { yes() } })
     }
     function askText(title, label, initial, done) {
         sheet.ask({ title: title, message: label, input: true, value: initial, okText: "OK", onAccept: done })
@@ -2728,6 +2728,7 @@ ApplicationWindow {
                 controller: controller
                 pane: win.activePane
                 onCloseRequested: win.toggleAssistant()
+                onConfirmRequested: (title, text, yes) => win.confirm(title, text, yes)
             }
         }
 

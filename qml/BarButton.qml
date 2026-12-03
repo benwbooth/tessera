@@ -7,7 +7,7 @@ import Tessera
 // as vectors (not font glyphs) so they're crisp and consistent at any scale.
 Item {
     id: btn
-    property string icon: "plus"       // "plus", "chevron", "menu"
+    property string icon: "plus"       // "plus", "chevron", "close", "spark", "menu", "trash"
     property string tip: ""
     property bool open: false           // its menu is showing
     signal clicked()
@@ -60,6 +60,14 @@ Item {
                 c.moveTo(7, 1.5); c.quadraticCurveTo(7.6, 6.4, 12.5, 7); c.quadraticCurveTo(7.6, 7.6, 7, 12.5)
                 c.quadraticCurveTo(6.4, 7.6, 1.5, 7); c.quadraticCurveTo(6.4, 6.4, 7, 1.5)
                 c.closePath(); c.fill()
+                break
+            case "trash":
+                // A bin: lid with a handle, a tapered can, two ribs.
+                c.moveTo(2, 3.5); c.lineTo(12, 3.5)
+                c.moveTo(5.5, 3.5); c.lineTo(5.5, 2); c.lineTo(8.5, 2); c.lineTo(8.5, 3.5)
+                c.moveTo(3.2, 3.5); c.lineTo(4, 12.5); c.lineTo(10, 12.5); c.lineTo(10.8, 3.5)
+                c.moveTo(5.9, 6); c.lineTo(6.1, 10.5)
+                c.moveTo(8.1, 6); c.lineTo(7.9, 10.5)
                 break
             case "menu":
                 c.moveTo(2.5, 3.5); c.lineTo(11.5, 3.5)
