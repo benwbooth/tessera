@@ -375,7 +375,14 @@ Rectangle {
                 ToolTip.delay: 600
                 ToolTip.text: "Past conversations"
             }
-            BarButton { icon: "trash"; tip: "Delete this conversation"; visible: panel.messages.length > 0; onClicked: panel.askRemove(panel.chatId, panel.chatTitle) }
+            // (Always there, dimmed while the conversation is empty: nothing to delete.)
+            BarButton {
+                icon: "trash"
+                tip: enabled ? "Delete this conversation" : "Delete this conversation (it's empty)"
+                enabled: panel.messages.length > 0
+                opacity: enabled ? 1 : 0.35
+                onClicked: panel.askRemove(panel.chatId, panel.chatTitle)
+            }
             BarButton { icon: "plus"; tip: "New conversation"; onClicked: panel.clear() }
             BarButton { icon: "close"; tip: "Close (Ctrl+Shift+I)"; onClicked: panel.closeRequested() }
         }
