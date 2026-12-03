@@ -870,7 +870,8 @@ Rectangle {
             panel.focusInput()
         }
         width: Math.min(panel.width - 16, 420)
-        height: Math.min(panel.height - y - 10, 40 + Math.max(modelList.contentHeight, 40) + 16)
+        // (Room under the rows for the "Looking for models…" line.)
+        height: Math.min(panel.height - y - 10, 40 + Math.max(modelList.contentHeight + (models.rows.length <= 1 ? 30 : 0), 40) + 16)
         radius: 8
         color: Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.03)
         border.color: Theme.divider
@@ -946,7 +947,9 @@ Rectangle {
                     TapHandler { enabled: !mrow.modelData.header; onTapped: models.choose(mrow.index) }
                 }
                 Text {
-                    anchors.centerIn: parent
+                    // (Under the Default row, not over it.)
+                    x: Math.round((parent.width - width) / 2) + 0.001
+                    y: Math.round(modelList.contentHeight) + 8.001
                     visible: models.rows.length <= 1
                     text: panel.modelsLoading ? "Looking for models…" : modelSearch.text === "" ? "No other models found" : "Nothing matches"
                     color: Theme.textDim
