@@ -55,6 +55,11 @@ pub fn presets() -> Vec<Provider> {
         p("mistral", "Mistral", "openai", "https://api.mistral.ai/v1", false, ""),
         p("deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", false, ""),
         p("xai", "xAI (Grok)", "openai", "https://api.x.ai/v1", false, ""),
+        // Coding-agent CLIs, signed in on their own (base_url: the program).
+        p("claude-code", "Claude Code (CLI)", "cli", "claude", false, ""),
+        p("codex", "Codex (CLI)", "cli", "codex", false, ""),
+        p("gemini-cli", "Gemini CLI", "cli", "gemini", false, ""),
+        p("opencode", "OpenCode (CLI)", "cli", "opencode", false, ""),
     ]
 }
 
@@ -118,6 +123,9 @@ pub fn key(provider: &Provider) -> String {
 }
 
 pub fn has_key(provider: &Provider) -> bool {
+    if provider.kind == "cli" {
+        return cli::bin(provider).is_some();
+    }
     !key(provider).is_empty()
 }
 
@@ -133,6 +141,9 @@ fn agent(timeout: Duration) -> ureq::Agent {
 
 /// The models a provider offers.
 pub fn models(provider: &Provider) -> Result<Vec<String>, String> {
+    if provider.kind == "cli" {
+        return cli::models(provider);
+    }
     let live;
     let provider = if provider.id == "hearth" {
         live = hearth_provider().ok_or_else(|| HEARTH_OFF.to_string())?;
@@ -173,11 +184,16 @@ pub struct Options {
     pub max_tokens: u32,
     pub temperature: f32,
     pub timeout: Duration,
+    /// Where a CLI runs (the pane's folder); None: home.
+    pub cwd: Option<PathBuf>,
 }
 
 /// One chat request. `messages`: [{role: system|user|assistant, content}].
 /// `on_delta` gets the text as it streams; returns the whole reply.
 pub fn chat(provider: &Provider, model: &str, messages: &[Value], opts: &Options, cancel: &AtomicBool, mut on_delta: impl FnMut(&str)) -> Result<String, String> {
+    if provider.kind == "cli" {
+        return cli::chat(provider, model, messages, opts, cancel, on_delta);
+    }
     let base = provider.base_url.trim_end_matches('/');
     let k = key(provider);
     let a = agent(if opts.timeout.is_zero() { Duration::from_secs(300) } else { opts.timeout });
@@ -317,6 +333,350 @@ pub fn hearth_alias(task: &str) -> &'static str {
     if matches!(task, "inline" | "classify" | "language" | "request" | "exit" | "check") { "fast" } else { "default" }
 }
 
+// ---- coding-agent CLIs --------------------------------------------------------------
+//
+// Claude Code, Codex, Gemini CLI and OpenCode, signed in on their own: each
+// answer is one non-interactive run, told the conversation, with no tools of
+// its own (read-only where a CLI can't turn them off). Their output streams
+// back as it comes.
+
+pub mod cli {
+    use super::{Options, Provider};
+    use serde_json::Value;
+    use std::io::{Read, Write};
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    fn home() -> PathBuf {
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
+    }
+
+    /// Where these CLIs install themselves, beyond $PATH (a window started
+    /// from the desktop may not have them on its PATH).
+    fn search_path() -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        let h = home();
+        for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".claude/local", ".nix-profile/bin", ".cargo/bin", ".volta/bin"] {
+            dirs.push(h.join(d));
+        }
+        if let Ok(u) = std::env::var("USER") {
+            dirs.push(PathBuf::from(format!("/etc/profiles/per-user/{u}/bin")));
+        }
+        for d in ["/run/current-system/sw/bin", "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"] {
+            dirs.push(PathBuf::from(d));
+        }
+        if let Some(a) = std::env::var_os("APPDATA") {
+            dirs.push(PathBuf::from(a).join("npm"));
+        }
+        dirs
+    }
+
+    fn which(name: &str) -> Option<PathBuf> {
+        if name.contains('/') || name.contains('\\') {
+            let p = PathBuf::from(name);
+            return p.is_file().then_some(p);
+        }
+        let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ""] } else { &[""] };
+        search_path().into_iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).find(|f| f.is_file())
+    }
+
+    /// The CLI's program, when it's installed.
+    pub fn bin(p: &Provider) -> Option<PathBuf> {
+        which(if p.base_url.is_empty() { &p.id } else { &p.base_url })
+    }
+
+    fn command(p: &Provider) -> Result<Command, String> {
+        let b = bin(p).ok_or_else(|| format!("{} isn't installed", p.name))?;
+        let mut c = Command::new(b);
+        // (Node CLIs need `node` on the PATH: the same search.)
+        if let Ok(path) = std::env::join_paths(search_path()) {
+            c.env("PATH", path);
+        }
+        c.stdin(Stdio::null()).stderr(Stdio::piped()).stdout(Stdio::piped());
+        Ok(c)
+    }
+
+    fn run_quiet(p: &Provider, args: &[&str]) -> String {
+        let Ok(mut c) = command(p) else { return String::new() };
+        c.args(args).current_dir(home());
+        let Ok(child) = c.spawn() else { return String::new() };
+        // (At most 20 s: a CLI that wants to sign in waits forever.)
+        let (tx, rx) = std::sync::mpsc::channel();
+        let id = child.id();
+        std::thread::spawn(move || {
+            let _ = tx.send(child.wait_with_output());
+        });
+        match rx.recv_timeout(Duration::from_secs(20)) {
+            Ok(Ok(o)) => String::from_utf8_lossy(&o.stdout).into_owned(),
+            _ => {
+                kill(id);
+                String::new()
+            }
+        }
+    }
+
+    fn kill(pid: u32) {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(pid as i32, libc::SIGTERM);
+        }
+        #[cfg(windows)]
+        let _ = Command::new("taskkill").args(["/F", "/T", "/PID", &pid.to_string()]).status();
+    }
+
+    /// The models a CLI offers ("default": the one it's set to use).
+    pub fn models(p: &Provider) -> Result<Vec<String>, String> {
+        bin(p).ok_or_else(|| format!("{} isn't installed", p.name))?;
+        let mut out = vec!["default".to_string()];
+        match p.id.as_str() {
+            "claude-code" => out.extend(["opus", "sonnet", "haiku"].map(String::from)),
+            "codex" => {
+                // (Codex keeps the list it was last given.)
+                let dir = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".codex"));
+                let v: Value = std::fs::read_to_string(dir.join("models_cache.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                for m in v["models"].as_array().into_iter().flatten() {
+                    if m["visibility"] == "list" {
+                        if let Some(s) = m["slug"].as_str() {
+                            out.push(s.to_string());
+                        }
+                    }
+                }
+            }
+            "gemini-cli" => {
+                // "gemini-2.5-pro (gemini-2.5-pro)" lines, unindented.
+                for l in run_quiet(p, &["models", "list"]).lines() {
+                    if l.starts_with(' ') || !l.ends_with(')') {
+                        continue;
+                    }
+                    if let Some((id, _)) = l.split_once(" (") {
+                        if id != "auto" && !id.contains(' ') {
+                            out.push(id.to_string());
+                        }
+                    }
+                }
+            }
+            "opencode" => {
+                out.extend(run_quiet(p, &["models"]).lines().map(str::trim).filter(|l| l.contains('/') && !l.contains(' ')).map(String::from));
+            }
+            _ => {}
+        }
+        Ok(out)
+    }
+
+    /// The conversation as one prompt.
+    fn prompt(messages: &[Value]) -> String {
+        let mut s = String::from(
+            "You are the AI assistant in a terminal app's side panel. Don't use tools of your own, run anything or edit files: \
+             answer in Markdown, giving commands in fenced code blocks for the user to run (their output comes back to you).\n\n",
+        );
+        for m in messages {
+            let c = m["content"].as_str().unwrap_or("");
+            match m["role"].as_str().unwrap_or("user") {
+                "system" => s.push_str(&format!("{c}\n\n")),
+                r => s.push_str(&format!("{}:\n{c}\n\n", r.to_uppercase())),
+            }
+        }
+        s.push_str("ASSISTANT:\n");
+        s
+    }
+
+    fn args(p: &Provider, model: &str, out_file: &Path) -> Vec<String> {
+        let m = (!model.is_empty() && model != "default").then(|| model.to_string());
+        let mut v: Vec<String> = Vec::new();
+        let mut add = |a: &[&str]| v.extend(a.iter().map(|s| s.to_string()));
+        match p.id.as_str() {
+            "claude-code" => {
+                add(&["-p", "--output-format", "text", "--tools", ""]);
+                if let Some(m) = &m {
+                    add(&["--model", m]);
+                }
+            }
+            "codex" => {
+                add(&["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-o"]);
+                v.push(out_file.display().to_string());
+                if let Some(m) = &m {
+                    v.extend(["-m".into(), m.clone()]);
+                }
+                v.push("-".into());
+            }
+            "gemini-cli" => {
+                add(&["--approval-mode", "plan", "-p", ""]);
+                if let Some(m) = &m {
+                    v.extend(["-m".into(), m.clone()]);
+                }
+            }
+            // (Its own server, so it runs anywhere; JSON events, read until
+            // its first answer is done.)
+            "opencode" => {
+                add(&["run", "--standalone", "--format", "json", "--agent", "plan"]);
+                if let Some(m) = &m {
+                    v.extend(["-m".into(), m.clone()]);
+                }
+            }
+            _ => {}
+        }
+        v
+    }
+
+    pub fn chat(p: &Provider, model: &str, messages: &[Value], opts: &Options, cancel: &AtomicBool, mut on_delta: impl FnMut(&str)) -> Result<String, String> {
+        let text = prompt(messages);
+        let out_file = std::env::temp_dir().join(format!("tessera-codex-{}-{}.txt", std::process::id(), rand_tag()));
+        let mut c = command(p)?;
+        let mut a = args(p, model, &out_file);
+        if p.id == "opencode" {
+            a.push(text.clone()); // (opencode reads no stdin prompt)
+        }
+        c.args(&a).stdin(if p.id == "opencode" { Stdio::null() } else { Stdio::piped() });
+        let cwd = opts.cwd.clone().filter(|d| d.is_dir()).unwrap_or_else(home);
+        c.current_dir(cwd);
+        let mut child = c.spawn().map_err(|e| format!("{}: {e}", p.name))?;
+        if let Some(mut si) = child.stdin.take() {
+            let t = text.clone();
+            std::thread::spawn(move || {
+                let _ = si.write_all(t.as_bytes());
+            });
+        }
+        let mut err_pipe = child.stderr.take();
+        let err_job = std::thread::spawn(move || {
+            let mut e = String::new();
+            if let Some(s) = err_pipe.as_mut() {
+                let _ = s.read_to_string(&mut e);
+            }
+            e
+        });
+        // (Read in its own thread, so a cancel or the timeout isn't stuck
+        // behind a read.)
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let mut out_pipe = child.stdout.take().unwrap();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = out_pipe.read(&mut buf) {
+                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let streams = p.id == "claude-code" || p.id == "gemini-cli"; // (codex's stdout is its progress; opencode's JSON)
+        let json_events = p.id == "opencode";
+        let mut line_buf: Vec<u8> = Vec::new();
+        let mut said = String::new();
+        let mut failure = String::new();
+        let limit = if opts.timeout.is_zero() { Duration::from_secs(600) } else { opts.timeout };
+        let start = Instant::now();
+        let mut full = Vec::new();
+        let mut sent = 0;
+        loop {
+            if cancel.load(Ordering::Relaxed) || start.elapsed() > limit {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = std::fs::remove_file(&out_file);
+                return Err(if cancel.load(Ordering::Relaxed) { "cancelled".into() } else { format!("{} took too long", p.name) });
+            }
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(b) => {
+                    full.extend_from_slice(&b);
+                    if json_events {
+                        line_buf.extend_from_slice(&b);
+                        let mut finished = false;
+                        while let Some(n) = line_buf.iter().position(|&c| c == b'\n') {
+                            let line: Vec<u8> = line_buf.drain(..=n).collect();
+                            let Ok(v) = serde_json::from_slice::<Value>(&line) else { continue };
+                            match v["type"].as_str() {
+                                Some("text") => {
+                                    let t = v["part"]["text"].as_str().unwrap_or("");
+                                    if !t.is_empty() {
+                                        if !said.is_empty() {
+                                            said.push_str("\n\n");
+                                            on_delta("\n\n");
+                                        }
+                                        said.push_str(t);
+                                        on_delta(t);
+                                    }
+                                }
+                                Some("error") => {
+                                    failure = v["error"]["data"]["message"].as_str().or(v["error"]["message"].as_str()).unwrap_or("error").to_string();
+                                    finished = true;
+                                }
+                                Some("step_finish") if v["part"]["reason"] == "stop" => finished = true,
+                                _ => {}
+                            }
+                        }
+                        if finished {
+                            let _ = child.kill();
+                            break;
+                        }
+                    }
+                    if streams {
+                        // (Whole UTF-8 characters only.)
+                        let upto = match std::str::from_utf8(&full[sent..]) {
+                            Ok(_) => full.len(),
+                            Err(e) => sent + e.valid_up_to(),
+                        };
+                        if upto > sent {
+                            on_delta(&String::from_utf8_lossy(&full[sent..upto]));
+                            sent = upto;
+                        }
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => break,
+            }
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let err = err_job.join().unwrap_or_default();
+        let mut reply = String::from_utf8_lossy(&full).into_owned();
+        if json_events {
+            if !failure.is_empty() {
+                return Err(format!("{}: {failure}", p.name));
+            }
+            if !said.is_empty() {
+                return Ok(super::strip_thinking(&said));
+            }
+            reply.clear();
+        }
+        if p.id == "codex" {
+            reply = std::fs::read_to_string(&out_file).unwrap_or_default();
+            let _ = std::fs::remove_file(&out_file);
+            if !reply.is_empty() {
+                on_delta(&reply);
+            }
+        }
+        if !status.success() && reply.trim().is_empty() {
+            let e = err.trim();
+            let last: Vec<&str> = e.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+            return Err(format!("{} failed: {}", p.name, if last.is_empty() { status.to_string() } else { last.join("\n") }));
+        }
+        Ok(super::strip_thinking(&strip_ansi(&reply)))
+    }
+
+    fn rand_tag() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0)
+    }
+
+    fn strip_ansi(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut it = s.chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '\u{1b}' {
+                if it.peek() == Some(&'[') {
+                    it.next();
+                    while let Some(&n) = it.peek() {
+                        it.next();
+                        if ('@'..='~').contains(&n) {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            out.push(c);
+        }
+        out
+    }
+}
+
 // ---- completion models (autocomplete) -------------------------------------------------
 
 /// A base / fill-in-the-middle coder model (qwen2.5-coder:1.5b-base,
@@ -416,6 +776,101 @@ pub fn route(ai: &crate::settings::AiSettings, task: &str, model_ref: &str) -> R
         return Err(format!("{HEARTH_OFF} (Preferences › AI)."));
     }
     direct.map(|(p, m)| (p, m, None)).ok_or_else(|| "No AI model set up (Preferences › AI).".to_string())
+}
+
+/// A model picked by name (the assistant's own pick): the hub's when it
+/// says "hearth/...", else that provider's, directly.
+pub fn route_explicit(ai: &crate::settings::AiSettings, model_ref: &str) -> Result<(Provider, String, Option<(Provider, String)>), String> {
+    if model_ref.starts_with("hearth/") && hearth_provider().is_none() {
+        return Err(format!("{HEARTH_OFF}: pick another model."));
+    }
+    resolve(&ai.providers, model_ref).map(|(p, m)| (p, m, None)).ok_or_else(|| format!("No provider for {model_ref} (Preferences › AI)."))
+}
+
+/// Not for chatting: embeddings, speech, images, OCR, translation, base
+/// (completion) models.
+fn chat_capable(name: &str) -> bool {
+    let n = name.to_lowercase();
+    !["embed", "ocr", "translate", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "image", "transcribe", "rerank", "search"]
+        .iter()
+        .any(|w| n.contains(w))
+        && !is_completion_model(&n)
+}
+
+/// Every model the assistant can use here, for its picker:
+/// [{group, items: [{ref, label}]}] — Hearth's hub (its default and fast,
+/// then each local model), the coding-agent CLIs that are installed, then
+/// each provider set up in Preferences (and Ollama if it's running).
+pub fn assistant_models(ai: &crate::settings::AiSettings) -> Value {
+    let hub = if ai.hearth { hearth_provider() } else { None };
+    let mut provs: Vec<Provider> = ai.providers.iter().filter(|p| p.id != "hearth" && p.kind != "cli" && (p.local || has_key(p))).cloned().collect();
+    for p in presets() {
+        let set_up = ai.providers.iter().any(|q| q.id == p.id);
+        if p.kind == "cli" && cli::bin(&p).is_some() {
+            provs.insert(0, p); // (CLIs first, after the hub)
+        } else if !set_up && p.id != "hearth" && p.kind != "cli" && !p.local && has_key(&p) {
+            provs.push(p); // (a key in the environment)
+        } else if !set_up && p.id == "ollama" {
+            provs.push(p);
+        }
+    }
+    let item = |r: String, label: String| json!({"ref": r, "label": label});
+    std::thread::scope(|sc| {
+        let hub_job = hub.as_ref().map(|h| sc.spawn(move || hub_models(h)));
+        let jobs: Vec<_> = provs.iter().map(|p| (p, sc.spawn(move || models(p)))).collect();
+        let mut groups = Vec::new();
+        if let Some(Ok(items)) = hub_job.map(|j| j.join().unwrap_or_else(|_| Err(String::new()))) {
+            groups.push(json!({"group": "Hearth AI hub", "items": items}));
+        }
+        let cli_order = |p: &Provider| presets().iter().position(|q| q.id == p.id).unwrap_or(0);
+        let mut done: Vec<(&Provider, Vec<String>)> = jobs
+            .into_iter()
+            .filter_map(|(p, j)| j.join().ok().and_then(|r| r.ok()).map(|m| (p, m)))
+            .filter(|(_, m)| !m.is_empty())
+            .collect();
+        done.sort_by_key(|(p, _)| (p.kind != "cli", if p.kind == "cli" { cli_order(p) } else { 0 }));
+        for (p, ms) in done {
+            let items: Vec<Value> = ms
+                .iter()
+                .filter(|m| p.kind == "cli" || chat_capable(m))
+                .map(|m| item(format!("{}/{m}", p.id), m.clone()))
+                .collect();
+            if !items.is_empty() {
+                let name = if p.name.is_empty() { p.id.clone() } else { p.name.clone() };
+                groups.push(json!({"group": name, "items": items}));
+            }
+        }
+        Value::Array(groups)
+    })
+}
+
+/// The hub's models: its default and fast, then its local ones (its cloud
+/// CLIs are listed as Tessera's own, which run them directly).
+fn hub_models(hub: &Provider) -> Result<Vec<Value>, String> {
+    let a = agent(Duration::from_secs(8));
+    let mut resp = a
+        .get(&format!("{}/models", hub.base_url.trim_end_matches('/')))
+        .header("Authorization", &format!("Bearer {}", key(hub)))
+        .call()
+        .map_err(|e| e.to_string())?;
+    let body: Value = resp.body_mut().read_json().map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for m in body["data"].as_array().into_iter().flatten() {
+        let Some(id) = m["id"].as_str() else { continue };
+        let h = &m["hearth"];
+        let label = h["label"].as_str().unwrap_or(id).to_string();
+        if h["available"] == json!(false) {
+            continue;
+        }
+        let shown = match id {
+            "default" => format!("Default — {label}"),
+            "fast" => format!("Fast — {label}"),
+            _ if h["cloud"] == json!(true) || !chat_capable(id) => continue,
+            _ => label,
+        };
+        out.push(json!({"ref": format!("hearth/{id}"), "label": shown}));
+    }
+    Ok(out)
 }
 
 /// For Preferences: what "default" and "fast" stand for, from the hub's

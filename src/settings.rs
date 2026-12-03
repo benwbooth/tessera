@@ -446,6 +446,9 @@ pub struct AiSettings {
     pub inline_model: String,
     pub chat_model: String,
     pub check_model: String,
+    /// The assistant panel's own pick ("hearth/default", "claude-code/opus",
+    /// "ollama/qwen3.5:9b", ...); empty: the model above (or Hearth's).
+    pub assistant_model: String,
     /// Grey suggestions in the editor as you type (Tab or → takes them).
     pub inline: bool,
     /// The AI looks over the command before you run it.
@@ -466,6 +469,7 @@ impl Default for AiSettings {
             inline_model: String::new(),
             chat_model: String::new(),
             check_model: String::new(),
+            assistant_model: String::new(),
             inline: true,
             check: true,
             natural_language: true,

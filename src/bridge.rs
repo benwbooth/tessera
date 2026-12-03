@@ -700,6 +700,12 @@ pub mod ffi {
         fn ai_hearth_info(self: Pin<&mut Controller>);
         #[qsignal]
         fn ai_hearth_ready(self: Pin<&mut Controller>, json: QString);
+        /// Every model the assistant can use, in the background:
+        /// ai_assistant_models_ready(json [{group, items: [{ref, label}]}]).
+        #[qinvokable]
+        fn ai_assistant_models(self: Pin<&mut Controller>);
+        #[qsignal]
+        fn ai_assistant_models_ready(self: Pin<&mut Controller>, json: QString);
         /// First run: set up Ollama if it's running here (background; settings change).
         #[qinvokable]
         fn ai_autodetect(self: Pin<&mut Controller>);
@@ -1530,7 +1536,12 @@ impl ffi::Controller {
         let mut msgs: Vec<serde_json::Value> = serde_json::from_str(&messages_json.to_string()).unwrap_or_default();
         let ctx: serde_json::Value = serde_json::from_str(&ctx_json.to_string()).unwrap_or_default();
         let s = crate::settings::load();
-        let (rtask, model_ref) = crate::ai::task_model(&s.ai, &task);
+        let (rtask, mut model_ref) = crate::ai::task_model(&s.ai, &task);
+        // (The assistant's own pick, from its panel.)
+        let picked = task == "chat" && ctx["model"].as_str().is_some_and(|m| !m.is_empty());
+        if picked {
+            model_ref = ctx["model"].as_str().unwrap_or("").to_string();
+        }
         // (A block being typed: its last line is completed, the rest is context.)
         let block = if task == "inline" && !crate::ai::is_completion_model(&model_ref) {
             msgs.last().and_then(|m| m["content"].as_str()).and_then(crate::ai::inline_block)
@@ -1558,17 +1569,20 @@ impl ffi::Controller {
             }
         }
         let opts = match task.as_str() {
-            "inline" | "request" => crate::ai::Options { max_tokens: 80, temperature: 0.1, timeout: std::time::Duration::from_secs(8) },
-            "classify" => crate::ai::Options { max_tokens: 8, temperature: 0.0, timeout: std::time::Duration::from_secs(10) },
-            "language" => crate::ai::Options { max_tokens: 60, temperature: 0.0, timeout: std::time::Duration::from_secs(8) },
-            "exit" => crate::ai::Options { max_tokens: 60, temperature: 0.1, timeout: std::time::Duration::from_secs(20) },
-            "check" => crate::ai::Options { max_tokens: 80, temperature: 0.1, timeout: std::time::Duration::from_secs(15) },
-            "command" | "fix" => crate::ai::Options { max_tokens: 300, temperature: 0.2, timeout: std::time::Duration::from_secs(60) },
-            _ => crate::ai::Options { max_tokens: 4096, temperature: 0.4, timeout: std::time::Duration::from_secs(600) },
+            "inline" | "request" => crate::ai::Options { max_tokens: 80, temperature: 0.1, timeout: std::time::Duration::from_secs(8), ..Default::default() },
+            "classify" => crate::ai::Options { max_tokens: 8, temperature: 0.0, timeout: std::time::Duration::from_secs(10), ..Default::default() },
+            "language" => crate::ai::Options { max_tokens: 60, temperature: 0.0, timeout: std::time::Duration::from_secs(8), ..Default::default() },
+            "exit" => crate::ai::Options { max_tokens: 60, temperature: 0.1, timeout: std::time::Duration::from_secs(20), ..Default::default() },
+            "check" => crate::ai::Options { max_tokens: 80, temperature: 0.1, timeout: std::time::Duration::from_secs(15), ..Default::default() },
+            "command" | "fix" => crate::ai::Options { max_tokens: 300, temperature: 0.2, timeout: std::time::Duration::from_secs(60), ..Default::default() },
+            _ => crate::ai::Options { max_tokens: 4096, temperature: 0.4, timeout: std::time::Duration::from_secs(600), ..Default::default() },
         };
+        let mut opts = opts;
+        opts.cwd = ctx["cwd"].as_str().filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
         std::thread::spawn(move || {
             // (Hearth's hub or the set model: decided here, off the UI thread.)
-            let (provider, model, fallback) = match crate::ai::route(&s.ai, &rtask, &model_ref) {
+            let routed = if picked { crate::ai::route_explicit(&s.ai, &model_ref) } else { crate::ai::route(&s.ai, &rtask, &model_ref) };
+            let (provider, model, fallback) = match routed {
                 Ok(r) => r,
                 Err(e) => {
                     {
@@ -1598,7 +1612,7 @@ impl ffi::Controller {
             let ask = |p: &crate::ai::Provider, m: &str| {
                 if completion {
                     let (prompt, typed) = crate::ai::completion_prompt(msgs.last().and_then(|m| m["content"].as_str()).unwrap_or(""), &ctx);
-                    let o = crate::ai::Options { max_tokens: 48, temperature: 0.1, timeout: std::time::Duration::from_secs(8) };
+                    let o = crate::ai::Options { max_tokens: 48, temperature: 0.1, timeout: std::time::Duration::from_secs(8), ..Default::default() };
                     crate::ai::complete(p, m, &prompt, &o, &cancel).map(|more| format!("{typed}{more}"))
                 } else {
                     crate::ai::chat(p, m, &msgs, &opts, &cancel, send)
@@ -1711,6 +1725,14 @@ impl ffi::Controller {
         std::thread::spawn(move || {
             let json = crate::ai::hearth_info().to_string();
             let _ = qt.queue(move |c| c.ai_hearth_ready(qs(&json)));
+        });
+    }
+
+    fn ai_assistant_models(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = crate::ai::assistant_models(&crate::settings::load().ai).to_string();
+            let _ = qt.queue(move |c| c.ai_assistant_models_ready(qs(&json)));
         });
     }
 

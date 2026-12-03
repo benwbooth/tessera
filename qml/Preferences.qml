@@ -1681,7 +1681,7 @@ Window {
                                             Text {
                                                 readonly property var m: prefs.aiModels[provRow.modelData.id]
                                                 readonly property bool keyless: !provRow.modelData.local && !(prefs.controller.revision >= 0 && prefs.controller.aiHasKey(provRow.modelData.id))
-                                                text: keyless ? "needs an API key" : m === undefined ? "checking\u2026" : (typeof m === "string" ? m.replace(/^error: /, "\u26a0 ") : m.length + " models")
+                                                text: keyless ? (provRow.modelData.kind === "cli" ? "isn't installed" : "needs an API key") : m === undefined ? "checking\u2026" : (typeof m === "string" ? m.replace(/^error: /, "\u26a0 ") : m.length + " models")
                                                 color: typeof m === "string" ? "#e06c75" : Theme.textDim
                                                 font.pixelSize: 11
                                                 // (An error wraps, never cut short.)
@@ -1698,7 +1698,8 @@ Window {
                                         RowLayout {
                                             // (Hearth's hub says where it is itself.)
                                             visible: provRow.modelData.id !== "hearth"
-                                            Text { text: "Address"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 60 }
+                                            // (A CLI: its program; it signs in on its own.)
+                                            Text { text: provRow.modelData.kind === "cli" ? "Program" : "Address"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 60 }
                                             Field {
                                                 saved: provRow.modelData.base_url
                                                 Layout.maximumWidth: 9999
@@ -1710,7 +1711,7 @@ Window {
                                             }
                                         }
                                         RowLayout {
-                                            visible: !provRow.modelData.local
+                                            visible: !provRow.modelData.local && provRow.modelData.kind !== "cli"
                                             Text { text: "API key"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 60 }
                                             TextField {
                                                 id: keyField
@@ -1774,7 +1775,7 @@ Window {
                                 Item { Layout.fillWidth: true }
                             }
                             ModelRow { key: "inline_model"; label: "Suggestions as you type"; hint: "A small chat model is best (e.g. ollama/qwen3.5:4b): it finishes half-typed words and knows commands, and is told how tessh lines look. Also checks commands unless the next one is set. A base coder model (\u2026-base) answers quicker but guesses worse." }
-                            ModelRow { key: "chat_model"; label: "Assistant and commands"; hint: "The sidebar, # descriptions turned into commands, and fixing failed commands (e.g. ollama/qwen3.5:9b, anthropic/claude-sonnet-4-5, openai/gpt-5)." }
+                            ModelRow { key: "chat_model"; label: "Assistant and commands"; hint: "The sidebar, # descriptions turned into commands, and fixing failed commands (e.g. ollama/qwen3.5:9b, anthropic/claude-sonnet-4-5, openai/gpt-5, claude-code/opus, codex/default, opencode/ollama/qwen3.5:9b). The sidebar can also pick its own." }
                             ModelRow { key: "check_model"; label: "Checking commands"; hint: "Empty: the suggestions model." }
 
                             SectionTitle { text: "In the editor" }

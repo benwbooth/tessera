@@ -3880,6 +3880,14 @@ FocusScope {
         return fileTexts[p] || ""
     }
     function copyText(t) { clip.text = t; clip.selectAll(); clip.copy() }
+    // A card's state, for the assistant waiting on one it added (null: gone).
+    function cellState(cid) {
+        const i = indexOf(cid)
+        if (i < 0) return null
+        const c = cells.get(i)
+        return { running: c.running, ended: c.ended, status: c.status, failed: c.failed, output: c.running ? "" : outputText(i) }
+    }
+    function lastCid() { return cells.count > 0 ? cells.get(cells.count - 1).cid : "" }
     function outputText(i) {
         const c = cells.get(i)
         if (!c) return ""

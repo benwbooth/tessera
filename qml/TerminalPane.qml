@@ -8,6 +8,7 @@ Item {
     id: pane
     property var host: null
     property alias view: term
+    property alias notebookView: notebook
     property alias attachId: term.attachId
     // Where its shell runs: "" here, else an SSH host (its tesserad, set up
     // there when the pane opens; the shell waits for that).

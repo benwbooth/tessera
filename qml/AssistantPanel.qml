@@ -28,10 +28,41 @@ Rectangle {
     property string chatId: newId()
     property string chatTitle: ""
     function newId() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) }
-    readonly property bool ready: controller !== null && controller.revision >= 0 && controller.aiReady("chat")
-    readonly property string modelName: {
+    readonly property var aiSet: {
         controller ? controller.revision : 0
-        try { return JSON.parse(controller.settings()).ai.chat_model || "" } catch (e) { return "" }
+        try { return JSON.parse(controller.settings()).ai || {} } catch (e) { return {} }
+    }
+    // The model picked in the panel ("" = Preferences' assistant model, or
+    // Hearth's default under Hearth).
+    readonly property string pickedModel: aiSet.assistant_model || ""
+    readonly property bool ready: controller !== null && controller.revision >= 0 && (pickedModel !== "" || controller.aiReady("chat"))
+    property var modelGroups: []          // the picker's [{group, items: [{ref, label}]}]
+    property bool modelsLoading: false
+    readonly property var modelLabels: {
+        const m = {}
+        for (const g of modelGroups) for (const it of g.items) m[it.ref] = it.label + (g.group.indexOf("Hearth") === 0 ? " (Hearth)" : " · " + g.group)
+        return m
+    }
+    // What "Default" stands for: Hearth's default under Hearth, else
+    // Preferences' assistant model.
+    readonly property string defaultName: {
+        if (aiSet.hearth !== false) {
+            for (const g of modelGroups) for (const it of g.items)
+                if (it.ref === "hearth/default") return it.label.replace(/^Default — /, "") + " via Hearth"
+        }
+        return aiSet.chat_model || ""
+    }
+    readonly property string modelName: pickedModel !== "" ? (modelLabels[pickedModel] || pickedModel) : "Default" + (defaultName !== "" ? " · " + defaultName : "")
+    function loadModels() {
+        if (!controller || modelsLoading) return
+        modelsLoading = true
+        controller.aiAssistantModels()
+    }
+    function pickModel(ref) {
+        let a = {}
+        try { a = JSON.parse(controller.settings()).ai } catch (e) { return }
+        a.assistant_model = ref
+        controller.setSetting("ai", JSON.stringify(a))
     }
 
     function context() {
@@ -66,7 +97,9 @@ Rectangle {
         const msgs = messages.filter(m => m.role !== "error").map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
         push({ role: "assistant", content: "" })
         busy = true
-        controller.aiRun(key, "chat", JSON.stringify(msgs), JSON.stringify(context()))
+        const ctx = context()
+        if (pickedModel !== "") ctx.model = pickedModel
+        controller.aiRun(key, "chat", JSON.stringify(msgs), JSON.stringify(ctx))
     }
     function stop() { controller.aiCancel(key); busy = false }
     function clear() { stop(); saveNow(); openSeq++; messages = []; chatId = newId(); chatTitle = "" }
@@ -117,8 +150,19 @@ Rectangle {
         return d.toLocaleDateString(Qt.locale(), "d MMM yyyy")
     }
     // The last conversation comes back with the window.
+    // (The models' names, once it's shown: Hearth's default by name.)
+    onVisibleChanged: {
+        if (visible && modelGroups.length === 0) loadModels()
+        // (Test hook: TESSERA_TEST_MODELS=<search> opens the model picker.)
+        if (visible && controller && controller.testEnv("MODELS") !== "" && !testPicked) {
+            testPicked = true
+            Qt.callLater(() => { models.openIt(); modelSearch.text = controller.testEnv("MODELS") === "1" ? "" : controller.testEnv("MODELS") })
+        }
+    }
+    property bool testPicked: false
     Component.onCompleted: Qt.callLater(() => {
         if (!controller) return
+        if (visible) loadModels()
         Async.call(controller, k => controller.chatsList(k), r => {
             let all = []
             try { all = JSON.parse(r) } catch (e) {}
@@ -148,6 +192,11 @@ Rectangle {
             panel.setLast(panel.messages[panel.messages.length - 1].content + text)
             Qt.callLater(list.positionViewAtEnd)
         }
+        function onAiAssistantModelsReady(json) {
+            panel.modelsLoading = false
+            try { panel.modelGroups = JSON.parse(json) } catch (e) { panel.modelGroups = [] }
+            if (models.opened) models.refresh()
+        }
         function onAiDone(k, reply, error) {
             if (k !== panel.key) return
             panel.busy = false
@@ -156,7 +205,7 @@ Rectangle {
             // (Test hook: run the first command it suggests.)
             if (!error && panel.controller.testEnv("ASSISTANT_RUN") !== "" && !panel.testRan) {
                 const c = panel.parts(reply).find(p => p.code)
-                if (c) { panel.testRan = true; panel.run(c.text) }
+                if (c) { panel.testRan = true; panel.run(c.text, c.lang) }
             }
         }
     }
@@ -164,16 +213,70 @@ Rectangle {
     // ---- running a command it suggested ------------------------------------
     property string waitingFor: ""     // the command it's running, until it finishes
     property var waitingView: null
-    function run(cmd) {
+    // Languages a code block can't be run in (data, not code).
+    readonly property var notRunnable: ["text", "txt", "plain", "plaintext", "json", "jsonc", "yaml", "yml", "toml", "ini", "xml", "html", "css",
+                                        "diff", "patch", "markdown", "md", "log", "output", "csv", "conf", "nix", "dockerfile", "sql"]
+    readonly property var shellLangs: ["", "bash", "sh", "zsh", "shell", "console", "terminal"]
+    function runnable(lang) { return notRunnable.indexOf((lang || "").toLowerCase()) < 0 }
+    // In a notebook, a command it suggests becomes a card there (its
+    // language's kernel, else the shell's); in the terminal, it's typed at
+    // the prompt (another language: run once by its interpreter). Either way
+    // its output comes back.
+    function run(cmd, lang) {
         if (!pane || !pane.view) return
+        let L = (lang || "").toLowerCase()
+        const shell = pane.shellName || "bash"
+        if (shellLangs.indexOf(L) >= 0) L = shell
+        const nb = pane.viewMode === "notebook" ? pane.notebookView : null
+        if (nb) {
+            if (nb.sameLang(L, nb.runsIn)) nb.submit(cmd)
+            else nb.submitLang(cmd, L)
+            waitingFor = cmd
+            waitingCid = nb.lastCid()
+            waitingNb = nb
+            cardPoll.start()
+            if (pane.controller) pane.controller.historyAdd(cmd, context().cwd, L)
+            return
+        }
         const v = pane.view
-        waitingFor = cmd
-        waitingView = v
-        startLine = v.contentsText().split("\n").length
-        if (cmd.indexOf("\n") < 0) v.sendText(cmd + "\r")
-        else { v.pasteText(cmd); v.sendText("\r") }
-        v.scrollToBottom()
-        if (pane.controller) pane.controller.historyAdd(cmd, context().cwd, "bash")
+        const type = (t) => {
+            waitingFor = cmd
+            waitingView = v
+            startLine = v.contentsText().split("\n").length
+            if (t.indexOf("\n") < 0) v.sendText(t + "\r")
+            else { v.pasteText(t); v.sendText("\r") }
+            v.scrollToBottom()
+        }
+        if (L === shell || !controller) type(cmd)
+        else {
+            // (python, node, tessh, fish, ...: its runner's command line.)
+            const ctx = context()
+            Async.call(controller, k => controller.snippetCommand(k, L, cmd, ctx.cwd, shell, pane.sshHost), line => {
+                if (line !== "") type(line)
+                else push({ role: "error", content: "Tessera has no way to run " + L + " here." })
+            })
+        }
+        if (pane.controller) pane.controller.historyAdd(cmd, context().cwd, L)
+    }
+    // (A card it added: watched until it's done.)
+    property string waitingCid: ""
+    property var waitingNb: null
+    Timer {
+        id: cardPoll
+        interval: 300
+        repeat: true
+        onTriggered: {
+            const st = panel.waitingNb ? panel.waitingNb.cellState(panel.waitingCid) : null
+            if (st === null) { stop(); panel.waitingFor = ""; panel.waitingCid = ""; return }
+            if (st.running || st.ended === 0) return
+            stop()
+            const cmd = panel.waitingFor
+            const status = st.failed && st.status === 0 ? 1 : st.status
+            panel.waitingFor = ""
+            panel.waitingCid = ""
+            panel.push({ role: "output", content: "I ran `" + cmd + "` in a notebook card (exit status " + status + "). Output:\n```\n" + st.output.slice(-6000) + "\n```", shown: cmd, status: status })
+            if (panel.sendBack && panel.ready) panel.ask()
+        }
     }
     property int startLine: 0
     function insert(cmd) {
@@ -254,10 +357,6 @@ Rectangle {
                         Text { text: "\u2304"; color: Theme.textDim; font.pixelSize: 13; font.bold: true; Layout.alignment: Qt.AlignTop }
                         Item { Layout.fillWidth: true }
                     }
-                    Text {
-                        text: panel.ready ? panel.modelName : "No model set up — Preferences › AI"
-                        color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true
-                    }
                 }
                 HoverHandler { id: titleHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: history.opened ? history.close() : history.openIt() }
@@ -267,6 +366,38 @@ Rectangle {
             }
             BarButton { icon: "plus"; tip: "New conversation"; onClicked: panel.clear() }
             BarButton { icon: "close"; tip: "Close (Ctrl+Shift+I)"; onClicked: panel.closeRequested() }
+        }
+        // The model: opens the picker.
+        Rectangle {
+            id: modelChip
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 8
+            Layout.preferredHeight: 24
+            radius: 6
+            color: chipHover.hovered || models.opened ? Theme.mix(Theme.bg, Theme.fg, 0.09) : Theme.mix(Theme.bg, Theme.fg, 0.04)
+            border.color: models.opened ? Theme.accent : Theme.divider
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 6
+                spacing: 6
+                Text { text: "Model"; color: Theme.textDim; font.pixelSize: 11 }
+                Text {
+                    Layout.fillWidth: true
+                    text: panel.ready ? panel.modelName : "None set up — pick one"
+                    color: panel.ready ? Theme.text : Theme.textDim
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+                Text { text: "\u2304"; color: Theme.textDim; font.pixelSize: 12; font.bold: true; Layout.alignment: Qt.AlignTop }
+            }
+            HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: models.opened ? models.close() : models.openIt() }
+            ToolTip.visible: chipHover.hovered && !models.opened
+            ToolTip.delay: 600
+            ToolTip.text: "The assistant's model: Hearth's AI hub, Claude Code, Codex, Gemini CLI, OpenCode, or a local or cloud model"
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
 
@@ -373,8 +504,8 @@ Rectangle {
                                 }
                                 Row {
                                     id: actions
-                                    readonly property bool shell: ["", "bash", "sh", "zsh", "fish", "shell", "console", "powershell", "pwsh", "cmd"].indexOf((part.modelData.lang || "").toLowerCase()) >= 0
-                                    visible: shell
+                                    readonly property bool canRun: panel.runnable(part.modelData.lang)
+                                    readonly property bool inNotebook: panel.pane !== null && panel.pane.viewMode === "notebook"
                                     anchors.right: parent.right
                                     anchors.rightMargin: 8
                                     anchors.bottom: parent.bottom
@@ -397,12 +528,13 @@ Rectangle {
                                         TapHandler { onTapped: if (act.enabledAct) act.clicked() }
                                     }
                                     Act { label: "Copy"; onClicked: { clip.text = part.modelData.text; clip.selectAll(); clip.copy() } }
-                                    Act { label: "Insert"; enabledAct: panel.pane !== null; onClicked: panel.insert(part.modelData.text) }
+                                    Act { label: "Insert"; visible: actions.canRun; enabledAct: panel.pane !== null; onClicked: panel.insert(part.modelData.text) }
                                     Act {
-                                        label: panel.waitingFor !== "" ? "Running…" : "▶ Run"
+                                        visible: actions.canRun
+                                        label: panel.waitingFor !== "" ? "Running…" : actions.inNotebook ? "▶ Add card" : "▶ Run"
                                         primary: true
-                                        enabledAct: panel.pane !== null && panel.waitingFor === "" && panel.pane.view.atPrompt
-                                        onClicked: panel.run(part.modelData.text)
+                                        enabledAct: panel.pane !== null && panel.waitingFor === "" && (actions.inNotebook || panel.pane.view.atPrompt)
+                                        onClicked: panel.run(part.modelData.text, part.modelData.lang)
                                     }
                                 }
                             }
@@ -515,9 +647,9 @@ Rectangle {
     // panel, and window screenshots then show it.)
     MouseArea {
         anchors.fill: parent
-        visible: history.opened
+        visible: history.opened || models.opened
         z: 9
-        onPressed: history.close()
+        onPressed: { history.close(); models.close() }
         onWheel: (w) => w.accepted = true
     }
     Rectangle {
@@ -683,6 +815,140 @@ Rectangle {
                     anchors.centerIn: parent
                     visible: history.rows.length === 0
                     text: search.text === "" ? "No past conversations" : "Nothing matches"
+                    color: Theme.textDim
+                    font.pixelSize: 12
+                }
+            }
+        }
+    }
+    // ---- the model picker: every model the assistant can use here, by where
+    // it runs, with a search ---------------------------------------------------
+    Rectangle {
+        id: models
+        property bool opened: false
+        function close() { opened = false }
+        visible: opened
+        z: 10
+        // [{header, text} | {ref, label}], filtered by the search
+        property var rows: []
+        property int current: 0
+        function refresh() {
+            const q = modelSearch.text.trim().toLowerCase()
+            const out = []
+            if (q === "" || "default".indexOf(q) >= 0)
+                out.push({ ref: "", label: "Default" + (panel.defaultName !== "" ? " · " + panel.defaultName : "") })
+            for (const g of panel.modelGroups) {
+                const items = g.items.filter(it => q === "" || it.label.toLowerCase().indexOf(q) >= 0 || it.ref.toLowerCase().indexOf(q) >= 0 || g.group.toLowerCase().indexOf(q) >= 0)
+                if (items.length === 0) continue
+                out.push({ header: true, text: g.group })
+                for (const it of items) out.push(it)
+            }
+            rows = out
+            current = Math.max(0, out.findIndex(r => !r.header && r.ref === panel.pickedModel))
+            if (current >= 0) Qt.callLater(() => modelList.positionViewAtIndex(models.current, ListView.Contain))
+        }
+        function step(d) {
+            let i = current
+            do { i += d } while (i >= 0 && i < rows.length && rows[i].header)
+            if (i >= 0 && i < rows.length) current = i
+        }
+        function openIt() {
+            history.close()
+            const g = modelChip.mapToItem(null, 0, modelChip.height + 4), o = panel.mapToItem(null, 0, 0)
+            x = Math.round(o.x + Math.max(8, Math.min(g.x - o.x, panel.width - width - 8))) - o.x + 0.001
+            y = Math.round(g.y) - o.y + 0.001
+            modelSearch.text = ""
+            refresh()
+            opened = true
+            panel.loadModels()   // (fresh each time: models come and go)
+            modelSearch.forceActiveFocus()
+        }
+        function choose(i) {
+            if (i < 0 || i >= rows.length || rows[i].header) return
+            panel.pickModel(rows[i].ref)
+            close()
+            panel.focusInput()
+        }
+        width: Math.min(panel.width - 16, 420)
+        height: Math.min(panel.height - y - 10, 40 + Math.max(modelList.contentHeight, 40) + 16)
+        radius: 8
+        color: Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.03)
+        border.color: Theme.divider
+        MouseArea { anchors.fill: parent; onWheel: (w) => w.accepted = true }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 6
+            spacing: 4
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                radius: 6
+                color: Theme.bg
+                border.color: modelSearch.activeFocus ? Theme.accent : Theme.divider
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 4
+                    Text { text: "⌕"; color: Theme.textDim; font.pixelSize: 14 }
+                    TextField {
+                        id: modelSearch
+                        Layout.fillWidth: true
+                        placeholderText: "Search models"
+                        placeholderTextColor: Theme.textDim
+                        color: Theme.text
+                        font.pixelSize: 12
+                        selectByMouse: true
+                        background: Item {}
+                        onTextChanged: if (models.opened) models.refresh()
+                        Keys.onDownPressed: models.step(1)
+                        Keys.onUpPressed: models.step(-1)
+                        Keys.onReturnPressed: models.choose(models.current)
+                        Keys.onEnterPressed: models.choose(models.current)
+                        Keys.onEscapePressed: { models.close(); panel.focusInput() }
+                    }
+                    BusyIndicator { visible: panel.modelsLoading; running: visible; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
+                }
+            }
+            ListView {
+                id: modelList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: models.rows
+                boundsBehavior: Flickable.StopAtBounds
+                currentIndex: models.current
+                onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    id: mrow
+                    required property var modelData
+                    required property int index
+                    width: modelList.width
+                    height: modelData.header ? 24 : 26
+                    radius: 5
+                    readonly property bool here: !modelData.header && modelData.ref === panel.pickedModel
+                    color: !modelData.header && (index === models.current || mrowHover.hovered) ? Theme.tabHover : "transparent"
+                    Text {
+                        x: 8
+                        width: parent.width - 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: mrow.modelData.header ? 3 : 0
+                        text: mrow.modelData.header ? mrow.modelData.text : (mrow.here ? "✓ " : "\u2003") + mrow.modelData.label
+                        color: mrow.modelData.header ? Theme.textDim : Theme.text
+                        font.pixelSize: mrow.modelData.header ? 10 : 12
+                        font.weight: mrow.modelData.header || mrow.here ? Font.DemiBold : Font.Normal
+                        font.capitalization: mrow.modelData.header ? Font.AllUppercase : Font.MixedCase
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    HoverHandler { id: mrowHover; enabled: !mrow.modelData.header; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: !mrow.modelData.header; onTapped: models.choose(mrow.index) }
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: models.rows.length <= 1
+                    text: panel.modelsLoading ? "Looking for models…" : modelSearch.text === "" ? "No other models found" : "Nothing matches"
                     color: Theme.textDim
                     font.pixelSize: 12
                 }
