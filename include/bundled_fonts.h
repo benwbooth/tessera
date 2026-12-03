@@ -1,5 +1,5 @@
 #pragma once
-// Fonts shipped inside the app (macOS and Windows builds), so Tessera looks
+// Fonts (and icons, below) shipped inside the app (macOS and Windows builds), so Tessera looks
 // the same there as on the Linux desktop it's made on: there, fontconfig
 // gives SauceCodePro Nerd Font Mono for "monospace", Symbols Nerd Font Mono
 // for the icons (file lists, the prompt), and Inter for the menus. A Mac has
@@ -20,6 +20,7 @@
 #include <QtCore/QStringList>
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QIcon>
 
 namespace tessera_fonts {
 
@@ -35,15 +36,17 @@ inline bool& loaded()
     return v;
 }
 
-inline QString bundledDir()
+// <what> = "fonts" or "icons"; $TESSERA_FONTS_DIR / $TESSERA_ICONS_DIR first.
+inline QString bundledDir(const char* what = "fonts")
 {
-    const QString env = qEnvironmentVariable("TESSERA_FONTS_DIR");
+    const QString name = QLatin1String(what);
+    const QString env = qEnvironmentVariable(("TESSERA_" + name.toUpper() + QStringLiteral("_DIR")).toLatin1().constData());
     const QString app = QCoreApplication::applicationDirPath();
     const QStringList dirs = {
         env,
-        app + QStringLiteral("/../Resources/fonts"),
-        app + QStringLiteral("/fonts"),
-        app + QStringLiteral("/../share/tessera/fonts"),
+        app + QStringLiteral("/../Resources/") + name,
+        app + QLatin1Char('/') + name,
+        app + QStringLiteral("/../share/tessera/") + name,
     };
     for (const QString& d : dirs)
         if (!d.isEmpty() && QFileInfo(d).isDir()) return QDir(d).canonicalPath();
@@ -51,6 +54,19 @@ inline QString bundledDir()
 }
 
 } // namespace tessera_fonts
+
+// The Breeze icon themes the app brings (macOS, Windows: no desktop theme
+// there, so every menu icon came out blank), searched before the system's.
+// packaging/icons/breeze-icons.tar.xz, unpacked into <Resources>/icons.
+inline void tessera_load_bundled_icons()
+{
+    const QString dir = tessera_fonts::bundledDir("icons");
+    if (dir.isEmpty()) return;
+    QStringList paths = QIcon::themeSearchPaths();
+    paths.removeAll(dir);
+    paths.prepend(dir);
+    QIcon::setThemeSearchPaths(paths);
+}
 
 // Registers the bundled fonts (after QApplication exists, before any QML).
 inline void tessera_load_bundled_fonts()

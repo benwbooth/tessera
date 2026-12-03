@@ -174,8 +174,9 @@ inline void tessera_create_app(const QString& session)
         if (hadPath) qputenv("QT_PLUGIN_PATH", oldPath);
         else qunsetenv("QT_PLUGIN_PATH");
     }
-    // Fonts the app brings (macOS, Windows): before any QML asks for one.
+    // Fonts and icons the app brings (macOS, Windows): before any QML asks.
     tessera_load_bundled_fonts();
+    tessera_load_bundled_icons();
     qApp->installEventFilter(new TesseraCtrlTap(qApp));
     qApp->installEventFilter(new TesseraExposeWatch(qApp));
 #if defined(__GLIBC__)
