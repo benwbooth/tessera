@@ -28,6 +28,7 @@
 #include "file_clip.h"
 #include "icon_theme.h"
 #include "global_menu.h"
+#include "bundled_fonts.h"
 
 // Wayland desktops place windows themselves; with the session-restore
 // extension (xx-session-management) they put each one back where it was.
@@ -173,6 +174,8 @@ inline void tessera_create_app(const QString& session)
         if (hadPath) qputenv("QT_PLUGIN_PATH", oldPath);
         else qunsetenv("QT_PLUGIN_PATH");
     }
+    // Fonts the app brings (macOS, Windows): before any QML asks for one.
+    tessera_load_bundled_fonts();
     qApp->installEventFilter(new TesseraCtrlTap(qApp));
     qApp->installEventFilter(new TesseraExposeWatch(qApp));
 #if defined(__GLIBC__)

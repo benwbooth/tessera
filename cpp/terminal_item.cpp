@@ -1,4 +1,5 @@
 #include "terminal_item.h"
+#include "bundled_fonts.h"
 
 #include "tessera/src/bridge.cxxqt.h"
 
@@ -85,7 +86,7 @@ TerminalItem::TerminalItem(QQuickItem* parent)
     setAcceptHoverEvents(true);
     setCursor(Qt::IBeamCursor);
     const QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    m_fontFamily = fixed.family();
+    m_fontFamily = tessera_default_monospace();
     m_fontPointSize = fixed.pointSizeF() > 0 ? fixed.pointSizeF() : 11;
     m_blinkTimer = new QTimer(this);
     m_blinkTimer->setInterval(530);
@@ -182,7 +183,7 @@ void TerminalItem::setCwd(const QString& v)
 void TerminalItem::setFontFamily(const QString& in)
 {
     // Empty = the system's monospace font.
-    const QString v = in.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family() : in;
+    const QString v = in.isEmpty() ? tessera_default_monospace() : in;
     if (v == m_fontFamily) return;
     m_fontFamily = v;
     updateMetrics();
@@ -379,6 +380,7 @@ void TerminalItem::updateMetrics()
     const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : qApp->devicePixelRatio();
     m_dpr = dpr > 0 ? dpr : 1;
     // Work in device pixels so every cell sits on whole pixels.
+    tessera_note_font_family(m_fontFamily);
     m_font = QFont(m_fontFamily);
     m_font.setStyleHint(QFont::Monospace);
     m_font.setFixedPitch(true);
