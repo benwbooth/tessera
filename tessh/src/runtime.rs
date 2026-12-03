@@ -619,6 +619,19 @@ class Glob:
 
 _Glob = Glob
 
+def _glob_cmd(words):
+    """The glob command: each pattern's matches, sorted, as Paths.  A quoted
+    pattern ('*') is matched here; a bare one came already expanded, so a
+    name that's there stays as it is.  No match gives nothing."""
+    import glob, os
+    out = []
+    for w in words:
+        found = sorted(glob.glob(_glob_pat(w), recursive=True))
+        if not found and os.path.lexists(os.path.expanduser(w)):
+            found = [w]
+        out += [Path(m, spelled=m) for m in found]
+    return out
+
 def prog(ns, v, mode):
     """`$cmd args…` with a value at the head: a function is called; text or
     a path runs that program, as bash's `$CMD args` does."""
@@ -2876,7 +2889,7 @@ impl Builtin {
             "exit" => "exit [status]\n\nEnd tessh (a script, or the REPL) with status: without one, the last command's ($?). At the prompt, with jobs still running or stopped, it says so and stays; exit again ends them (they get SIGHUP) and leaves.",
             "source" => "source file [arg …]\n\nRun a tessh file here: its names and folder changes stay in this shell. With args, $argv is [file arg …] while it runs.",
             "which" => "which name …\n\nWhere each program is on PATH (name: path, or name: not found); its value is the first path found.",
-            "glob" => "glob pattern …\n\nThe paths matching the patterns (*, ?, […]), sorted, as a list of Paths ($p.name, $p.is_dir, …).",
+            "glob" => "glob pattern …\n\nThe paths matching the patterns (*, ?, […], **), sorted, as a list of Paths ($p.name, $p.is_dir, …). Quoted patterns ('*') match too; one matching nothing adds nothing.",
             "jobs" => "jobs [-lprs] [%job …]\n\nThe background jobs (commands run with a trailing &, programs stopped with Ctrl+Z): [n] running, stopped, done or exit N, then the command. + marks the current job (%+, what fg and bg take without one) and - the one before (%-). -l adds the process IDs, -p prints only them, -r lists only running jobs, -s only stopped ones.",
             "fg" => "fg [%job]\n\nBring a job to the foreground (the current one without a job: the latest stopped or sent to the background) and wait for it. A job is %n (or n), %%, %+, %- (the one before), %name (its command starts with name) or %?text (its command has text in it).",
             "bg" => "bg [%job …]\n\nLet a stopped job (the current one without a job) run on in the background. Jobs are named as for fg.",
@@ -3128,16 +3141,7 @@ impl Builtin {
                 }
                 output(py, found.as_deref().unwrap_or(""), if found.is_some() { 0 } else { 1 }, false)
             }
-            "glob" => {
-                // (Paths, as a bare pattern's matches are: $p.is_dir, $p.stem, …)
-                let path = prelude(py)?.getattr("Path")?;
-                let spelled = pyo3::types::PyDict::new(py);
-                let ps = words.iter().map(|w| {
-                    spelled.set_item("spelled", w)?;
-                    path.call((w,), Some(&spelled))
-                }).collect::<PyResult<Vec<_>>>()?;
-                Ok(PyList::new(py, ps)?.into_any().unbind())
-            }
+            "glob" => Ok(prelude(py)?.getattr("_glob_cmd")?.call1((words,))?.unbind()),
             "jobs" => {
                 crate::jobs::jobs(py, &words)?;
                 Ok(none)

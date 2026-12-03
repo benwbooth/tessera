@@ -345,10 +345,11 @@ fn globs_cd_and_env() {
     std::fs::create_dir_all(&d).unwrap();
     std::fs::write(d.join("a.py"), "").unwrap();
     std::fs::write(d.join("b.py"), "").unwrap();
+    std::fs::create_dir_all(d.join("sub")).unwrap();
     let ds = d.to_string_lossy();
     let (ns, out) = run(&format!("cd {ds}\nfiles = glob *.py\ndirs = [$p.name for p in (glob '*') if ($p.is_dir)]\nls *.py\nhere = (pwd)\nexport TESSH_T=1\nv = $TESSH_T\nw = $env.TESSH_T\ncd -"));
     assert_eq!(repr(&ns, "files"), "[Path('a.py'), Path('b.py')]");
-    assert_eq!(repr(&ns, "dirs"), "[]", "glob gives Paths, so .is_dir works");
+    assert_eq!(repr(&ns, "dirs"), "['sub']", "glob gives Paths, so .is_dir works, and matches a quoted pattern");
     assert!(out.starts_with("a.py\nb.py\n"), "{out}");
     assert_eq!(get::<String>(&ns, "here"), ds);
     assert_eq!(get::<String>(&ns, "v"), "1");
