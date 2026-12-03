@@ -108,6 +108,14 @@ ApplicationWindow {
     // run does nothing; left Ctrl switches between the editor and the terminal.
     function ctrlTapped(right) {
         const p = activePane
+        // (The pane's own shell in front, nothing running, by the daemon's
+        // account (the tab title's poll), though the pane never heard so: a
+        // tab reattached behind another (tessera -e's at startup) stayed
+        // "Running" at tessh's prompt, and with tessh reading every key the
+        // tap did nothing. At its prompt, then.)
+        if (p && !right && !p.editorOn && p.inputEditor && !p.view.exited && !p.view.fullScreen
+                && p.view.sessionId !== "" && p.job === "" && p.shellName !== "" && p.view.reportsAllKeys())
+            p.idleShell = true
         // (A program in the terminal reading lone modifier keys itself,
         // tessh say: the tap was its.)
         // (Left at a prompt, though, is always the switch: tessh's own
