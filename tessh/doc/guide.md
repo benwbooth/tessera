@@ -564,6 +564,7 @@ HELLO *.NOTHING-MATCHES
 
 `*`, `?` and `[…]` in a command's words expand to the matching names, sorted.
 No match leaves the word as written. `~` at the start is your home folder.
+`glob` gives the matches as a list of Paths (`$p.name`, `$p.is_dir`, …).
 
 ```tessh
 touch a.py b.py c.txt
@@ -578,7 +579,7 @@ print ((echo ~/x) == "$HOME/x")
 a.py b.py
 c.txt
 *.none
-['a.py' 'b.py']
+[Path('a.py') Path('b.py')]
 True
 ```
 
