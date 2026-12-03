@@ -533,7 +533,10 @@ Rectangle {
                                         visible: actions.canRun
                                         label: panel.waitingFor !== "" ? "Running…" : actions.inNotebook ? "▶ Add card" : "▶ Run"
                                         primary: true
-                                        enabledAct: panel.pane !== null && panel.waitingFor === "" && (actions.inNotebook || panel.pane.view.atPrompt)
+                                        // (At the prompt by the shell's marks, or idle by its
+                                        // processes: a reattached pane has no mark until the
+                                        // next prompt, which this command brings.)
+                                        enabledAct: panel.pane !== null && panel.waitingFor === "" && (actions.inNotebook || panel.pane.view.atPrompt || panel.pane.idleShell)
                                         onClicked: panel.run(part.modelData.text, part.modelData.lang)
                                     }
                                 }
