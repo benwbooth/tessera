@@ -1006,6 +1006,11 @@ impl Session {
         // To a row worked out here, not libghostty's Delta: in a long
         // scrollback a big Delta from a scrolled-up view stopped moving
         // (Shift+PgUp went up one page, then stuck at 819 of 1004 rows).
+        let before = self.term.scrollbar().map(|b| (b.offset, b.total, b.len)).ok();   // TEMP scroll-debug
+        self.scroll_lines_inner(delta);
+        eprintln!("scroll-debug scroll_lines({delta}) {before:?} -> {:?}", self.term.scrollbar().map(|b| (b.offset, b.total, b.len)).ok());
+    }
+    fn scroll_lines_inner(&mut self, delta: i32) {
         match self.term.scrollbar() {
             Ok(sb) => {
                 let bottom = sb.total.saturating_sub(sb.len);
@@ -1838,6 +1843,7 @@ impl Session {
         let cursor_x = cursor.filter(|_| cursor_visible).map(|c| c.x);
         let cursor_moved = cursor_row != self.last_cursor_row || cursor_x != self.last_cursor_x;
         if !full && dirty == Dirty::Clean && !cursor_moved {
+            if let Ok(sb) = self.term.scrollbar() { if sb.offset + sb.len < sb.total { eprintln!("scroll-debug frame clean, skipped at offset {}", sb.offset) } }   // TEMP
             return false;
         }
         let old_cursor_row = self.last_cursor_row;
