@@ -1089,8 +1089,10 @@ void TerminalItem::keyPressEvent(QKeyEvent* e)
     if (!m_session || m_exited) return QQuickItem::keyPressEvent(e);
     if (applyKeyMapping(e)) return;
     // Shift+PgUp/PgDn scroll a page, Shift+Home/End jump to the top or
-    // bottom of the scrollback (full-screen programs get these keys).
-    if (e->modifiers() == Qt::ShiftModifier && m_session->scrolls_locally(0)) {
+    // bottom of the scrollback (full-screen programs get these keys; a
+    // program that only tracks the mouse, as tessh's line editor, doesn't:
+    // Shift keeps the mouse, so it keeps these too).
+    if (e->modifiers() == Qt::ShiftModifier && m_session->scrolls_locally(uint32_t(Qt::ShiftModifier))) {
         const int page = qMax(1, m_rows - 1);
         bool handled = true;
         switch (e->key()) {
