@@ -336,13 +336,24 @@ Rectangle {
     }
 
     // A reply split into text and code blocks.
+    // A code block's text without the indentation its fence had (a fence
+    // inside a list item indents every line, and the closing fence's leaves
+    // a blank last line): run as is, tessh refused it as unexpected indentation.
+    function dedent(code) {
+        const lines = code.replace(/\s+$/, "").split("\n")
+        while (lines.length && lines[0].trim() === "") lines.shift()
+        let ind = Infinity
+        for (const l of lines) if (l.trim() !== "") ind = Math.min(ind, l.match(/^[ \t]*/)[0].length)
+        if (!isFinite(ind) || ind === 0) return lines.join("\n")
+        return lines.map(l => l.slice(Math.min(ind, l.match(/^[ \t]*/)[0].length))).join("\n")
+    }
     function parts(text) {
         const out = []
         const re = /```([^\n`]*)\n([\s\S]*?)(```|$)/g
         let last = 0, m
         while ((m = re.exec(text)) !== null) {
             if (m.index > last) out.push({ code: false, text: text.substring(last, m.index) })
-            out.push({ code: true, lang: m[1].trim(), text: m[2].replace(/\n$/, "") })
+            out.push({ code: true, lang: m[1].trim(), text: dedent(m[2]) })
             last = re.lastIndex
             if (m[3] === "") break
         }
