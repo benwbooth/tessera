@@ -1003,7 +1003,21 @@ impl Session {
     }
 
     pub fn scroll_lines(&mut self, delta: i32) {
-        self.term.scroll_viewport(ScrollViewport::Delta(delta as isize));
+        // To a row worked out here, not libghostty's Delta: in a long
+        // scrollback a big Delta from a scrolled-up view stopped moving
+        // (Shift+PgUp went up one page, then stuck at 819 of 1004 rows).
+        match self.term.scrollbar() {
+            Ok(sb) => {
+                let bottom = sb.total.saturating_sub(sb.len);
+                let target = (sb.offset as i64 + delta as i64).clamp(0, bottom as i64) as u64;
+                if target >= bottom {
+                    self.term.scroll_viewport(ScrollViewport::Bottom);
+                } else {
+                    self.term.scroll_viewport(ScrollViewport::Row(target as usize));
+                }
+            }
+            Err(_) => self.term.scroll_viewport(ScrollViewport::Delta(delta as isize)),
+        }
     }
 
     pub fn scroll_to_row(&mut self, row: u64) {
