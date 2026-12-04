@@ -1651,6 +1651,7 @@ Rectangle {
                 }
             }
             Keys.onPressed: (e) => {
+                if (e.key === Qt.Key_PageUp || e.key === Qt.Key_PageDown) console.info("scroll-debug editor key=" + e.key.toString(16) + " mods=" + e.modifiers.toString(16) + " compOpen=" + box.compOpen + " offset=" + (box.view ? box.view.scrollOffset : -1))   // TEMP
                 // (Any key, another Shift too, takes the place of a tap waiting.)
                 shiftTap.stop()
                 if (e.key === Qt.Key_Control) box.ctrlDown = true

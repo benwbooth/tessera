@@ -1087,6 +1087,9 @@ QSGNode* TerminalItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
 void TerminalItem::keyPressEvent(QKeyEvent* e)
 {
     if (!m_session || m_exited) return QQuickItem::keyPressEvent(e);
+    if (e->key() == Qt::Key_PageUp || e->key() == Qt::Key_PageDown || e->key() == Qt::Key_Shift)   // TEMP scroll-debug
+        qInfo("scroll-debug term key=%x mods=%x repeat=%d scan=%u offset=%g/%g locally=%d", e->key(), uint(e->modifiers()), e->isAutoRepeat(),
+              e->nativeScanCode(), m_scrollOffset, m_scrollTotal, int(m_session->scrolls_locally(uint32_t(Qt::ShiftModifier))));
     if (applyKeyMapping(e)) return;
     // Shift+PgUp/PgDn scroll a page, Shift+Home/End jump to the top or
     // bottom of the scrollback (full-screen programs get these keys; a
@@ -1134,6 +1137,8 @@ bool TerminalItem::reportsAllKeys() const
 void TerminalItem::keyReleaseEvent(QKeyEvent* e)
 {
     if (!m_session || m_exited) return QQuickItem::keyReleaseEvent(e);
+    if (e->key() == Qt::Key_PageUp || e->key() == Qt::Key_PageDown || e->key() == Qt::Key_Shift)   // TEMP scroll-debug
+        qInfo("scroll-debug term release key=%x mods=%x offset=%g/%g", e->key(), uint(e->modifiers()), m_scrollOffset, m_scrollTotal);
     const QByteArray text = e->text().toUtf8();
     m_session->key_event(e->key(), uint32_t(e->modifiers()), rs(text), true, e->nativeVirtualKey(), e->nativeScanCode());
     forwardKey(e, true);
@@ -1475,6 +1480,7 @@ QString TerminalItem::lastOutput() const
 void TerminalItem::scrollLines(int n)
 {
     if (!m_session) return;
+    qInfo("scroll-debug scrollLines(%d) offset=%g/%g", n, m_scrollOffset, m_scrollTotal);   // TEMP
     m_session->scroll_lines(n);
     m_momentum->stop();
     polish();
