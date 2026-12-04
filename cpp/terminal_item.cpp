@@ -1105,6 +1105,7 @@ void TerminalItem::keyPressEvent(QKeyEvent* e)
         if (handled) {
             m_momentum->stop();
             polish();
+            m_swallowRelease = e->key();   // (its release isn't the program's either)
             e->accept();
             return;
         }
@@ -1134,6 +1135,11 @@ bool TerminalItem::reportsAllKeys() const
 void TerminalItem::keyReleaseEvent(QKeyEvent* e)
 {
     if (!m_session || m_exited) return QQuickItem::keyReleaseEvent(e);
+    if (e->key() == m_swallowRelease) {
+        if (!e->isAutoRepeat()) m_swallowRelease = 0;
+        e->accept();
+        return;
+    }
     const QByteArray text = e->text().toUtf8();
     m_session->key_event(e->key(), uint32_t(e->modifiers()), rs(text), true, e->nativeVirtualKey(), e->nativeScanCode());
     forwardKey(e, true);

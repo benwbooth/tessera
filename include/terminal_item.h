@@ -292,6 +292,7 @@ private:
     bool m_complete = false;
     bool m_forceFull = true;
     bool m_hasSelection = false;
+    int m_swallowRelease = 0;   // a key the view kept (Shift+PgUp): its release too
     bool m_selecting = false;
 
     // Metrics in device pixels.

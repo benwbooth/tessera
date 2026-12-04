@@ -982,7 +982,13 @@ impl Session {
             out.extend_from_slice(text.as_bytes());
         }
         if !out.is_empty() {
-            self.scroll_to_bottom();
+            // (Only a key pressed goes back to the bottom: under the kitty
+            // protocol's report-all (tessh's editor) a release, or Shift
+            // pressed for Shift+PgUp, is sent too, and snapped the view
+            // back after every page.)
+            if !release && !is_modifier(qt_key) {
+                self.scroll_to_bottom();
+            }
             self.write_input(&out);
         }
         true
@@ -1006,11 +1012,6 @@ impl Session {
         // To a row worked out here, not libghostty's Delta: in a long
         // scrollback a big Delta from a scrolled-up view stopped moving
         // (Shift+PgUp went up one page, then stuck at 819 of 1004 rows).
-        let before = self.term.scrollbar().map(|b| (b.offset, b.total, b.len)).ok();   // TEMP scroll-debug
-        self.scroll_lines_inner(delta);
-        eprintln!("scroll-debug scroll_lines({delta}) {before:?} -> {:?}", self.term.scrollbar().map(|b| (b.offset, b.total, b.len)).ok());
-    }
-    fn scroll_lines_inner(&mut self, delta: i32) {
         match self.term.scrollbar() {
             Ok(sb) => {
                 let bottom = sb.total.saturating_sub(sb.len);
@@ -1843,7 +1844,6 @@ impl Session {
         let cursor_x = cursor.filter(|_| cursor_visible).map(|c| c.x);
         let cursor_moved = cursor_row != self.last_cursor_row || cursor_x != self.last_cursor_x;
         if !full && dirty == Dirty::Clean && !cursor_moved {
-            if let Ok(sb) = self.term.scrollbar() { if sb.offset + sb.len < sb.total { eprintln!("scroll-debug frame clean, skipped at offset {}", sb.offset) } }   // TEMP
             return false;
         }
         let old_cursor_row = self.last_cursor_row;
@@ -2092,6 +2092,11 @@ fn r_path(r: &Option<crate::record::Recorder>) -> String {
 /// Modifiers that keep the mouse the terminal's while a program reads it:
 /// Shift (any terminal's way), and Ctrl+Alt (or Super+Alt), the rectangle
 /// selection, which went to tessh's editor instead of selecting.
+/// Shift, Ctrl, Alt, Meta and the like on their own (Qt key codes).
+fn is_modifier(qt_key: i32) -> bool {
+    (0x0100_0020..=0x0100_0026).contains(&qt_key) || matches!(qt_key, 0x0100_0053 | 0x0100_0054 | 0x0100_0056 | 0x0100_0057 | 0x0100_1103)
+}
+
 fn keeps_mouse(mods: key::Mods) -> bool {
     mods.contains(key::Mods::SHIFT) || (mods.contains(key::Mods::ALT) && (mods.contains(key::Mods::CTRL) || mods.contains(key::Mods::SUPER)))
 }
