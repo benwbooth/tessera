@@ -720,7 +720,23 @@ Rectangle {
                     selectionColor: Theme.accent
                     selectedTextColor: Theme.bg
                     font.pixelSize: 13
+                    // A tap of right Shift on its own is a new line, as in the
+                    // pane's editor (X11/Wayland keycode 62, Windows 54, macOS 60).
+                    property bool shiftRight: false
+                    property double shiftAt: 0
+                    Keys.onReleased: (e) => {
+                        if (e.key === Qt.Key_Shift && shiftRight && Date.now() - shiftAt < 450) {
+                            remove(selectionStart, selectionEnd)
+                            insert(cursorPosition, "\n")
+                            e.accepted = true
+                        }
+                        if (e.key === Qt.Key_Shift) shiftRight = false
+                    }
                     Keys.onPressed: (e) => {
+                        if (e.key === Qt.Key_Shift && !e.isAutoRepeat) {
+                            shiftRight = e.nativeScanCode === 62 || e.nativeScanCode === 54 || e.nativeVirtualKey === 60 || e.nativeVirtualKey === 0xffe2
+                            shiftAt = Date.now()
+                        } else shiftRight = false
                         if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) {
                             if (!panel.busy) { panel.send(text); text = "" }
                             e.accepted = true
