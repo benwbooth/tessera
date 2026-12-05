@@ -1134,7 +1134,10 @@ pub fn complete(text: &str, cursor_u16: usize, cwd: &str, aliases: &serde_json::
         let typed_cmd = ws[0].text.rsplit('/').next().unwrap_or("").to_string();
         // An alias's help is its command's (ls -> lsd).
         let cmd = alias_target(aliases, &typed_cmd).unwrap_or(typed_cmd);
-        let args: Vec<&str> = ws[1..ws.len() - 1].iter().map(|w| w.text.as_str()).collect();
+        let all_args: Vec<&str> = ws[1..ws.len() - 1].iter().map(|w| w.text.as_str()).collect();
+        // (After --, no more options: cd -- -dir is a folder named -dir.)
+        let dashdash = all_args.contains(&"--");
+        let args: Vec<&str> = all_args.iter().copied().filter(|a| *a != "--").collect();
         let h = help(&cmd);
         pending |= h.is_none();
         let h = h.unwrap_or_default();
@@ -1145,17 +1148,18 @@ pub fn complete(text: &str, cursor_u16: usize, cwd: &str, aliases: &serde_json::
         // subcommands, options (bundles too) and values, each described.)
         // (cd's and the folder stack's own options: builtins, which no man
         // page or carapace has. cd - with the folder it goes back to.)
-        let builtin = if typed.starts_with('-') || typed.starts_with('+') {
+        let builtin = if !dashdash && (typed.starts_with('-') || typed.starts_with('+')) {
             let old = shell_vars().into_iter().find(|(k, _)| k == "OLDPWD").map(|(_, v)| v);
             crate::manopts::builtin_options(&cmd, old.as_deref())
         } else {
             None
         };
-        let cara = if builtin.is_some() || cmd == "export" || cmd == "unset" || typed.starts_with('$') {
+        let path_cmd = matches!(cmd.as_str(), "cd" | "pushd" | "rmdir" | "z");
+        let cara = if builtin.is_some() || cmd == "export" || cmd == "unset" || typed.starts_with('$') || (dashdash && path_cmd) {
             None
         } else {
             let mut a = vec![cmd.clone()];
-            a.extend(args.iter().map(|s| s.to_string()));
+            a.extend(all_args.iter().map(|s| s.to_string()));
             a.push(typed.clone());
             crate::carapace::complete(&a, cwd)
         };
@@ -1171,7 +1175,7 @@ pub fn complete(text: &str, cursor_u16: usize, cwd: &str, aliases: &serde_json::
                 .collect();
             if typed.starts_with('-') && !typed.starts_with("--") {
                 let mut a = vec![cmd.clone()];
-                a.extend(args.iter().map(|s| s.to_string()));
+                a.extend(all_args.iter().map(|s| s.to_string()));
                 bundle_first(&mut items, &typed, &crate::carapace::short_options(&a, cwd));
             }
         } else if (cmd == "export" || cmd == "unset") && !typed.contains('=') {
@@ -1197,7 +1201,7 @@ pub fn complete(text: &str, cursor_u16: usize, cwd: &str, aliases: &serde_json::
                 var,
                 |i| i.label[1..].to_string(),
             );
-        } else if typed.starts_with('-') {
+        } else if typed.starts_with('-') && !dashdash {
             let mut opts: Vec<(String, String)> = Vec::new();
             if let Some(s) = sub.as_ref().filter(|_| sub_known) {
                 if let Some(o) = h.sub_options.get(s) {
@@ -1420,6 +1424,23 @@ mod live {
         assert_eq!(labels, ["alpha/", "beta/"], "{labels:?}");
     }
 
+
+    #[test]
+    fn cd_dashdash_completes_folders_starting_with_dash() {
+        let d = std::env::temp_dir().join(format!("tessera-cddd-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("-odd")).unwrap();
+        std::fs::create_dir_all(d.join("plain")).unwrap();
+        let cwd = d.to_string_lossy().into_owned();
+        let labels = |line: &str| -> Vec<String> {
+            let r: serde_json::Value = serde_json::from_str(&super::complete(line, line.encode_utf16().count(), &cwd, &serde_json::Value::Null)).unwrap();
+            r["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap().to_string()).collect()
+        };
+        let after = labels("cd -- -");
+        let before = labels("cd -");
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(after, ["-odd/"], "{after:?}");
+        assert!(!before.contains(&"-odd/".to_string()), "{before:?}");
+    }
 
     #[test]
     fn exit_meanings() {

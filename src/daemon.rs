@@ -118,6 +118,9 @@ pub fn lock_down_admin_dir(sock: &std::path::Path) -> std::io::Result<()> {
 }
 
 static CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
+/// Connections ever accepted: a window that came and went between two idle
+/// ticks (its version check, before it asks for a shell) still counts.
+static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 
 /// A build to swap in once no kernel runs (T_UPGRADE while one did).
 static PENDING_UPGRADE: Mutex<Option<String>> = Mutex::new(None);
@@ -270,6 +273,23 @@ fn own_scope() {
 #[cfg(not(target_os = "linux"))]
 fn own_scope() {}
 
+/// A window connecting that the listener hasn't taken yet.
+fn connection_waiting() -> bool {
+    #[cfg(unix)]
+    {
+        let fd = LISTENER_FD.load(Ordering::SeqCst);
+        if fd < 0 {
+            return false;
+        }
+        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        (unsafe { libc::poll(&mut p, 1, 0) }) > 0 && p.revents & libc::POLLIN != 0
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 fn serve(listener: UnixListener, registry: Registry, path: std::path::PathBuf) -> std::io::Result<()> {
     let _ = REGISTRY.set(registry.clone());
     if !in_process() {
@@ -289,6 +309,7 @@ fn serve(listener: UnixListener, registry: Registry, path: std::path::PathBuf) -
         let path = path.clone();
         std::thread::spawn(move || {
             let mut idle = 0;
+            let mut accepted = ACCEPTED.load(Ordering::SeqCst);
             // (The build on disk last second: a new one is taken once it has
             // stayed put a second; one that failed to start isn't retried;
             // the windows are told once what a waiting one waits for.)
@@ -298,9 +319,16 @@ fn serve(listener: UnixListener, registry: Registry, path: std::path::PathBuf) -
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 // (Kernels keep it running too: a notebook's, its window closed.)
+                // (A window that connected since the last tick, even briefly,
+                // starts the count again: it's about to ask for a shell. A
+                // new window reaching a daemon that then went away kept a
+                // pane with no shell, and its notebook found no kernels.)
+                let now_accepted = ACCEPTED.load(Ordering::SeqCst);
                 let empty = registry.lock().unwrap().is_empty()
                     && CONNECTIONS.load(Ordering::SeqCst) == 0
+                    && now_accepted == accepted
                     && !crate::rpc::kernels_running();
+                accepted = now_accepted;
                 idle = if empty { idle + 1 } else { 0 };
                 #[cfg(unix)]
                 {
@@ -331,7 +359,8 @@ fn serve(listener: UnixListener, registry: Registry, path: std::path::PathBuf) -
                         }
                     }
                 }
-                if idle >= 5 {
+                // (Not while a window is waiting to be let in.)
+                if idle >= 5 && !connection_waiting() {
                     let _ = std::fs::remove_file(&path);
                     std::process::exit(0);
                 }
@@ -343,6 +372,7 @@ fn serve(listener: UnixListener, registry: Registry, path: std::path::PathBuf) -
         let Ok(stream) = stream else { continue };
         let registry = registry.clone();
         CONNECTIONS.fetch_add(1, Ordering::SeqCst);
+        ACCEPTED.fetch_add(1, Ordering::SeqCst);
         std::thread::spawn(move || {
             if let Err(e) = handle_client(stream, &registry) {
                 eprintln!("tessera daemon: client: {e}");

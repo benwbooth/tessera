@@ -1990,6 +1990,24 @@ fn complete_options_and_logout_file() {
     assert!(p.ends_with("tessh/logout.tsh"));
 }
 
+/// cd -- -dir: after --, a word starting with - is a folder, not an option.
+#[test]
+fn cd_dashdash_completes_dash_folders() {
+    let (ns, _) = run(concat!(
+        "import tempfile os\n",
+        "d = (tempfile.mkdtemp)\n",
+        "os.mkdir \"$d/-odd\"\n",
+        "os.mkdir \"$d/plain\"\n",
+        "cd $d\n",
+    ));
+    Python::attach(|py| {
+        let ns = ns.bind(py);
+        let labels = |line: &str| -> Vec<String> { crate::repl::complete_items(py, ns, line, line.len()).2.into_iter().map(|i| i.insert).collect() };
+        assert_eq!(labels("cd -- -"), ["-odd/"]);
+        assert!(!labels("cd -").iter().any(|l| l == "-odd/"));
+    });
+}
+
 /// A program redirected from a named pipe in the background doesn't stop
 /// tessh until the other end opens (`cat <fifo &`); $HISTCMD is 1 in a script.
 #[test]

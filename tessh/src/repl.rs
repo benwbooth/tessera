@@ -1087,9 +1087,11 @@ pub fn complete_items(py: Python<'_>, ns: &Bound<'_, PyDict>, text: &str, pos: u
         // subcommands, options (-la's bundles too) and values, each with
         // what it is. Not tessh's own names: they're not the program's.)
         let mut args = crate::carapace::line_words(&before[..start]);
+        // (After --, no more options: cd -- -dir is a folder named -dir.)
+        let dashdash = args.iter().skip(1).any(|a| a == "--");
         // (cd's and the folder stack's own options: builtins, which no man
         // page or carapace has. cd - with the folder it goes back to.)
-        if word.starts_with('-') || word.starts_with('+') {
+        if !dashdash && (word.starts_with('-') || word.starts_with('+')) {
             let old = std::env::var("OLDPWD").ok();
             if let Some(opts) = args.first().and_then(|c| crate::manopts::builtin_options(c, old.as_deref())) {
                 for (f, d) in opts.into_iter().filter(|(f, _)| f.starts_with(word)) {
@@ -1120,7 +1122,7 @@ pub fn complete_items(py: Python<'_>, ns: &Bound<'_, PyDict>, text: &str, pos: u
         // (An option: the man page's, short and long, each with what it
         // does; bash-completion's often has only the long ones, and none
         // of what they mean. Its others after them.)
-        let opts = if word.starts_with('-') { option_items(&before[..start], word) } else { vec![] };
+        let opts = if word.starts_with('-') && !dashdash { option_items(&before[..start], word) } else { vec![] };
         // (A program bash-completion knows (git, systemctl, nix…): what bash would offer.)
         let bash = py.import("__tessh_shell__").and_then(|m| m.getattr("bash_complete")).and_then(|f| f.call1((&before[..start], word, ns)));
         if let Ok(list) = bash {
