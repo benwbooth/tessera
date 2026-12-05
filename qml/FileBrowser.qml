@@ -193,7 +193,16 @@ Item {
     // ls -R: a tree with every folder open, each read as its row comes near
     // the view (nearView, from the card; viewTick when that may have changed).
     property bool expandAll: false
-    function isOpen(path) { const o = openDirs[path]; return o === undefined ? expandAll : o }
+    // (The bar's expand / collapse: every folder, then each one's own
+    // ▸/▾ on top of that. 0 = as the command left it.)
+    property int allOpen: 0
+    readonly property bool allShown: allOpen ? allOpen > 0 : expandAll
+    function isOpen(path) { const o = openDirs[path]; return o === undefined ? allShown : o }
+    function toggleAll() {
+        const open = !allShown
+        openDirs = ({})
+        allOpen = open ? 1 : -1
+    }
     function readKids(path) {
         if (kids[path] || asked[path] || !controller) return
         asked[path] = true
@@ -981,6 +990,7 @@ Item {
             BarItem { label: "≡"; tip: "Details (as ls -l)"; on: fb.view === "details"; onClicked: fb.setView("details") }
             BarItem { label: "▦"; tip: "Tiles"; on: fb.view === "tiles"; onClicked: fb.setView("tiles") }
             BarItem { id: colsItem; visible: fb.view === "details"; label: "Columns ▾"; tip: "Which columns show (or right-click the header)"; onClicked: colMenu.popup(colsItem, 0, colsItem.height + 2) }
+            BarItem { visible: fb.lined; icon: fb.allShown ? "\uf147" : "\uf196"; label: fb.allShown ? "collapse" : "expand"; tip: fb.allShown ? "Fold every folder" : "Open every folder, here (as ls -R)"; onClicked: fb.toggleAll() }
             BarItem { icon: ""; label: "first"; tip: "Folders first"; on: fb.foldersFirst; onClicked: fb.save("folders_first", !fb.foldersFirst) }
             BarItem { label: ".hidden"; tip: "Show hidden files"; on: fb.showHidden; onClicked: fb.save("hidden", !fb.mine.hidden) }
         }

@@ -1334,6 +1334,18 @@ impl Ls {
         let pane = &self.panes[p];
         pane.open_dirs.get(path).copied().unwrap_or(pane.expand_all)
     }
+    /// Every folder open (the bar's expand / collapse): in every pane.
+    fn all_shown(&self) -> bool {
+        !self.panes.is_empty() && self.panes.iter().all(|p| p.expand_all)
+    }
+    fn toggle_all(&mut self) {
+        let open = !self.all_shown();
+        for pane in &mut self.panes {
+            pane.expand_all = open;
+            pane.open_dirs.clear();
+            pane.rows_cache = None;
+        }
+    }
     fn toggle_open(&mut self, p: usize, e: &Entry) {
         let o = !self.is_open(p, &e.path);
         self.panes[p].open_dirs.insert(e.path.clone(), o);
@@ -1536,6 +1548,10 @@ impl Ls {
         let mut c = vec![("list", "☰".to_string(), v == "list", "List (as ls)".to_string()), ("details", "≡".to_string(), v == "details", "Details (as ls -l)".to_string())];
         if v == "details" {
             c.push(("columns", "Columns ▾".into(), false, "Which columns show (or right-click the header)".into()));
+        }
+        if v == "details" {
+            let all = self.all_shown();
+            c.push(("all", if all { "\u{f147} collapse" } else { "\u{f196} expand" }.into(), false, if all { "Fold every folder" } else { "Open every folder, here (as ls -R)" }.into()));
         }
         c.push(("first", "\u{f115} first".into(), self.folders_first(), "Folders first".into()));
         c.push(("hidden", ".hidden".into(), self.plan.all || self.mine.get("hidden").and_then(|v| v.as_bool()).unwrap_or(false), "Show hidden files".into()));
@@ -2654,6 +2670,7 @@ impl Ed {
         match name {
             "list" | "details" => ls.set_view(name),
             "columns" => self.ls_open_menu("columns", x),
+            "all" => ls.toggle_all(),
             "first" => {
                 let f = ls.folders_first();
                 ls.save("folders_first", json!(!f));
