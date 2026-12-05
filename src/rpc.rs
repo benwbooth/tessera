@@ -411,6 +411,7 @@ fn call(method: &str, p: &Value) -> Result<Value, String> {
                 "read_for_edit" => crate::files::read_for_edit(&path),
                 "save_edited" => crate::files::save_edited(&path, &s("text"), p["crlf"].as_bool().unwrap_or(false)),
                 "read_text" => crate::files::read_text(&path),
+                "json_pretty" => crate::files::json_pretty(&path),
                 // (For another host's pane: whether a word in its output names
                 // a file there; a free name for something copied in.)
                 "exists" => json!(std::path::Path::new(&path).exists()).to_string(),

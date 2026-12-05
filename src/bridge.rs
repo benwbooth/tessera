@@ -643,6 +643,9 @@ pub mod ffi {
         fn file_line_index(self: &Controller, reply: &QString, path: &QString);
         #[qinvokable]
         fn file_lines(self: &Controller, reply: &QString, path: &QString, start: i32, count: i32);
+        /// A JSON file laid out ({"text"} or {"error"}), for the file card's "pretty".
+        #[qinvokable]
+        fn file_json_pretty(self: &Controller, reply: &QString, path: &QString);
         /// A CSV/TSV file as a table (tables.rs): read in the background
         /// ({"columns", "numeric", "rows", "done"}), a page of it by a spec,
         /// and let go.
@@ -1490,6 +1493,11 @@ impl ffi::Controller {
         let path = path.to_string();
         let (start, count) = (start.max(0) as usize, count.max(0) as usize);
         self.answer_on(reply, None, move || on_host(&path, "read_lines", serde_json::json!({"start": start, "count": count}), |p| crate::files::read_lines(p, start, count)))
+    }
+
+    fn file_json_pretty(&self, reply: &ffi::QString, path: &ffi::QString) {
+        let path = path.to_string();
+        self.answer_on(reply, None, move || on_host(&path, "json_pretty", serde_json::json!({}), |p| crate::files::json_pretty(p)))
     }
 
     fn read_text_file(&self, reply: &ffi::QString, path: &ffi::QString) {

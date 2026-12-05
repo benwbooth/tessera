@@ -79,6 +79,27 @@ Item {
     property real size: 0
     property string problem: ""
     property int rev: 0                 // (read again: the card's ↻)
+    // ---- pretty: a JSON file laid out (keys in order), read whole -------
+    readonly property bool isJson: lang === "json" || ["json", "jsonl", "ndjson", "geojson", "ipynb"].indexOf(ext) >= 0
+    property bool pretty: false
+    readonly property bool showPretty: pretty && isJson
+    property var prettyLines: []
+    onShowPrettyChanged: load()
+    function loadPretty() {
+        const p = path, n = pollSeq
+        Async.call(controller, k => controller.fileJsonPretty(k, p), res => {
+            if (n !== pollSeq || p !== path) return
+            let r = {}
+            try { r = JSON.parse(res) } catch (e) {}
+            if (r.error) { problem = r.error; counted = true; heldHeight = 0; return }
+            prettyLines = (r.text || "").split("\n")
+            lines = prettyLines.length
+            size = (r.text || "").length
+            counted = true
+            heldHeight = 0
+            rev++
+        })
+    }
     readonly property bool languageReady: { fv.rev; return controller !== null && lang !== "" && controller.languageInstalled(lang) }
     onPathChanged: load()
     onControllerChanged: load()
@@ -93,6 +114,8 @@ Item {
         pollSeq++
         polling = false
         if (!controller || path === "") return
+        if (showPretty) { loadPretty(); return }
+        prettyLines = []
         poll()
         if (lang !== "" && !controller.languageInstalled(lang)) controller.ensureLanguage(lang)
     }
@@ -487,6 +510,7 @@ Item {
             function fetch() {
                 if (!fv.controller) return
                 const n = ++asked
+                if (fv.showPretty) { body = fv.prettyLines.slice(first, first + count).join("\n"); return }
                 Async.call(fv.controller, k => fv.controller.fileLines(k, fv.path, first, count), r => { if (n === asked) body = r })
             }
             onFirstChanged: fetch()

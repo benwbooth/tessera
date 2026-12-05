@@ -413,6 +413,13 @@ FocusScope {
     property var streamViews: ({})      // cid -> "all", "stdout" or "stderr" (a card's output)
     function setStreamView(cid, v) { const m = Object.assign({}, streamViews); m[cid] = v; streamViews = m }
     property var fileViews: ({})        // cid -> an ls card's own view, sort, ... (FileBrowser)
+    function setFileView(cid, key, value) {
+        const m = Object.assign({}, fileViews)
+        m[cid] = Object.assign({}, m[cid] || {})
+        m[cid][key] = value
+        fileViews = m
+        touch()
+    }
     property var aiKinds: ({})          // cid -> what the AI made of it
     property var heights: ({})          // cid -> output height the user dragged to
     // cid -> the output's last natural height, changed in place (no
@@ -3471,6 +3478,16 @@ FocusScope {
                                                           : "Showing the formatted page: click for the Markdown as highlighted text"
                     onClicked: { const k = Object.assign({}, nb.kinds); if (k[cell.cid] === "mdtext") delete k[cell.cid]; else k[cell.cid] = "mdtext"; nb.kinds = k; nb.touch() }
                 }
+                // (A JSON file: laid out, or as written.)
+                Chip {
+                    visible: header.fileView !== null && !header.fileView.editing && !header.fileView.inTerm && header.fileView.isJson
+                    base: cell.color
+                    Layout.minimumWidth: implicitWidth
+                    label: header.fileView && header.fileView.pretty ? "{ } Pretty \u2192 As written" : "{ } As written \u2192 Pretty"
+                    tip: header.fileView && header.fileView.pretty ? "Showing the JSON laid out, a level an indent: click for the file as written"
+                                                                    : "Showing the file as written: click to lay the JSON out, a level an indent (keys stay in order)"
+                    onClicked: nb.setFileView(cell.cid, "pretty", !(header.fileView && header.fileView.pretty))
+                }
                 // (A file card that followed a link: back and forward.)
                 Chip {
                     readonly property var hist: nb.fileHist[cell.cid]
@@ -4798,6 +4815,7 @@ FocusScope {
             controller: nb.controller
             path: src.viewPath
             langOverride: src.viewLang
+            pretty: !!(nb.fileViews[src.cid] || {}).pretty
             editorKeys: nb.editorKeys
             // (Saved under another name: the card shows that file now.)
             onSavedAs: (p) => { const i = nb.indexOf(src.cid); if (i >= 0) { cells.setProperty(i, "viewPath", p); cells.setProperty(i, "source", p); nb.touch() } }

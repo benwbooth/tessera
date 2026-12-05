@@ -906,6 +906,95 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    #[test]
+    fn json_laid_out_in_order() {
+        assert_eq!(super::pretty_json(r#"{"b":1,"a":[1, 2],"e":{ },"s":"x,{y}\"z"}"#), "{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2\n  ],\n  \"e\": {},\n  \"s\": \"x,{y}\\\"z\"\n}");
+    }
+
+}
+
+/// A JSON file laid out (the file card's "pretty"): {"text"} or {"error"}.
+/// Keys stay in the file's order; JSON lines are laid out one by one.
+pub fn json_pretty(path: &str) -> String {
+    const MAX: u64 = 64_000_000;
+    let v = match std::fs::metadata(path) {
+        Err(e) => json!({"error": e.to_string()}),
+        Ok(m) if m.len() > MAX => json!({"error": "too big to lay out (over 64 MB)"}),
+        Ok(_) => match std::fs::read(path) {
+            Err(e) => json!({"error": e.to_string()}),
+            Ok(b) => {
+                let t = String::from_utf8_lossy(&b);
+                let t = t.trim_start_matches('\u{feff}');
+                if serde_json::from_str::<serde::de::IgnoredAny>(t).is_ok() {
+                    json!({"text": pretty_json(t)})
+                } else if t.lines().filter(|l| !l.trim().is_empty()).all(|l| serde_json::from_str::<serde::de::IgnoredAny>(l).is_ok()) {
+                    let parts: Vec<String> = t.lines().filter(|l| !l.trim().is_empty()).map(pretty_json).collect();
+                    json!({"text": parts.join("\n")})
+                } else {
+                    let e = serde_json::from_str::<serde::de::IgnoredAny>(t).err().map(|e| e.to_string()).unwrap_or_default();
+                    json!({"error": format!("not valid JSON: {e}")})
+                }
+            }
+        },
+    };
+    v.to_string()
+}
+
+/// JSON (already checked) laid out two spaces a level, as written: keys in
+/// their order, numbers and strings untouched; {} and [] kept short.
+pub fn pretty_json(t: &str) -> String {
+    let mut out = String::with_capacity(t.len() * 2);
+    let mut depth = 0usize;
+    let mut chars = t.chars().peekable();
+    let nl = |out: &mut String, d: usize| {
+        out.push('\n');
+        out.push_str(&"  ".repeat(d));
+    };
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                out.push('"');
+                while let Some(x) = chars.next() {
+                    out.push(x);
+                    if x == '\\' {
+                        if let Some(y) = chars.next() {
+                            out.push(y);
+                        }
+                    } else if x == '"' {
+                        break;
+                    }
+                }
+            }
+            '{' | '[' => {
+                while chars.peek().is_some_and(|x| x.is_whitespace()) {
+                    chars.next();
+                }
+                let close = if c == '{' { '}' } else { ']' };
+                if chars.peek() == Some(&close) {
+                    chars.next();
+                    out.push(c);
+                    out.push(close);
+                } else {
+                    out.push(c);
+                    depth += 1;
+                    nl(&mut out, depth);
+                }
+            }
+            '}' | ']' => {
+                depth = depth.saturating_sub(1);
+                nl(&mut out, depth);
+                out.push(c);
+            }
+            ',' => {
+                out.push(',');
+                nl(&mut out, depth);
+            }
+            ':' => out.push_str(": "),
+            c if c.is_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// A text file: {"text"} (the first 3 MB of a big one, "truncated" said so:
