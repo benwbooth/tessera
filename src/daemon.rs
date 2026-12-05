@@ -252,16 +252,17 @@ fn own_scope() {
     pids.sort();
     pids.dedup();
     let unit = format!("tesserad-{}.scope", std::process::id());
-    let mut args: Vec<String> = ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", &unit, "fail", "2", "Description", "s", "Tessera's backend (tesserad)", "PIDs", "au"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    args.push(pids.len().to_string());
-    args.extend(pids.iter().map(|p| p.to_string()));
-    args.push("0".into());
-    match std::process::Command::new("busctl").args(&args).stdout(std::process::Stdio::null()).output() {
-        Ok(o) if o.status.success() => eprintln!("tesserad: moved into {unit} with {} processes", pids.len()),
-        Ok(o) => eprintln!("tesserad: couldn't move into a scope of its own: {}", String::from_utf8_lossy(&o.stderr).trim()),
+    // StartTransientUnit over D-Bus (no busctl): a scope holding these pids.
+    use zbus::zvariant::Value;
+    let props: Vec<(&str, Value)> = vec![
+        ("Description", Value::from("Tessera's backend (tesserad)")),
+        ("PIDs", Value::from(pids.clone())),
+    ];
+    let aux: Vec<(String, Vec<(String, Value)>)> = Vec::new();
+    let r = zbus::blocking::Connection::session().and_then(|c| c.call_method(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1",
+        Some("org.freedesktop.systemd1.Manager"), "StartTransientUnit", &(unit.as_str(), "fail", props, aux)));
+    match r {
+        Ok(_) => eprintln!("tesserad: moved into {unit} with {} processes", pids.len()),
         Err(e) => eprintln!("tesserad: couldn't move into a scope of its own: {e}"),
     }
 }

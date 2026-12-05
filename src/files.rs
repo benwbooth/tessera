@@ -383,12 +383,78 @@ fn mime_of(path: &str) -> String {
     if Path::new(path).is_dir() {
         return "inode/directory".into();
     }
-    std::process::Command::new("xdg-mime")
-        .args(["query", "filetype", path])
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default()
+    // shared-mime-info in process (the database xdg-mime asks): by name and contents.
+    #[cfg(unix)]
+    {
+        let db = xdg_mime::SharedMimeInfo::new();
+        let data = std::fs::read(path).map(|b| b.into_iter().take(4096).collect::<Vec<u8>>()).unwrap_or_default();
+        db.guess_mime_type().file_name(path).data(&data).guess().mime_type().to_string()
+    }
+    #[cfg(not(unix))]
+    String::new()
+}
+
+/// mimeapps.list files, most important first (XDG: config dirs, then data dirs' applications/).
+fn mimeapps_lists() -> Vec<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let cfg = std::env::var("XDG_CONFIG_HOME").ok().filter(|s| !s.is_empty()).unwrap_or(format!("{home}/.config"));
+    let mut v = vec![PathBuf::from(&cfg).join("mimeapps.list")];
+    let dirs = std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".into());
+    v.extend(dirs.split(':').filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("mimeapps.list")));
+    v.extend(app_dirs().into_iter().map(|d| d.join("mimeapps.list")));
+    v
+}
+
+/// The default app's desktop id for `mime` (`xdg-mime query default`):
+/// the first [Default Applications] entry naming an installed app.
+fn default_app(mime: &str) -> String {
+    for f in mimeapps_lists() {
+        let text = std::fs::read_to_string(f).unwrap_or_default();
+        let mut in_defaults = false;
+        for l in text.lines() {
+            let l = l.trim();
+            if l.starts_with('[') { in_defaults = l == "[Default Applications]"; continue; }
+            if !in_defaults { continue; }
+            if let Some((k, v)) = l.split_once('=') {
+                if k.trim() == mime {
+                    if let Some(id) = v.split(';').map(str::trim).find(|id| !id.is_empty() && desktop_file(id).is_some()) {
+                        return id.to_string();
+                    }
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+/// `xdg-mime default ID MIME`: the user's mimeapps.list gets ID first.
+fn set_default_app(id: &str, mime: &str) -> Result<(), String> {
+    let f = mimeapps_lists().remove(0);
+    let text = std::fs::read_to_string(&f).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    let (mut in_defaults, mut done, mut saw) = (false, false, false);
+    for l in text.lines() {
+        let t = l.trim();
+        if t.starts_with('[') {
+            if in_defaults && !done { out.push(format!("{mime}={id};")); done = true; }
+            in_defaults = t == "[Default Applications]";
+            saw |= in_defaults;
+            out.push(l.to_string());
+            continue;
+        }
+        if in_defaults && t.split_once('=').is_some_and(|(k, _)| k.trim() == mime) {
+            if !done { out.push(format!("{mime}={id};")); done = true; }
+            continue;
+        }
+        out.push(l.to_string());
+    }
+    if !done {
+        if !saw { out.push("[Default Applications]".into()); }
+        else if !in_defaults { out.push("[Default Applications]".into()); }
+        out.push(format!("{mime}={id};"));
+    }
+    if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+    std::fs::write(&f, out.join("\n") + "\n").map_err(|e| e.to_string())
 }
 
 /// The folders .desktop files are in: the user's first.
@@ -472,12 +538,7 @@ pub fn apps_for(path: &str) -> String {
             }
         }
     }
-    let default = std::process::Command::new("xdg-mime")
-        .args(["query", "default", &mime])
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
+    let default = default_app(&mime);
     let mut out: Vec<serde_json::Value> = ids
         .iter()
         .filter_map(|id| {
@@ -630,23 +691,15 @@ pub fn action(op: &str, path: &str, arg: &str) -> String {
         // (The file manager, with the item selected: FileManager1 over D-Bus.)
         "reveal" | "reveal_uri" => {
             let uri = if op == "reveal_uri" { path.to_string() } else { format!("file://{path}") };
-            let ok = std::process::Command::new("dbus-send")
-                .args(["--session", "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", &format!("array:string:{uri}"), "string:"])
-                .status()
-                .is_ok_and(|s| s.success());
+            #[cfg(unix)]
+            let ok = zbus::blocking::Connection::session().and_then(|c| c.call_method(Some("org.freedesktop.FileManager1"),
+                "/org/freedesktop/FileManager1", Some("org.freedesktop.FileManager1"), "ShowItems", &(vec![uri.as_str()], ""))).is_ok();
+            #[cfg(not(unix))]
+            let ok = false;
             if ok { Ok(()) } else { spawn("xdg-open", &[&parent.to_string_lossy()]) }
         }
-        "trash" => {
-            if on_path("gio") {
-                std::process::Command::new("gio").args(["trash", "--", path]).output().map_err(|e| e.to_string()).and_then(|o| {
-                    if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
-                })
-            } else if on_path("trash-put") {
-                std::process::Command::new("trash-put").arg(path).status().map_err(|e| e.to_string()).and_then(|s| if s.success() { Ok(()) } else { Err("trash-put failed".into()) })
-            } else {
-                Err("No trash command (gio or trash-put).".into())
-            }
-        }
+        // (The freedesktop trash, in process: the home trash or the volume's own.)
+        "trash" => trash::delete(path).map_err(|e| e.to_string()),
         "rename" => {
             let to = parent.join(arg);
             if arg.is_empty() || arg.contains('/') {
@@ -674,7 +727,7 @@ pub fn action(op: &str, path: &str, arg: &str) -> String {
             if mime.is_empty() {
                 Err("Couldn't tell what kind of file it is.".into())
             } else {
-                std::process::Command::new("xdg-mime").args(["default", arg, &mime]).status().map_err(|e| e.to_string()).and_then(|s| if s.success() { Ok(()) } else { Err("xdg-mime couldn't set it.".into()) })
+                set_default_app(arg, &mime)
             }
         }
         // (For good, not the trash: the menu asks first.)

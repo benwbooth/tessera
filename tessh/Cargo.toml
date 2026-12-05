@@ -93,3 +93,10 @@ lzma-rs = "0.3.0"
 bzip2 = "0.6.1"
 # (A PDF's text when poppler's pdftotext isn't installed.)
 pdf-extract = "0.12.1"
+
+[target.'cfg(unix)'.dependencies]
+# (src/ files shared with the app: the desktop in process.)
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+trash = "5"
+xdg-mime = "0.4"
+xz2 = "0.1"

@@ -564,13 +564,16 @@ fn session_env() -> Vec<(String, String)> {
     if !cfg!(target_os = "linux") {
         return std::env::vars().collect();
     }
-    let mut env: Vec<(String, String)> = std::process::Command::new("systemctl")
-        .args(["--user", "show-environment"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| parse_systemd_env(&String::from_utf8_lossy(&o.stdout)))
+    // systemd's user environment over D-Bus (what `systemctl --user
+    // show-environment` printed).
+    #[cfg(unix)]
+    let mut env: Vec<(String, String)> = zbus::blocking::Connection::session().ok()
+        .and_then(|c| zbus::blocking::Proxy::new(&c, "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager").ok()
+            .and_then(|p| p.get_property::<Vec<String>>("Environment").ok()))
+        .map(|v| v.into_iter().filter_map(|kv| kv.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
         .unwrap_or_default();
+    #[cfg(not(unix))]
+    let mut env: Vec<(String, String)> = Vec::new();
     if !env.iter().any(|(k, _)| k == "PATH") {
         env = std::env::vars()
             .filter(|(k, _)| {

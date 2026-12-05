@@ -494,11 +494,18 @@ fn local_sha256(p: &Path) -> Option<String> {
 
 /// `cksum`'s "crc size" for a file here.
 fn local_cksum(p: &Path) -> Option<String> {
-    let f = std::fs::File::open(p).ok()?;
-    let out = Command::new("cksum").stdin(f).output().ok()?;
-    let t = String::from_utf8_lossy(&out.stdout);
-    let w: Vec<&str> = t.split_whitespace().collect();
-    (w.len() >= 2).then(|| format!("{} {}", w[0], w[1]))
+    // POSIX cksum's CRC (polynomial 0x04C11DB7, the length folded in), in
+    // process: the remote side's `cksum` answers in the same form.
+    let b = std::fs::read(p).ok()?;
+    let mut crc: u32 = 0;
+    let mut feed = |byte: u8| {
+        crc ^= (byte as u32) << 24;
+        for _ in 0..8 { crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04C1_1DB7 } else { crc << 1 }; }
+    };
+    for &x in &b { feed(x); }
+    let mut n = b.len() as u64;
+    while n != 0 { feed((n & 0xff) as u8); n >>= 8; }
+    Some(format!("{} {}", !crc, b.len()))
 }
 
 /// Copies this build's tesserad over one Tessera put there when it differs:
@@ -663,13 +670,17 @@ fn download_release(os: &str, arch: &str, name: &str) -> Result<PathBuf, String>
         let url = format!("https://github.com/benwbooth/tessera/releases/download/{tag}/{name}");
         let tmp = dir.join(format!(".{name}.{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let mut curl = Command::new("curl");
-        curl.args(["-fsSL", "--max-time", "300", "-o"]).arg(&tmp);
-        // (Only when the release's is newer than the copy here.)
-        if file.is_file() {
-            curl.arg("-z").arg(&file);
+        // (Only when the release's is newer than the copy here: If-Modified-Since.)
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(300))).build().into();
+        let mut req = agent.get(&url);
+        if let Some(m) = std::fs::metadata(&file).ok().and_then(|m| m.modified().ok()) {
+            req = req.header("If-Modified-Since", httpdate(m));
         }
-        let got = curl.arg(&url).stdin(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let got = match req.call() {
+            Ok(mut r) if r.status().as_u16() == 200 => std::fs::File::create(&tmp)
+                .and_then(|mut f| std::io::copy(&mut r.body_mut().as_reader(), &mut f)).is_ok(),
+            _ => false,
+        };
         if got && tmp.is_file() && runs_on(&tmp, os, arch) {
             #[cfg(unix)]
             {
@@ -685,6 +696,25 @@ fn download_release(os: &str, arch: &str, name: &str) -> Result<PathBuf, String>
         tried.push(url);
     }
     Err(format!("there's no {name} here, and none to download ({})", tried.join(", ")))
+}
+
+/// An HTTP date ("Thu, 04 Dec 2026 16:00:00 GMT") for If-Modified-Since.
+fn httpdate(t: std::time::SystemTime) -> String {
+    let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // Civil date from days since 1970 (Howard Hinnant's algorithm).
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    let wd = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][days.rem_euclid(7) as usize];
+    let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m - 1) as usize];
+    format!("{wd}, {d:02} {mon} {y} {:02}:{:02}:{:02} GMT", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 /// Whether `p` is a tesserad that runs on `os`/`arch`: a static ELF for

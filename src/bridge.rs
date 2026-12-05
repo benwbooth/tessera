@@ -2147,9 +2147,19 @@ impl ffi::Controller {
 
     fn notify(&self, title: &ffi::QString, body: &ffi::QString) {
         let icon = concat!(env!("CARGO_MANIFEST_DIR"), "/icons/tessera.svg");
-        let _ = std::process::Command::new("notify-send")
-            .args(["-a", "Tessera", "-i", icon, &title.to_string(), &body.to_string()])
-            .spawn();
+        let (title, body) = (title.to_string(), body.to_string());
+        // The notification server over D-Bus (no notify-send), off this thread.
+        #[cfg(unix)]
+        std::thread::spawn(move || {
+            if let Ok(c) = zbus::blocking::Connection::session() {
+                let hints: std::collections::HashMap<&str, zbus::zvariant::Value> = Default::default();
+                let _ = c.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications",
+                    Some("org.freedesktop.Notifications"), "Notify",
+                    &("Tessera", 0u32, icon, title.as_str(), body.as_str(), Vec::<&str>::new(), hints, -1i32));
+            }
+        });
+        #[cfg(not(unix))]
+        let _ = (icon, title, body);
     }
 
     fn themes(&self) -> ffi::QString {

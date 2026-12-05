@@ -58,12 +58,11 @@ pub fn ensure() {
         if age(&db).is_none_or(|a| a > Duration::from_secs(7 * 86400)) {
             let _ = std::fs::create_dir_all(db_dir());
             let tmp = db_dir().join("files.tessera-download");
-            let ok = std::process::Command::new("curl")
-                .args(["-sSfL", "--retry", "2", "-o"])
-                .arg(&tmp)
-                .arg(RELEASE)
-                .status()
-                .is_ok_and(|s| s.success());
+            let ok = (0..3).any(|_| {
+                ureq::get(RELEASE).call().ok().is_some_and(|mut r| {
+                    std::fs::File::create(&tmp).and_then(|mut f| std::io::copy(&mut r.body_mut().as_reader(), &mut f)).is_ok()
+                })
+            });
             if ok && std::fs::metadata(&tmp).is_ok_and(|m| m.len() > 1_000_000) {
                 let _ = std::fs::rename(&tmp, &db);
             } else {
