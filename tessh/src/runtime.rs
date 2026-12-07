@@ -969,10 +969,62 @@ def apply_overlays(base, *overlays):
     return fix(f)
 
 
+def args_set(given, kw, required, allowed, defaults):
+    """A {…} parameter's set: what it was given (a set, or names=values),
+    checked for the names it needs and takes, with the defaults under it."""
+    if given is None:
+        given = AttrSet()
+    elif not isinstance(given, AttrSet):
+        if not isinstance(given, Mapping):
+            raise TypeError(f"takes a set ({{…}} or names=values), not {type(given).__name__}")
+        given = AttrSet(dict(given))
+    if kw:
+        given = given | kw
+    missing = [n for n in required if n not in given]
+    if missing:
+        raise TypeError("called without " + ", ".join(missing))
+    if allowed is not None:
+        extra = sorted(k for k in given._d if k not in allowed)
+        if extra:
+            raise TypeError("called with " + ", ".join(extra) + ", which it doesn't take (... in its {…} takes any)")
+    return (AttrSet(defaults) | given if defaults else given), given
+
+
+def with_args(f, args):
+    """f, marked with the names its {…} parameter takes (True: a default)."""
+    try:
+        f.__tessh_args__ = args
+    except (AttributeError, TypeError):
+        pass
+    return f
+
+
+def is_scope(v):
+    """A value `with` opens as Nix's (a set), not Python's (a context manager)."""
+    return isinstance(v, Mapping) and not hasattr(v, "__enter__")
+
+
+def scope_cm(v):
+    import contextlib
+    return contextlib.nullcontext(v) if is_scope(v) else v
+
+
+def with_lookup(scopes, ns, name):
+    """A name in with blocks: the innermost set that has it, else as usual."""
+    for sc in scopes:
+        if is_scope(sc) and name in sc:
+            return sc[name]
+    import __tessh__ as T
+    return T.lookup(ns, name)
+
+
 def function_args(f):
     """Nix's builtins.functionArgs: the names f takes by name, each True if
     it has a default."""
     import inspect
+    tagged = getattr(f, "__tessh_args__", None)
+    if tagged is not None:
+        return AttrSet(tagged)
     out = {}
     for prm in inspect.signature(f).parameters.values():
         if prm.kind in (prm.KEYWORD_ONLY, prm.POSITIONAL_OR_KEYWORD):
@@ -988,6 +1040,17 @@ def call_package(pkgs, f, overrides=None, **kw):
         f = load(f)
     over = dict(overrides or {}, **kw)
     takes = function_args(f)
+    if getattr(f, "__tessh_args__", None) is not None:
+        # (A {…} parameter: given a set, so nothing it doesn't use is worked out.)
+        lazy = {}
+        for n in takes:
+            if n in over:
+                lazy[n] = over[n]
+            elif n in pkgs:
+                lazy[n] = Thunk((lambda n: lambda: pkgs[n])(n))
+            elif not takes[n]:
+                raise TypeError(f"call_package: {getattr(f, '__name__', 'it')} needs {n}, and the set has none")
+        return f(AttrSet(lazy))
     args = {}
     for n in takes:
         if n in over:
@@ -3989,7 +4052,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     }
     m.add("pick", prelude(py)?.getattr("pick")?)?;
     m.add("curried", prelude(py)?.getattr("curried")?)?;
-    for n in ["Thunk", "AttrSet", "attrs", "attr_of", "force", "deep_force", "InfiniteRecursion"] {
+    for n in ["Thunk", "AttrSet", "attrs", "attr_of", "force", "deep_force", "InfiniteRecursion", "args_set", "with_args", "scope_cm", "with_lookup", "is_scope"] {
         m.add(n, prelude(py)?.getattr(n)?)?;
     }
     for n in CORE {

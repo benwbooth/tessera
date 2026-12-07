@@ -284,6 +284,25 @@ pub struct Compiler<'py, 's> {
     /// began, its names, the Python name of the set). `$name` in one is
     /// the set's value of that name, unless a scope since binds it.
     lazy: Vec<(usize, HashSet<String>, String)>,
+    /// A {…} parameter just read, for the function's body to open.
+    pattern: Option<Pattern>,
+    /// The `with $set` blocks being compiled, innermost last: the Python
+    /// names of their values. A name nothing around binds is looked up in
+    /// them first, as Nix's with.
+    withs: Vec<String>,
+}
+
+/// A {a b=1 ... **all} parameter, Nix's set pattern: the function takes a
+/// set (or names=values), and its names are read from it when used.
+#[derive(Clone)]
+pub struct Pattern {
+    args: String,
+    kw: String,
+    names: Vec<String>,
+    required: Vec<String>,
+    defaults: Vec<(String, Form)>,
+    open: bool,
+    all: Option<Form>,
 }
 
 fn split<'a>(items: &'a [Form], pred: impl Fn(&Form) -> bool) -> Vec<&'a [Form]> {
@@ -349,7 +368,7 @@ type Unit = (Form, Vec<Form>, Vec<Form>);
 impl<'py, 's> Compiler<'py, 's> {
     pub fn new(py: Python<'py>, ns: Option<Bound<'py, PyDict>>, st: &'s mut State) -> PyResult<Self> {
         let builtins: Vec<String> = py.import("builtins")?.dir()?.extract()?;
-        Ok(Compiler { py, ast: py.import("ast")?, ns, st, scopes: vec![], depth: 0, py_builtins: builtins.into_iter().collect(), lazy: vec![] })
+        Ok(Compiler { py, ast: py.import("ast")?, ns, st, scopes: vec![], depth: 0, py_builtins: builtins.into_iter().collect(), lazy: vec![], pattern: None, withs: vec![] })
     }
 
     // ---- AST nodes ------------------------------------------------------------
@@ -2343,6 +2362,17 @@ impl<'py, 's> Compiler<'py, 's> {
                 return Ok(self.at(self.c(p.line as i64)?, v));
             }
         }
+        // (In with $set blocks: the sets first, innermost out, as Nix's
+        // with; nothing around binds the name.)
+        if !self.withs.is_empty() {
+            let ws: Vec<Obj<'py>> = self.withs.iter().rev().map(|w| self.name(w, false)).collect::<Result<_, _>>()?;
+            let mut parts = name.split('.');
+            let mut e = self.rcall("with_lookup", vec![self.tuple(ws, false)?, self.globals()?, self.c(parts.next().unwrap_or(""))?])?;
+            for p in parts {
+                e = self.attr(e, p, false)?;
+            }
+            return Ok(self.at(e, v));
+        }
         let e = self.rcall("lookup", vec![self.globals()?, self.c(name)?])?;
         Ok(self.at(e, v))
     }
@@ -3563,7 +3593,28 @@ impl<'py, 's> Compiler<'py, 's> {
     fn sf_with(&mut self, items: &[Form], children: &[Form], ctx: Ctx, is_async: bool) -> R<Res<'py>> {
         let mut withitems = vec![];
         let mut stmts = vec![];
-        for p in comma_parts(&items[1..]) {
+        // (with x and no as: Nix's with when x is a set, its names there for
+        // the block's (weaker than any name around); else Python's with.
+        // As a value, with lines of name = value under it: a set.)
+        let parts = comma_parts(&items[1..]);
+        let mut opened = false;
+        if !is_async && parts.len() == 1 && !parts[0].is_empty() && !parts[0].iter().any(|x| x.is_sym("as")) {
+            let e = self.compile_expr(parts[0], Ctx::Value, &[])?;
+            stmts.extend(e.stmts);
+            let w = self.tmp("with");
+            stmts.push(self.at(self.assign(&w, self.val(e.expr)?)?, &items[0]));
+            self.withs.push(w.clone());
+            if ctx == Ctx::Value && all_bindings(children) {
+                let r = self.lazy_set(children, false, &items[0]);
+                self.withs.pop();
+                let r = r?;
+                stmts.extend(r.stmts);
+                return Ok(Res::s(stmts, self.val(r.expr)?));
+            }
+            withitems.push(self.n("withitem", vec![("context_expr", self.rcall("scope_cm", vec![self.name(&w, false)?])?)])?);
+            opened = true;
+        }
+        for p in parts.into_iter().filter(|_| !opened) {
             let a = p.iter().position(|x| x.is_sym("as"));
             let e = self.compile_expr(&p[..a.unwrap_or(p.len())], Ctx::Value, &[])?;
             stmts.extend(e.stmts);
@@ -3576,7 +3627,11 @@ impl<'py, 's> Compiler<'py, 's> {
             withitems.push(self.n("withitem", kw)?);
         }
         let t = if ctx == Ctx::Stmt { None } else { Some(self.tmp("w")) };
-        let body = self.branch(children, ctx, &t)?;
+        let body = self.branch(children, ctx, &t);
+        if opened {
+            self.withs.pop();
+        }
+        let body = body?;
         if let Some(t) = &t {
             stmts.push(self.assign(t, self.cnone()?)?);
         }
@@ -3719,28 +3774,45 @@ impl<'py, 's> Compiler<'py, 's> {
                     out.push((if *n == 1 { "vararg" } else { "kwarg" }, Some((**s).clone()), None, None));
                 }
                 Kind::Var(s) => out.push((if star { "kwonly" } else { "pos" }, Some((**s).clone()), None, None)),
-                // ({lib stdenv flags=[] ...}: Nix's set pattern, the names taken
-                // by keyword; ... takes any others.)
+                // ({lib stdenv flags=[] ...}: Nix's set pattern. The function
+                // takes a set (or names=values); its names are read from it
+                // when they're used, so nothing is worked out before then.)
                 Kind::Group { open: '{', items: kv } => {
-                    if !star {
-                        star = true;
-                        out.push(("star", None, None, None));
+                    if star {
+                        return err("a {…} parameter comes before *, *rest and keyword-only ones", Some(x));
                     }
+                    if !std::ptr::eq(x, items.last().unwrap()) {
+                        return err("a {…} parameter goes last", Some(x));
+                    }
+                    let mut p = Pattern { args: self.tmp("args"), kw: self.tmp("kw"), names: vec![], required: vec![], defaults: vec![], open: false, all: None };
                     for k in kv {
                         match &k.kind {
-                            Kind::Sym { name, marks } if name == "..." => out.push(("kwarg", Some(Form::sym_at("_tessh_more", marks, k.pos)), None, None)),
-                            Kind::Sym { name, .. } if is_ident(name) => out.push(("kwonly", Some(k.clone()), None, None)),
-                            Kind::KwArg { name, value } => {
-                                let d = self.compile_value(value, Ctx::Value)?;
-                                out.push(("kwonly", Some(Form::sym_at(name, &[], k.pos)), Some(d), None));
+                            Kind::Sym { name, .. } if name == "..." => p.open = true,
+                            Kind::Sym { name, marks } if name.starts_with("**") && is_ident(&name[2..]) => p.all = Some(Form::sym_at(&name[2..], marks, k.pos)),
+                            Kind::Sym { name, .. } if is_ident(name) => {
+                                p.names.push(name.clone());
+                                p.required.push(name.clone());
+                            }
+                            Kind::KwArg { name, value } if is_ident(name) => {
+                                p.names.push(name.clone());
+                                p.defaults.push((name.clone(), (**value).clone()));
                             }
                             Kind::Splat { value, n: 2 } if matches!(value.kind, Kind::Var(_)) => {
-                                let Kind::Var(s) = &value.kind else { unreachable!() };
-                                out.push(("kwarg", Some((**s).clone()), None, None));
+                                let Kind::Var(sym) = &value.kind else { unreachable!() };
+                                p.all = Some((**sym).clone());
                             }
-                            _ => return err(format!("'{}' in a {{…}} parameter: names, name=default, **rest or ...", show(k)), Some(k)),
+                            _ => return err(format!("'{}' in a {{…}} parameter: names, name=default, **all or ...", show(k)), Some(k)),
                         }
                     }
+                    // (Python's: def f(…, args=None, /, **kw).)
+                    for q in out.iter_mut() {
+                        if q.0 == "pos" {
+                            q.0 = "posonly";
+                        }
+                    }
+                    out.push(("posonly", Some(Form::sym_at(&p.args, &[], x.pos)), Some(Res::e(self.cnone()?)), None));
+                    out.push(("kwarg", Some(Form::sym_at(&p.kw, &[], x.pos)), None, None));
+                    self.pattern = Some(p);
                 }
                 _ => return err(format!("'{}' isn't a parameter", show(x)), Some(x)),
             }
@@ -3831,6 +3903,41 @@ impl<'py, 's> Compiler<'py, 's> {
             return Ok(Res::e(self.rt("command")?));
         }
         self.name_slot(&items)
+    }
+
+    /// A {…} parameter's start of the body: the set it was given, defaults
+    /// under it (lazy, and able to use the other names), and its names
+    /// opened, read from that set when used. The caller pops self.lazy.
+    fn pattern_prologue(&mut self, p: &Pattern, at: &Form) -> R<Vec<Obj<'py>>> {
+        let m = self.tmp("argset");
+        let given = self.tmp("given");
+        self.lazy.push((self.scopes.len() - 1, p.names.iter().cloned().collect(), m.clone()));
+        let mut stmts = vec![];
+        let (mut dk, mut dv) = (vec![], vec![]);
+        for (name, form) in &p.defaults {
+            let r = self.lazy_value(std::slice::from_ref(form), &[], form)?;
+            stmts.extend(r.stmts);
+            dk.push(self.c(name.as_str())?);
+            dv.push(self.val(r.expr)?);
+        }
+        let consts = |v: &[String]| -> R<Obj<'py>> { self.list_node(v.iter().map(|n| self.c(n.as_str())).collect::<Result<_, _>>()?) };
+        let allowed = if p.open { self.cnone()? } else { consts(&p.names)? };
+        let defaults = self.n("Dict", vec![("keys", self.list(dk)?), ("values", self.list(dv)?)])?;
+        let call = self.rcall("args_set", vec![self.name(&p.args, false)?, self.name(&p.kw, false)?, consts(&p.required)?, allowed, defaults])?;
+        let target = self.tuple(vec![self.name(&m, true)?, self.name(&given, true)?], true)?;
+        stmts.push(self.at(self.n("Assign", vec![("targets", self.list(vec![target])?), ("value", call)])?, at));
+        if let Some(all) = &p.all {
+            let py = self.bind(all)?;
+            stmts.push(self.at(self.assign(&py, self.name(&given, false)?)?, at));
+        }
+        Ok(stmts)
+    }
+
+    /// {name: has a default} for function_args and call_package.
+    fn pattern_args(&self, p: &Pattern) -> R<Obj<'py>> {
+        let keys: Vec<Obj<'py>> = p.names.iter().map(|n| self.c(n.as_str())).collect::<Result<_, _>>()?;
+        let vals: Vec<Obj<'py>> = p.names.iter().map(|n| self.c(p.defaults.iter().any(|d| d.0 == *n))).collect::<Result<_, _>>()?;
+        self.n("Dict", vec![("keys", self.list(keys)?), ("values", self.list(vals)?)])
     }
 
     /// A tail call of the def being compiled to itself (or `recur args`,
@@ -4233,8 +4340,10 @@ impl<'py, 's> Compiler<'py, 's> {
         for d in decos {
             deco_rs.push(self.decorator(d)?);
         }
+        self.pattern = None;
         let params = self.parse_params(pitems)?;
-        let plain = params.iter().all(|p| p.0 == "pos" || p.0 == "posonly");
+        let pat = self.pattern.take();
+        let plain = pat.is_none() && params.iter().all(|p| p.0 == "pos" || p.0 == "posonly");
         let pnames: Vec<String> = params.iter().filter_map(|p| p.1.as_ref().and_then(|s| s.sym_name()).map(str::to_string)).collect();
         let in_class = self.scopes.last().is_some_and(|s| s.kind == "class");
         let py = self.bind(nsym)?;
@@ -4258,12 +4367,22 @@ impl<'py, 's> Compiler<'py, 's> {
                     self.scope().tail = Some(TailFn { name: fname.clone(), marks: fmarks.clone(), py: py.clone(), params, auto, used: false });
                 }
             }
-            let mut body = self.function_body(children, inline)?;
+            let pro = match &pat {
+                Some(p) => self.pattern_prologue(p, head)?,
+                None => vec![],
+            };
+            let body = self.function_body(children, inline);
+            if pat.is_some() {
+                self.lazy.pop();
+            }
+            let mut body = body?;
             if self.scope().tail.as_ref().is_some_and(|t| t.used) {
                 let w = self.n("While", vec![("test", self.c(true)?), ("body", self.list(body)?), ("orelse", self.list(vec![])?)])?;
                 body = vec![self.at(w, head)];
             }
-            Ok((arguments, dstmts, body))
+            let mut all = pro;
+            all.extend(body);
+            Ok((arguments, dstmts, all))
         })();
         self.pop();
         let (arguments, dstmts, mut body) = result?;
@@ -4274,6 +4393,10 @@ impl<'py, 's> Compiler<'py, 's> {
         stmts.extend(dstmts);
         let node = self.n(if is_async { "AsyncFunctionDef" } else { "FunctionDef" }, vec![("name", self.s(&py)), ("args", arguments), ("body", self.list(body)?), ("decorator_list", self.list(deco_es)?), ("returns", returns), ("type_params", self.list(vec![])?)])?;
         stmts.push(self.at(node, head));
+        if let Some(p) = &pat {
+            let e = self.rcall("with_args", vec![self.name(&py, false)?, self.pattern_args(p)?])?;
+            stmts.push(self.at(self.expr_stmt(e)?, head));
+        }
         Ok(Res::s(stmts, self.name(&py, false)?))
     }
 
@@ -4329,7 +4452,9 @@ impl<'py, 's> Compiler<'py, 's> {
             return Ok(Res::s(r.stmts, self.at(e, head)));
         }
         let Some(Kind::Group { open: '[', items: pitems }) = items.get(1).map(|x| &x.kind) else { return err("fn [parameters] body", Some(head)) };
+        self.pattern = None;
         let params = self.parse_params(pitems)?;
+        let pat = self.pattern.take();
         let mut body_items: &[Form] = &items[2..];
         // (fn [x] = and lines of name = value: a set, as def's; = rec, rec.)
         let set_body: Vec<Form>;
@@ -4345,34 +4470,53 @@ impl<'py, 's> Compiler<'py, 's> {
         self.push("function");
         let result = (|| -> R<(Obj<'py>, Vec<Obj<'py>>, Result<Obj<'py>, Vec<Obj<'py>>>)> {
             let (arguments, dstmts) = self.build_arguments(params)?;
-            if !body_items.is_empty() && children.is_empty() {
-                let r = self.compile_items(body_items, &[], Ctx::Tail, &[], &[])?;
-                if r.stmts.is_empty() && !self.scope().is_gen {
-                    return Ok((arguments, dstmts, Ok(self.val(r.expr)?)));
+            let pro = match &pat {
+                Some(p) => self.pattern_prologue(p, head)?,
+                None => vec![],
+            };
+            let r = (|| -> R<Result<Obj<'py>, Vec<Obj<'py>>>> {
+                if !body_items.is_empty() && children.is_empty() {
+                    let r = self.compile_items(body_items, &[], Ctx::Tail, &[], &[])?;
+                    if r.stmts.is_empty() && pro.is_empty() && !self.scope().is_gen {
+                        return Ok(Ok(self.val(r.expr)?));
+                    }
+                    let mut body = pro.clone();
+                    body.extend(r.stmts);
+                    body.push(self.n("Return", vec![("value", self.val(r.expr)?)])?);
+                    return Ok(Err(body));
                 }
-                let mut body = r.stmts;
-                body.push(self.n("Return", vec![("value", self.val(r.expr)?)])?);
-                return Ok((arguments, dstmts, Err(body)));
+                let mut lines = vec![];
+                if !body_items.is_empty() {
+                    lines.push(Form::line(body_items.to_vec(), vec![], body_items[0].pos));
+                }
+                lines.extend(children.iter().cloned());
+                let mut body = pro.clone();
+                body.extend(self.function_body(&lines, None)?);
+                Ok(Err(body))
+            })();
+            if pat.is_some() {
+                self.lazy.pop();
             }
-            let mut lines = vec![];
-            if !body_items.is_empty() {
-                lines.push(Form::line(body_items.to_vec(), vec![], body_items[0].pos));
-            }
-            lines.extend(children.iter().cloned());
-            let body = self.function_body(&lines, None)?;
-            Ok((arguments, dstmts, Err(body)))
+            Ok((arguments, dstmts, r?))
         })();
         self.pop();
         let (arguments, dstmts, body) = result?;
-        match body {
-            Ok(e) => Ok(Res::s(dstmts, self.at(self.lambda(arguments, e)?, head))),
+        let r = match body {
+            Ok(e) => Res::s(dstmts, self.at(self.lambda(arguments, e)?, head)),
             Err(body) => {
                 let t = self.tmp("fn");
                 let node = self.n("FunctionDef", vec![("name", self.s(&t)), ("args", arguments), ("body", self.list(body)?), ("decorator_list", self.list(vec![])?), ("returns", self.none()), ("type_params", self.list(vec![])?)])?;
                 let mut stmts = dstmts;
                 stmts.push(self.at(node, head));
-                Ok(Res::s(stmts, self.name(&t, false)?))
+                Res::s(stmts, self.name(&t, false)?)
             }
+        };
+        match &pat {
+            Some(p) => {
+                let e = self.rcall("with_args", vec![self.val(r.expr)?, self.pattern_args(p)?])?;
+                Ok(Res::s(r.stmts, self.at(e, head)))
+            }
+            None => Ok(r),
         }
     }
 

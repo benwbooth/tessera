@@ -30,6 +30,8 @@ shell:
   `[[ … ]]`, or `$(…)` outside a string (use `(…)`).
 - `$?` is the last exit status. `(expr)?` turns an error into a false
   value: `n = (int $s)? || 0`. Regex: `$line =~ re'(\d+)'`.
+- `def f [{lib stdenv ...}]`: Nix's set parameter, lazy; `with $pkgs` + block
+  is Nix's with when given a set.
 - Sets, lazy as Nix's: `pkg =` then lines of `name = value` (or
   `{a=1 b=2}`, `rec`, `inherit x`, `meta.license = mit`); `$a | $b` is `//`.
 - `def add [a] [b]`: curried, `(add 1)` is a function, `add 1 2` is 3.

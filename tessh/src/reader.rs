@@ -355,6 +355,13 @@ fn lines_parser<'a>() -> impl Parser<'a, &'a str, Vec<RawLine>, Ex<'a>> {
         dollar_piece.clone(),
         with_postfix(paren.clone()).map(Piece::F).boxed(),
         balanced('[', ']').boxed(),
+        // (name={a=1 b=2}: a set inside, its items all name=value; any
+        // other glued {…} is text, as bash's x{a,b}.)
+        brace
+            .clone()
+            .filter(|f: &Form| matches!(&f.kind, Kind::Group { open: '{', items } if !items.is_empty() && items.iter().all(|x| matches!(x.kind, Kind::KwArg { .. }))))
+            .map(Piece::F)
+            .boxed(),
         balanced('{', '}').boxed(),
         // (A [ … ] with spaces in it, no glob's set: the list, so *[1 2] is
         // splatted and name=[a b] is a keyword argument given it.)

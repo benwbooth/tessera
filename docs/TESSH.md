@@ -362,8 +362,18 @@ variable). `{1 2 3}` is a set, `()` an empty tuple, and `(1, 2)` a tuple.
   (lazily from `$s`), `a.b.c = v` (sets inside, merged by name), `"any
   name" = v`. AttrSet is a read-only Mapping: names sorted, `.name` and
   `["name"]`, `|` is Nix's `//`, `in` its `?`, `__functor` and
-  `__toString`/`outPath` as Nix's. `{a b=1 ...}` as a parameter: keyword-
-  only parameters (`...` is `**_`), Nix's set pattern. Core: `fix`,
+  `__toString`/`outPath` as Nix's. `{a b=1 ... **all}` as a parameter (last):
+  Nix's set pattern. The function takes a set positionally or names as
+  keywords (`args_set` merges and checks them: names it needs, names it
+  takes unless `...`), defaults under it as Thunks that may use the other
+  names, and the names read from it when used, as a rec set's are; `**all`
+  is the set given. The function is marked with its names
+  (`__tessh_args__`) for `function_args`, and `call_package` gives it a set
+  of Thunks. `with x` without `as`: x is kept; a set (a Mapping that isn't a
+  context manager) makes names nothing around binds look in it first,
+  innermost `with` first (Nix's weak scope); as a value with lines of
+  bindings under it, a set; otherwise Python's with. `a={b=1}` glued: a set
+  (any other glued `{…}` is text). Core: `fix`,
   `call_package`, `load` (a file's `default`, or its names as a set),
   `lib` (Nix's builtins and lib that Python lacks).
 - Currying: `def f [a] [b c] [d]` (or `fn` with several groups) is a def

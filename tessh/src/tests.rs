@@ -82,6 +82,51 @@ fn lazy_sets() {
     }
 }
 
+/// {…} parameters take a set and read its names lazily; with $set opens one.
+#[test]
+fn lazy_args_and_with() {
+    let (ns, _) = run(concat!(
+        "def pkg [{lib cc unused ...}] = \"$lib-$cc\"\n",
+        "ps = {lib=L cc=C unused=(1 / 0)}\n",
+        "a = (call_package $ps $pkg)\n",
+        "def g [{a b=($a * 2)}] = $b\n",
+        "b = (g a=5)\n",
+        "c = (g {a=1 b=3})\n",
+        "def h [{a **all}] = (len $all)\n",
+        "d = (h a=1)\n",
+        "e = bool (g)?\n",
+        "f = bool (g a=1 z=2)?\n",
+        "k = fn [{n}] ($n + 1)\n",
+        "m = ($k n=1)\n",
+        "def module [{config ...}] =\n  enable = True\n  port = if $config.enable then 80 else 0\n",
+        "conf = (fix (fn [self] (module config=$self)))\n",
+        "o = $conf.port\n",
+        "lib2 = {licenses={mit=MIT}}\n",
+        "meta = with $lib2\n  license = $licenses.mit\n",
+        "q = $meta.license\n",
+        "x = 1\n",
+        "s2 = {x=2 y=3}\n",
+        "with $s2\n  r = [$x $y]\n",
+        "import threading\n",
+        "lk = (threading.Lock)\n",
+        "with $lk\n  t = ($lk.locked)\n",
+        "args = (lib.function_args $g)\n",
+        "u = [$args.a $args.b]\n",
+    ));
+    assert_eq!(get::<String>(&ns, "a"), "L-C");
+    assert_eq!(get::<i64>(&ns, "b"), 10);
+    assert_eq!(get::<i64>(&ns, "c"), 3);
+    assert_eq!(get::<i64>(&ns, "d"), 1);
+    assert!(!get::<bool>(&ns, "e"));
+    assert!(!get::<bool>(&ns, "f"));
+    assert_eq!(get::<i64>(&ns, "m"), 2);
+    assert_eq!(get::<i64>(&ns, "o"), 80);
+    assert_eq!(get::<String>(&ns, "q"), "MIT");
+    assert_eq!(repr(&ns, "r"), "[1, 3]");
+    assert!(get::<bool>(&ns, "t"));
+    assert_eq!(repr(&ns, "u"), "[False, True]");
+}
+
 /// def f [a] [b], fn [a] [b]: a group at a time, more applied to the value.
 #[test]
 fn currying() {

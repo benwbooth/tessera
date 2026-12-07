@@ -1591,9 +1591,13 @@ hello: Says hello
 10 5 False
 ```
 
-A parameter in braces takes those names by keyword, as Nix's
-`{ lib, stdenv, ... }:` does (`...` takes any others). `call_package $pkgs f`
-calls f with what it asks for from a set, as Nix's callPackage. `fix f`
+A parameter in braces is Nix's `{ lib, stdenv, ... }:`. The function takes
+a set (or `name=value` arguments), and each name is read from it when it's
+used, so nothing the function doesn't use is worked out. `b=default` gives
+a default, which may use the other names; `...` lets it be given names it
+doesn't take; `**all` is the whole set it was given. `call_package $pkgs f`
+calls f with what it asks for from a set, as Nix's callPackage, lazily.
+`fix f`
 gives f the set it makes, lazily; an overlay is a def of `[final] [prev]`,
 and `lib.apply_overlays base overlay…` lays them on. `load path` is Nix's
 `import`: a .tsh file's `default`, or its names as a set.
@@ -1625,8 +1629,25 @@ HI, world!
 `seq`, `deep_seq`, `try_eval`, `to_json`, `from_json`, `hash_string`,
 `function_args`, `extends`, `compose_extensions`. A value that needs itself
 raises `InfiniteRecursion`, as Nix's "infinite recursion encountered".
-Nix's `with` has no place here (tessh's `with` is Python's): `inherit` the
-names instead.
+
+`with $set` and a block is Nix's `with`: the set's names are there in the
+block, weaker than any name around it (a parameter, a variable, a `rec`
+name). As a value, with lines of `name = value` under it, it's a set. With
+anything that isn't a set (a lock, an open file) it's Python's `with`.
+
+```tessh
+def module [{config lib ...}] =
+  enable = True
+  port = if $config.enable then 80 else 0
+  meta = with $lib
+    license = $licenses.mit
+conf = (fix (fn [self] (module config=$self lib={licenses={mit=MIT}})))
+print $conf.port $conf.meta.license
+```
+
+```output
+80 MIT
+```
 
 ## Classes
 <!-- help: classes class self methods inheritance dataclass -->
