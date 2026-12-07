@@ -22,6 +22,10 @@ pub struct Term {
     pub fg: Option<(u8, u8, u8)>,
     pub bg: Option<(u8, u8, u8)>,
     raw: bool,
+    /// The terminal answers queries (the probe's device attributes came, or
+    /// it wasn't asked): the prompt asks where the cursor is only then, so a
+    /// PTY nothing answers doesn't wait 2 s a prompt.
+    pub answers: bool,
     /// The probe's answers didn't all come in time (a terminal that's slow
     /// to answer, or a session no window shows yet): until then, an OSC
     /// reply that comes late is read as one, not typed into the line.
@@ -77,7 +81,14 @@ fn parse_rgb(s: &str) -> Option<(u8, u8, u8)> {
 impl Term {
     pub fn new() -> Term {
         let mouse_allowed = std::env::var("TESSH_MOUSE").map(|v| v != "0").unwrap_or(true);
-        let mut t = Term { kitty: false, mouse_on: false, mouse_allowed, fg: None, bg: None, raw: false, late_until: None, late_buf: None };
+        let mut t = Term { kitty: false, mouse_on: false, mouse_allowed, fg: None, bg: None, raw: false, answers: true, late_until: None, late_buf: None };
+        // Raw mode from the start: an answer to the probe that comes after
+        // its wait mustn't be echoed into the line (the terminal echoes
+        // input in canonical mode). The editor runs raw until it leaves
+        // anyway; `enter` enables it again (idempotent).
+        if unsafe { libc::isatty(0) == 1 && libc::isatty(1) == 1 } && crossterm::terminal::enable_raw_mode().is_ok() {
+            t.raw = true;
+        }
         t.probe();
         t
     }
@@ -85,19 +96,28 @@ impl Term {
     /// Ask the terminal (once): its colors, and whether it has the kitty
     /// keyboard protocol. Primary device attributes (which every terminal
     /// answers) end the wait early.
+    ///
+    /// With input already waiting (fast typing or paste at startup) the
+    /// queries aren't sent at all: their answers would arrive with no reader
+    /// and land in the line. Colours stay the defaults; kitty is assumed
+    /// unless `TESSH_KITTY_KEYS=0`.
     fn probe(&mut self) {
-        if unsafe { libc::isatty(0) != 1 || libc::isatty(1) != 1 } {
+        if !self.raw {
             return;
         }
-        let _ = crossterm::terminal::enable_raw_mode();
+        let allow_kitty = std::env::var("TESSH_KITTY_KEYS").map(|v| v != "0").unwrap_or(true);
+        if crossterm::event::poll(Duration::ZERO).unwrap_or(false) {
+            self.kitty = allow_kitty;
+            return;
+        }
         out("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[?u\x1b[c");
-        let got = read_reply(Duration::from_millis(400), |g| {
+        let got = read_reply(Duration::from_millis(250), |g| {
             // (DA1: ESC [ ? … c)
             let s = String::from_utf8_lossy(g);
             s.rfind("\x1b[?").is_some_and(|i| s[i..].contains('c'))
         });
-        let _ = crossterm::terminal::disable_raw_mode();
         let s = String::from_utf8_lossy(&got).to_string();
+        self.answers = s.rfind("\x1b[?").is_some_and(|i| s[i..].contains('c'));
         if !(s.contains("\x1b]10;") && s.contains("\x1b]11;")) {
             self.late_until = Some(Instant::now() + Duration::from_secs(10));
         }
@@ -113,7 +133,7 @@ impl Term {
             let d: String = p.chars().take_while(|c| c.is_ascii_digit()).collect();
             p[d.len()..].starts_with('u')
         });
-        self.kitty = kitty_reply && std::env::var("TESSH_KITTY_KEYS").map(|v| v != "0").unwrap_or(true);
+        self.kitty = kitty_reply && allow_kitty;
     }
 
     /// A key that is part of a late OSC 10/11 answer (crossterm reads its

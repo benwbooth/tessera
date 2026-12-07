@@ -128,16 +128,23 @@ impl Screen {
         Screen { top: 0, height: 0, last: vec![], hits: vec![], pop: vec![], pop_hits: vec![], cols: 80, rows: 24, cursor_at: None }
     }
 
-    /// Start a new prompt at the cursor's row.
-    pub fn begin(&mut self) {
+    /// Start a new prompt at the cursor's row. One position query, and
+    /// only when the terminal answers (`answers`: a bare PTY never does, and
+    /// crossterm waits 2 s for it); keys typed meanwhile stay queued in
+    /// crossterm's reader for the editor, as typed. (Reading stdin here
+    /// instead and decoding the bytes by hand turned kitty-protocol keys and
+    /// focus reports into junk in the line: `ls` came out `Ols`.)
+    pub fn begin(&mut self, answers: bool) {
         let (c, r) = super::term::Term::size();
         self.cols = c;
         self.rows = r;
+        let pos = if answers { crossterm::cursor::position().ok() } else { None };
         // (Not at a line's start, as after output with no newline: a new line first.)
-        if crossterm::cursor::position().map(|(x, _)| x > 0).unwrap_or(false) {
+        if pos.is_some_and(|(x, _)| x > 0) {
             print!("\r\n");
         }
-        self.top = super::term::Term::cursor_row();
+        // (No answer: the prompt draws where the last one was.)
+        self.top = pos.map(|(_, y)| y).unwrap_or(self.top);
         self.height = 0;
         self.last.clear();
         self.hits.clear();

@@ -189,7 +189,7 @@ impl Editor {
         }
         let _ = o.flush();
         drop(o);
-        self.screen.begin();
+        self.screen.begin(self.term.answers);
     }
 
     /// The editor's rows cleared (something's printed where it was; the next
@@ -300,7 +300,7 @@ impl Editor {
 
     pub fn read(&mut self, h: &mut dyn Hooks) -> Outcome {
         self.term.enter();
-        self.screen.begin();
+        self.screen.begin(self.term.answers);
         self.refresh_bar();
         self.ed.macros = h.macros();
         self.ed.done = None;
