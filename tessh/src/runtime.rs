@@ -1239,6 +1239,9 @@ pub static NOGLOB: AtomicBool = AtomicBool::new(false);
 pub static NOEXEC: AtomicBool = AtomicBool::new(false);
 /// `set -o ignoreeof`: Ctrl+D at the prompt ten times before it leaves.
 pub static IGNOREEOF: AtomicBool = AtomicBool::new(false);
+/// `set -o explicit`: a name that isn't a function is an error, not a
+/// program; `\name` (or a path) runs a program.
+pub static EXPLICIT: AtomicBool = AtomicBool::new(false);
 
 fn glob_expand(p: &str) -> Vec<String> {
     let p = expanduser(p);
@@ -1503,6 +1506,13 @@ fn cmd<'py>(py: Python<'py>, ns: Bound<'py, PyDict>, head: Bound<'py, PyAny>, ar
             })
             .map(|v| v.unbind());
         }
+    }
+    // (set -o explicit: no falling back to a program. A typo or a missing
+    // def is an error; \name, or a path, says a program is meant.)
+    if !force && EXPLICIT.load(Ordering::SeqCst) && !head_s.contains('/') {
+        return Err(pyo3::exceptions::PyNameError::new_err(format!(
+            "name '{head_s}' is not defined (set -o explicit is on: \\{head_s} runs the program)"
+        )));
     }
     let mut all = vec![head_s];
     all.extend(words);

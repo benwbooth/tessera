@@ -34,7 +34,7 @@ pub fn usage(name: &str) -> Option<&'static str> {
         "hash" => "hash [-r] [-t name …] [name …]\n\ntessh doesn't remember where programs are: it looks each one up on $PATH as it runs it, so hash -r has nothing to forget. hash name checks it's there (and fails if not); -t prints where. Given a value (hash $x), it's Python's hash.",
         "exec" => "exec [-cl] [-a name] program [arg …]\n\nReplace tessh with the program (exec zsh, exec tmux): it never comes back. -c gives it an empty environment, -l starts it as a login shell (a - before its name), -a gives it another name. With only redirections (exec >log, exec 2>&1, exec 3<file) they stay in force, for tessh and every program after. Given code (exec $code, exec \"x = 1\"), it's Python's exec; builtins.exec is Python's whatever it's given.",
         "eval" => "eval text …\n\nRun the words joined as tessh text, here, as bash's eval does: eval \"echo hi\", eval $\"(ssh-agent -c)\" (tessh doesn't read sh: give it tessh, or run sh -c). Its value is the last form's, so x = (eval \"1 + 2\") is 3. Text in a variable runs the same way (eval $cmd); Python's own eval is builtins.eval.",
-        "set" => "set [-exvuCfn] [+exvCfn] [-o NAME | +o NAME] [-o] [-- arg …]\n\nbash's options: -e (errexit, strict mode), -C (noclobber: > won't overwrite a file, >| will), -f (noglob: globs stay as written), -n (noexec: a script is read and checked, not run), -o ignoreeof (Ctrl+D ten times at the prompt before it leaves; $IGNOREEOF sets how many), -x (xtrace: each command shown before it runs, after $PS4 or +), -v (verbose: each line shown as it's read), -u (nounset: always so in tessh), -o pipefail (a pipe fails if any of its programs does; $PIPESTATUS has each one's status). + turns one off, -o alone lists them. set -- a b (or set a b) makes $argv [script a b]. set with a value is Python's set.",
+        "set" => "set [-exvuCfn] [+exvCfn] [-o NAME | +o NAME] [-o] [-- arg …]\n\nbash's options: -e (errexit, strict mode), -C (noclobber: > won't overwrite a file, >| will), -f (noglob: globs stay as written), -n (noexec: a script is read and checked, not run), -o ignoreeof (Ctrl+D ten times at the prompt before it leaves; $IGNOREEOF sets how many), -x (xtrace: each command shown before it runs, after $PS4 or +), -v (verbose: each line shown as it's read), -u (nounset: always so in tessh), -o pipefail (a pipe fails if any of its programs does; $PIPESTATUS has each one's status), -o explicit (a name that isn't a function is an error rather than a program: \\name or a path runs one). + turns one off, -o alone lists them. set -- a b (or set a b) makes $argv [script a b]. set with a value is Python's set.",
         "mapfile" | "readarray" => "mapfile [-t] [-d delim] [-n count] [-O origin] [-s count] [-u fd] [-C callback] [-c quantum] [name]\n\nThe lines of standard input (what <, <<< or a pipe gives: cat f | mapfile -t lines) into a list, $MAPFILE without a name. -t drops each line's newline (delim with -d), -n reads at most count, -s skips the first count, -O puts them from index origin on (keeping what's before), -u reads descriptor fd, -C calls callback (index, line) every quantum lines (-c, 5000).",
         "time" => "time [-p] command …\ntime [-p]\n    block\n\nRun the command (a program, a pipe, a call: tessh text), or the indented block under it, then say how long it took, real, user and sys, to stderr, as bash's time. -p in POSIX's form. Its value is the command's. \\time runs the time program (/usr/bin/time -v …).",
         "coproc" => "coproc [NAME --] command [arg …]\ncoproc [NAME]\n    block\n\nRun the command (or the indented block, in a fork of tessh that sees its names) in the background with its input and output piped to tessh: $COPROC is [read fd, write fd] (from its output, to its input), $COPROC_PID its process ID, and its value is its Job (jobs, wait and kill take it). NAME -- names them $NAME and $NAME_PID instead. Write with cmd >&$COPROC[1] or os.write, read with read -u $COPROC[0] or os.read; exec $COPROC[1]>&- closes its input.",
@@ -563,6 +563,7 @@ fn set_option(name: &str, on: bool) -> PyResult<()> {
         "noglob" => &NOGLOB,
         "noexec" => &NOEXEC,
         "ignoreeof" => &IGNOREEOF,
+        "explicit" => &EXPLICIT,
         _ => return Err(pyo3::exceptions::PyValueError::new_err(format!("set: {name}: invalid option name"))),
     };
     flag.store(on, std::sync::atomic::Ordering::SeqCst);
@@ -582,6 +583,7 @@ fn get_option(name: &str) -> bool {
         "noglob" => NOGLOB.load(o),
         "noexec" => NOEXEC.load(o),
         "ignoreeof" => IGNOREEOF.load(o),
+        "explicit" => EXPLICIT.load(o),
         _ => false,
     }
 }
@@ -1363,7 +1365,7 @@ def sh_select(*items, _ns=None):
             yield items[k - 1] if 1 <= k <= len(items) else None
     return gen()
 
-_SET_LONG = {"errexit": "e", "xtrace": "x", "verbose": "v", "nounset": "u", "pipefail": "P", "noclobber": "C", "noglob": "f", "noexec": "n", "ignoreeof": "I"}
+_SET_LONG = {"errexit": "e", "xtrace": "x", "verbose": "v", "nounset": "u", "pipefail": "P", "noclobber": "C", "noglob": "f", "noexec": "n", "ignoreeof": "I", "explicit": "X"}
 
 def sh_set(*args, _ns=None):
     """bash's set: -e/+e (strict), -x (xtrace), -v (verbose), -u (nounset:
@@ -1371,14 +1373,14 @@ def sh_set(*args, _ns=None):
     T = _tessh()
     args = list(args)
     def flip(letter, on):
-        names = {"e": "errexit", "x": "xtrace", "v": "verbose", "P": "pipefail", "C": "noclobber", "f": "noglob", "n": "noexec", "I": "ignoreeof"}
+        names = {"e": "errexit", "x": "xtrace", "v": "verbose", "P": "pipefail", "C": "noclobber", "f": "noglob", "n": "noexec", "I": "ignoreeof", "X": "explicit"}
         if letter in names:
             T.set_option(names[letter], on)
         elif letter == "u":
             if not on:
                 raise NotImplementedError("set +u: in tessh an unset name is always an error ($env.get NAME, or (globals).get 'name', gives a default)")
         else:
-            raise ValueError(f"set: -{letter}: invalid option (tessh's are -e, -x, -v, -u, -C, -f, -n, and -o errexit, xtrace, verbose, nounset, pipefail, noclobber, noglob, noexec, ignoreeof)")
+            raise ValueError(f"set: -{letter}: invalid option (tessh's are -e, -x, -v, -u, -C, -f, -n, and -o errexit, xtrace, verbose, nounset, pipefail, noclobber, noglob, noexec, ignoreeof, explicit)")
     i = 0
     while i < len(args):
         a = args[i]

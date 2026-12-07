@@ -532,6 +532,11 @@ a b|c|
 ```
 
 `\name` runs the program even when a Python function has that name.
+With `set -o explicit` that's the only way: a name that isn't a function
+is an error instead of a program, so a typo or a missing `def` stops the
+script rather than running whatever has that name. `\name` or a path
+(`./build.sh`, `/usr/bin/env`) runs a program; functions and builtins work
+as before. `set +o explicit` turns it off.
 
 ```tessh
 def echo *words

@@ -153,7 +153,8 @@ runs a program. Its arguments are all **words**:
 At run time, a head the compiler didn't know about is looked up again in the
 module's names and in builtins before running a program, so names that appear
 later (an `exec`, `from x import *`) still work. Then the words are passed as
-strings.
+strings. With `set -o explicit` there is no program to fall back to: a name
+that isn't a function is a `NameError`, and `\name` or a path runs a program.
 
 Some tessh builtins are **command functions**: `cd`, `pushd`, `popd`, `export`,
 `unset`, `exit`, `source`, `which`, `jobs`. They're Python functions that read

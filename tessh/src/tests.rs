@@ -1779,6 +1779,27 @@ fn noglob_noexec_ignoreeof() {
     });
 }
 
+/// set -o explicit: a name that isn't a function is an error, not a program;
+/// \name and paths still run programs, functions and builtins still work.
+#[test]
+fn explicit_option() {
+    let (out, err, _) = run_forked(concat!(
+        "set -o explicit\n",
+        "def hi\n  print hi\n",
+        "hi\n",
+        "\\echo program\n",
+        "/usr/bin/env echo path\n",
+        "cd /\n",
+        "set +o explicit\n",
+        "echo back\n",
+        "set -o explicit\n",
+        "r = (ehco typo)\n",
+        "print not reached\n",
+    ));
+    assert_eq!(out, "hi\nprogram\npath\nback\n", "{err}");
+    assert!(err.contains("NameError") && err.contains("\\ehco runs the program"), "{err}");
+}
+
 /// $HISTCONTROL, $HISTIGNORE, $HISTSIZE and $HISTFILESIZE.
 #[test]
 fn history_variables() {
