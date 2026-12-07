@@ -95,6 +95,9 @@ bzip2 = "0.6.1"
 pdf-extract = "0.12.1"
 
 [target.'cfg(unix)'.dependencies]
+# The nix-index command-not-found picker, built in (no external program
+# needed): a missing command is looked up and run from nixpkgs.
+nix-command-not-found = { path = "../nix-command-not-found" }
 # (src/ files shared with the app: the desktop in process.)
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 trash = "5"

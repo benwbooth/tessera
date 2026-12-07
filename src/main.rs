@@ -69,6 +69,13 @@ fn main() {
         }
         return;
     }
+    // The nix-index command-not-found picker, built in for the shells
+    // Tessera starts (shell/tessera.zsh and .bash call it; tessh has it
+    // linked in): no separate program, and no window.
+    #[cfg(unix)]
+    if args.get(1).map(String::as_str) == Some("command-not-found") {
+        std::process::exit(nix_command_not_found::cli(std::env::args_os().skip(2)));
+    }
     // tessh's guides as pages, as the Guide tab shows them, for the
     // documentation site (scripts/tessh-docs-site.sh): no window.
     if args.get(1).map(String::as_str) == Some("--guide-html") {

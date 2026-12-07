@@ -215,10 +215,35 @@
           # tessh, Tessera's shell language: a Rust program that embeds Python
           # (PyO3). Packages come from PyPI with uv (`need numpy`): ready-made,
           # where nixpkgs only prebuilds its default Python's.
+          # (Static (musl): one portable file for zsh and bash. No wrapper, so
+          # nix-locate and nix come from the user's PATH, as they run on the
+          # host anyway; tessh and Tessera have this built in.)
+          nixCommandNotFound = let static = pkgs.pkgsStatic; in static.rustPlatform.buildRustPackage {
+            pname = "nix-command-not-found";
+            version = (pkgs.lib.importTOML ./nix-command-not-found/Cargo.toml).package.version;
+            inherit src;
+            cargoLock.lockFile = ./Cargo.lock;
+            cargoBuildFlags = [ "-p" "nix-command-not-found" ];
+            cargoTestFlags = [ "-p" "nix-command-not-found" ];
+            postInstall = ''
+              mkdir -p $out/share/nix-command-not-found
+              cp nix-command-not-found/shell/* $out/share/nix-command-not-found/
+            '';
+            meta = {
+              description = "Interactive nix-index command-not-found resolver (static)";
+              license = pkgs.lib.licenses.mit;
+              mainProgram = "nix-command-not-found";
+              platforms = pkgs.lib.platforms.unix;
+            };
+          };
           tesshPython = pkgs.python315;
+          # (nix-index and nix for the command-not-found picker built into
+          # tessh and Tessera: nix-locate and nix run come from these.)
+          nixCnfTools = pkgs.lib.makeBinPath [ pkgs.nix-index pkgs.nix ];
           tesshWrap = bin: ''
             wrapProgram ${bin} \
-              --suffix PATH : ${pkgs.uv}/bin
+              --suffix PATH : ${pkgs.uv}/bin \
+              --suffix PATH : ${nixCnfTools}
           '';
           tessh = pkgs.rustPlatform.buildRustPackage {
             pname = "tessh";
@@ -548,6 +573,8 @@
             '';
             # (tessh, built with it: a plain program, not a Qt one.)
             dontWrapQtApps = true;
+            # (The picker's nix-locate and nix, inherited by its shells.)
+            qtWrapperArgs = [ "--suffix" "PATH" ":" nixCnfTools ];
             postFixup = ''
               wrapQtApp $out/bin/tessera
               ${tesshWrap "$out/bin/tessh"}
@@ -569,11 +596,12 @@
             };
           };
         in
-        { default = tessera; inherit tessera tessh; tesserad-static = tesseradStatic; } // standalone);
+        { default = tessera; inherit tessera tessh; nix-command-not-found = nixCommandNotFound; nix-command-not-found-static = nixCommandNotFound; tesserad-static = tesseradStatic; } // standalone);
 
       apps = forAll (pkgs: {
         default = { type = "app"; program = "${self.packages.${pkgs.system}.default}/bin/tessera"; };
         tessh = { type = "app"; program = "${self.packages.${pkgs.system}.tessh}/bin/tessh"; };
+        nix-command-not-found = { type = "app"; program = "${self.packages.${pkgs.system}.nix-command-not-found}/bin/nix-command-not-found"; };
       });
 
       # `nix develop`: Rust, the same Qt, and Zig 0.15 for libghostty-vt.

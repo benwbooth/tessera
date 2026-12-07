@@ -1998,6 +1998,41 @@ fn sh_quote(s: &str) -> String {
     }
 }
 
+/// Resolve missing interactive programs before constructing the child, so the
+/// normal pipe, redirection, process-substitution and job-control paths apply.
+///
+/// The lookup and picker are built in (nix-command-not-found's library): no
+/// external handler program on PATH is needed. `TESSH_COMMAND_NOT_FOUND=0`
+/// turns it off.
+fn command_not_found_words(words: &[String], enabled: bool) -> Vec<String> {
+    if !enabled || words.is_empty() || words[0].contains('/') || which(&words[0]).is_some() {
+        return words.to_vec();
+    }
+    // An existing but non-executable PATH entry is permission denied (126),
+    // rather than a missing command. Missing script interpreters likewise
+    // stay with the ordinary spawn error because `which` found the script.
+    if std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(&words[0]).exists())) {
+        return words.to_vec();
+    }
+    if std::env::var("TESSH_COMMAND_NOT_FOUND").as_deref() == Ok("0") {
+        return words.to_vec();
+    }
+    #[cfg(unix)]
+    {
+        let args: Vec<std::ffi::OsString> = words[1..].iter().map(std::ffi::OsString::from).collect();
+        let resolved = match nix_command_not_found::resolve(&words[0], &args) {
+            Ok(nix_command_not_found::Outcome::Run(argv)) => argv.into_iter().map(|s| s.to_string_lossy().into_owned()).collect(),
+            // (Esc in the picker: nothing runs, status 130, as for Ctrl-C.)
+            Ok(nix_command_not_found::Outcome::Cancelled) => vec!["/bin/sh".into(), "-c".into(), "exit 130".into()],
+            // (Not in the index, or no terminal: the ordinary not-found error.)
+            _ => words.to_vec(),
+        };
+        resolved
+    }
+    #[cfg(not(unix))]
+    words.to_vec()
+}
+
 /// Run a chain of programs connected by pipes.
 fn run_procs(py: Python<'_>, cmds: &[Stage], data: Option<Py<PyAny>>, capture: bool, bg: bool) -> PyResult<Py<PyAny>> {
     flush_python(py);
@@ -2014,6 +2049,9 @@ fn run_procs(py: Python<'_>, cmds: &[Stage], data: Option<Py<PyAny>>, capture: b
     if let Some(hook) = EXEC_HOOK.get() {
         hook(exec_record(cmds));
     }
+    let handled_words: Vec<_> = cmds.iter().map(|c| command_not_found_words(
+        &c.words, !bg && (INTERACTIVE.load(Ordering::SeqCst) || TTY_HOOK.get().is_some())
+    )).collect();
     // (No terminal here: programs whose output is shown run in the one there
     // is, so whichever is a terminal app gets it.)
     if let Some(hook) = TTY_HOOK.get() {
@@ -2033,7 +2071,7 @@ fn run_procs(py: Python<'_>, cmds: &[Stage], data: Option<Py<PyAny>>, capture: b
                 }
             }
             let pre = if envs.is_empty() { String::new() } else { format!("env {} ", envs.join(" ")) };
-            let line = cmds.iter().map(|c| pre.clone() + &c.words.iter().map(|w| sh_quote(w)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" | ");
+            let line = handled_words.iter().map(|words| pre.clone() + &words.iter().map(|w| sh_quote(w)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" | ");
             let cwd = std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
             if let Some(code) = hook(py, &line, &cwd)? {
                 set_status(code);
@@ -2070,10 +2108,10 @@ fn run_procs(py: Python<'_>, cmds: &[Stage], data: Option<Py<PyAny>>, capture: b
     let mut first_stdin: Option<std::process::ChildStdin> = None;
     for (k, c) in cmds.iter().enumerate() {
         let last = k + 1 == cmds.len();
-        let tramp = fifo_trampoline(&c.words, &c.redirs);
+        let tramp = fifo_trampoline(&handled_words[k], &c.redirs);
         let (words, no_redirs): (&[String], &[(String, Option<String>)]) = match &tramp {
             Some(t) => (t, &[]),
-            None => (&c.words, &c.redirs),
+            None => (&handled_words[k], &c.redirs),
         };
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]);
@@ -2856,7 +2894,7 @@ fn dump_env(b64_env: &str, b64_pwd: &str) -> PyResult<()> {
 // ---- builtins ------------------------------------------------------------------------------
 
 pub const COMMAND_BUILTINS: &[&str] = &[
-    "cd", "pushd", "popd", "dirs", "export", "unset", "exit", "source", "which", "glob", "jobs", "fg", "bg", "need", "view", "strict",
+    "cd", "pushd", "popd", "dirs", "export", "unset", "exit", "source", "which", "glob", "jobs", "fg", "bg", "need", "view", "strict", "nixpick",
     // (Job control and the login shell's: jobs.rs. The rest: shell.rs.)
     "wait", "disown", "kill", "suspend", "logout",
     "trap", "ulimit", "umask", "read", "history", "fc", "shift", "getopts", "times", "caller", "builtin", "enable",
@@ -2895,6 +2933,7 @@ impl Builtin {
             "bg" => "bg [%job …]\n\nLet a stopped job (the current one without a job) run on in the background. Jobs are named as for fg.",
             "view" => crate::viewer::USAGE,
             "strict" => "strict [on | off]\n\nStrict mode, bash's set -e: a program or pipe that fails on a line of its own raises CommandFailed (status, stderr, command), so the script stops with \"Unhandled error\" unless a try catches it. On without an argument; strict off ends it. set -e / set +e and tessh -e say the same. A failure something checks (||, &&, if, r = (cmd)) doesn't raise.",
+            "nixpick" => "nixpick COMMAND [ARG …]\nnixpick --forget COMMAND\n\nA command that isn't installed runs from the package you picked for it (nix-index), without asking. nixpick opens the package menu for it again: the new pick runs and is remembered. --forget forgets the pick, so the menu shows next time.",
             "need" => "need package \"package>=version\" …\n\nPyPI packages this script, cell or REPL uses: uv installs them once into a cache, and they import from the next line. Quote a version range, so its > isn't a redirection.",
             n => crate::shell::usage(n).unwrap_or("A tessh builtin."),
         }
@@ -2935,6 +2974,19 @@ impl Builtin {
             // view file…: shown full screen (the file viewer).
             "view" => {
                 let code = py.detach(|| crate::viewer::view_builtin(&words));
+                set_status(code);
+                if code != 0 {
+                    return output(py, "", code, true);
+                }
+                Ok(none)
+            }
+            // nixpick cmd [args] / --forget cmd: the command-not-found menu
+            // again for cmd, or its remembered package forgotten.
+            "nixpick" => {
+                #[cfg(unix)]
+                let code = py.detach(|| nix_command_not_found::nixpick(&words));
+                #[cfg(not(unix))]
+                let code = 1;
                 set_status(code);
                 if code != 0 {
                     return output(py, "", code, true);

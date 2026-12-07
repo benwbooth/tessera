@@ -19,6 +19,13 @@ pub fn inject(cmd: &mut portable_pty::CommandBuilder) {
         return;
     }
     let Some(base) = write_auto_scripts() else { return };
+    // A missing command in a zsh/bash pane: Tessera's own picker (linked in;
+    // `tessera command-not-found`, no separate program to install). The
+    // scripts only use it when no startup file defined a handler already.
+    #[cfg(unix)]
+    if let Some(app) = app_binary() {
+        cmd.env("TESSERA_COMMAND_NOT_FOUND", &app);
+    }
     let zdot = base.join("zsh");
     if let Some(old) = std::env::var_os("ZDOTDIR") {
         cmd.env("TESSERA_ZDOTDIR", old);
@@ -80,6 +87,20 @@ fn write_auto_scripts() -> Option<std::path::PathBuf> {
         }
     }
     Some(base)
+}
+
+/// The app's own executable (the window, or beside tesserad when the daemon
+/// starts a shell): what `TESSERA_COMMAND_NOT_FOUND` points the shell hooks
+/// at, so they run the picker built into it.
+#[cfg(unix)]
+pub fn app_binary() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let name = if cfg!(windows) { "tessera.exe" } else { "tessera" };
+    if exe.file_name().is_some_and(|n| n == name) {
+        return Some(exe);
+    }
+    let beside = exe.with_file_name(name);
+    beside.is_file().then_some(beside)
 }
 
 /// A pane's default shell on Windows: PowerShell (7 when installed, else

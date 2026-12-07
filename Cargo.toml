@@ -12,7 +12,7 @@ path = "src/main.rs"
 # tesserad, the backend (shells, kernels, cells, Nix), is its own crate: no
 # Qt, so it builds static. `cargo build` here builds both.
 [workspace]
-members = [".", "tesserad", "tessh", "tessh/launcher", "tree-sitter-tessh"]
+members = [".", "tesserad", "tessh", "tessh/launcher", "tree-sitter-tessh", "nix-command-not-found"]
 default-members = [".", "tesserad", "tessh"]
 
 [dependencies]
@@ -71,6 +71,9 @@ htmd = "0.6"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+# The nix-index command-not-found picker, built in (`tessera
+# command-not-found`, for its zsh and bash panes; tessh's is built in too).
+nix-command-not-found = { path = "nix-command-not-found" }
 # The desktop in process (no notify-send, busctl, systemctl, dbus-send, gio,
 # trash-put, xdg-mime, tar): D-Bus, the freedesktop trash, shared-mime-info,
 # Helix's tar.xz.

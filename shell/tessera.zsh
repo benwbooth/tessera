@@ -55,3 +55,16 @@ __tessera_env() {
     command env -0 >| "$d/$$" 2>/dev/null
 }
 add-zsh-hook precmd __tessera_env
+# A command that isn't found: the nix-index picker built into Tessera
+# (`tessera command-not-found`). A handler a startup file defined already
+# is left to it.
+if [[ -n ${TESSERA_COMMAND_NOT_FOUND:-} && -z ${functions[command_not_found_handler]:-} ]]; then
+    command_not_found_handler() {
+        command "$TESSERA_COMMAND_NOT_FOUND" command-not-found -- "$@"
+    }
+    # (nixpick cmd [args]: its package menu again; nixpick --forget cmd.)
+    nixpick() {
+        if [[ ${1:-} == --forget ]]; then shift; command "$TESSERA_COMMAND_NOT_FOUND" command-not-found --forget "$@"
+        else command "$TESSERA_COMMAND_NOT_FOUND" command-not-found --pick "$@"; fi
+    }
+fi
