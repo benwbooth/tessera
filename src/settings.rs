@@ -86,6 +86,9 @@ pub struct Settings {
     // kernel's name ("tessh", "python3", "tessera-sh-zsh"), a language
     // ("python", "fish"), or "tessera-shell" (the pane's own shell).
     pub notebook_kernel: String,
+    // -- The tab bar's +: what it opens, "terminal" or "notebook" (the kind
+    // last opened on purpose: from its menu, Ctrl+Shift+T or Ctrl+Shift+J).
+    pub new_tab_view: String,
     // -- Tessera's prompt above the editor, and its segments in order ("|"
     // puts the rest on the right).
     pub editor_prompt: bool,
@@ -159,6 +162,7 @@ impl Default for Settings {
             guide_contents_width: 230,
             markdown_style: "rich".into(),
             notebook_kernel: "tessh".into(),
+            new_tab_view: "terminal".into(),
             editor_prompt: true,
             prompt_engine: "auto".into(),
             prompt_config: "own".into(),

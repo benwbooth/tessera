@@ -612,6 +612,13 @@ ApplicationWindow {
 
     // ---- tabs ------------------------------------------------------------
 
+    // The tab bar's +: the kind of tab last opened on purpose (its menu,
+    // Ctrl+Shift+T, Ctrl+Shift+J), kept in settings; its mark shows which.
+    readonly property string newKind: settings.new_tab_view === "notebook" ? "notebook" : "terminal"
+    function newKindTab(kind) {
+        if (settings.new_tab_view !== kind) controller.setSetting("new_tab_view", JSON.stringify(kind))
+        return newTab({ view: kind })
+    }
     function newTab(opts) {
         opts = opts || {}
         const active = activeView
@@ -1304,7 +1311,7 @@ ApplicationWindow {
     // The menus show these keys in their text; the keys themselves live here
     // (one place, and closing doesn't auto-repeat when the key is held).
 
-    Shortcut { sequence: "Ctrl+Shift+T"; onActivated: newTab({}) }
+    Shortcut { sequence: "Ctrl+Shift+T"; onActivated: newKindTab("terminal") }
     Shortcut { sequence: "Ctrl+Shift+N"; autoRepeat: false; onActivated: controller.newWindow() }
     // Ctrl+W stays the shell's (delete a word).
     Shortcut { sequence: "Ctrl+Alt+W"; autoRepeat: false; onActivated: closeActivePane() }
@@ -1343,7 +1350,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+["; onActivated: cyclePane(-1) }
     Shortcut { sequence: "Ctrl+Shift+Return"; autoRepeat: false; onActivated: toggleMaximize() }
     // (A tab is a terminal or a notebook from the start, for good.)
-    Shortcut { sequence: "Ctrl+Shift+J"; autoRepeat: false; onActivated: newTab({ view: "notebook" }) }
+    Shortcut { sequence: "Ctrl+Shift+J"; autoRepeat: false; onActivated: newKindTab("notebook") }
     Shortcut { sequence: "F11"; autoRepeat: false; onActivated: toggleFullScreen() }
     Shortcut { sequence: "Ctrl+Shift+/"; onActivated: if (activeView) activeView.findCursor() }
     Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: zoomBy(1) }
@@ -1391,7 +1398,7 @@ ApplicationWindow {
             { separator: true },
             { id: "quit", icon: "application-exit", text: "Quit Tessera", shortcut: "Ctrl+Shift+Q" } ] },
         { title: "Shell", icon: "utilities-terminal", items: [
-            { id: "new-tab", icon: "tab-new", text: "New Tab", shortcut: "Ctrl+Shift+T" },
+            { id: "new-tab", icon: "utilities-terminal", text: "New Terminal Tab", shortcut: "Ctrl+Shift+T" },
             { id: "new-notebook-tab", icon: "view-list-details", text: "New Notebook Tab", shortcut: "Ctrl+Shift+J" },
             { id: "new-notebook", icon: "document-new", text: "New Jupyter Notebook" },
             { id: "open-notebook", icon: "document-open", text: "Open Jupyter Notebook…", shortcut: "Ctrl+O" },
@@ -1536,8 +1543,8 @@ ApplicationWindow {
         case "prefs": prefs.showPage(""); break
         case "restart-daemon": win.askRestartDaemon(); break
         case "quit": case "close-window": win.close(); break
-        case "new-tab": newTab({}); break
-        case "new-notebook-tab": newTab({ view: "notebook" }); break
+        case "new-tab": newKindTab("terminal"); break
+        case "new-notebook-tab": newKindTab("notebook"); break
         case "new-notebook": newNotebook(); break
         case "open-notebook": notebookDialog.open(); break
         case "new-tab-profile": newTab({ profile: activeProfile.name }); break
@@ -1752,8 +1759,8 @@ ApplicationWindow {
         onAboutToShow: { win.launchData = JSON.parse(controller.launchers()); win.launchOpen = true }
         onAboutToHide: win.launchOpen = false
         // (Either view; a tab stays the one it was opened as.)
-        P.MenuItem { icon.name: "view-list-details"; text: "New Notebook Tab\tCtrl+Shift+J"; onTriggered: newTab({ view: "notebook" }) }
-        P.MenuItem { icon.name: "utilities-terminal"; text: "New Terminal Tab"; onTriggered: newTab({ view: "terminal" }) }
+        P.MenuItem { icon.name: "utilities-terminal"; text: "New Terminal Tab\tCtrl+Shift+T"; onTriggered: newKindTab("terminal") }
+        P.MenuItem { icon.name: "view-list-details"; text: "New Notebook Tab\tCtrl+Shift+J"; onTriggered: newKindTab("notebook") }
         P.MenuSeparator {}
         Instantiator {
             model: win.profileList
@@ -1849,7 +1856,7 @@ ApplicationWindow {
         id: tabMenu
         readonly property var t: win.menuTab
         readonly property int at: tabs.indexOf(t)
-        P.MenuItem { icon.name: "tab-new"; text: "New Tab\tCtrl+Shift+T"; onTriggered: newTab({}) }
+        P.MenuItem { icon.name: "tab-new"; text: win.newKind === "notebook" ? "New Notebook Tab\tCtrl+Shift+J" : "New Terminal Tab\tCtrl+Shift+T"; onTriggered: newTab({ view: win.newKind }) }
         P.MenuItem { icon.name: "tab-duplicate"; text: "Duplicate Tab"; enabled: tabMenu.t !== null
             onTriggered: newTab({ layout: serializeTab(tabMenu.t, false), profile: tabMenu.t.profile }) }
         P.MenuSeparator {}
@@ -2526,10 +2533,13 @@ ApplicationWindow {
                 anchors.left: box.overflow ? overflowButton.right : tabView.right
                 anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                mainTip: "New Tab (Ctrl+Shift+T)"
-                menuTip: "Profiles, shells and SSH"
+                mainKind: win.newKind
+                mainTip: (win.newKind === "notebook" ? "New Notebook Tab (Ctrl+Shift+J)" : "New Terminal Tab (Ctrl+Shift+T)")
+                         + "\nRight-click: a new " + (win.newKind === "notebook" ? "terminal" : "notebook") + " tab"
+                menuTip: "Terminal or notebook, profiles, shells and SSH"
                 menuOpen: win.launchOpen
-                onMainClicked: newTab({})
+                onMainClicked: newTab({ view: win.newKind })
+                onMainRightClicked: newKindTab(win.newKind === "notebook" ? "terminal" : "notebook")
                 onMenuClicked: showMenu(launchMenu, plus.menuAnchor, 0, plus.menuAnchor.height + 4)
             }
 

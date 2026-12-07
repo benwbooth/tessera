@@ -10,12 +10,16 @@ Item {
     property string mainTip: ""
     property string menuTip: ""
     property bool menuOpen: false
+    // (A small mark beside the +: what it makes. "" none, "terminal" >_,
+    // "notebook" a page of cells.)
+    property string mainKind: ""
     signal mainClicked()
+    signal mainRightClicked()
     signal menuClicked()
     readonly property Item menuAnchor: menuPane
 
     readonly property real r: 5
-    implicitWidth: 38
+    implicitWidth: mainKind !== "" ? 50 : 38
     implicitHeight: 20
 
     // Solid colors (mixed over the bar), so the two pieces of a pane's fill
@@ -56,6 +60,7 @@ Item {
         width: 12; height: 12
         renderStrategy: Canvas.Immediate
         onInkChanged: requestPaint()
+        onKindChanged: requestPaint()
         onPaint: {
             const c = getContext("2d")
             c.reset()
@@ -68,6 +73,15 @@ Item {
             if (kind === "plus") {
                 c.moveTo(7, 2.5); c.lineTo(7, 11.5)
                 c.moveTo(2.5, 7); c.lineTo(11.5, 7)
+            } else if (kind === "terminal") {
+                // >_
+                c.moveTo(2.5, 4); c.lineTo(6, 7); c.lineTo(2.5, 10)
+                c.moveTo(7.5, 11); c.lineTo(12, 11)
+            } else if (kind === "notebook") {
+                // a page of cells: a frame, two cell lines
+                c.rect(2.5, 2, 9, 10.5)
+                c.moveTo(4.5, 5.5); c.lineTo(9.5, 5.5)
+                c.moveTo(4.5, 9); c.lineTo(9.5, 9)
             } else {
                 c.moveTo(4, 5.5); c.lineTo(7, 8.5); c.lineTo(10, 5.5)
             }
@@ -84,13 +98,22 @@ Item {
             leftSide: true
             fill: mainTap.pressed ? sb.down : (mainHover.hovered ? sb.lit : sb.base)
         }
-        Glyph {
+        Row {
             anchors.centerIn: parent
-            kind: "plus"
-            ink: mainHover.hovered ? Theme.text : Theme.textDim
+            spacing: 1
+            Glyph {
+                kind: "plus"
+                ink: mainHover.hovered ? Theme.text : Theme.textDim
+            }
+            Glyph {
+                visible: sb.mainKind !== ""
+                kind: sb.mainKind
+                ink: mainHover.hovered ? Theme.text : Theme.textDim
+            }
         }
         HoverHandler { id: mainHover }
         TapHandler { id: mainTap; onTapped: sb.mainClicked() }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: sb.mainRightClicked() }
         ToolTip.visible: mainHover.hovered && sb.mainTip !== ""
         ToolTip.text: sb.mainTip
         ToolTip.delay: 700
