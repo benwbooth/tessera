@@ -4089,8 +4089,16 @@ impl<'py, 's> Compiler<'py, 's> {
         let mut stmts = self.as_stmts(r)?;
         let py = self.bind(nsym)?;
         let ns: Vec<Obj<'py>> = arities.iter().map(|n| self.c(*n)).collect::<Result<_, _>>()?;
-        let wrapped = self.rcall("curried", vec![self.name(&py, false)?, self.list_node(ns)?])?;
-        stmts.push(self.at(self.assign(&py, wrapped)?, head));
+        // (A decorator, applied after the user's: type checkers then see the
+        // curried function, not the def's own signature.)
+        let deco = self.rcall("curried_by", vec![self.list_node(ns)?])?;
+        let fdef = self.ast.getattr("FunctionDef")?;
+        match stmts.iter().rev().find(|s| s.is_instance(&fdef).unwrap_or(false)) {
+            Some(f) => {
+                f.getattr("decorator_list")?.call_method1("insert", (0, deco))?;
+            }
+            None => return err("curried def", Some(head)),
+        }
         Ok(Res::s(stmts, self.name(&py, false)?))
     }
 

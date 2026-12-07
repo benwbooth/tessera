@@ -370,6 +370,12 @@ fn compile_all<'py>(py: Python<'py>, lines: &[Form], ns: Option<Bound<'py, PyDic
     c.module(lines)
 }
 
+/// A file's forms compiled to one Python module (ast.Module), not run.
+pub fn compile_module<'py>(py: Python<'py>, lines: &[Form]) -> Result<Bound<'py, PyAny>, CompileError> {
+    let mut st = State::default();
+    compile_all(py, lines, None, &mut st)
+}
+
 /// The Python a tessh text compiles to.
 pub fn to_python(py: Python<'_>, text: &str) -> Result<String, TesshError> {
     init(py)?;

@@ -1357,6 +1357,11 @@ def curried(f, arities):
     return Curried(f, arities)
 
 
+def curried_by(arities):
+    """def f [a] [b]'s decorator: curried(f, arities)."""
+    return lambda f: Curried(f, arities)
+
+
 def curry(f, n=None):
     """curry f: f taking its arguments one or more at a time, as many as it
     needs (n, or its required positional parameters): ((curry $max 2) 1) 3 is 3."""
@@ -4052,6 +4057,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     }
     m.add("pick", prelude(py)?.getattr("pick")?)?;
     m.add("curried", prelude(py)?.getattr("curried")?)?;
+    m.add("curried_by", prelude(py)?.getattr("curried_by")?)?;
     for n in ["Thunk", "AttrSet", "attrs", "attr_of", "force", "deep_force", "InfiniteRecursion", "args_set", "with_args", "scope_cm", "with_lookup", "is_scope"] {
         m.add(n, prelude(py)?.getattr(n)?)?;
     }

@@ -82,6 +82,21 @@ fn lazy_sets() {
     }
 }
 
+/// --check --types: a checker's problem comes back on the tessh line and
+/// column it came from. (Skipped where neither ty nor pyright is installed.)
+#[test]
+fn type_check_maps_back() {
+    let Some(which) = ["ty", "pyright"].into_iter().find(|c| crate::runtime::which(c).is_some()) else { return };
+    let _g = crate::runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = "def area [w:int h:int] -> int\n  $w * $h\nx: int = (area 2 3)\ny: str = (area 2 3)\nfiles = (ls)\nprint (len $files) (first [1 2])\n";
+    let d = Python::attach(|py| crate::types::type_check(py, src, "t.tsh", Some(which))).unwrap();
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!((d[0].line, d[0].col), (4, 10), "{d:?}");
+    // (Top-level await, tessh's: checked as an async body, no complaint.)
+    let d = Python::attach(|py| crate::types::type_check(py, "import asyncio\nawait (asyncio.sleep 0)\nn: int = 1\n", "t.tsh", Some(which))).unwrap();
+    assert!(d.is_empty(), "{d:?}");
+}
+
 /// {…} parameters take a set and read its names lazily; with $set opens one.
 #[test]
 fn lazy_args_and_with() {

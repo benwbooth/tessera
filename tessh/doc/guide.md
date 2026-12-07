@@ -1542,6 +1542,29 @@ it's read (`$x`, `$xs`). Python's `[x * 2 for x in xs]` is an error saying
 so: a bare `x` or `xs` would be the text, and the same goes for a `for`
 loop's body.
 
+## Types
+
+<!-- help: types typing type-check type-checking annotations hints ty pyright mypy static -->
+
+Type hints are Python's: `name:type` on a parameter, `-> type` after a
+def's parameters, `name: type = value` for a variable, and `name: type` in a
+class. `tessh --check --types file.tsh` checks them with Python's own type
+checkers: ty (Astral's, fast) or pyright, whichever is installed, else ty
+through uv. `--types=ty` or `--types=pyright` picks one. The problems come
+back on the tessh lines they're about. Code without hints isn't
+second-guessed, so a script can be typed a part at a time.
+
+```tessh no-run
+def area [w:int h:int] -> int
+  $w * $h
+x: int = (area 2 3)
+y: str = (area 2 3)       # t.tsh:4:11: error: int is not assignable to str
+```
+
+The file is compiled to the Python it runs as, with tessh's own names
+declared, top-level `await` allowed, and the .tsh modules it imports
+compiled beside it; a package it imports is found in the Python tessh runs.
+
 ## Sets
 
 <!-- help: sets set attrs attrset lazy rec inherit nix fix overlay overlays extends call_package callPackage load import lib -->

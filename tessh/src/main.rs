@@ -48,6 +48,7 @@ mod carapace;
 
 #[cfg(test)]
 mod tests;
+mod types;
 
 use pyo3::prelude::*;
 use std::io::Read;
@@ -59,7 +60,8 @@ tessh -s [ARGS…]           run the script on stdin (also: stdin not a terminal
   -l, --login              first: a login shell (the profile's environment, then login.tsh)
   -i                       first: interactive (accepted; the REPL needs a terminal)
   -e                       first: strict mode (set -e): a program failing on a line of its own raises
-tessh --check [FILE]       check without running (stdin without FILE); --json for JSON
+tessh --check [FILE]       check without running (stdin without FILE); --json for JSON;
+                           --types also type-checks it (ty or pyright: --types=ty)
 tessh --py FILE            print the Python it compiles to
 tessh --dap                the debugger, for editors (Debug Adapter Protocol on stdin and stdout)
 tessh --lsp                the language server, for editors (Language Server Protocol on stdin and stdout)
@@ -277,7 +279,9 @@ fn run(opts: login::Opts, args: Vec<String>) -> i32 {
         match a {
             "--check" => {
                 let as_json = args.iter().any(|x| x == "--json");
-                let rest: Vec<&String> = args[1..].iter().filter(|x| *x != "--json").collect();
+                // (--types, or --types=ty / --types=pyright: type-checked too.)
+                let types = args.iter().find(|x| *x == "--types" || x.starts_with("--types=")).map(|x| x.strip_prefix("--types=").map(str::to_string));
+                let rest: Vec<&String> = args[1..].iter().filter(|x| *x != "--json" && !x.starts_with("--types")).collect();
                 let (text, name) = match rest.first() {
                     Some(f) => match std::fs::read_to_string(f) {
                         Ok(t) => (t, f.to_string()),
@@ -292,6 +296,24 @@ fn run(opts: login::Opts, args: Vec<String>) -> i32 {
                         (s, "<stdin>".to_string())
                     }
                 };
+                if let Some(which) = types {
+                    let diags = match types::type_check(py, &text, &name, which.as_deref()) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            eprintln!("tessh: {e}");
+                            return 2;
+                        }
+                    };
+                    if as_json {
+                        let v: Vec<serde_json::Value> = diags.iter().map(|d| serde_json::json!({"line": d.line, "col": d.col, "end_col": d.end_col, "severity": d.severity, "message": d.message})).collect();
+                        println!("{}", serde_json::Value::Array(v));
+                    } else {
+                        for d in &diags {
+                            println!("{name}:{}:{}: {}: {}", d.line, d.col + 1, d.severity, d.message);
+                        }
+                    }
+                    return if diags.iter().any(|d| d.severity == "error") { 1 } else { 0 };
+                }
                 let problems = runner::check(py, &text, &name);
                 if as_json {
                     let v: Vec<serde_json::Value> = problems.iter().map(|(l, c, e, m)| serde_json::json!({"line": l, "col": c, "end_col": e, "message": m})).collect();

@@ -598,6 +598,20 @@ and tessh warns when it isn't met.
   line and column, so Python's tracebacks show the tessh source with carets
   under the right columns, in a script, at the REPL or in a cell.
 
+### Type checking
+
+`tessh --check --types[=ty|pyright] FILE` (with `--json` for JSON): the file
+compiled as a module (`ast.unparse`), written to a temporary folder with
+`__tessh__.pyi` (the runtime, typed where it matters: `Output`, `Failed`,
+`AttrSet`, `Thunk`; Any otherwise) and `__tessh_names__.pyi` (the names every
+namespace gets), its .tsh imports compiled beside it, and checked by ty
+(`--python` and `--extra-search-path` from tessh's Python) or pyright
+(`pythonPath`, `extraPaths`). Top-level await: the module checked as the body
+of an `async def`. The written Python is parsed again and walked beside the
+compiled tree, so each problem goes back to the smallest compiled node at
+its place and that node's tessh line and column. Curried defs get their
+wrapper as a decorator (`curried_by`), so checkers see the curried function.
+
 ## 12. Grammar summary
 
 ```
