@@ -15,7 +15,7 @@
 //! read from its lines (`def`, `async def`, `defmacro`, `defop`, `class`,
 //! a top-level `name = …`), so they're there while the file has errors.
 
-use crate::{compiler, help, runner, runtime};
+use crate::{compiler, help, runner, runtime, types};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::{json, Value};
@@ -45,8 +45,10 @@ pub fn run(py: Python<'_>) -> i32 {
             return 1;
         }
     };
-    let mut input = BufReader::new(std::io::stdin().lock());
-    while let Some(msg) = read_message(&mut input) {
+    let mut input = BufReader::new(std::io::stdin());
+    // (Python let go of while waiting, so the type checker's thread can
+    // use it.)
+    while let Some(msg) = py.detach(|| read_message(&mut input)) {
         if let Some(code) = server.handle(py, msg) {
             return code;
         }
@@ -83,8 +85,23 @@ fn read_message(r: &mut impl BufRead) -> Option<Value> {
     }
 }
 
+/// Type checks waiting to run: each file's latest text, its generation, and
+/// when it's due (a pause in typing, or now on open and save).
+#[derive(Default)]
+struct TypeQueue {
+    pending: HashMap<String, (String, u64, std::time::Instant)>,
+    current: HashMap<String, u64>,
+    /// The latest type problems of each file, shown with its syntax
+    /// problems until the next check is done.
+    last: HashMap<String, Vec<types::Diag>>,
+}
+
+type Shared<T> = std::sync::Arc<(std::sync::Mutex<T>, std::sync::Condvar)>;
+
 struct Server {
-    out: std::fs::File,
+    out: std::sync::Arc<std::sync::Mutex<std::fs::File>>,
+    /// Type checking: off, or the queue its thread takes from.
+    types: Option<Shared<TypeQueue>>,
     docs: HashMap<String, String>,
     ns: Py<PyDict>,
     /// The commands on PATH (read once).
@@ -96,13 +113,31 @@ impl Server {
     fn new(py: Python<'_>, out: std::fs::File) -> PyResult<Server> {
         runner::init(py)?;
         let ns = runner::new_namespace(py, "__main__", vec![])?.unbind();
-        Ok(Server { out, docs: HashMap::new(), ns, commands: None, shut_down: false })
+        Ok(Server { out: std::sync::Arc::new(std::sync::Mutex::new(out)), types: None, docs: HashMap::new(), ns, commands: None, shut_down: false })
     }
 
     fn send(&mut self, v: Value) {
-        let body = v.to_string();
-        let _ = write!(self.out, "Content-Length: {}\r\n\r\n{body}", body.len());
-        let _ = self.out.flush();
+        send_to(&self.out, v);
+    }
+
+    /// Type checking on, with which checker (None: the first found); its
+    /// thread started.
+    fn start_types(&mut self, which: Option<String>) {
+        let q: Shared<TypeQueue> = std::sync::Arc::new((std::sync::Mutex::new(TypeQueue::default()), std::sync::Condvar::new()));
+        let (q2, out) = (q.clone(), self.out.clone());
+        std::thread::spawn(move || type_worker(q2, out, which));
+        self.types = Some(q);
+    }
+
+    /// A type check of uri's text, after delay (replacing one waiting).
+    fn schedule_types(&mut self, uri: &str, delay: std::time::Duration) {
+        let (Some(q), Some(text)) = (&self.types, self.docs.get(uri)) else { return };
+        let (m, cv) = &**q;
+        let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+        let gen = g.current.get(uri).copied().unwrap_or(0) + 1;
+        g.current.insert(uri.to_string(), gen);
+        g.pending.insert(uri.to_string(), (text.clone(), gen, std::time::Instant::now() + delay));
+        cv.notify_all();
     }
 
     fn reply(&mut self, id: &Value, result: Value) {
@@ -121,6 +156,12 @@ impl Server {
         let uri = p["textDocument"]["uri"].as_str().unwrap_or("").to_string();
         match method.as_str() {
             "initialize" => {
+                // (initializationOptions.types: "off", "ty", "pyright" or
+                // "auto"; $TESSH_LSP_TYPES the same.)
+                let opt = p["initializationOptions"]["types"].as_str().map(str::to_string).or_else(|| std::env::var("TESSH_LSP_TYPES").ok()).unwrap_or_else(|| "auto".into());
+                if opt != "off" {
+                    self.start_types(if opt == "auto" { None } else { Some(opt) });
+                }
                 let caps = json!({
                     "capabilities": {
                         "positionEncoding": "utf-16",
@@ -134,7 +175,8 @@ impl Server {
                 });
                 self.reply(id.as_ref()?, caps);
             }
-            "initialized" | "$/cancelRequest" | "$/setTrace" | "workspace/didChangeConfiguration" | "textDocument/didSave" => {}
+            "initialized" | "$/cancelRequest" | "$/setTrace" | "workspace/didChangeConfiguration" => {}
+            "textDocument/didSave" => self.schedule_types(&uri, std::time::Duration::ZERO),
             "shutdown" => {
                 self.shut_down = true;
                 self.reply(id.as_ref()?, Value::Null);
@@ -144,16 +186,25 @@ impl Server {
                 let text = p["textDocument"]["text"].as_str().unwrap_or("").to_string();
                 self.docs.insert(uri.clone(), text);
                 self.publish(py, &uri);
+                self.schedule_types(&uri, std::time::Duration::ZERO);
             }
             "textDocument/didChange" => {
                 // (Full sync: the last change is the whole text.)
                 if let Some(text) = p["contentChanges"].as_array().and_then(|a| a.last()).and_then(|c| c["text"].as_str()) {
                     self.docs.insert(uri.clone(), text.to_string());
                     self.publish(py, &uri);
+                    // (Types when typing pauses: the checker is slower than a keystroke.)
+                    self.schedule_types(&uri, std::time::Duration::from_millis(700));
                 }
             }
             "textDocument/didClose" => {
                 self.docs.remove(&uri);
+                if let Some(q) = &self.types {
+                    let mut g = q.0.lock().unwrap_or_else(|e| e.into_inner());
+                    g.pending.remove(&uri);
+                    g.last.remove(&uri);
+                    *g.current.entry(uri.clone()).or_insert(0) += 1;
+                }
                 self.send(json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": []}}));
             }
             "textDocument/completion" | "textDocument/hover" | "textDocument/documentSymbol" | "textDocument/definition" => {
@@ -180,7 +231,14 @@ impl Server {
     fn publish(&mut self, py: Python<'_>, uri: &str) {
         let text = self.docs.get(uri).cloned().unwrap_or_default();
         let name = uri.strip_prefix("file://").map(percent_decode).unwrap_or_else(|| uri.to_string());
-        let diags = diagnostics(py, &text, &name);
+        let mut diags = diagnostics(py, &text, &name);
+        // (No syntax problems: the last type check's, until the next.)
+        if diags.is_empty() {
+            if let Some(q) = &self.types {
+                let g = q.0.lock().unwrap_or_else(|e| e.into_inner());
+                diags = g.last.get(uri).map(|ds| ds.iter().map(|d| diag_json(&text, d)).collect()).unwrap_or_default();
+            }
+        }
         self.send(json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": diags}}));
     }
 
@@ -372,6 +430,73 @@ impl Server {
 }
 
 /// What `tessh --check` finds, as LSP diagnostics.
+fn send_to(out: &std::sync::Mutex<std::fs::File>, v: Value) {
+    let body = v.to_string();
+    let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = write!(o, "Content-Length: {}\r\n\r\n{body}", body.len());
+    let _ = o.flush();
+}
+
+/// A type problem as an LSP diagnostic (columns in UTF-16).
+fn diag_json(text: &str, d: &types::Diag) -> Value {
+    let line = (d.line.max(1) - 1) as usize;
+    let src = text.lines().nth(line).unwrap_or("");
+    let col16 = |chars: u32| -> u32 { src.chars().take(chars as usize).map(char::len_utf16).sum::<usize>() as u32 };
+    let (sc, ec) = (col16(d.col), col16(d.end_col.max(d.col + 1)));
+    let severity = match d.severity.as_str() {
+        "error" => 1,
+        "warning" => 2,
+        "information" | "info" => 3,
+        _ => 4,
+    };
+    json!({
+        "range": {"start": {"line": line, "character": sc}, "end": {"line": line, "character": ec.max(sc + 1)}},
+        "severity": severity,
+        "source": "tessh types",
+        "message": d.message,
+    })
+}
+
+/// The type checker's thread: takes each check when it's due, prepares it
+/// with Python (quick), runs the checker without, and publishes the result
+/// unless the file changed meanwhile.
+fn type_worker(q: Shared<TypeQueue>, out: std::sync::Arc<std::sync::Mutex<std::fs::File>>, which: Option<String>) {
+    let (m, cv) = &*q;
+    loop {
+        let (uri, text, gen) = {
+            let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                let now = std::time::Instant::now();
+                if let Some(uri) = g.pending.iter().find(|(_, v)| v.2 <= now).map(|(k, _)| k.clone()) {
+                    let (text, gen, _) = g.pending.remove(&uri).unwrap();
+                    break (uri, text, gen);
+                }
+                let wait = g.pending.values().map(|v| v.2.saturating_duration_since(now)).min().unwrap_or(std::time::Duration::from_secs(3600));
+                g = cv.wait_timeout(g, wait).unwrap_or_else(|e| e.into_inner()).0;
+            }
+        };
+        let name = uri.strip_prefix("file://").map(percent_decode).unwrap_or_else(|| uri.clone());
+        let prepared = Python::attach(|py| types::prepare(py, &text, &name, which.as_deref(), false));
+        // (No checker, or it failed: nothing to show; syntax problems are
+        // the other publish's.)
+        let diags = match prepared {
+            Ok(Ok(p)) => match p.run() {
+                Ok(d) => d,
+                Err(_) => continue,
+            },
+            Ok(Err(_)) | Err(_) => continue,
+        };
+        let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+        if g.current.get(&uri) != Some(&gen) {
+            continue;
+        }
+        let json: Vec<Value> = diags.iter().map(|d| diag_json(&text, d)).collect();
+        g.last.insert(uri.clone(), diags);
+        drop(g);
+        send_to(&out, json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": json}}));
+    }
+}
+
 pub fn diagnostics(py: Python<'_>, text: &str, name: &str) -> Vec<Value> {
     let lines: Vec<&str> = text.lines().collect();
     runner::check(py, text, name)
@@ -706,6 +831,42 @@ mod tests {
         });
         assert_eq!(std::env::current_dir().unwrap(), cwd, "the folder is put back");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Type problems come in from the checker's thread, after the syntax
+    /// check, on the tessh line. (Skipped without ty or pyright.)
+    #[test]
+    fn type_problems_published() {
+        let Some(which) = ["ty", "pyright"].into_iter().find(|c| runtime::which(c).is_some()) else { return };
+        let _g = runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let path = std::env::temp_dir().join(format!("tessh-lsp-types-{}", std::process::id()));
+        let uri = "file:///tmp/t.tsh";
+        let text = "def area [w:int h:int] -> int\n  $w * $h\ny: str = (area 2 3)\n";
+        Python::attach(|py| {
+            let mut sv = Server::new(py, std::fs::File::create(&path).unwrap()).unwrap();
+            sv.handle(py, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"initializationOptions": {"types": which}}}));
+            sv.handle(py, json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "text": text}}}));
+            // (The checker's thread needs Python: let it go while waiting.)
+            let found = py.detach(|| {
+                for _ in 0..300 {
+                    let out = std::fs::read_to_string(&path).unwrap_or_default();
+                    if out.contains("tessh types") {
+                        return Some(out);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                None
+            });
+            let out = found.expect("no type problem published");
+            let last = out.rsplit("Content-Length").next().unwrap();
+            let body = &last[last.find('{').unwrap()..];
+            let v: Value = serde_json::from_str(body).unwrap();
+            let d = &v["params"]["diagnostics"][0];
+            assert_eq!(d["range"]["start"]["line"], 2, "{v}");
+            assert_eq!(d["source"], "tessh types");
+            assert_eq!(d["severity"], 1);
+        });
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

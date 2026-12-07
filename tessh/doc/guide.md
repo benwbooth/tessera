@@ -1565,6 +1565,13 @@ The file is compiled to the Python it runs as, with tessh's own names
 declared, top-level `await` allowed, and the .tsh modules it imports
 compiled beside it; a package it imports is found in the Python tessh runs.
 
+`tessh --lsp`, the language server editors use, shows the same problems as
+you type: syntax at once, types when typing pauses and when the file is
+opened or saved. It uses whichever checker is installed (ty only if uv
+already has it: it never downloads on its own). The editor's
+`initializationOptions` `{"types": "off"}` (or `"ty"`, `"pyright"`), or
+`$TESSH_LSP_TYPES`, chooses.
+
 ## Sets
 
 <!-- help: sets set attrs attrset lazy rec inherit nix fix overlay overlays extends call_package callPackage load import lib -->

@@ -65,7 +65,7 @@ def curried_by(arities: Any) -> Callable[[Any], Any]: ...
 
 /// Which checker: "ty", "pyright", or the first found (ty on $PATH, pyright
 /// on $PATH, then ty through uv).
-fn checker_command(which: Option<&str>) -> Result<(String, Vec<String>), String> {
+fn checker_command(which: Option<&str>, fetch: bool) -> Result<(String, Vec<String>), String> {
     let on_path = |n: &str| crate::runtime::which(n);
     match which {
         Some("pyright") => on_path("pyright").map(|p| ("pyright".into(), vec![p])).ok_or_else(|| "pyright isn't installed".into()),
@@ -80,7 +80,12 @@ fn checker_command(which: Option<&str>) -> Result<(String, Vec<String>), String>
             }
             match crate::deps::uv_command() {
                 Some(mut uv) => {
-                    uv.extend(["tool", "run", "--quiet", "ty"].map(String::from));
+                    uv.extend(["tool", "run", "--quiet"].map(String::from));
+                    if !fetch {
+                        // (Only a ty uv already has.)
+                        uv.push("--offline".into());
+                    }
+                    uv.push("ty".into());
                     Ok(("ty".into(), uv))
                 }
                 None => Err("no type checker: install ty (uv tool install ty) or pyright".into()),
@@ -119,9 +124,32 @@ fn map_back(table: &[(Span, Span)], line: u32, col: u32) -> Option<Span> {
 /// Type-check tessh source. Read and compile errors come back as problems
 /// too; an Err is a checker that couldn't run.
 pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str>) -> Result<Vec<Diag>, String> {
+    match prepare(py, text, filename, which, true)? {
+        Ok(p) => py.detach(|| p.run()),
+        Err(problems) => Ok(problems),
+    }
+}
+
+/// A check ready to run: the Python written out, the checker's command, and
+/// the way back to tessh's lines. Running it needs no Python.
+pub struct Prepared {
+    text: String,
+    kind: String,
+    cmd: Vec<String>,
+    dir: std::path::PathBuf,
+    py_name: String,
+    table: Vec<(Span, Span)>,
+    header_lines: u32,
+    indent: u32,
+}
+
+/// The Python side of a check (quick): Ok(Err(problems)) when the text
+/// doesn't read or compile. fetch: ty may be fetched through uv (the
+/// language server doesn't, so it never downloads on its own).
+pub fn prepare(py: Python<'_>, text: &str, filename: &str, which: Option<&str>, fetch: bool) -> Result<Result<Prepared, Vec<Diag>>, String> {
     let problems = crate::runner::check(py, text, filename);
     if !problems.is_empty() {
-        return Ok(problems.into_iter().map(|(line, col, end_col, message)| Diag { line, col, end_col, severity: "error".into(), message }).collect());
+        return Ok(Err(problems.into_iter().map(|(line, col, end_col, message)| Diag { line, col, end_col, severity: "error".into(), message }).collect()));
     }
     init(py).map_err(|e| e.to_string())?;
     let lines = read_at(text, 1).map_err(|e| e.msg)?;
@@ -169,8 +197,9 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
     })()
     .map_err(|e| e.to_string())?;
 
-    let (kind, mut cmd) = checker_command(which)?;
-    let dir = std::env::temp_dir().join(format!("tessh-types-{}", std::process::id()));
+    let (kind, mut cmd) = checker_command(which, fetch)?;
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!("tessh-types-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stem: String = std::path::Path::new(filename).file_stem().map(|s| s.to_string_lossy().replace(|c: char| !c.is_alphanumeric() && c != '_', "_")).unwrap_or_else(|| "stdin".into());
@@ -226,7 +255,7 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
     })()
     .map_err(|e| e.to_string())?;
     let extra: Vec<String> = paths.into_iter().filter(|p| !p.is_empty() && std::path::Path::new(p).is_dir() && !p.starts_with(&prefix)).collect();
-    let out = if kind == "ty" {
+    if kind == "ty" {
         cmd.extend(["check", "--output-format", "concise", "--no-progress", "--python"].map(String::from));
         cmd.push(prefix);
         for p in &extra {
@@ -234,7 +263,6 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
             cmd.push(p.clone());
         }
         cmd.push(py_file.to_string_lossy().to_string());
-        run(&cmd, &dir)?
     } else {
         let cfg = serde_json::json!({
             "reportMissingModuleSource": false,
@@ -247,14 +275,27 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
         cmd.extend(["--outputjson", "--pythonpath"].map(String::from));
         cmd.push(format!("{prefix}/bin/python3"));
         cmd.push(py_file.to_string_lossy().to_string());
-        run(&cmd, &dir)?
-    };
-    let _ = std::fs::remove_dir_all(&dir);
+    }
+    let py_name = py_file.file_name().unwrap().to_string_lossy().to_string();
+    Ok(Ok(Prepared { text: text.to_string(), kind, cmd, dir, py_name, table, header_lines, indent }))
+}
 
+impl Prepared {
+    /// Run the checker (slow: no Python needed) and bring its problems back
+    /// to the tessh text.
+    pub fn run(self) -> Result<Vec<Diag>, String> {
+        let r = self.run_in();
+        let _ = std::fs::remove_dir_all(&self.dir);
+        r
+    }
+
+    fn run_in(&self) -> Result<Vec<Diag>, String> {
+    let (kind, table, header_lines, indent, text) = (&self.kind, &self.table, self.header_lines, self.indent, self.text.as_str());
+    let out = run(&self.cmd, &self.dir)?;
     let mut found: Vec<(u32, u32, String, String)> = vec![];
     if kind == "ty" {
         // (path:line:col: severity[rule] message)
-        let name = py_file.file_name().unwrap().to_string_lossy().to_string();
+        let name = &self.py_name;
         for l in out.lines() {
             let Some(i) = l.find(&format!("{name}:")) else { continue };
             let rest = &l[i + name.len() + 1..];
@@ -287,7 +328,7 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
         if line <= header_lines {
             continue;
         }
-        let Some(o) = map_back(&table, line - header_lines, col.saturating_sub(indent)) else { continue };
+        let Some(o) = map_back(table, line - header_lines, col.saturating_sub(indent)) else { continue };
         let c = char_cols(text, o.0, o.1);
         let e = if o.2 == o.0 { char_cols(text, o.0, o.3) } else { c + 1 };
         diags.push(Diag { line: o.0, col: c, end_col: e.max(c + 1), severity, message });
@@ -295,6 +336,7 @@ pub fn type_check(py: Python<'_>, text: &str, filename: &str, which: Option<&str
     diags.sort_by_key(|d| (d.line, d.col));
     diags.dedup_by(|a, b| a.line == b.line && a.col == b.col && a.message == b.message);
     Ok(diags)
+    }
 }
 
 /// The .tsh modules m imports (and they import), found as tessh's import

@@ -612,6 +612,14 @@ compiled tree, so each problem goes back to the smallest compiled node at
 its place and that node's tessh line and column. Curried defs get their
 wrapper as a decorator (`curried_by`), so checkers see the curried function.
 
+In `tessh --lsp` a thread does the same for open files: a check is due 0.7 s
+after the last change (at once on open and save), prepared with Python (the
+compile, quick), run without it (the read loop lets Python go while it
+waits), and published only if the file hasn't changed since; until then a
+publish of syntax problems shows the last check's type problems. Options:
+`initializationOptions.types` or `$TESSH_LSP_TYPES`: `auto` (default: ty on
+PATH, pyright, then a ty uv already has, `--offline`), `ty`, `pyright`, `off`.
+
 ## 12. Grammar summary
 
 ```
