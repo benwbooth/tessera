@@ -62,6 +62,11 @@ pub trait Hooks {
     fn hover(&mut self, text: &str, pos: usize) -> String;
     /// Macro names (blocks).
     fn macros(&mut self) -> Vec<String>;
+    /// Called as the editor waits: true when something done in the
+    /// background (a type check) changed what check gives.
+    fn tick(&mut self) -> bool {
+        false
+    }
 }
 
 /// What a read ends with.

@@ -13,6 +13,17 @@ use crate::editor::{Line, Span, Sty};
 struct TesshHooks {
     ns: Py<PyDict>,
     checked: (String, Vec<(usize, usize, String)>),
+    /// Type checking as you type (the tessh_type_check setting): checks in
+    /// a thread when typing pauses, their answers kept for their text.
+    types: Option<std::sync::Arc<std::sync::Mutex<TypeState>>>,
+}
+
+#[derive(Default)]
+struct TypeState {
+    want: Option<(String, std::time::Instant)>,
+    running: bool,
+    done: Option<(String, Vec<(usize, usize, String)>)>,
+    fresh: bool,
 }
 
 /// A (line, column in characters) → byte offset.
@@ -52,7 +63,55 @@ impl Hooks for TesshHooks {
                 .collect()
         };
         self.checked = (text.to_string(), out.clone());
+        // (No syntax problems: the type check's for this text, once it's
+        // come; else one asked for.)
+        if let (true, Some(t)) = (out.is_empty() && !incomplete(text), &self.types) {
+            let mut s = t.lock().unwrap_or_else(|e| e.into_inner());
+            match &s.done {
+                Some((d, errs)) if d == text => return errs.clone(),
+                _ => {
+                    if s.want.as_ref().is_none_or(|w| w.0 != text) {
+                        s.want = Some((text.to_string(), std::time::Instant::now()));
+                    }
+                }
+            }
+        }
         out
+    }
+    fn tick(&mut self) -> bool {
+        let Some(t) = &self.types else { return false };
+        let mut s = t.lock().unwrap_or_else(|e| e.into_inner());
+        if s.fresh {
+            s.fresh = false;
+            self.checked.0.clear();
+            return true;
+        }
+        let due = s.want.as_ref().is_some_and(|w| w.1.elapsed() >= std::time::Duration::from_millis(700));
+        if due && !s.running {
+            let (text, _) = s.want.take().unwrap();
+            s.running = true;
+            let t = t.clone();
+            std::thread::spawn(move || {
+                let errs = match Python::attach(|py| crate::types::prepare(py, &text, "<input>", None, false)) {
+                    Ok(Ok(p)) => p
+                        .run()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|d| {
+                            let a = offset(&text, d.line, d.col);
+                            let b = offset(&text, d.line, d.end_col.max(d.col + 1));
+                            (a, b.saturating_sub(a).max(1), if text.contains('\n') { format!("line {}: {}", d.line, d.message) } else { d.message })
+                        })
+                        .collect(),
+                    _ => vec![],
+                };
+                let mut s = t.lock().unwrap_or_else(|e| e.into_inner());
+                s.running = false;
+                s.done = Some((text, errs));
+                s.fresh = true;
+            });
+        }
+        false
     }
     fn hover(&mut self, text: &str, pos: usize) -> String {
         let w = word_at(text, pos);
@@ -281,7 +340,17 @@ pub fn run_term(ns: Py<PyDict>, hist: std::path::PathBuf, bar: Option<BarFn>) ->
             a.command_ready = command;
         });
     }
-    let mut hooks = TesshHooks { ns: Python::attach(|py| ns.clone_ref(py)), checked: Default::default() };
+    // (tessh_type_check: tessh's own editor.json, else Tessera's settings.)
+    let types_on = {
+        let own = read_json(&own_file());
+        let t = read_json(&config_dir().join("tessera/settings.json"));
+        own.get("tessh_type_check").or_else(|| t.get("tessh_type_check")).and_then(|v| v.as_bool()).unwrap_or(false)
+    };
+    let mut hooks = TesshHooks {
+        ns: Python::attach(|py| ns.clone_ref(py)),
+        checked: Default::default(),
+        types: types_on.then(|| std::sync::Arc::new(std::sync::Mutex::new(TypeState::default()))),
+    };
     let host = hostname();
     let mut code = 0;
     let mut last_cmd = String::new();
@@ -566,4 +635,38 @@ pub fn run_term(ns: Py<PyDict>, hist: std::path::PathBuf, bar: Option<BarFn>) ->
     }
     let _ = started;
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With type checking on, a check asks for one, the editor's tick runs
+    /// it in the background, and the next check has its problem at the
+    /// right place. (Skipped without ty or pyright.)
+    #[test]
+    fn editor_types_come_in() {
+        if ["ty", "pyright"].into_iter().all(|c| crate::runtime::which(c).is_none()) {
+            return;
+        }
+        let _g = crate::runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ns = Python::attach(|py| crate::runner::new_namespace(py, "__main__", vec![]).unwrap().unbind());
+        let mut h = TesshHooks { ns, checked: Default::default(), types: Some(std::sync::Arc::new(std::sync::Mutex::new(TypeState::default()))) };
+        let text = "y: str = (len \"abc\")";
+        assert!(h.check(text).is_empty(), "nothing until the check comes back");
+        let mut back = false;
+        for _ in 0..300 {
+            if h.tick() {
+                back = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(back, "the type check never came back");
+        let errs = h.check(text);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert!(errs[0].2.contains("assignable"), "{errs:?}");
+        // (ty marks the call from its parenthesis, pyright from its name.)
+        assert!([9, 10].contains(&errs[0].0), "{errs:?}");
+    }
 }

@@ -600,12 +600,16 @@ and tessh warns when it isn't met.
 
 ### Type checking
 
-`tessh --check --types[=ty|pyright] FILE` (with `--json` for JSON): the file
+ty comes with tessh: the static file carries its static build in its bin
+(the launcher links it beside tessh), and the Nix package puts it on PATH;
+tessh looks beside itself first. `tessh --check --types[=ty|pyright] FILE`
+(with `--json` for JSON): the file
 compiled as a module (`ast.unparse`), written to a temporary folder with
 `__tessh__.pyi` (the runtime, typed where it matters: `Output`, `Failed`,
 `AttrSet`, `Thunk`; Any otherwise) and `__tessh_names__.pyi` (the names every
 namespace gets), its .tsh imports compiled beside it, and checked by ty
-(`--python` and `--extra-search-path` from tessh's Python) or pyright
+(`--python-version`, and `--extra-search-path` for tessh's search path but
+the standard library, whose types ty has) or pyright
 (`pythonPath`, `extraPaths`). Top-level await: the module checked as the body
 of an `async def`. The written Python is parsed again and walked beside the
 compiled tree, so each problem goes back to the smallest compiled node at

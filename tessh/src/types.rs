@@ -66,7 +66,11 @@ def curried_by(arities: Any) -> Callable[[Any], Any]: ...
 /// Which checker: "ty", "pyright", or the first found (ty on $PATH, pyright
 /// on $PATH, then ty through uv).
 fn checker_command(which: Option<&str>, fetch: bool) -> Result<(String, Vec<String>), String> {
-    let on_path = |n: &str| crate::runtime::which(n);
+    // (The ty beside tessh, in its own bin — the static file carries one —
+    // then what's on PATH.)
+    let on_path = |n: &str| {
+        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(n))).filter(|p| p.is_file()).map(|p| p.to_string_lossy().to_string()).or_else(|| crate::runtime::which(n))
+    };
     match which {
         Some("pyright") => on_path("pyright").map(|p| ("pyright".into(), vec![p])).ok_or_else(|| "pyright isn't installed".into()),
         Some("ty") | None => {
@@ -247,18 +251,34 @@ pub fn prepare(py: Python<'_>, text: &str, filename: &str, which: Option<&str>, 
     write_tessh_imports(py, &m, filename, &dir).map_err(|e| e.to_string())?;
     // (The Python tessh runs, and its search path: what the script imports,
     // PEP 723 dependencies too, is found as it would be.)
-    let (prefix, paths): (String, Vec<String>) = (|| -> PyResult<_> {
+    let mut version = String::new();
+    let (prefix, paths): (String, Vec<String>) = (|| -> PyResult<(String, Vec<String>, String)> {
         let sys = py.import("sys")?;
         let prefix: String = sys.getattr("prefix")?.extract()?;
         let paths: Vec<String> = sys.getattr("path")?.extract()?;
-        Ok((prefix, paths))
+        let v = sys.getattr("version_info")?;
+        let version = format!("{}.{}", v.getattr("major")?, v.getattr("minor")?);
+        Ok((prefix, paths, version))
     })()
+    .map(|(p, s, v)| {
+        version = v;
+        (p, s)
+    })
     .map_err(|e| e.to_string())?;
+    let stdlib = |p: &str| {
+        let last = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        (last.starts_with("python3") && !last.contains("site")) || last == "lib-dynload" || p.ends_with(".zip")
+    };
+    let ty_paths: Vec<String> = paths.iter().filter(|p| !p.is_empty() && std::path::Path::new(p).is_dir() && !stdlib(p)).cloned().collect();
     let extra: Vec<String> = paths.into_iter().filter(|p| !p.is_empty() && std::path::Path::new(p).is_dir() && !p.starts_with(&prefix)).collect();
     if kind == "ty" {
-        cmd.extend(["check", "--output-format", "concise", "--no-progress", "--python"].map(String::from));
-        cmd.push(prefix);
-        for p in &extra {
+        cmd.extend(["check", "--output-format", "concise", "--no-progress"].map(String::from));
+        // (The Python's version, and its search path but the standard
+        // library, whose types ty has its own of: tessh's Python, whose
+        // folders are symlinked, isn't one ty takes as --python.)
+        cmd.push("--python-version".into());
+        cmd.push(version.clone());
+        for p in &ty_paths {
             cmd.push("--extra-search-path".into());
             cmd.push(p.clone());
         }

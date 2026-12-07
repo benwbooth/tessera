@@ -1549,8 +1549,8 @@ loop's body.
 Type hints are Python's: `name:type` on a parameter, `-> type` after a
 def's parameters, `name: type = value` for a variable, and `name: type` in a
 class. `tessh --check --types file.tsh` checks them with Python's own type
-checkers: ty (Astral's, fast) or pyright, whichever is installed, else ty
-through uv. `--types=ty` or `--types=pyright` picks one. The problems come
+checkers: ty (Astral's, fast; it comes with tessh) or pyright.
+`--types=ty` or `--types=pyright` picks one. The problems come
 back on the tessh lines they're about. Code without hints isn't
 second-guessed, so a script can be typed a part at a time.
 
@@ -1564,6 +1564,11 @@ y: str = (area 2 3)       # t.tsh:4:11: error: int is not assignable to str
 The file is compiled to the Python it runs as, with tessh's own names
 declared, top-level `await` allowed, and the .tsh modules it imports
 compiled beside it; a package it imports is found in the Python tessh runs.
+
+With the "Type-check tessh as you type" setting (Tessera's Preferences,
+Input editor; or `"tessh_type_check": true` in ~/.config/tessh/editor.json),
+Tessera's input editor and tessh's own mark them as you type, when typing
+pauses.
 
 `tessh --lsp`, the language server editors use, shows the same problems as
 you type: syntax at once, types when typing pauses and when the file is

@@ -40,6 +40,10 @@ otool -L "$work/root/bin/tessh"
 # uv.
 curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.9/uv-${arch}-apple-darwin.tar.gz" | tar xz -C "$work"
 cp "$work/uv-${arch}-apple-darwin/uv" "$work/root/bin/uv"
+
+# ty, for type checking (--check --types, the language server).
+curl -fsSL "https://github.com/astral-sh/ty/releases/download/1.2.0/ty-${arch}-apple-darwin.tar.gz" | tar xz -C "$work"
+cp "$work/ty-${arch}-apple-darwin/ty" "$work/root/bin/ty"
 chmod 755 "$work/root/bin/"*
 
 # The CPython it runs with (its tests, IDLE and Tk left out).

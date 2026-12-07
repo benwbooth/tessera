@@ -431,9 +431,11 @@ fn version_dir(rt: &Path, py: &Py, libc: Libc) -> std::io::Result<PathBuf> {
     for n in ["python", "python3", &stdlib] {
         symlink(Path::new("tessh"), &tmp.join("bin").join(n))?;
     }
-    // (uv beside it, for `need` and --with.)
-    if rt.join("bin/uv").is_file() {
-        symlink(&rt.join("bin/uv"), &tmp.join("bin/uv"))?;
+    // (uv beside it, for `need` and --with; ty, for type checking.)
+    for n in ["uv", "ty"] {
+        if rt.join("bin").join(n).is_file() {
+            symlink(&rt.join("bin").join(n), &tmp.join("bin").join(n))?;
+        }
     }
     symlink(&libpy, &tmp.join("lib").join(libpython_link()))?;
     symlink(&lib.join(&stdlib), &tmp.join("lib").join(&stdlib))?;

@@ -916,8 +916,13 @@ pub fn shell_check(shell: &str, text: &str) -> String {
 /// a misplaced else, a bad parameter). [[start, length, message]] in UTF-16.
 pub fn tessh_check(text: &str) -> String {
     let Some(prog) = tessh_program() else { return "[]".into() };
+    // (Types too when the setting's on: ty, or pyright.)
+    let mut args = vec!["--check", "--json"];
+    if crate::settings::load().tessh_type_check {
+        args.push("--types");
+    }
     let out = std::process::Command::new(prog)
-        .args(["--check", "--json"])
+        .args(&args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -941,7 +946,11 @@ pub fn tessh_check(text: &str) -> String {
         let l = lines.get(line - 1).copied().unwrap_or("");
         let u16_at = |c: usize| l.chars().take(c).map(char::len_utf16).sum::<usize>();
         let (a, b) = (u16_at(col), u16_at(end.max(col + 1)));
-        found.push(serde_json::json!([start + a, (b - a).max(1), e["message"]]));
+        let msg = match e["severity"].as_str() {
+            Some(s) if s != "error" => format!("{s}: {}", e["message"].as_str().unwrap_or("")),
+            _ => e["message"].as_str().unwrap_or("").to_string(),
+        };
+        found.push(serde_json::json!([start + a, (b - a).max(1), msg]));
     }
     serde_json::Value::Array(found).to_string()
 }

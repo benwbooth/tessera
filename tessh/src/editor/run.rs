@@ -311,6 +311,11 @@ impl Editor {
                 keylog(&format!("  tap fires {:?}", self.ed.pending_tap.map(|p| p.0)));
             }
             self.ed.fire_tap(h);
+            // (A type check came back: the problems again, drawn.)
+            if h.tick() {
+                self.ed.analyze(h);
+                self.ed.dirty = true;
+            }
             {
                 let b = self.bar.lock().unwrap().2;
                 if b != last_bar {

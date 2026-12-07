@@ -240,9 +240,25 @@
           # (nix-index and nix for the command-not-found picker built into
           # tessh and Tessera: nix-locate and nix run come from these.)
           nixCnfTools = pkgs.lib.makeBinPath [ pkgs.nix-index pkgs.nix ];
+          # ty, Astral's type checker, for --check --types and the language
+          # server: its static release build (nixpkgs' is older than 1.0).
+          tyVersion = "1.2.0";
+          tyStatic = let arch = pkgs.stdenv.hostPlatform.parsed.cpu.name; in pkgs.fetchurl {
+            url = "https://github.com/astral-sh/ty/releases/download/${tyVersion}/ty-${arch}-unknown-linux-musl.tar.gz";
+            hash = {
+              x86_64 = "sha256-O+VVbd4pgyjmcNtPQIhhjo4aVmastnuhxPSMfI/8tr8=";
+              aarch64 = "sha256-VP879SP3mLQgRga9Q8ox3M7CHt36Szan2gx8qo6zbF8=";
+            }.${arch};
+          };
+          tyBin = pkgs.runCommand "ty-${tyVersion}" { } ''
+            mkdir -p $out/bin
+            tar xzf ${tyStatic} --strip-components=1 -C $out/bin
+            chmod 755 $out/bin/ty
+          '';
           tesshWrap = bin: ''
             wrapProgram ${bin} \
               --suffix PATH : ${pkgs.uv}/bin \
+              --suffix PATH : ${tyBin}/bin \
               --suffix PATH : ${nixCnfTools}
           '';
           tessh = pkgs.rustPlatform.buildRustPackage {
@@ -467,7 +483,7 @@
               };
               # One payload per C library: that tessh (stripped), the CPython
               # it runs with (stripped by python-build-standalone; its tests,
-              # IDLE, Tk, pip and its python program left out), uv, and for musl the loader and
+              # IDLE, Tk, pip and its python program left out), uv, ty, and for musl the loader and
               # libgcc_s. zstd -19 with a 128 MiB window (--long=27): -22 is
               # 1% smaller (39.5 MB, not 39.8) but takes 114 s, not 49, on
               # every rebuild. Unpacked once, at the first run.
@@ -478,6 +494,8 @@
                 strip --strip-all root/bin/tessh
                 patchelf --set-rpath '$ORIGIN/../lib' root/bin/tessh
                 tar xzf ${uvStatic} --strip-components=1 -C root/bin uv-${arch}-unknown-linux-musl/uv
+                # (ty, for type checking: static, so one for both C libraries.)
+                cp ${tyBin}/bin/ty root/bin/ty
                 echo ${libc} > root/libc
                 tar xzf ${pyBundled libc} -C root
                 echo cpython-${pyVersion}-linux-${arch}-${libc} > root/pyname

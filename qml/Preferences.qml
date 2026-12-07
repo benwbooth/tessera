@@ -692,6 +692,12 @@ Window {
                                 Item { Layout.fillWidth: true }
                             }
                             ToggleRow {
+                                label: "Type-check tessh as you type"
+                                hint: "Problems with the types in tessh code (an int where a str is wanted, a misspelt method) marked as you type, by ty, the type checker that comes with tessh. Only code with type hints is checked closely, so plain commands are left alone. Also in tessh's own editor."
+                                checked: prefs.settings.tessh_type_check === true
+                                onToggled: (on) => prefs.setG("tessh_type_check", on)
+                            }
+                            ToggleRow {
                                 label: "Indent guides"
                                 hint: "A faint line down each level of indentation, brighter for the block the cursor is in, as VS Code draws them."
                                 checked: prefs.settings.editor_indent_guides !== false
