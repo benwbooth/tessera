@@ -558,7 +558,7 @@ impl<'py, 's> Compiler<'py, 's> {
         if !is_ident(root) {
             return false;
         }
-        if self.binding(root, marks).is_some() {
+        if self.binding(root, marks).is_some() || self.lazy_binding(root, marks).is_some() {
             return true;
         }
         for sc in self.scopes.iter().rev().chain(std::iter::once(&self.st.module)) {

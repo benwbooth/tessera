@@ -127,6 +127,8 @@ fn lazy_args_and_with() {
         "with $lk\n  t = ($lk.locked)\n",
         "args = (lib.function_args $g)\n",
         "u = [$args.a $args.b]\n",
+        "def rcp [{fetch}] =\n  src = (fetch \"x\")\n",
+        "v = (rcp fetch=(fn [u] \"got $u\")).src\n",
     ));
     assert_eq!(get::<String>(&ns, "a"), "L-C");
     assert_eq!(get::<i64>(&ns, "b"), 10);
@@ -140,6 +142,7 @@ fn lazy_args_and_with() {
     assert_eq!(repr(&ns, "r"), "[1, 3]");
     assert!(get::<bool>(&ns, "t"));
     assert_eq!(repr(&ns, "u"), "[False, True]");
+    assert_eq!(get::<String>(&ns, "v"), "got x");
 }
 
 /// def f [a] [b], fn [a] [b]: a group at a time, more applied to the value.
