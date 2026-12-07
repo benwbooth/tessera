@@ -1040,7 +1040,7 @@ fn heredoc_escape(l: &str) -> String {
 
 /// The heredocs a line starts, outside quotes: (start, end, fd, strip
 /// tabs, quoted, end word).
-fn heredoc_tokens(line: &str) -> Vec<(usize, usize, String, bool, bool, String)> {
+pub(crate) fn heredoc_tokens(line: &str) -> Vec<(usize, usize, String, bool, bool, String)> {
     let b = line.as_bytes();
     let mut out = vec![];
     let mut quote: Option<u8> = None;

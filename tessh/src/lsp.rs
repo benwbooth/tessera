@@ -170,6 +170,7 @@ impl Server {
                         "hoverProvider": true,
                         "documentSymbolProvider": true,
                         "definitionProvider": true,
+                        "documentFormattingProvider": true,
                     },
                     "serverInfo": {"name": "tessh", "version": env!("CARGO_PKG_VERSION")},
                 });
@@ -206,6 +207,20 @@ impl Server {
                     *g.current.entry(uri.clone()).or_insert(0) += 1;
                 }
                 self.send(json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": []}}));
+            }
+            "textDocument/formatting" => {
+                // (The whole text, laid out, as one edit; none when it's
+                // already laid out or doesn't read.)
+                let id = id?;
+                let text = self.docs.get(&uri).cloned().unwrap_or_default();
+                let edits = match crate::fmt::format(&text) {
+                    Ok(t) if t != text => {
+                        let lines = text.split('\n').count();
+                        json!([{"range": {"start": {"line": 0, "character": 0}, "end": {"line": lines, "character": 0}}, "newText": t}])
+                    }
+                    _ => json!([]),
+                };
+                self.reply(&id, edits);
             }
             "textDocument/completion" | "textDocument/hover" | "textDocument/documentSymbol" | "textDocument/definition" => {
                 let id = id?;

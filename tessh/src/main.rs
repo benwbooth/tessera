@@ -14,6 +14,7 @@ mod compiler;
 mod dap;
 mod deps;
 mod editor;
+mod fmt;
 mod forms;
 mod help;
 mod kernel;
@@ -60,6 +61,9 @@ tessh -s [ARGS…]           run the script on stdin (also: stdin not a terminal
   -l, --login              first: a login shell (the profile's environment, then login.tsh)
   -i                       first: interactive (accepted; the REPL needs a terminal)
   -e                       first: strict mode (set -e): a program failing on a line of its own raises
+tessh --fmt [--check] [FILE…]  lay files out (2-space levels, single spaces, no
+                           trailing whitespace); stdin to stdout without FILE;
+                           --check lists the files it would change
 tessh --check [FILE]       check without running (stdin without FILE); --json for JSON;
                            --types also type-checks it (ty or pyright: --types=ty)
 tessh --py FILE            print the Python it compiles to
@@ -271,6 +275,9 @@ fn run(opts: login::Opts, args: Vec<String>) -> i32 {
         }
         _ => {}
     }
+    if a == "--fmt" {
+        return fmt_cli(&args[1..]);
+    }
     Python::attach(|py| {
         if let Err(e) = runner::init(py) {
             e.print(py);
@@ -429,4 +436,56 @@ fn run(opts: login::Opts, args: Vec<String>) -> i32 {
             }
         }
     })
+}
+
+/// tessh --fmt [--check] [FILE…]: each file laid out in place (stdin to
+/// stdout without one); --check: the files it would change, and exit 1.
+fn fmt_cli(args: &[String]) -> i32 {
+    use std::io::Read;
+    let check = args.iter().any(|a| a == "--check");
+    let files: Vec<&String> = args.iter().filter(|a| *a != "--check").collect();
+    if files.is_empty() {
+        let mut s = String::new();
+        let _ = std::io::stdin().read_to_string(&mut s);
+        return match fmt::format(&s) {
+            Ok(t) if check => i32::from(t != s),
+            Ok(t) => {
+                print!("{t}");
+                0
+            }
+            Err(e) => {
+                eprintln!("tessh: <stdin>:{e}");
+                2
+            }
+        };
+    }
+    let mut code = 0;
+    for f in files {
+        let text = match std::fs::read_to_string(f) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("tessh: {f}: {e}");
+                code = 2;
+                continue;
+            }
+        };
+        match fmt::format(&text) {
+            Ok(t) if t == text => {}
+            Ok(_) if check => {
+                println!("{f}");
+                code = code.max(1);
+            }
+            Ok(t) => {
+                if let Err(e) = std::fs::write(f, t) {
+                    eprintln!("tessh: {f}: {e}");
+                    code = 2;
+                }
+            }
+            Err(e) => {
+                eprintln!("tessh: {f}:{e}");
+                code = 2;
+            }
+        }
+    }
+    code
 }

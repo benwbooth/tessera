@@ -598,6 +598,20 @@ and tessh warns when it isn't met.
   line and column, so Python's tracebacks show the tessh source with carets
   under the right columns, in a script, at the REPL or in a cell.
 
+### Formatting
+
+`tessh --fmt [--check] [FILE…]` (src/fmt.rs) works on lines, as the reader
+does: it keeps track of strings (one-quote ones may span lines too),
+brackets, heredoc bodies and continuations (`\`, and `|`, `&&`, `||` at a
+line's end). A line that starts a statement gets 2 spaces per open level
+(levels found from the indentation, as the reader finds blocks); a line
+inside brackets moves with the line that opened them; a continuation is a
+level in from its statement; a comment line at a level moves with it, any
+other stays where it is. Outside strings, runs of spaces become one, except
+before an end-of-line comment. The result's forms (`show`) must equal the
+original's, or nothing is written. The language server's
+`textDocument/formatting` gives the same text as one edit.
+
 ### Type checking
 
 ty comes with tessh: the static file carries its static build in its bin

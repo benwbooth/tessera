@@ -1577,6 +1577,20 @@ already has it: it never downloads on its own). The editor's
 `initializationOptions` `{"types": "off"}` (or `"ty"`, `"pyright"`), or
 `$TESSH_LSP_TYPES`, chooses.
 
+## Formatting
+
+<!-- help: fmt format formatting formatter layout indent style -->
+
+`tessh --fmt file.tsh` lays a file out: 2 spaces a level, one space between
+words, a pipe's next line a level in, no whitespace at line ends, at most two
+blank lines in a row (one in a block). It leaves alone what could change what
+the code says: strings, heredocs, comments (and the room before one at a
+line's end, so lined-up comments stay lined up), and whether an `=` is
+spaced or glued. The file is read again afterwards and must say the same
+thing, or it's left as it is. `--check` lists the files it would change
+(exit 1), for CI; without a file it formats standard input to standard
+output. `tessh --lsp` formats too (an editor's Format Document).
+
 ## Sets
 
 <!-- help: sets set attrs attrset lazy rec inherit nix fix overlay overlays extends call_package callPackage load import lib -->
