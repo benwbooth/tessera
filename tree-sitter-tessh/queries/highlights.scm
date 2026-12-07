@@ -22,7 +22,7 @@
 
 ; Keywords: special forms and word operators.
 ((bareword) @keyword
-  (#match? @keyword "^(def|class|if|elif|else|then|while|for|in|try|except|except\\*|finally|with|as|match|case|return|yield|await|async|raise|assert|del|pass|break|continue|global|nonlocal|import|from|do|fn|lambda|quote|quasi|defmacro|defop|and|or|not|is)$"))
+  (#match? @keyword "^(def|class|if|elif|else|then|while|for|in|try|except|except\\*|finally|with|as|match|case|return|yield|await|async|raise|assert|del|pass|break|continue|global|nonlocal|import|from|do|fn|lambda|quote|quasi|defmacro|defop|recur|loop|rec|inherit|and|or|not|is)$"))
 
 ((bareword) @constant.builtin
   (#match? @constant.builtin "^(True|False|None)$"))

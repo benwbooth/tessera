@@ -237,7 +237,7 @@ out-7.log file_7
 A call is the function then its arguments, spaced: `f a b c`.
 
 ```tessh
-def add a b
+def add [a b]
   $a + $b
 print (add 1 2)
 print (max 3 9 4)
@@ -449,10 +449,10 @@ tightest, 6 is the custom level), its associativity (`left`, `right` or
 `none`) and its function.
 
 ```tessh
-def concat a b
+def concat [a b]
   $a + $b
 defop <> 6 left concat
-def power a b
+def power [a b]
   $a ** $b
 defop ^^ 12 right power
 print ([1] <> [2] <> [3]) (2 ^^ 3 ^^ 2)
@@ -539,7 +539,7 @@ script rather than running whatever has that name. `\name` or a path
 as before. `set +o explicit` turns it off.
 
 ```tessh
-def echo *words
+def echo [*words]
   print python echo
 echo x
 \echo program echo
@@ -556,7 +556,7 @@ included, with `@command`.
 
 ```tessh
 @command
-def shout *words
+def shout [*words]
   print (str.upper (' '.join $words))
 shout hello *.nothing-matches
 ```
@@ -686,7 +686,7 @@ A function first in a pipe sends what it prints down it, then what it gives
 back, if anything, as `<(f)` does; `do` puts a block there (see Do).
 
 ```tessh
-def numbers
+def numbers []
   print 1
   print 2
 numbers | tac
@@ -846,7 +846,7 @@ reads what's written to. With a value in them
 ```tessh
 diff <(printf "a\nb\n") <(printf "a\nc\n")
 echo split | tee >(tr a-z A-Z) >/dev/null
-def numbers
+def numbers []
   print 1
   print 2
 paste <(numbers) <(printf "a\nb\n")
@@ -1135,7 +1135,7 @@ list they're kept in, in order; take one out with `prompt_hooks.remove $f`.
 
 ```tessh
 @before_prompt
-def remember_folder
+def remember_folder []
   $env.LAST_FOLDER = (str (pwd))
 print ($prompt_hooks[-1].__name__)
 ```
@@ -1211,13 +1211,14 @@ total 6
 ```
 
 ## Functions
-<!-- help: functions function def return lambda fn parameters defaults args kwargs implicit async await asyncio top-level-await event-loop -->
+<!-- help: functions function def return lambda fn recur loop trampoline tail-call curry curried parameters defaults args kwargs implicit async await asyncio top-level-await event-loop -->
 
-`def name params…` with an indented body. The value of the last form is
+`def name [params…]` with an indented body. The parameters go in brackets,
+as `fn`'s do (`def main []` takes none). The value of the last form is
 returned.
 
 ```tessh
-def greet who greeting=hi *more punct="!" **extra
+def greet [who greeting=hi *more punct="!" **extra]
   "$greeting, $who$punct" + (str $more) + (str $extra)
 print (greet Ben)
 print (greet Ben hello x y punct=? z=1)
@@ -1231,8 +1232,8 @@ hello, Ben?('x', 'y'){'z': 1}
 A one-line `def` puts the body after `=`. `return` leaves early.
 
 ```tessh
-def sq x = $x * $x
-def first_even xs
+def sq [x] = $x * $x
+def first_even [xs]
   for x in $xs
     if $x % 2 == 0
       return $x
@@ -1259,14 +1260,73 @@ print ($pick 1)
 yes
 ```
 
+Several bracket groups make a curried function: it takes its arguments a
+group at a time, so `add 1` is a function waiting for `b`. Given more than a
+group, it goes on to the next (`add 2 3`), and the value is called with
+any left over. `curry f` does the same for a Python function.
+
+```tessh
+def add [a] [b] = $a + $b
+inc = (add 1)
+print ($inc 41) (add 2 3) (list (map (add 10) [1 2]))
+def twice [f] [x] = $f ($f $x)
+print (twice (add 3) 1) ((curry $max 2) 4 9)
+```
+
+```output
+42 5 [11 12]
+7 9
+```
+
+A curried function's parameters are plain names (no defaults, `*rest` or
+`**kw`), and its arguments go in order, without `name=`. `fn [a] [b] …`
+is curried too.
+
+A def that calls itself as its last step (its value, or `return f …`) runs
+as a loop: no stack grows, so it can go round a million times. `recur args`
+says so outright, and is an error anywhere it couldn't be a loop. `loop
+[name=value …]` with a block is a loop of its own that `recur` goes back
+to, as in Clojure. Functions that call each other last return a `fn []`
+of the call instead, and `trampoline` runs them.
+
+```tessh
+def count [n acc]
+  if $n == 0
+    $acc
+  else
+    count ($n - 1) ($acc + 1)
+print (count 100000 0)
+x = loop [i=0 total=0]
+  if $i == 5
+    $total
+  else
+    recur ($i + 1) ($total + $i)
+print $x
+def even [n] = if $n == 0 then True else (fn [] (odd ($n - 1)))
+def odd [n] = if $n == 0 then False else (fn [] (even ($n - 1)))
+print (trampoline $even 10001)
+```
+
+```output
+100000
+10
+False
+```
+
+A call inside a `try`, `with` or loop isn't a last step, nor is one of a
+def with a decorator, a `*rest` or `**kw` parameter, or a `fn`, `def`,
+`yield` or generator inside it: those stay calls (`recur` there is an
+error). Every parameter gets a value in a loop's call: one left to its
+default stays a call.
+
 Decorators go on the lines before. `yield` makes a generator.
 
 ```tessh
 import functools
 @functools.cache
-def fib n
+def fib [n]
   if $n < 2 then $n else (fib ($n - 1)) + (fib ($n - 2))
-def count_up n
+def count_up [n]
   for i in (range $n)
     yield $i
 print (fib 50) (list (count_up 3))
@@ -1280,13 +1340,13 @@ print (fib 50) (list (count_up 3))
 
 ```tessh
 total = 0
-def bump
+def bump []
   global total
   total += 1
 bump ; bump
-def counter
+def counter []
   n = 0
-  def inc
+  def inc []
     nonlocal n
     n += 1
     $n
@@ -1307,11 +1367,11 @@ in a notebook cell, as in IPython. There's no need for `asyncio.run`.
 
 ```tessh
 import asyncio
-async def twice x
+async def twice [x]
   await (asyncio.sleep 0)
   $x * 2
 print (await (twice 21))
-async def count n
+async def count [n]
   for i in (range $n)
     yield $i
 print [$i async for i in (count 3)]
@@ -1337,7 +1397,7 @@ programs alongside other tasks.
 `if` is an expression: its value is the branch's.
 
 ```tessh
-def sign n
+def sign [n]
   if $n < 0
     'neg'
   elif $n == 0
@@ -1482,17 +1542,103 @@ it's read (`$x`, `$xs`). Python's `[x * 2 for x in xs]` is an error saying
 so: a bare `x` or `xs` would be the text, and the same goes for a `for`
 loop's body.
 
+## Sets
+
+<!-- help: sets set attrs attrset lazy rec inherit nix fix overlay overlays extends call_package callPackage load import lib -->
+
+Nix's attribute sets, lazy as Nix's are. A name followed by `=` and lines of
+`name = value` under it is a set. No value is worked out until it's read
+(`$s.name`, or `$s["name"]`), and then it's kept, so a value that would fail
+is fine as long as nothing reads it. `rec` lets the values use each other's
+names. `inherit a b` takes names from around it, `inherit $from a b` from
+another set, and `a.b = …` lines build sets inside the set.
+
+```tessh
+version = "2.12"
+hello = rec
+  pname = hello
+  inherit version
+  name = "$pname-$version"
+  meta.description = "Says hello"
+  meta.license = gpl3
+  broken = (1 / 0)
+print $hello.name $hello.meta.license
+```
+
+```output
+hello-2.12 gpl3
+```
+
+On one line it's `{name=value …}`, or `rec {…}`. Lines of `name = value`
+under a call are one set argument, as Nix's `mkDerivation { … }`, and a
+`def … =` (or `fn … =`) with them under it gives a set. `$a | $b` is Nix's
+`a // b`: b's names win, and nothing is worked out. `"name" in $s` is Nix's
+`s ? name`, and `($s.a.b)? || default` its `s.a.b or default`.
+
+```tessh
+def describe [pkg] = "$pkg.pname: $pkg.meta.description"
+d = describe
+  pname = hello
+  meta.description = "Says hello"
+print $d
+point = {x=1 y=(2 + 3)}
+moved = $point | {x=10}
+print $moved.x $moved.y ("z" in $moved)
+```
+
+```output
+hello: Says hello
+10 5 False
+```
+
+A parameter in braces takes those names by keyword, as Nix's
+`{ lib, stdenv, ... }:` does (`...` takes any others). `call_package $pkgs f`
+calls f with what it asks for from a set, as Nix's callPackage. `fix f`
+gives f the set it makes, lazily; an overlay is a def of `[final] [prev]`,
+and `lib.apply_overlays base overlay…` lays them on. `load path` is Nix's
+`import`: a .tsh file's `default`, or its names as a set.
+
+```tessh
+def base [self] =
+  greeting = hi
+  message = "$self.greeting, world"
+def louder [final] [prev] =
+  greeting = HI
+pkgs = (lib.apply_overlays $base $louder)
+print $pkgs.message
+def greet [{message punct="!" ...}] = "$message$punct"
+print (call_package $pkgs $greet)
+```
+
+```output
+HI, world
+HI, world!
+```
+
+`lib` has the rest of Nix's builtins and lib that Python doesn't already:
+`attr_names`, `attr_values`, `map_attrs`, `filter_attrs`, `list_to_attrs`,
+`gen_attrs`, `remove_attrs`, `intersect_attrs`, `cat_attrs`,
+`zip_attrs_with`, `recursive_update`, `attr_by_path`, `has_attr_by_path`,
+`set_attr_by_path`, `optional_attrs`, `optional`, `optionals`,
+`generic_closure`, `compare_versions`, `split_version`, `parse_drv_name`,
+`concat_strings_sep`, `concat_map_strings`, `replace_strings`, `trace`,
+`seq`, `deep_seq`, `try_eval`, `to_json`, `from_json`, `hash_string`,
+`function_args`, `extends`, `compose_extensions`. A value that needs itself
+raises `InfiniteRecursion`, as Nix's "infinite recursion encountered".
+Nix's `with` has no place here (tessh's `with` is Python's): `inherit` the
+names instead.
+
 ## Classes
 <!-- help: classes class self methods inheritance dataclass -->
 
 ```tessh
 class Animal
-  def __init__ self name
+  def __init__ [self name]
     $self.name = $name
-  def speak self = "$self.name makes a sound"
+  def speak [self] = "$self.name makes a sound"
 
 class Dog Animal
-  def speak self = "$self.name barks"
+  def speak [self] = "$self.name barks"
 
 for a in [(Animal cat) (Dog rex)]
   print ($a.speak)
@@ -1518,7 +1664,7 @@ print (Point 1 2) (Point y=5)
 
 class Registry type
   names = []
-  def __new__ mcs name bases ns
+  def __new__ [mcs name bases ns]
     $mcs.names.append $name
     type.__new__ $mcs $name $bases $ns
 class Plugin metaclass=Registry
@@ -1630,7 +1776,7 @@ cleanup
 `raise`, `raise … from …` and `assert`:
 
 ```tessh
-def check n
+def check [n]
   assert ($n > 0) "n must be positive"
   $n
 try
@@ -1767,7 +1913,7 @@ AB
 Barewords in a pattern match strings, `$name` captures, `_` is anything.
 
 ```tessh
-def route cmd
+def route [cmd]
   match $cmd
     case [go $dir]
       "going $dir"
@@ -1800,7 +1946,7 @@ class Pt
 class Color enum.Enum
   RED = 1
   BLUE = 2
-def what v
+def what [v]
   match $v
     case (Pt 0 0)
       'origin'
@@ -1909,11 +2055,11 @@ status 3
 `del`, `global`, `nonlocal`, `raise` and `assert` are forms like any other.
 
 ```tessh
-def gen
+def gen []
   yield 1
   yield from [2 3]
 print (list (gen))
-def nothing
+def nothing []
   pass
 print (nothing)
 ```
@@ -2240,7 +2386,7 @@ a module, and a folder with an `__init__.tsh` a package. The folder you're
 in is on the path, and a script's own folder comes first.
 
 ```tessh
-echo 'def hello who = "hello, $who"' > greeting.tsh
+echo 'def hello [who] = "hello, $who"' > greeting.tsh
 echo 'answer = 42' >> greeting.tsh
 import greeting
 print (greeting.hello Ann) $greeting.answer
@@ -2258,7 +2404,7 @@ Python code that tessh runs imports tessh modules the same way.
 ```tessh
 echo 'import greeting2' > helper.py
 echo 'VALUE = greeting2.hello("python")' >> helper.py
-echo 'def hello who = "hi from tessh, $who"' > greeting2.tsh
+echo 'def hello [who] = "hi from tessh, $who"' > greeting2.tsh
 import helper
 print $helper.VALUE
 ```
@@ -2279,7 +2425,7 @@ takes only those macros.
 ```tessh no-check
 py """
 open("loud.tsh", "w").write('''
-defmacro loudly *body
+defmacro loudly [*body]
   quasi
     print "--"
     ~@body
@@ -2375,7 +2521,7 @@ A macro runs while the code compiles: it takes forms and returns forms.
 `~@xs` splices a list of them and `$~x` makes a variable from a name.
 
 ```tessh
-defmacro unless cond:expr *body
+defmacro unless [cond:expr *body]
   quasi
     if (not ~cond)
       ~@body
@@ -2397,7 +2543,7 @@ Macros are **hygienic**. Names a macro binds never clash with yours, and
 names it uses mean what they meant where it was defined.
 
 ```tessh
-defmacro swap a b
+defmacro swap [a b]
   quasi
     tmp = $~a
     ~a = $~b
@@ -2415,7 +2561,7 @@ print $tmp $other
 `capture name` breaks hygiene on purpose, for anaphoric macros.
 
 ```tessh
-defmacro aif cond:expr *body
+defmacro aif [cond:expr *body]
   it = capture "it"
   quasi
     ~it = ~cond
@@ -2433,9 +2579,9 @@ got 3
 the macro runs. Numbers, strings and lists a macro returns become literals.
 
 ```tessh
-defmacro twice x
+defmacro twice [x]
   :(~x + ~x)
-defmacro answer
+defmacro answer []
   quasi
     ~(6 * 7)
 print (twice 21) (answer)
@@ -2467,7 +2613,7 @@ Group 4 print Var 1
 A macro can look at its forms and build code from them.
 
 ```tessh
-defmacro show_args *args
+defmacro show_args [*args]
   names = [(str $a) for a in $args]
   quasi
     print ~names
@@ -2482,7 +2628,7 @@ show_args a $b (1 + 2)
 name (hygiene makes it rarely needed).
 
 ```tessh
-defmacro inc v
+defmacro inc [v]
   quasi
     ~v = $~v + 1
 print (str (macroexpand (quote (inc n))))
@@ -2500,10 +2646,10 @@ macro makes for *your* code to use goes through `capture`; `sym "name"` makes
 a hygienic one and `var s` makes `$s`. Strings and numbers become literals.
 
 ```tessh
-defmacro getter name
+defmacro getter [name]
   key = $name.name
   quasi
-    def ~(capture "get_$key") obj
+    def ~(capture "get_$key") [obj]
       $obj[~key]
 getter color
 print (get_color {color: teal})

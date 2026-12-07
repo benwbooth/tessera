@@ -32,7 +32,7 @@ In tessh there is one set of names: a function is a value like any other,
 and assigning the name replaces it. Call the variable something else.
 
 ```tessh
-def do_something arg
+def do_something [arg]
   print "This function does something with \"$arg\"."
 
 what = do_something       # (do_something = do_something would replace
@@ -269,7 +269,7 @@ goes to the screen and not into the value. So the stray line prints
 first, and the sum is a number.
 
 ```tessh
-def add2 a b
+def add2 [a b]
   print "Whatever ... "   # Prints; doesn't become part of the result.
   $a + $b
 
@@ -392,13 +392,13 @@ script's.
 
 ```tessh
 x = 1
-def bump
+def bump []
   x = $x + 1          # The x read here is already the local one.
 try
   bump
 except UnboundLocalError as e
   print $e
-def bump2
+def bump2 []
   global x
   x = $x + 1
 bump2
@@ -534,7 +534,7 @@ a = aaa         # Starting all over again.
 b = bbb
 c = ccc
 
-def inside text
+def inside [text]
   [a b c] = ($text.split)
   print "Inside function: " ; print "a = $a" ; print "b = $b" ; print "c = $c"
 

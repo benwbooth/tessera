@@ -229,7 +229,7 @@ debecho $Whatever   # (Will not echo.)
 ```tessh
 ### debecho (debug-echo), by Stefano Falsetto ###
 ### Will echo passed parameters only if DEBUG is set to a value. ###
-def debecho *words
+def debecho [*words]
   if $DEBUG
     print *$words >&2      # to stderr
 
@@ -308,12 +308,12 @@ lines as written, not expanded as bash's `-x` does.)
 ```tessh
 import sys linecache
 
-def xtrace frame event arg     # Called by Python as each line runs.
+def xtrace [frame event arg]   # Called by Python as each line runs.
   if $event == "line" and $frame.f_code.co_filename == $__file__
     print "+" (.strip (linecache.getline $__file__ $frame.f_lineno))
   $xtrace
 
-def set_x                      # Trace from here on, in this script.
+def set_x []                   # Trace from here on, in this script.
   sys.settrace $xtrace
   (sys._getframe 1).f_trace = $xtrace
 
@@ -405,7 +405,7 @@ line.
 import inspect
 
 #######################################################################
-def assert_ condition          #  If condition false,
+def assert_ [condition]        #  If condition false,
                                #+ exit from script
                                #+ with appropriate error message.
   E_ASSERT_FAILED = 99
@@ -527,7 +527,7 @@ registered.
 # Hunting variables with an exit handler.
 import atexit
 
-def listing
+def listing []
   print Variable Listing --- a = $a b = $b
 atexit.register $listing
 #  The function doesn't run until the script exits.
@@ -800,7 +800,7 @@ interval = 0.2           # (1 in the original)
 long_interval = 2        # (10 in the original)
 stop = (threading.Event)
 
-def progress_bar
+def progress_bar []
   if $stop.wait ($interval * 2)
     return
   while not ($stop.wait $interval)
@@ -887,7 +887,7 @@ two statements.
 #!/usr/bin/env tessh
 import sys
 
-def vartrace frame event arg
+def vartrace [frame event arg]
   if $event == "line" and $frame.f_code.co_filename == $__file__
     print "VARIABLE-TRACE> \$variable = \"$((globals).get 'variable' '')\""
   $vartrace
@@ -1107,7 +1107,7 @@ LIMIT = int $args[0]              # Total number of processes to start
 PARAMS = $args[1:]                # Passed on to each of them
 NUMPROC = 4                       # Number running at once
 
-def child index *params           # (child.sh in the original)
+def child [index *params]         # (child.sh in the original)
   temp = (random.randrange 5) + 4
   print "Starting $index  Time:$temp" *$params
   sleep ($temp / 10)              # (Tenths of the original's seconds.)

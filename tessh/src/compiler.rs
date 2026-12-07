@@ -140,8 +140,8 @@ const ASSIGN_OPS: &[(&str, &str)] = &[("=", ""), ("+=", "Add"), ("-=", "Sub"), (
 pub const WORD_OPS: &[&str] = &["and", "or", "not", "in", "is"];
 const SPACED_REDIRS: &[&str] = &[">", ">>", "<", "1>", "1>>", "2>", "2>>", "&>", "&>>"];
 pub const CONTINUATIONS: &[&str] = &["elif", "else", "except", "except*", "finally"];
-pub const BLOCK_SPECIALS: &[&str] = &["def", "class", "if", "while", "for", "try", "with", "match", "defmacro", "quasi", "do", "async", "fn", "lambda", "let"];
-pub const OTHER_SPECIALS: &[&str] = &["return", "yield", "await", "raise", "assert", "del", "pass", "break", "continue", "global", "nonlocal", "import", "from", "quote", "defop", "->", "->>", "some->", "some->>", "as->", "doto", "py", "require", "elif", "else", "except", "except*", "finally", "case"];
+pub const BLOCK_SPECIALS: &[&str] = &["def", "class", "if", "while", "for", "try", "with", "match", "defmacro", "quasi", "do", "async", "fn", "lambda", "let", "loop", "rec"];
+pub const OTHER_SPECIALS: &[&str] = &["return", "yield", "await", "raise", "assert", "del", "pass", "break", "continue", "global", "nonlocal", "import", "from", "quote", "defop", "->", "->>", "some->", "some->>", "as->", "doto", "py", "require", "recur", "__tessh_set", "elif", "else", "except", "except*", "finally", "case"];
 
 fn binop(n: &str) -> Option<&'static str> {
     BINOPS.iter().find(|(o, _)| *o == n).map(|(_, a)| *a)
@@ -215,6 +215,26 @@ pub struct Scope {
     /// The loops being compiled, innermost last: true when a break N or
     /// continue N in it needs it to pass the break on.
     loops: Vec<bool>,
+    /// A def's tail calls to itself (or recur): its name and parameters.
+    tail: Option<TailFn>,
+    /// Inside a try or with: no tail calls there (the call would outlive
+    /// its block).
+    tail_block: u32,
+}
+
+/// A def whose tail calls to itself become a loop: the body runs in a
+/// `while True`, and a tail call sets the parameters and continues.
+#[derive(Clone)]
+struct TailFn {
+    name: String,
+    marks: Vec<u32>,
+    py: String,
+    /// (tessh name, Python name), in order.
+    params: Vec<(String, String)>,
+    /// Self calls in tail position too, not only recur: no decorator,
+    /// closure, yield or async that the loop would change.
+    auto: bool,
+    used: bool,
 }
 
 impl Scope {
@@ -260,6 +280,10 @@ pub struct Compiler<'py, 's> {
     scopes: Vec<Scope>,
     depth: u32,
     py_builtins: HashSet<String>,
+    /// The rec sets being compiled, innermost last: (scopes open when it
+    /// began, its names, the Python name of the set). `$name` in one is
+    /// the set's value of that name, unless a scope since binds it.
+    lazy: Vec<(usize, HashSet<String>, String)>,
 }
 
 fn split<'a>(items: &'a [Form], pred: impl Fn(&Form) -> bool) -> Vec<&'a [Form]> {
@@ -325,7 +349,7 @@ type Unit = (Form, Vec<Form>, Vec<Form>);
 impl<'py, 's> Compiler<'py, 's> {
     pub fn new(py: Python<'py>, ns: Option<Bound<'py, PyDict>>, st: &'s mut State) -> PyResult<Self> {
         let builtins: Vec<String> = py.import("builtins")?.dir()?.extract()?;
-        Ok(Compiler { py, ast: py.import("ast")?, ns, st, scopes: vec![], depth: 0, py_builtins: builtins.into_iter().collect() })
+        Ok(Compiler { py, ast: py.import("ast")?, ns, st, scopes: vec![], depth: 0, py_builtins: builtins.into_iter().collect(), lazy: vec![] })
     }
 
     // ---- AST nodes ------------------------------------------------------------
@@ -561,7 +585,7 @@ impl<'py, 's> Compiler<'py, 's> {
                     return err(format!("coproc: {cname}: not a valid name"), Some(&items[0]));
                 }
                 let body = "__tessh_coproc_body__";
-                let def = Form::line(vec![Form::sym_at("def", &[], pos.clone()), Form::sym_at(body, &[], pos.clone())], children.to_vec(), pos.clone());
+                let def = Form::line(vec![Form::sym_at("def", &[], pos.clone()), Form::sym_at(body, &[], pos.clone()), Form::group('[', vec![], pos.clone())], children.to_vec(), pos.clone());
                 let call = Form::line(
                     vec![
                         Form::sym_at("__tessh__.coproc_block", &[], pos.clone()),
@@ -627,7 +651,7 @@ impl<'py, 's> Compiler<'py, 's> {
             return Ok(Res::s(stmts, self.cnone()?));
         }
         let f = self.tmp("block");
-        let def = Form::line(vec![Form::sym_at("def", &[], pos), Form::sym_at(&f, &[], pos)], children.to_vec(), pos);
+        let def = Form::line(vec![Form::sym_at("def", &[], pos), Form::sym_at(&f, &[], pos), Form::group('[', vec![], pos)], children.to_vec(), pos);
         let r1 = self.compile_line(&def, Ctx::Stmt)?;
         let mut stmts = self.as_stmts(r1)?;
         let mut line = if n == "subshell" {
@@ -671,7 +695,29 @@ impl<'py, 's> Compiler<'py, 's> {
         }) && (items.len() > 1 || name != "eval")
     }
 
+    /// A rec set's name: the set's Python name, if `name` here means it.
+    fn lazy_binding(&self, name: &str, marks: &[u32]) -> Option<&str> {
+        if !marks.is_empty() {
+            return None;
+        }
+        let key = (name.to_string(), vec![]);
+        for (depth, names, var) in self.lazy.iter().rev() {
+            if !names.contains(name) {
+                continue;
+            }
+            if self.scopes.iter().skip(*depth).any(|sc| sc.names.contains_key(&key)) {
+                return None;
+            }
+            return Some(var);
+        }
+        None
+    }
+
     fn resolve(&self, name: &str, marks: &[u32], f: &Form) -> R<Obj<'py>> {
+        if let Some(var) = self.lazy_binding(name, marks) {
+            let e = self.rcall("attr_of", vec![self.name(var, false)?, self.c(name)?])?;
+            return Ok(self.at(e, f));
+        }
         if let Some(p) = self.binding(name, marks) {
             return Ok(self.at(self.name(&p, false)?, f));
         }
@@ -945,6 +991,12 @@ impl<'py, 's> Compiler<'py, 's> {
                 return self.compile_body(children, ctx);
             }
             return Ok(Res::e(self.cnone()?));
+        }
+        // (A def calling itself as its last step: a loop, not a call.)
+        if ctx == Ctx::Tail && conts.is_empty() && decos.is_empty() {
+            if let Some(r) = self.tail_call(items, children, false)? {
+                return Ok(r);
+            }
         }
         // (time with a block under it: the block timed, as bash's
         // `time { …; }`. coproc [NAME] with a block: the block run as the
@@ -2107,10 +2159,19 @@ impl<'py, 's> Compiler<'py, 's> {
     fn compile_call_args(&mut self, items: &[Form], children: &[Form]) -> R<(Vec<Obj<'py>>, Vec<Obj<'py>>, Vec<Obj<'py>>, Vec<(String, Obj<'py>)>)> {
         let mut rs = vec![];
         let mut slots: Vec<(&'static str, String)> = vec![];
+        // (Lines of name = value under a call: one set argument, as Nix's
+        // mkDerivation { … }; `rec` last on the line makes it rec.)
+        let set_arg = all_bindings(children);
+        let rec = set_arg && items.last().is_some_and(|x| x.is_sym("rec"));
+        let items = if rec { &items[..items.len() - 1] } else { items };
         for x in items {
             self.call_arg(x, &mut rs, &mut slots)?;
         }
-        for c in children {
+        if set_arg {
+            rs.push(self.lazy_set(children, rec, &children[0])?);
+            slots.push(("arg", String::new()));
+        }
+        for c in children.iter().filter(|_| !set_arg) {
             let (ci, cc) = line_parts(c);
             if ci.len() == 1 && cc.is_empty() {
                 self.call_arg(&ci[0], &mut rs, &mut slots)?;
@@ -2262,7 +2323,8 @@ impl<'py, 's> Compiler<'py, 's> {
             return err("$~ outside a quasi template", Some(v));
         }
         let name = s.sym_name().unwrap_or("");
-        if self.is_known(s) || !s.marks().is_empty() || self.ns_get(name).is_some() {
+        let first = name.split('.').next().unwrap_or("");
+        if self.is_known(s) || !s.marks().is_empty() || self.ns_get(name).is_some() || self.lazy_binding(first, &[]).is_some() {
             let e = self.name_load(s)?;
             return Ok(self.at(e, v));
         }
@@ -2535,6 +2597,11 @@ impl<'py, 's> Compiler<'py, 's> {
     fn compile_brace(&mut self, items: &[Form], g: &Form) -> R<Res<'py>> {
         if items.is_empty() {
             return Ok(Res::e(self.n("Dict", vec![("keys", self.list(vec![])?), ("values", self.list(vec![])?)])?));
+        }
+        // ({a=1 b=2}: a set, lazy, as Nix's { a = 1; b = 2; }.)
+        if items.iter().all(|x| matches!(x.kind, Kind::KwArg { .. })) {
+            let lines: Vec<Form> = items.iter().map(|x| Form::line(vec![x.clone()], vec![], x.pos)).collect();
+            return self.lazy_set(&lines, false, g);
         }
         if top_for(items) > 0 {
             let (elt, gens) = self.comprehension(items, g, true)?;
@@ -2915,6 +2982,9 @@ impl<'py, 's> Compiler<'py, 's> {
         }
         let value = if !conts.is_empty() {
             self.compile_items(rhs, children, Ctx::Value, conts, &[])?
+        } else if rhs.is_empty() && all_bindings(children) {
+            // (name = then lines of name = value: a set, lazy, as Nix's.)
+            self.lazy_set(children, false, op)?
         } else if rhs.is_empty() {
             self.compile_body(children, Ctx::Value)?
         } else {
@@ -2963,6 +3033,17 @@ impl<'py, 's> Compiler<'py, 's> {
             "pass" => Ok(Res::s(vec![self.pass()?], self.cnone()?)),
             "break" | "continue" => self.sf_break(n, items),
             "return" => {
+                // (return f x, f being this def: a loop too; return recur x.)
+                if items.len() > 1 {
+                    let explicit = items[1].is_sym("recur");
+                    if let Some(r) = self.tail_call(&items[1..], children, explicit)? {
+                        let mut stmts = r.stmts;
+                        if r.expr.is_some() {
+                            stmts.push(self.at(self.n("Return", vec![("value", self.val(r.expr)?)])?, head));
+                        }
+                        return Ok(Res::s(stmts, self.cnone()?));
+                    }
+                }
                 let v = if items.len() > 1 { Some(self.compile_expr(&items[1..], Ctx::Value, children)?) } else if !children.is_empty() { Some(self.compile_body(children, Ctx::Value)?) } else { None };
                 let (mut stmts, val) = match v {
                     Some(r) => (r.stmts, r.expr.unwrap_or_else(|| self.none())),
@@ -3024,14 +3105,23 @@ impl<'py, 's> Compiler<'py, 's> {
             "if" => self.sf_if(items, children, ctx, conts),
             "while" => self.sf_while(items, children, conts),
             "for" => self.sf_for(items, children, conts, false),
-            "with" => self.sf_with(items, children, ctx, false),
-            "try" => self.sf_try(items, children, ctx, conts),
+            "with" | "try" => {
+                self.scope().tail_block += 1;
+                let r = if n == "with" { self.sf_with(items, children, ctx, false) } else { self.sf_try(items, children, ctx, conts) };
+                self.scope().tail_block -= 1;
+                r
+            }
             "async" => {
                 let next = items.get(1).and_then(|x| x.sym_name()).unwrap_or("");
                 match next {
                     "def" => self.sf_def(&items[1..], children, decos, true),
                     "for" => self.sf_for(&items[1..], children, conts, true),
-                    "with" => self.sf_with(&items[1..], children, ctx, true),
+                    "with" => {
+                        self.scope().tail_block += 1;
+                        let r = self.sf_with(&items[1..], children, ctx, true);
+                        self.scope().tail_block -= 1;
+                        r
+                    }
                     _ => err("async def, async for or async with", Some(head)),
                 }
             }
@@ -3063,6 +3153,25 @@ impl<'py, 's> Compiler<'py, 's> {
             }
             "defmacro" => self.sf_defmacro(items, children),
             "defop" => self.sf_defop(items),
+            "loop" => self.sf_loop(items, children),
+            "__tessh_set" => self.lazy_set(children, false, head),
+            "rec" => match items.get(1).map(|x| &x.kind) {
+                Some(Kind::Group { open: '{', items: kv }) if items.len() == 2 && children.is_empty() && kv.iter().all(|x| matches!(x.kind, Kind::KwArg { .. })) => {
+                    let lines: Vec<Form> = kv.iter().map(|x| Form::line(vec![x.clone()], vec![], x.pos)).collect();
+                    self.lazy_set(&lines, true, head)
+                }
+                None if all_bindings(children) => self.lazy_set(children, true, head),
+                _ => err("rec {a=1 b=$a}, or rec with lines of name = value under it", Some(head)),
+            },
+            "recur" => {
+                if ctx != Ctx::Tail {
+                    return err("recur goes last in its def, where the def's value comes from (and not in a loop, try or with)", Some(head));
+                }
+                match self.tail_call(items, children, true)? {
+                    Some(r) => Ok(r),
+                    None => err("recur", Some(head)),
+                }
+            }
             "->" | "->>" | "some->" | "some->>" | "as->" | "doto" => self.sf_thread(n, items, children, ctx),
             "py" => self.sf_py(items),
             "let" => self.sf_let(items, children, ctx),
@@ -3610,6 +3719,29 @@ impl<'py, 's> Compiler<'py, 's> {
                     out.push((if *n == 1 { "vararg" } else { "kwarg" }, Some((**s).clone()), None, None));
                 }
                 Kind::Var(s) => out.push((if star { "kwonly" } else { "pos" }, Some((**s).clone()), None, None)),
+                // ({lib stdenv flags=[] ...}: Nix's set pattern, the names taken
+                // by keyword; ... takes any others.)
+                Kind::Group { open: '{', items: kv } => {
+                    if !star {
+                        star = true;
+                        out.push(("star", None, None, None));
+                    }
+                    for k in kv {
+                        match &k.kind {
+                            Kind::Sym { name, marks } if name == "..." => out.push(("kwarg", Some(Form::sym_at("_tessh_more", marks, k.pos)), None, None)),
+                            Kind::Sym { name, .. } if is_ident(name) => out.push(("kwonly", Some(k.clone()), None, None)),
+                            Kind::KwArg { name, value } => {
+                                let d = self.compile_value(value, Ctx::Value)?;
+                                out.push(("kwonly", Some(Form::sym_at(name, &[], k.pos)), Some(d), None));
+                            }
+                            Kind::Splat { value, n: 2 } if matches!(value.kind, Kind::Var(_)) => {
+                                let Kind::Var(s) = &value.kind else { unreachable!() };
+                                out.push(("kwarg", Some((**s).clone()), None, None));
+                            }
+                            _ => return err(format!("'{}' in a {{…}} parameter: names, name=default, **rest or ...", show(k)), Some(k)),
+                        }
+                    }
+                }
                 _ => return err(format!("'{}' isn't a parameter", show(x)), Some(x)),
             }
         }
@@ -3668,11 +3800,15 @@ impl<'py, 's> Compiler<'py, 's> {
         self.prescan(children, &mut sc);
         *self.scope() = sc;
         let r = match inline {
+            // (def f [x] = and a block: the block is its value; lines of
+            // name = value make a set.)
+            Some([]) if all_bindings(children) => self.lazy_set(children, false, &children[0])?,
+            Some([]) if !children.is_empty() => self.compile_body(children, Ctx::Tail)?,
             Some(items) => {
-                if !children.is_empty() {
+                if !children.is_empty() && !(items.len() == 1 && items[0].is_sym("rec")) {
                     return err("a one-line def has no block", children.first());
                 }
-                self.compile_items(items, &[], Ctx::Tail, &[], &[])?
+                self.compile_items(items, children, Ctx::Tail, &[], &[])?
             }
             None => self.compile_body(children, Ctx::Tail)?,
         };
@@ -3697,10 +3833,388 @@ impl<'py, 's> Compiler<'py, 's> {
         self.name_slot(&items)
     }
 
+    /// A tail call of the def being compiled to itself (or `recur args`,
+    /// when explicit): the parameters set to the arguments and `continue`
+    /// (sf_def puts the body in a `while True`). None when it isn't one, or
+    /// the call compiled as usual when it can't be a loop; with explicit,
+    /// an error says why.
+    fn tail_call(&mut self, items: &[Form], children: &[Form], explicit: bool) -> R<Option<Res<'py>>> {
+        let no = |why: &str| -> R<Option<Res<'py>>> { if explicit { err(format!("recur: {why}"), items.first()) } else { Ok(None) } };
+        let Some(t) = self.scopes.last().and_then(|s| s.tail.clone()) else {
+            return no("only in a def's body (a def with plain parameters: no *rest, keyword-only or **kw; not a method)");
+        };
+        if !explicit {
+            if !t.auto {
+                return Ok(None);
+            }
+            match &items[0].kind {
+                Kind::Sym { name, marks } if *name == t.name && *marks == t.marks => {}
+                _ => return Ok(None),
+            }
+            if self.special_head(&items[0]).is_some() {
+                return Ok(None);
+            }
+        }
+        let sc = self.scopes.last().unwrap();
+        if !sc.loops.is_empty() || sc.tail_block > 0 {
+            return no("not in a loop, try or with: it has to be the def's last step");
+        }
+        if !children.is_empty() || items[1..].iter().any(|x| x.op_name().is_some() || matches!(x.kind, Kind::Redir { .. }) || x.sym_name().is_some_and(|n| WORD_OPS.contains(&n))) {
+            return no("its arguments are a call's: recur ($n - 1) ($acc * $n)");
+        }
+        let (mut stmts, args, kws, call) = if items.len() == 1 {
+            (vec![], vec![], vec![], None)
+        } else {
+            let mut call = items.to_vec();
+            call[0] = Form::sym_at(&t.name, &t.marks, items[0].pos);
+            let r = self.compile_expr(&call, Ctx::Value, &[])?;
+            let e = self.val(r.expr.clone())?;
+            let is_self = e.is_instance(&self.ast.getattr("Call")?)? && {
+                let f = e.getattr("func")?;
+                f.is_instance(&self.ast.getattr("Name")?)? && f.getattr("id")?.extract::<String>()? == t.py
+            };
+            if !is_self {
+                return if explicit { err(format!("recur: this doesn't call {}", t.name), items.first()) } else { Ok(Some(r)) };
+            }
+            let args: Vec<Obj<'py>> = e.getattr("args")?.try_iter()?.collect::<Result<_, _>>()?;
+            let kws: Vec<Obj<'py>> = e.getattr("keywords")?.try_iter()?.collect::<Result<_, _>>()?;
+            (r.stmts.clone(), args, kws, Some(r))
+        };
+        // (Not a loop after all: the call as compiled, once.)
+        let fallback = |why: String| -> R<Option<Res<'py>>> {
+            match call {
+                Some(r) if !explicit => Ok(Some(r)),
+                _ => err(format!("recur: {why}"), items.first()),
+            }
+        };
+        let starred = self.ast.getattr("Starred")?;
+        if args.iter().any(|a| a.is_instance(&starred).unwrap_or(true)) {
+            return fallback("no *splat in its arguments".into());
+        }
+        if args.len() > t.params.len() {
+            return fallback(format!("{} takes {} arguments", t.name, t.params.len()));
+        }
+        let mut vals: Vec<Option<Obj<'py>>> = vec![None; t.params.len()];
+        for (i, a) in args.into_iter().enumerate() {
+            vals[i] = Some(a);
+        }
+        for k in kws {
+            let name: Option<String> = k.getattr("arg")?.extract()?;
+            let Some(i) = name.as_ref().and_then(|n| t.params.iter().position(|p| p.0 == *n)) else {
+                return fallback("only its parameters as keywords, no **splat".into());
+            };
+            if vals[i].is_some() {
+                return fallback(format!("{} given twice", t.params[i].0));
+            }
+            vals[i] = Some(k.getattr("value")?);
+        }
+        if let Some(i) = vals.iter().position(|v| v.is_none()) {
+            // (A default left out: the loop would need its value.)
+            return fallback(format!("every parameter needs a value (no {})", t.params[i].0));
+        }
+        let vals: Vec<Obj<'py>> = vals.into_iter().flatten().collect();
+        if vals.len() == 1 {
+            stmts.push(self.at(self.assign(&t.params[0].1, vals[0].clone())?, &items[0]));
+        } else if !vals.is_empty() {
+            let targets: Vec<Obj<'py>> = t.params.iter().map(|p| self.name(&p.1, true)).collect::<Result<_, _>>()?;
+            let node = self.n("Assign", vec![("targets", self.list(vec![self.tuple(targets, true)?])?), ("value", self.tuple(vals, false)?)])?;
+            stmts.push(self.at(node, &items[0]));
+        }
+        stmts.push(self.at(self.n("Continue", vec![])?, &items[0]));
+        if let Some(t) = self.scopes.last_mut().and_then(|s| s.tail.as_mut()) {
+            t.used = true;
+        }
+        Ok(Some(Res::s(stmts, self.cnone()?)))
+    }
+
+    /// Each curried group: plain names, at least one.
+    fn curry_arities(&self, groups: &[Form]) -> R<Vec<i64>> {
+        let mut out = vec![];
+        for g in groups {
+            let Kind::Group { items: ps, .. } = &g.kind else { unreachable!() };
+            if ps.is_empty() {
+                return err("a curried function's groups each take a parameter or more: [a] [b]", Some(g));
+            }
+            for p in ps {
+                let plain = matches!(&p.kind, Kind::Sym { name, .. } if !name.starts_with('*')) || matches!(p.kind, Kind::Var(_));
+                if !plain {
+                    return err(format!("'{}': a curried function's parameters are plain names (no defaults, *rest or **kw)", show(p)), Some(p));
+                }
+            }
+            out.push(ps.len() as i64);
+        }
+        Ok(out)
+    }
+
+    /// The fn for groups[1..] around the body, as a block.
+    fn curried_inner(groups: &[Form], rest: &[Form], children: &[Form], pos: Option<Pos>) -> Form {
+        let fnsym = Form::sym_at("fn", &[], pos);
+        let mut items = vec![fnsym.clone(), groups[groups.len() - 1].clone()];
+        items.extend(rest.iter().cloned());
+        let mut inner = Form::line(items, children.to_vec(), pos);
+        for g in groups[..groups.len() - 1].iter().rev() {
+            inner = Form::line(vec![fnsym.clone(), g.clone()], vec![inner], pos);
+        }
+        inner
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn curried_def(&mut self, nsym: &Form, groups: &[Form], rest: &[Form], children: &[Form], decos: &[Form], is_async: bool, head: &Form) -> R<Res<'py>> {
+        if is_async {
+            return err("an async def isn't curried: give it one [group]", Some(head));
+        }
+        if let Some(x) = rest.iter().find(|x| x.is_op("->")) {
+            return err("a curried def has no -> type", Some(x));
+        }
+        let arities = self.curry_arities(groups)?;
+        // (def f [a] [b] = body: the body inline, in the last fn.)
+        let rest: Vec<Form> = match rest.first() {
+            // (= and a block of bindings, or = rec: kept, for the last fn.)
+            Some(x) if x.is_op("=") && (rest.len() == 1 || (rest.len() == 2 && rest[1].is_sym("rec"))) => rest.to_vec(),
+            Some(x) if x.is_op("=") => rest[1..].to_vec(),
+            Some(x) => return err(format!("'{}' after a curried def's groups: only = value goes there", show(x)), Some(x)),
+            None => vec![],
+        };
+        let pos = head.pos;
+        let inner = Self::curried_inner(&groups[1..], &rest, children, pos);
+        let line = vec![Form::sym_at("def", &[], pos), nsym.clone(), groups[0].clone()];
+        let r = self.sf_def(&line, &[inner], decos, false)?;
+        let mut stmts = self.as_stmts(r)?;
+        let py = self.bind(nsym)?;
+        let ns: Vec<Obj<'py>> = arities.iter().map(|n| self.c(*n)).collect::<Result<_, _>>()?;
+        let wrapped = self.rcall("curried", vec![self.name(&py, false)?, self.list_node(ns)?])?;
+        stmts.push(self.at(self.assign(&py, wrapped)?, head));
+        Ok(Res::s(stmts, self.name(&py, false)?))
+    }
+
+    /// A set from lines of `name = value` (`a.b.c = value`, `"any name" =
+    /// value`, `name=value`, `inherit a b`, `inherit $from a b`): each value
+    /// a Thunk, worked out when it's read. rec: `$name` in its values is
+    /// the set's own. A value that's only lines of name = value is a set
+    /// inside it; `a.b = 1` and `a.c = 2` make one `a`.
+    fn lazy_set(&mut self, lines: &[Form], rec: bool, at: &Form) -> R<Res<'py>> {
+        let mut tree: Vec<(String, SetEntry)> = vec![];
+        self.set_entries(lines, &mut tree)?;
+        let var = if rec { Some(self.tmp("set")) } else { None };
+        let mut stmts = vec![];
+        // (inherit's names are the outer ones, even in a rec set: done first.)
+        let mut vals: Vec<Option<Obj<'py>>> = vec![None; tree.len()];
+        for (i, (_, e)) in tree.iter().enumerate() {
+            if let SetEntry::Inherit(src, name, f) = e {
+                let v = match src {
+                    None => self.compile_value(&Form::new(Kind::Var(Box::new(Form::sym_at(name, &[], f.pos))), f.pos), Ctx::Value)?,
+                    Some(src) => {
+                        let r = self.compile_value(src, Ctx::Value)?;
+                        stmts.extend(r.stmts);
+                        let get = self.rcall("attr_of", vec![self.val(r.expr)?, self.c(name.as_str())?])?;
+                        Res::e(self.rcall("Thunk", vec![self.lambda0(get)?])?)
+                    }
+                };
+                stmts.extend(v.stmts);
+                vals[i] = Some(self.val(v.expr)?);
+            }
+        }
+        if let Some(var) = &var {
+            let names: HashSet<String> = tree.iter().map(|(k, _)| k.clone()).collect();
+            self.lazy.push((self.scopes.len(), names, var.clone()));
+        }
+        let r = (|| -> R<()> {
+            for (i, (_, e)) in tree.iter().enumerate() {
+                let v = match e {
+                    SetEntry::Inherit(..) => continue,
+                    SetEntry::Value(items, children, f) => self.lazy_value(items, children, f)?,
+                    SetEntry::Set(sub, f) => self.lazy_set(sub, false, f)?,
+                };
+                stmts.extend(v.stmts);
+                vals[i] = Some(self.val(v.expr)?);
+            }
+            Ok(())
+        })();
+        if var.is_some() {
+            self.lazy.pop();
+        }
+        r?;
+        let keys: Vec<Obj<'py>> = tree.iter().map(|(k, _)| self.c(k.as_str())).collect::<Result<_, _>>()?;
+        let vals: Vec<Obj<'py>> = vals.into_iter().flatten().collect();
+        match var {
+            None => {
+                let e = self.rcall("attrs", vec![self.list_node(keys)?, self.list_node(vals)?])?;
+                Ok(Res::s(stmts, self.at(e, at)))
+            }
+            Some(var) => {
+                let mut all = vec![self.at(self.assign(&var, self.rcall("AttrSet", vec![])?)?, at)];
+                all.extend(stmts);
+                let fill = self.call(self.attr(self.name(&var, false)?, "_fill", false)?, vec![self.list_node(keys)?, self.list_node(vals)?], vec![])?;
+                Ok(Res::s(all, self.at(fill, at)))
+            }
+        }
+    }
+
+    /// One value of a set: a literal as it is, anything else a Thunk.
+    fn lazy_value(&mut self, items: &[Form], children: &[Form], f: &Form) -> R<Res<'py>> {
+        if items.is_empty() && children.is_empty() {
+            return err("nothing after '='", Some(f));
+        }
+        if children.is_empty() && items.len() == 1 && matches!(items[0].kind, Kind::Num(_) | Kind::Str { .. }) {
+            return self.compile_value(&items[0], Ctx::Value);
+        }
+        // (Compiled as an assignment's right side is, `x = …`, in a function
+        // of its own: a lambda when it's one expression.)
+        self.push("function");
+        let r = (|| -> R<Res<'py>> {
+            if items.is_empty() {
+                self.compile_body(children, Ctx::Value)
+            } else {
+                self.compile_expr(items, Ctx::Value, children)
+            }
+        })();
+        let gen = self.scope().is_gen;
+        self.pop();
+        let r = r?;
+        let args = self.lambda0(self.none())?.getattr("args")?;
+        let func = if r.stmts.is_empty() && !gen {
+            self.n("Lambda", vec![("args", args), ("body", self.val(r.expr)?)])?
+        } else {
+            let mut body = r.stmts;
+            body.push(self.n("Return", vec![("value", self.val(r.expr)?)])?);
+            let t = self.tmp("lazy");
+            let node = self.n("FunctionDef", vec![("name", self.s(&t)), ("args", args), ("body", self.list(body)?), ("decorator_list", self.list(vec![])?), ("returns", self.none()), ("type_params", self.list(vec![])?)])?;
+            let e = self.rcall("Thunk", vec![self.name(&t, false)?])?;
+            return Ok(Res::s(vec![self.at(node, f)], self.at(e, f)));
+        };
+        let e = self.rcall("Thunk", vec![func])?;
+        Ok(Res::s(vec![], self.at(e, f)))
+    }
+
+    fn lambda0(&self, body: Obj<'py>) -> R<Obj<'py>> {
+        let e = || self.list(vec![]);
+        let args = self.n("arguments", vec![("posonlyargs", e()?), ("args", e()?), ("vararg", self.none()), ("kwonlyargs", e()?), ("kw_defaults", e()?), ("kwarg", self.none()), ("defaults", e()?)])?;
+        self.n("Lambda", vec![("args", args), ("body", body)])
+    }
+
+    /// A set's lines, merged by their first name.
+    fn set_entries(&mut self, lines: &[Form], tree: &mut Vec<(String, SetEntry)>) -> R<()> {
+        fn put(tree: &mut Vec<(String, SetEntry)>, path: &[String], e: SetEntry, f: &Form) -> R<()> {
+            let k = &path[0];
+            let at = tree.iter().position(|(n, _)| n == k);
+            if path.len() == 1 {
+                // (A block of bindings for a name: a set, mergeable with a.b = ….)
+                let e = match e {
+                    SetEntry::Value(items, children, f2) if items.is_empty() && all_bindings(&children) => SetEntry::Set(children, f2),
+                    e => e,
+                };
+                match (at, e) {
+                    (None, e) => tree.push((k.clone(), e)),
+                    (Some(i), SetEntry::Set(more, _)) if matches!(tree[i].1, SetEntry::Set(..)) => {
+                        if let SetEntry::Set(lines, _) = &mut tree[i].1 {
+                            lines.extend(more);
+                        }
+                    }
+                    _ => return err(format!("'{k}' is set twice"), Some(f)),
+                }
+                return Ok(());
+            }
+            let rest = path[1..].join(".");
+            let (items, children) = match &e {
+                SetEntry::Value(items, children, _) => (items.clone(), children.clone()),
+                _ => return err("inherit takes plain names", Some(f)),
+            };
+            let mut line = vec![Form::sym_at(&rest, &[], f.pos), Form::new(Kind::Op { name: "=".into(), tick: false }, f.pos)];
+            line.extend(items);
+            let sub = Form::line(line, children, f.pos);
+            match at {
+                None => tree.push((k.clone(), SetEntry::Set(vec![sub], f.clone()))),
+                Some(i) => match &mut tree[i].1 {
+                    SetEntry::Set(lines, _) => lines.push(sub),
+                    _ => return err(format!("'{k}' is set twice"), Some(f)),
+                },
+            }
+            Ok(())
+        }
+        for l in lines {
+            let (items, children) = line_parts(l);
+            if items[0].is_sym("inherit") {
+                let (src, names) = match items.get(1).map(|x| &x.kind) {
+                    Some(Kind::Sym { .. }) | None => (None, &items[1..]),
+                    _ => (Some(items[1].clone()), &items[2..]),
+                };
+                if names.is_empty() {
+                    return err("inherit a b, or inherit $from a b", Some(&items[0]));
+                }
+                for n in names {
+                    let Some(name) = n.sym_name().filter(|n| is_ident(n)) else { return err("inherit takes plain names", Some(n)) };
+                    put(tree, &[name.to_string()], SetEntry::Inherit(src.clone(), name.to_string(), n.clone()), n)?;
+                }
+                continue;
+            }
+            let (key, vitems): (&Form, Vec<Form>) = match &items[0].kind {
+                Kind::KwArg { value, .. } if items.len() == 1 => (&items[0], vec![(**value).clone()]),
+                _ => (&items[0], items[2..].to_vec()),
+            };
+            let path: Vec<String> = match &key.kind {
+                Kind::KwArg { name, .. } => name.split('.').map(str::to_string).collect(),
+                Kind::Sym { name, .. } => name.split('.').map(str::to_string).collect(),
+                Kind::Str { value, .. } => vec![value.clone()],
+                _ => return err(format!("'{}' isn't a name for a set", show(key)), Some(key)),
+            };
+            if path.iter().any(|p| p.is_empty()) {
+                return err(format!("'{}' isn't a name for a set", show(key)), Some(key));
+            }
+            put(tree, &path, SetEntry::Value(vitems, children.to_vec(), l.clone()), l)?;
+        }
+        tree.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(())
+    }
+
+    /// `loop [i=0 acc=1]` with a block, Clojure's: the block runs with those
+    /// names, and `recur` at its end runs it again with new values. Made a
+    /// def of its own, called with the starting values (so `return` in it
+    /// leaves the loop, with that value).
+    fn sf_loop(&mut self, items: &[Form], children: &[Form]) -> R<Res<'py>> {
+        let head = &items[0];
+        let usage = "loop [name=value …] with a block under it; recur (new values) at its end goes round again";
+        let Some(Kind::Group { open: '[', items: binds }) = items.get(1).map(|x| &x.kind) else { return err(usage, Some(head)) };
+        if items.len() > 2 || children.is_empty() {
+            return err(usage, Some(head));
+        }
+        let (mut params, mut vals) = (vec![], vec![]);
+        for b in binds {
+            let Kind::KwArg { name, value } = &b.kind else { return err("loop's bindings are name=value", Some(b)) };
+            params.push(Form::sym_at(name, &[], b.pos));
+            vals.push((**value).clone());
+        }
+        let f = self.tmp("loop");
+        let pos = head.pos;
+        let def = Form::line(vec![Form::sym_at("def", &[], pos), Form::sym_at(&f, &[], pos), Form::group('[', params, pos)], children.to_vec(), pos);
+        let r1 = self.compile_line(&def, Ctx::Stmt)?;
+        let mut stmts = self.as_stmts(r1)?;
+        let mut rs = vec![];
+        for v in &vals {
+            rs.push(self.compile_value(v, Ctx::Value)?);
+        }
+        let (more, es) = self.gather_e(rs)?;
+        stmts.extend(more);
+        let call = self.n("Call", vec![("func", self.name(&f, false)?), ("args", self.list(es)?), ("keywords", self.list(vec![])?)])?;
+        Ok(Res::s(stmts, self.at(call, head)))
+    }
+
     fn sf_def(&mut self, items: &[Form], children: &[Form], decos: &[Form], is_async: bool) -> R<Res<'py>> {
         let head = &items[0];
-        let Some(nsym) = items.get(1).filter(|x| x.sym_name().is_some()) else { return err("def name parameters…", Some(head)) };
-        let mut rest: &[Form] = &items[2..];
+        let Some(nsym) = items.get(1).filter(|x| x.sym_name().is_some()) else { return err("def name [parameters]", Some(head)) };
+        // (The parameters in brackets, as fn's and Clojure's: def greet [who greeting=hi].)
+        let Some(Kind::Group { open: '[', items: pitems }) = items.get(2).map(|x| &x.kind) else {
+            let at = items.get(2).unwrap_or(nsym);
+            let was: Vec<String> = items[2..].iter().take_while(|x| !x.is_op("=") && !x.is_op("->")).map(crate::forms::show).collect();
+            return err(format!("def's parameters go in brackets: def {} [{}]", show(nsym), was.join(" ")), Some(at));
+        };
+        // (Several groups, def add [a] [b]: curried. Each group after the
+        // first is a fn the one before returns, and curried takes the
+        // arguments a group at a time.)
+        let ngroups = items[2..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[', .. })).count();
+        if ngroups > 1 {
+            return self.curried_def(nsym, &items[2..2 + ngroups], &items[2 + ngroups..], children, decos, is_async, head);
+        }
+        let mut rest: &[Form] = &items[3..];
         let mut inline = None;
         if let Some(eq) = rest.iter().position(|x| x.is_op("=")) {
             inline = Some(&rest[eq + 1..]);
@@ -3712,16 +4226,43 @@ impl<'py, 's> Compiler<'py, 's> {
             returns = self.val(r.expr)?;
             rest = &rest[..a];
         }
+        if let Some(x) = rest.first() {
+            return err(format!("'{}' after def's [parameters]: only -> type or = value goes there", show(x)), Some(x));
+        }
         let mut deco_rs = vec![];
         for d in decos {
             deco_rs.push(self.decorator(d)?);
         }
-        let params = self.parse_params(rest)?;
+        let params = self.parse_params(pitems)?;
+        let plain = params.iter().all(|p| p.0 == "pos" || p.0 == "posonly");
+        let pnames: Vec<String> = params.iter().filter_map(|p| p.1.as_ref().and_then(|s| s.sym_name()).map(str::to_string)).collect();
+        let in_class = self.scopes.last().is_some_and(|s| s.kind == "class");
         let py = self.bind(nsym)?;
+        let (fname, fmarks) = match &nsym.kind {
+            Kind::Sym { name, marks } => (name.clone(), marks.clone()),
+            _ => unreachable!(),
+        };
+        let auto = !is_async && decos.is_empty() && !closes_over(children) && !inline.is_some_and(closes_over);
         self.push("function");
         let result = (|| -> R<(Obj<'py>, Vec<Obj<'py>>, Vec<Obj<'py>>)> {
             let (arguments, dstmts) = self.build_arguments(params)?;
-            let body = self.function_body(children, inline)?;
+            if plain && !in_class {
+                let mut pys = vec![];
+                for k in ["posonlyargs", "args"] {
+                    for a in arguments.getattr(k)?.try_iter()? {
+                        pys.push(a?.getattr("arg")?.extract::<String>()?);
+                    }
+                }
+                if pys.len() == pnames.len() {
+                    let params = pnames.iter().cloned().zip(pys).collect();
+                    self.scope().tail = Some(TailFn { name: fname.clone(), marks: fmarks.clone(), py: py.clone(), params, auto, used: false });
+                }
+            }
+            let mut body = self.function_body(children, inline)?;
+            if self.scope().tail.as_ref().is_some_and(|t| t.used) {
+                let w = self.n("While", vec![("test", self.c(true)?), ("body", self.list(body)?), ("orelse", self.list(vec![])?)])?;
+                body = vec![self.at(w, head)];
+            }
             Ok((arguments, dstmts, body))
         })();
         self.pop();
@@ -3776,9 +4317,31 @@ impl<'py, 's> Compiler<'py, 's> {
             let kids: Vec<Form> = children.iter().map(|x| x.clone().map(&mut rename)).collect();
             return self.sf_fn(&new_items, &kids);
         }
+        let ngroups = items[1..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[', .. })).count();
+        if ngroups > 1 {
+            // (fn [a] [b] body: curried, as def's.)
+            let groups = &items[1..1 + ngroups];
+            let arities = self.curry_arities(groups)?;
+            let inner = Self::curried_inner(&groups[1..], &items[1 + ngroups..], children, head.pos);
+            let r = self.sf_fn(&[head.clone(), groups[0].clone()], &[inner])?;
+            let ns: Vec<Obj<'py>> = arities.iter().map(|n| self.c(*n)).collect::<Result<_, _>>()?;
+            let e = self.rcall("curried", vec![self.val(r.expr)?, self.list_node(ns)?])?;
+            return Ok(Res::s(r.stmts, self.at(e, head)));
+        }
         let Some(Kind::Group { open: '[', items: pitems }) = items.get(1).map(|x| &x.kind) else { return err("fn [parameters] body", Some(head)) };
         let params = self.parse_params(pitems)?;
-        let body_items = &items[2..];
+        let mut body_items: &[Form] = &items[2..];
+        // (fn [x] = and lines of name = value: a set, as def's; = rec, rec.)
+        let set_body: Vec<Form>;
+        let mut children = children;
+        if body_items.first().is_some_and(|x| x.is_op("=")) && all_bindings(children) && (body_items.len() == 1 || (body_items.len() == 2 && body_items[1].is_sym("rec"))) {
+            let h = if body_items.len() == 2 { body_items[1].clone() } else { Form::sym_at("__tessh_set", &[], head.pos) };
+            set_body = vec![Form::line(vec![h], children.to_vec(), head.pos)];
+            children = &set_body;
+            body_items = &[];
+        } else if body_items.first().is_some_and(|x| x.is_op("=")) {
+            body_items = &body_items[1..];
+        }
         self.push("function");
         let result = (|| -> R<(Obj<'py>, Vec<Obj<'py>>, Result<Obj<'py>, Vec<Obj<'py>>>)> {
             let (arguments, dstmts) = self.build_arguments(params)?;
@@ -4038,9 +4601,16 @@ impl<'py, 's> Compiler<'py, 's> {
 
     fn sf_defmacro(&mut self, items: &[Form], children: &[Form]) -> R<Res<'py>> {
         let head = &items[0];
-        let Some(mname) = items.get(1).and_then(|x| x.sym_name()) else { return err("defmacro name parameters…", Some(head)) };
+        let Some(mname) = items.get(1).and_then(|x| x.sym_name()) else { return err("defmacro name [parameters…]", Some(head)) };
+        let Some(Kind::Group { open: '[', items: pitems }) = items.get(2).map(|x| &x.kind) else {
+            let was: Vec<String> = items[2..].iter().map(crate::forms::show).collect();
+            return err(format!("defmacro's parameters go in brackets: defmacro {mname} [{}]", was.join(" ")), Some(items.get(2).unwrap_or(head)));
+        };
+        if let Some(x) = items.get(3) {
+            return err(format!("'{}' after defmacro's [parameters]: the body goes on the lines below", show(x)), Some(x));
+        }
         let mut params = vec![];
-        for x in &items[2..] {
+        for x in pitems {
             let Some(n) = x.sym_name() else { return err("macro parameters are names, *rest or name:expr", Some(x)) };
             if let Some(r) = n.strip_prefix('*') {
                 params.push(("rest", r.to_string()));
@@ -4409,4 +4979,48 @@ fn is_glob_word(x: &Form) -> bool {
         Kind::Word(ps) => ps.iter().any(|p| matches!(p, Part::Text(t) if glob(t))),
         _ => false,
     }
+}
+
+/// A set's entry: a value (the items after =, and the block), a set made of
+/// lines, or an inherited name (from a set, or the scope).
+#[derive(Clone)]
+enum SetEntry {
+    Value(Vec<Form>, Vec<Form>, Form),
+    Set(Vec<Form>, Form),
+    Inherit(Option<Form>, String, Form),
+}
+
+/// Is the line one of a set's: `name = …`, `a.b = …`, `"x" = …`, `name=v`, `inherit …`?
+fn is_binding(l: &Form) -> bool {
+    let (items, _) = line_parts(l);
+    match items {
+        [] => false,
+        [h, ..] if h.is_sym("inherit") => true,
+        [Form { kind: Kind::KwArg { .. }, .. }] => true,
+        [k, eq, ..] => eq.is_op("=") && matches!(&k.kind, Kind::Sym { name, .. } if name.split('.').all(is_ident)) || eq.is_op("=") && matches!(k.kind, Kind::Str { .. }),
+        _ => false,
+    }
+}
+
+fn all_bindings(lines: &[Form]) -> bool {
+    !lines.is_empty() && lines.iter().all(is_binding)
+}
+
+/// Forms that would see a loop's later values in place of their own call's
+/// parameters (a def, fn, lambda, class or generator in the body), or that
+/// make the def a generator: no automatic tail calls then.
+fn closes_over(forms: &[Form]) -> bool {
+    let mut found = false;
+    let mut scan = |f: Form| {
+        match &f.kind {
+            Kind::Sym { name, .. } if ["def", "fn", "lambda", "class", "yield", "quasi", "let"].contains(&name.as_str()) => found = true,
+            Kind::Group { open: '(', items } if items.iter().any(|x| x.is_sym("for")) => found = true,
+            _ => {}
+        }
+        f
+    };
+    for f in forms {
+        f.clone().map(&mut scan);
+    }
+    found
 }

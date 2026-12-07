@@ -582,7 +582,7 @@ computed from what was matched, which is the ABS Guide's wish at the end.
 #!/usr/bin/env tessh
 arrayZ = [one two three four five five]
 
-def show xs
+def show [xs]
   kept = [$x for x in $xs if $x]
   print *$kept
 
@@ -646,7 +646,7 @@ show [(re'o$'.sub XX $e) for e in $arrayZ]        # one twXX three four five fiv
 print "-----------------------------"
 
 
-def replacement *args
+def replacement [*args]
   "!!!"
 
 show [(re'e$'.sub (replacement) $e) for e in $arrayZ]
@@ -1064,11 +1064,11 @@ array1 = ['']   # "array1" consists of one empty element.
 array2 = []     # No elements . . . "array2" is empty.
 array3 = [  ]   # What about this array?
 
-def first_len a      # bash's ${#a}: the length of the first element.
+def first_len [a]    # bash's ${#a}: the length of the first element.
   if $a then (len $a[0]) else 0
 
 print
-def ListArray
+def ListArray []
   print
   print "Elements in array0:  $(' '.join $array0)"
   print "Elements in array1:  $(' '.join $array1)"
@@ -1486,7 +1486,7 @@ bigOne = (list /dev/*)  # All the files in /dev . . .
 print
 print "Number of elements in array is $(len $bigOne)"
 
-def timed label f
+def timed [label f]
   t = (time.perf_counter)
   r = (f)
   print "$label: ${((time.perf_counter) - $t) * 1e6:.0f} µs"
@@ -1597,11 +1597,11 @@ usual tessh is simpler still: `after = $before + [Really Rocks]`.)
 #!/usr/bin/env tessh
 #  How-To "Pass by Name & Return by Name"
 
-def CopyArray src dst     # Copy the list named src to the one named dst.
+def CopyArray [src dst]   # Copy the list named src to the one named dst.
   g = (globals)
   $g[$dst] = (list $g[$src])
 
-def Hype src dst
+def Hype [src dst]
   # Hype the array named src.
   # (Splice it together with array containing "Really Rocks".)
   # Return in array named dst.
@@ -2032,7 +2032,7 @@ the one-word way.)
 
 ```tessh
 #!/usr/bin/env tessh
-def exchange i j
+def exchange [i j]
   # Swaps two members of the array.
   [$Countries[$i] $Countries[$j]] = [$Countries[$j] $Countries[$i]]
 
@@ -2305,7 +2305,7 @@ ARRAY2 = {
   ARRAY21: $ARRAY1
 }       # Embed ARRAY1 within this second array.
 
-def print_array2
+def print_array2 []
   TEST1 = ARRAY2
   array = (globals)[$TEST1]  # Indirect reference.
 
@@ -2513,20 +2513,20 @@ NON_PRIME = False
 
 Primes = []
 
-def initialize
+def initialize []
   # Assume all array members guilty (prime)
   #+ until proven innocent.
   global Primes
   Primes = [$PRIME] * ($UPPER_LIMIT + 1)
 
-def print_primes
+def print_primes []
   # Print out the members of the Primes list tagged as prime.
   for i in (range $LOWER_LIMIT ($UPPER_LIMIT + 1))
     if $Primes[$i] == $PRIME
       printf "%8d" $i
       # 8 spaces per number gives nice, even columns.
 
-def sift # Sift out the non-primes.
+def sift [] # Sift out the non-primes.
   for i in (range ($LOWER_LIMIT + 1) ($UPPER_LIMIT + 1))   # Let's start with 2.
     if $Primes[$i] == $PRIME
       # Don't bother sieving numbers already sieved (tagged as non-prime).
@@ -2825,14 +2825,14 @@ Data = ""           #  Contents of stack location.
 
 stack = {}
 
-def push item=""    # Push item on stack.
+def push [item=""]  # Push item on stack.
   global SP
   if not $item      # Nothing to push?
     return
   SP -= 1           # Bump stack pointer.
   $stack[$SP] = $item
 
-def pop             # Pop item off stack.
+def pop []          # Pop item off stack.
   global SP
   if $SP == $BP     # Stack empty?
     return ""       #  This also keeps SP from getting past 100,
@@ -2841,7 +2841,7 @@ def pop             # Pop item off stack.
   SP += 1           # Bump stack pointer.
   $item
 
-def status_report   # Find out what's happening.
+def status_report [] # Find out what's happening.
   print "-------------------------------------"
   print "REPORT"
   print "Stack Pointer = $SP"
@@ -3193,7 +3193,7 @@ Columns = 5
 
 alpha = [None] * ($Rows * $Columns)
 
-def load_alpha
+def load_alpha []
   rc = 0
   for i in (list "ABCDEFGHIJKLMNOPQRSTUVWXY")
     # Use different symbols if you like.
@@ -3203,7 +3203,7 @@ def load_alpha
     # alpha[$row][$column]
     rc += 1
 
-def print_alpha
+def print_alpha []
   print
 
   for row in (range $Rows)   #  Print out in "row major" order:
@@ -3218,7 +3218,7 @@ def print_alpha
 
   print
 
-def filter_print r c   # Filter out negative array indices.
+def filter_print [r c] # Filter out negative array indices.
   print "  " end=""    # Provides the tilt.
 
   if 0 <= $r < $Rows and 0 <= $c < $Columns
@@ -3226,7 +3226,7 @@ def filter_print r c   # Filter out negative array indices.
     print " $alpha[$r * $Rows + $c]" end=""
     #           alpha[$row][$column]
 
-def rotate  #  Rotate the array 45 degrees --
+def rotate [] #  Rotate the array 45 degrees --
             #+ "balance" it on its lower lefthand corner.
   for row in (range $Rows (- $Rows) -1)
     # Step through the array backwards. Why?

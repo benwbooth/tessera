@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn late_answer_isnt_typed() {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-        let mut t = super::Term { kitty: false, mouse_on: false, mouse_allowed: false, fg: None, bg: None, raw: false, late_until: Some(std::time::Instant::now() + std::time::Duration::from_secs(5)), late_buf: None };
+        let mut t = super::Term { kitty: false, mouse_on: false, mouse_allowed: false, fg: None, bg: None, raw: false, answers: false, late_until: Some(std::time::Instant::now() + std::time::Duration::from_secs(5)), late_buf: None };
         let key = |c: char, m: KeyModifiers| KeyEvent::new(KeyCode::Char(c), m);
         let mut eaten = true;
         eaten &= t.late_key(&key(']', KeyModifiers::ALT));

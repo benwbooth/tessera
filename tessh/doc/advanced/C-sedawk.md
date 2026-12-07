@@ -209,7 +209,7 @@ E_PARAMERR = 85
 print "The quick brown fox jumps over the lazy dog.\nA bad cab." >sample.txt
 args = $argv[1:] or [sample.txt a b c]
 
-def usage
+def usage []
   print "Usage: letter-count.sh file letters" file=$sys.stderr
   exit $E_PARAMERR  # Too few arguments passed to script.
 

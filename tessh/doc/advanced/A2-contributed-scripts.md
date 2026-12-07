@@ -2295,7 +2295,7 @@ _p_ctrl_ = 0             # Global sentinel for stack runners.
 _pend_current_ = None    # Global holder for currently executing function.
 
 # The do nothing function
-def pend_dummy
+def pend_dummy []
   pass
 
 # # # Debug version only - remove for regular use # # #
@@ -2304,31 +2304,31 @@ def pend_dummy
 _pend_hook_ = $pend_dummy
 
 # Clear and initialize the function stack.
-def pend_init
+def pend_init []
   global _pend_hook_
   $_pending_.clear
   pend_func $pend_stop_mark
   _pend_hook_ = $pend_dummy      # Debug only.
 
 # Discard the top function on the stack.
-def pend_pop
+def pend_pop []
   if $_pending_
     $_pending_.pop
 
 # pend_func function [arguments]
-def pend_func f *args
+def pend_func [f *args]
   $_pending_.append [$f $args]
 
 # The function which stops the release:
-def pend_stop_mark
+def pend_stop_mark []
   global _p_ctrl_
   _p_ctrl_ = 0
 
-def pend_mark
+def pend_mark []
   pend_func $pend_stop_mark
 
 # Run functions until 'pend_stop_mark' . . .
-def pend_release
+def pend_release []
   global _p_ctrl_ _pend_current_
   _p_ctrl_ = len $_pending_
   while $_p_ctrl_ > 0 and $_pending_
@@ -2338,7 +2338,7 @@ def pend_release
     f *$args
 
 # Drop functions until 'pend_stop_mark' . . .
-def pend_drop
+def pend_drop []
   while $_pending_
     [f _] = ($_pending_.pop)
     if $f is $pend_stop_mark
@@ -2347,7 +2347,7 @@ def pend_drop
     pend_func $pend_stop_mark
 
 # A pending operation as text, for the trace log: "name arg …"
-def op_text op
+def op_text [op]
   [f args] = $op
   " ".join ([$f.__name__] + [(str $a) for a in $args])
 
@@ -2358,7 +2358,7 @@ def op_text op
 # edit_exact <excludes> <target> [every]
 # Remove each exclude's first match from the target (with every=True,
 # all its matches).
-def edit_exact excludes target every=False
+def edit_exact [excludes target every=False]
   for x in $excludes
     if $every
       $target[:] = [$t for t in $target if $t != $x]
@@ -2368,7 +2368,7 @@ def edit_exact excludes target every=False
 # edit_by_glob <excludes> <target> [prefix]
 # Remove the items an exclude pattern matches (with prefix=True,
 # the items that start with a match).
-def edit_by_glob excludes target prefix=False
+def edit_by_glob [excludes target prefix=False]
   for x in $excludes
     pattern = if $prefix then $x + "*" else $x
     $target[:] = [$t for t in $target if not (fnmatch.fnmatchcase $t $pattern)]
@@ -2376,23 +2376,23 @@ def edit_by_glob excludes target prefix=False
 # unique_lines <in> [<into>]
 # The non-empty items, each once, in order: given back, and put in
 # the list `into` too if there is one.
-def unique_lines lines into=None
+def unique_lines [lines into=None]
   out = list (dict.fromkeys ($l for l in $lines if $l))
   if $into is not None
     $into[:] = $out
   $out
 
 # to_lower <string>  (the bash version replaces A to Z one letter at a time)
-def to_lower s = ($s.lower)
+def to_lower [s] = ($s.lower)
 
 #### Application helper functions ####
 
 # Not everybody uses dots as separators (APNIC, for example).
 # to_dot <string>
-def to_dot s = re'[#|@%]'.sub "." $s
+def to_dot [s] = re'[#|@%]'.sub "." $s
 
 # is_number <input>
-def is_number s
+def is_number [s]
   try
     int $s
     True
@@ -2400,26 +2400,26 @@ def is_number s
     False
 
 # is_address <input>
-def is_address s
+def is_address [s]
   parts = $s.split "."
   (len $parts) == 4 and (all ((is_number $p) and (int $p) < 256 for p in $parts))
 
 # split_ip <IP_address> : [the parts, the parts in DNS query order]
-def split_ip ip
+def split_ip [ip]
   parts = $ip.split "."
   [$parts (list (reversed $parts))]
 
 # dot_array <list>
-def dot_array parts = ".".join $parts
+def dot_array [parts] = ".".join $parts
 
 # file_to_array <file_name> : its lines, less the empty ones
-def file_to_array name
+def file_to_array [name]
   with (open $name) as f
     [$l for l in (($f.read).splitlines) if $l]
 
 # Columnized print of a list of multi-field strings.
 # col_print <lines> <min_space> <tab_stop [tab_stops]>
-def col_print lines min_space *stops
+def col_print [lines min_space *stops]
   if not $stops
     return
   for line in $lines
@@ -2490,12 +2490,12 @@ _dot_file = None
 
 # Helper function for the dump-to-dot-file function
 # dump_to_dot <list> <prefix>
-def dump_to_dot lines prefix
+def dump_to_dot [lines prefix]
   for [i line] in (enumerate $lines)
     print "    $prefix${i:04d} $line"
 
 # Which will also set _dot_dump to this function . . .
-def dump_dot
+def dump_dot []
   with (open $_dot_file w) as f, (contextlib.redirect_stdout $f)
     print "# Data vintage: $(date -R)"
     print '# ABS Guide: is_spammer.bash; v2, 2004-msz'
@@ -2557,14 +2557,14 @@ _trace_log = []
 _log_file = None
 
 # Function to fill the trace log
-def trace_logger
+def trace_logger []
   $_trace_log.append (op_text $_pend_current_)
 
 # Dump trace log to file function variable.
 _log_dump = $pend_dummy  # Initially a no-op.
 
 # Dump the trace log to a file.
-def dump_log
+def dump_log []
   with (open $_log_file a) as f
     for line in $_trace_log
       print $line file=$f
@@ -2579,7 +2579,7 @@ def dump_log
 # failure goes in the trace log).
 
 # Some versions of 'dig' return warnings on stdout: leave them out.
-def dig_reply reply message name
+def dig_reply [reply message name]
   if not $reply.ok
     $_trace_log.append ($message.format $reply.code $name)
     return None
@@ -2588,19 +2588,19 @@ def dig_reply reply message name
 # Short form answer: 'dig' parses answer.
 
 # Forward lookup :: Name -> Address
-def short_fwd name
+def short_fwd [name]
   print "." end="" flush=True
   dig_reply (dig +short $name -c 'in' -t a 2>/dev/null) '## Lookup error {} on {} ##' $name
 
 # Reverse lookup :: Address -> Name
-def short_rev ip
+def short_rev [ip]
   print "." end="" flush=True
   dig_reply (dig +short -x $ip 2>/dev/null) '## Lookup error {} on {} ##' $ip
 
 # Special format lookup used to query blacklist servers.
 # (The bash version's warning filter counts to ${#_st_cnt}, the length of
 # the count, so it looks at the first line or so only.)
-def short_text name
+def short_text [name]
   dig_reply (dig +short $name -c 'in' -t txt 2>/dev/null) '##Text lookup error {} on {}##' $name
 
 # The long forms, a.k.a., the parse it yourself versions
@@ -2612,7 +2612,7 @@ def short_text name
 # domain TTL Class SRV Priority Weight Port Target
 
 # Forward lookup :: Name -> poor man's zone transfer
-def long_fwd name
+def long_fwd [name]
   print ":" end="" flush=True
   reply = dig +noall +nofail +answer +authority +additional \
             $name -t soa $name -t mx $name -t any 2>/dev/null
@@ -2624,7 +2624,7 @@ def long_fwd name
 # b.a.9.8.7.6.5.0.4.0.0.0.3.0.0.0.2.0.0.0.1.0.0.0.0.0.0.0.1.2.3.4.IP6.ARPA.
 
 # Reverse lookup :: Address -> poor man's delegation chain
-def long_rev rev_ip
+def long_rev [rev_ip]
   print ":" end="" flush=True
   dns = $rev_ip + '.in-addr.arpa.'
   reply = dig +noall +nofail +answer +authority +additional \
@@ -2636,7 +2636,7 @@ def long_rev rev_ip
 # Mung a possible name; suppresses root and TLDs.
 # name_fixup <string> : the name, in lower case and ending in a dot;
 # None for nothing, only dots, or only a TLD.
-def name_fixup s
+def name_fixup [s]
   s = to_dot (to_lower $s)
   if not ($s.endswith ".")
     s += "."
@@ -2651,7 +2651,7 @@ def name_fixup s
   $s
 
 # Grope and mung original input(s).
-def split_input
+def split_input []
   if not $uc_name
     return
   names = []
@@ -2669,7 +2669,7 @@ def split_input
 
 # Recursion limiter: the next level, or None to stop here.
 # limit_chk <next_level>
-def limit_chk level=None
+def limit_chk [level=None]
   if $indirect == 0 or $level is None
     1                       # The 'do-forever' choice: any value will do.
   elif $indirect < $level
@@ -2679,7 +2679,7 @@ def limit_chk level=None
 
 # add_new <list> <found> : add the found items, each once, that the list
 # doesn't have yet (and give them back).
-def add_new target found
+def add_new [target found]
   new = unique_lines $found
   edit_exact $target $new
   $target.extend $new
@@ -2691,7 +2691,7 @@ def add_new target found
 #     Pend expand_input_address.
 #     Repeat until nothing new found.
 # expand_input_name <indirection_limit>
-def expand_input_name level
+def expand_input_name [level]
   if not $uc_name
     return
   if (limit_chk $level) is None
@@ -2721,7 +2721,7 @@ def expand_input_name level
 #     Pend expand_input_name.
 #     Repeat until nothing new found.
 # expand_input_address <indirection_limit>
-def expand_input_address level
+def expand_input_address [level]
   if not $uc_address
     return
   addrs = unique_lines $uc_address
@@ -2749,7 +2749,7 @@ def expand_input_address level
 # The parse-it-yourself zone reply.
 # The input is the chk_name list.
 # detail_each_name <indirection_limit>
-def detail_each_name level=None
+def detail_each_name [level=None]
   if not $chk_name
     return
   names = []        # Names found here
@@ -2921,7 +2921,7 @@ def detail_each_name level=None
 # The parse-it-yourself delegation reply
 # Input is the chk_address list.
 # detail_each_address <indirection_limit>
-def detail_each_address level=None
+def detail_each_address [level=None]
   if not $chk_address
     return
   unique_lines $chk_address $chk_address
@@ -2932,7 +2932,7 @@ def detail_each_address level=None
 # # # Application specific output functions # # #
 
 # Pretty print the known pairs.
-def report_pairs
+def report_pairs []
   print
   print 'Known network pairs.'
   col_print $known_pair 2 5 30
@@ -2950,7 +2950,7 @@ def report_pairs
 # Check an address against the list of blacklist servers.
 # A good place to capture for GraphViz: address->status(server(reports))
 # check_lists <ip_address>
-def check_lists ip
+def check_lists [ip]
   global _hs_RC
   [fwd rev] = split_ip $ip
   dns_addr = (dot_array $rev) + "."
@@ -2967,13 +2967,13 @@ def check_lists ip
 # # # The usual application glue # # #
 
 # Who did it?
-def credits
+def credits []
   print
   print 'Advanced Bash Scripting Guide: is_spammer.bash, v2, 2004-msz'
 
 # How to use it?
 # (See also, "Quickstart" at end of script.)
-def usage
+def usage []
   cat <<'_usage_statement_'
     The script is_spammer.tsh requires either one or two arguments.
 
@@ -3032,10 +3032,10 @@ default_servers = [
 ]
 
 # Name of a readable file?
-def readable_file name = (os.path.isfile $name) and (os.access $name $os.R_OK)
+def readable_file [name] = (os.path.isfile $name) and (os.access $name $os.R_OK)
 
 # User input argument #1
-def setup_input arg
+def setup_input [arg]
   if readable_file $arg
     $uc_name[:] = (file_to_array $arg)
     print "Using filename >$arg< as input."
@@ -3047,7 +3047,7 @@ def setup_input arg
     print "Starting with domain name >$arg<"
 
 # User input argument #2
-def setup_servers arg
+def setup_servers [arg]
   if readable_file $arg
     $list_server[:] = (file_to_array $arg)
     print "Using filename >$arg< as blacklist server list."
@@ -3058,7 +3058,7 @@ def setup_servers arg
 # A file the script can write: an existing writable one, or one it can
 # make. If not: pend the complaint, release it, and exit 1.
 # writable <file_name> <what>
-def writable name what
+def writable [name what]
   existed = os.path.exists $name
   try
     with (open $name a)
@@ -3070,7 +3070,7 @@ def writable name what
     exit 1
 
 # User environment variable SPAMMER_TRACE
-def live_log_die
+def live_log_die []
   global _log_file _pend_hook_ _log_dump
   trace = $env.get SPAMMER_TRACE
   if $trace                        # Wants trace log?
@@ -3083,7 +3083,7 @@ def live_log_die
     _log_dump = $dump_log
 
 # User environment variable SPAMMER_DATA
-def data_capture
+def data_capture []
   global _dot_file _dot_dump
   data = $env.get SPAMMER_DATA
   if $data                         # Wants a data dump?
@@ -3092,7 +3092,7 @@ def data_capture
     _dot_dump = $dump_dot
 
 # Grope user specified arguments.
-def do_user_args args
+def do_user_args [args]
   global indirect
   if $args and (is_number $args[0])
     indirect = int $args[0]
@@ -3116,7 +3116,7 @@ def do_user_args args
 
 # A general purpose debug tool.
 # list_array <list> <name>
-def list_array lines name
+def list_array [lines name]
   print
   print "Element count $(len $lines) array $name"
   for [i line] in (enumerate $lines)
@@ -3506,32 +3506,32 @@ _p_ctrl_ = 0             # Global sentinel for stack runners.
 _pend_current_ = None    # Global holder for currently executing function.
 
 # The do nothing function
-def pend_dummy
+def pend_dummy []
   pass
 
 _pend_hook_ = $pend_dummy
 
 # Clear and initialize the function stack.
-def pend_init
+def pend_init []
   global _pend_hook_
   $_pending_.clear
   pend_func $pend_stop_mark
   _pend_hook_ = $pend_dummy      # Debug only.
 
 # pend_func function [arguments]
-def pend_func f *args
+def pend_func [f *args]
   $_pending_.append [$f $args]
 
 # The function which stops the release:
-def pend_stop_mark
+def pend_stop_mark []
   global _p_ctrl_
   _p_ctrl_ = 0
 
-def pend_mark
+def pend_mark []
   pend_func $pend_stop_mark
 
 # Run functions until 'pend_stop_mark' . . .
-def pend_release
+def pend_release []
   global _p_ctrl_ _pend_current_
   _p_ctrl_ = len $_pending_
   while $_p_ctrl_ > 0 and $_pending_
@@ -3541,7 +3541,7 @@ def pend_release
     f *$args
 
 # Drop functions until 'pend_stop_mark' . . .
-def pend_drop
+def pend_drop []
   while $_pending_
     [f _] = ($_pending_.pop)
     if $f is $pend_stop_mark
@@ -3708,7 +3708,7 @@ import fnmatch
 # edit_exact <excludes> <target> [every]
 # Remove each exclude's first match from the target (with every=True,
 # all its matches).
-def edit_exact excludes target every=False
+def edit_exact [excludes target every=False]
   for x in $excludes
     if $every
       $target[:] = [$t for t in $target if $t != $x]
@@ -3718,7 +3718,7 @@ def edit_exact excludes target every=False
 # edit_by_glob <excludes> <target> [prefix]
 # Remove the items an exclude pattern matches (with prefix=True,
 # the items that start with a match).
-def edit_by_glob excludes target prefix=False
+def edit_by_glob [excludes target prefix=False]
   for x in $excludes
     pattern = if $prefix then $x + "*" else $x
     $target[:] = [$t for t in $target if not (fnmatch.fnmatchcase $t $pattern)]
@@ -3726,7 +3726,7 @@ def edit_by_glob excludes target prefix=False
 # unique_lines <in> [<into>]
 # The non-empty items, each once, in order: given back, and put in
 # the list `into` too if there is one.
-def unique_lines lines into=None
+def unique_lines [lines into=None]
   out = list (dict.fromkeys ($l for l in $lines if $l))
   if $into is not None
     $into[:] = $out
@@ -3967,14 +3967,14 @@ Host@Example.org -> host.example.org.
 
 ```tessh
 # to_lower <string>  (the bash version replaces A to Z one letter at a time)
-def to_lower s = ($s.lower)
+def to_lower [s] = ($s.lower)
 
 # Not everybody uses dots as separators (APNIC, for example).
 # to_dot <string>
-def to_dot s = re'[#|@%]'.sub "." $s
+def to_dot [s] = re'[#|@%]'.sub "." $s
 
 # is_number <input>
-def is_number s
+def is_number [s]
   try
     int $s
     True
@@ -3982,22 +3982,22 @@ def is_number s
     False
 
 # is_address <input>
-def is_address s
+def is_address [s]
   parts = $s.split "."
   (len $parts) == 4 and (all ((is_number $p) and (int $p) < 256 for p in $parts))
 
 # split_ip <IP_address> : [the parts, the parts in DNS query order]
-def split_ip ip
+def split_ip [ip]
   parts = $ip.split "."
   [$parts (list (reversed $parts))]
 
 # dot_array <list>
-def dot_array parts = ".".join $parts
+def dot_array [parts] = ".".join $parts
 
 # Mung a possible name; suppresses root and TLDs.
 # name_fixup <string> : the name, in lower case and ending in a dot;
 # None for nothing, only dots, or only a TLD.
-def name_fixup s
+def name_fixup [s]
   s = to_dot (to_lower $s)
   if not ($s.endswith ".")
     s += "."
@@ -4116,7 +4116,7 @@ col_print chain 2 5 30 55
 ```tessh
 # Columnized print of a list of multi-field strings.
 # col_print <lines> <min_space> <tab_stop [tab_stops]>
-def col_print lines min_space *stops
+def col_print [lines min_space *stops]
   if not $stops
     return
   for line in $lines
@@ -4163,7 +4163,7 @@ www.spammer.test.  3600  IN  CNAME  spammer.test.
 
 # name_fixup, shortened: lower case, dots for # | @ %, a dot at the end;
 # None for only a TLD.
-def name_fixup s
+def name_fixup [s]
   s = (re'[#|@%]'.sub "." ($s.lower)).rstrip "."
   if "." in $s then $s + "." else None
 
@@ -4230,25 +4230,25 @@ uc_name = [] ; uc_address = [] ; list_server = []
 indirect = 2
 default_servers = ['sbl-xbl.spamhaus.org' 'relays.ordb.org' 'bl.spamcop.net']
 
-def is_number s
+def is_number [s]
   try
     int $s
     True
   except ValueError
     False
 
-def is_address s
+def is_address [s]
   parts = $s.split "."
   (len $parts) == 4 and (all ((is_number $p) and (int $p) < 256 for p in $parts))
 
-def file_to_array name
+def file_to_array [name]
   with (open $name) as f
     [$l for l in (($f.read).splitlines) if $l]
 
-def readable_file name = (os.path.isfile $name) and (os.access $name $os.R_OK)
+def readable_file [name] = (os.path.isfile $name) and (os.access $name $os.R_OK)
 
 # User input argument #1
-def setup_input arg
+def setup_input [arg]
   if readable_file $arg
     $uc_name[:] = (file_to_array $arg)
     print "Using filename >$arg< as input."
@@ -4260,7 +4260,7 @@ def setup_input arg
     print "Starting with domain name >$arg<"
 
 # User input argument #2
-def setup_servers arg
+def setup_servers [arg]
   if readable_file $arg
     $list_server[:] = (file_to_array $arg)
     print "Using filename >$arg< as blacklist server list."
@@ -4269,7 +4269,7 @@ def setup_servers arg
     print "Using blacklist server >$arg<"
 
 # Grope user specified arguments.
-def do_user_args args
+def do_user_args [args]
   global indirect
   if $args and (is_number $args[0])
     indirect = int $args[0]
@@ -4696,7 +4696,7 @@ if not $IPADDR                        # No response.
 
 # ======================== Main body of script ========================
 
-def AFRINICquery ip
+def AFRINICquery [ip]
   # Echo a notification to the screen, and then run the actual query,
   # redirecting output to $OUTFILE.
   print "Searching for $ip in whois.afrinic.net"
@@ -4715,7 +4715,7 @@ def AFRINICquery ip
              sed 's/\(^.*\)\(rwhois\..*\)\(:4.*\)/\2/'
     whois -h "$RWHOIS:$PORT" $ip >> $OUTFILE
 
-def APNICquery ip
+def APNICquery [ip]
   print "Searching for $ip in whois.apnic.net"
   whois -h whois.apnic.net $ip > $OUTFILE
 
@@ -4732,7 +4732,7 @@ def APNICquery ip
     print "Searching for $ip in whois.nic.ad.jp"
     whois -h whois.nic.ad.jp "$ip/e" >> $OUTFILE
 
-def ARINquery ip
+def ARINquery [ip]
   print "Searching for $ip in whois.arin.net"
   whois -h whois.arin.net $ip > $OUTFILE
 
@@ -4748,7 +4748,7 @@ def ARINquery ip
     print "Searching for $ip in $RWHOIS"
     whois -h "$RWHOIS:$PORT" $ip >> $OUTFILE
 
-def LACNICquery ip
+def LACNICquery [ip]
   print "Searching for $ip in whois.lacnic.net"
   whois -h whois.lacnic.net $ip > $OUTFILE
 
@@ -4758,7 +4758,7 @@ def LACNICquery ip
     print "Searching for $ip in whois.registro.br"
     whois -h whois.registro.br $ip >> $OUTFILE
 
-def RIPEquery ip
+def RIPEquery [ip]
   print "Searching for $ip in whois.ripe.net"
   whois -h whois.ripe.net $ip > $OUTFILE
 
@@ -4874,11 +4874,11 @@ done
 ```tessh
 # (whx's choice of registry, for made-up addresses; the queries only
 # say which they'd be.)
-def LACNICquery ip = print "$ip: ask LACNIC"
-def APNICquery ip = print "$ip: ask APNIC"
-def ARINquery ip = print "$ip: ask ARIN, then the registry it refers to"
+def LACNICquery [ip] = print "$ip: ask LACNIC"
+def APNICquery [ip] = print "$ip: ask APNIC"
+def ARINquery [ip] = print "$ip: ask ARIN, then the registry it refers to"
 
-def registry IPADDR
+def registry [IPADDR]
   octets = $IPADDR.split "."
   slash8 = int $octets[0]
   octet2 = int $octets[1]
@@ -5699,7 +5699,7 @@ CookiesON = $Cookie
 # print "home is $home"             # For debugging.
                                     # Got caught with this one!
 
-def wopts
+def wopts []
   global Woptions
   print "Enter options to pass to wget."
   print "It is assumed you know what you're doing."
@@ -5717,7 +5717,7 @@ def wopts
   # Mainly for debugging.
   # Is cute.
 
-def save_func
+def save_func []
   global Flag
   print "Settings will be saved."
   mkdir -p $savePath    # Create the directory to save things in
@@ -5726,7 +5726,7 @@ def save_func
   # Tell the final bit of code what to do.
   # Set a flag since stuff is done in main.
 
-def usage               # Tell them how it works.
+def usage []            # Tell them how it works.
   print "Welcome to wgetter.  This is a front end to wget."
   print "It will always run wget with these options:"
   print $CommandA
@@ -5749,7 +5749,7 @@ def usage               # Tell them how it works.
 
   exit $E_USAGE         # End here. Don't process anything else.
 
-def list_func           # Gives the user the option to use the -i option to wget,
+def list_func []        # Gives the user the option to use the -i option to wget,
                         # and a list of URLs.
   global lister
   while True
@@ -5767,7 +5767,7 @@ def list_func           # Gives the user the option to use the -i option to wget
       lister = " -i $urlfile"   # This is what we want to pass to wget.
       return
 
-def cookie_func         # Give the user the option to use a different cookie file.
+def cookie_func []      # Give the user the option to use a different cookie file.
   global CookiesON
   while True
     print "Change the cookies file. Press return if you don't want to change \nit."
@@ -5784,7 +5784,7 @@ def cookie_func         # Give the user the option to use a different cookie fil
       return
 
 # run_func [file name]
-def run_func OPTARG=""
+def run_func [OPTARG=""]
   if not $OPTARG
     # Test to see if we used the in-line option or the query one.
     if not (os.path.isdir $savePath)       # If directory doesn't exist . . .
@@ -5828,7 +5828,7 @@ def run_func OPTARG=""
 # getopts, as bash's runs with a leading ":" in its spec: [letter OPTARG]
 # for each option, ["?" letter] for one it doesn't know and [":" letter]
 # for one missing its argument; then the arguments after the options.
-def getopts spec args
+def getopts [spec args]
   opts = []
   while $args and ($args[0].startswith "-") and $args[0] != "-"
     [word *args] = $args
@@ -6022,17 +6022,17 @@ done
 # say they were called.)
 import types
 opt = types.SimpleNamespace save=s cook=c help=h list=l runn=r inpu=i wopt=w
-def save_func = print "  save_func"
-def cookie_func = print "  cookie_func"
-def usage = print "  usage"
-def list_func = print "  list_func"
-def run_func OPTARG="" = print "  run_func" ($OPTARG or "(asks)")
-def wopts = print "  wopts"
+def save_func [] = print "  save_func"
+def cookie_func [] = print "  cookie_func"
+def usage [] = print "  usage"
+def list_func [] = print "  list_func"
+def run_func [OPTARG=""] = print "  run_func" ($OPTARG or "(asks)")
+def wopts [] = print "  wopts"
 
 # getopts, as bash's runs with a leading ":" in its spec: [letter OPTARG]
 # for each option, ["?" letter] for one it doesn't know and [":" letter]
 # for one missing its argument; then the arguments after the options.
-def getopts spec args
+def getopts [spec args]
   opts = []
   while $args and ($args[0].startswith "-") and $args[0] != "-"
     [word *args] = $args
@@ -6173,7 +6173,7 @@ ANSWERS
 # wget command, and the command shown instead of run.)
 answers = iter ["2" "http://example.test/start" "n"
                 "" "" "y"]
-def input = next $answers        # (Instead of reading the terminal.)
+def input [] = next $answers        # (Instead of reading the terminal.)
 
 CommandA = "wget -nc -r"
 pattern = " -A .jpg,.html"
@@ -7083,7 +7083,7 @@ WEEKSTART = $DAY_OF_MONTH in [8 16 24]
 # BUS="scsi", KERNEL="sd*", SYSFS{vendor}="WDC WD16",
 # SYSFS{model}="00JB-00GVA0     ", NAME="%k", SYMLINK="lacie_1394d%n"
 
-def mounted = (str $MOUNT_POINT) in (mount)
+def mounted [] = (str $MOUNT_POINT) in (mount)
 
 UNMOUNT_LATER = False
 if (mounted)
@@ -7104,7 +7104,7 @@ else
     exit $E_MOUNT_FAIL
 
 # Before we exit, unmount the mount point if necessary.
-def give_up status
+def give_up [status]
   if $UNMOUNT_LATER
     cd
     sudo umount $MOUNT_POINT && echo "Unmounted $MOUNT_POINT again. Giving up."
@@ -7182,12 +7182,12 @@ except OSError as e
   print "WARNING: $e"
 
 # remove <n> : throw away backup.n
-def remove n
+def remove [n]
   shutil.rmtree ($BACKUP_DEST_DIR / "backup.$n") ignore_errors=True
 
 # move_up <low> <high> : backup.high … backup.low, each one up
 # (an OSError if one can't be moved)
-def move_up low high
+def move_up [low high]
   for i in (range $high ($low - 1) -1)
     ($BACKUP_DEST_DIR / "backup.$i").rename ($BACKUP_DEST_DIR / "backup.${$i + 1}")
 
@@ -7357,7 +7357,7 @@ line breaks inside the quotes.)
 import os shutil
 # (nightly-backup's rotation, on a made-up backup folder for three days
 # of the month.)
-def show dest           # Which day's backup each backup.N now holds.
+def show [dest]         # Which day's backup each backup.N now holds.
   held = []
   for i in (range 16)
     b = $dest / "backup.$i"
@@ -7366,11 +7366,11 @@ def show dest           # Which day's backup each backup.N now holds.
   print "" *$held
 
 # remove <dest> <n> : throw away backup.n
-def remove dest n
+def remove [dest n]
   shutil.rmtree ($dest / "backup.$n") ignore_errors=True
 
 # move_up <dest> <low> <high> : backup.high … backup.low each one up
-def move_up dest low high
+def move_up [dest low high]
   for i in (range $high ($low - 1) -1)
     ($dest / "backup.$i").rename ($dest / "backup.${$i + 1}")
 
@@ -8270,7 +8270,7 @@ REPL doesn't show it.
 
 import os re glob shutil
 
-def cd_hm
+def cd_hm []
   print """cd [dir] [0-9] [@[s|h] [-g [<dir>]] [-d] [-D] [-r<n>] [dir|0-9] [-R<n>] [<dir>|0-9]
    [-s<n>] [-S<n>] [-u] [-U] [-f] [-F] [-h] [-H] [-v]
     <dir> Go to directory
@@ -8328,7 +8328,7 @@ def cd_hm
     """ end=""
   print (if $CD_MODE == PREV then $cd_mnset else $cd_mset) end=""
 
-def cd_Hm
+def cd_Hm []
   cd_hm
   print """
         The previous directories (0-$cd_maxhistory) are stored in the
@@ -8355,14 +8355,14 @@ def cd_Hm
 """ end=""
   cd_version
 
-def cd_version
+def cd_version []
   print "Version: $VERSION_MAJOR.$VERSION_MINOR Date: $VERSION_DATE"
 
 #
 # Truncate right: the right-hand end of a string, at most `length` long,
 # with "<--" in front when it's cut.
 #
-def cd_right_trunc s length
+def cd_right_trunc [s length]
   if (len $s) <= $length
     return $s
   diff = (len $s) - $length
@@ -8370,7 +8370,7 @@ def cd_right_trunc s length
   "<--"[:$elen] + $s[($elen - $length):]
 
 # printf's %-n.ns: s, cut or padded to n.
-def pad s n = ($s.ljust $n)[:$n]
+def pad [s n] = ($s.ljust $n)[:$n]
 
 #
 # Three versions of do history:
@@ -8378,7 +8378,7 @@ def pad s n = ($s.ljust $n)[:$n]
 #    cd_dohistoryH - Shows only history
 #    cd_dohistoryS - Shows only specials
 #
-def cd_dohistory
+def cd_dohistory []
   [flchar lchar rchar] = (cd_getrc)
   print "History:"
   for count in (range $cd_histcount -1 -1)
@@ -8386,13 +8386,13 @@ def cd_dohistory
     right = cd_right_trunc $CDS[$count] $rchar
     print "${count:2d} $(pad $left $lchar) S$count $(pad $right $rchar)"
 
-def cd_dohistoryH
+def cd_dohistoryH []
   [flchar lchar rchar] = (cd_getrc)
   print "History:"
   for count in (range $cd_maxhistory -1 -1)
     print "$count $(pad $CD[$count] $flchar)"
 
-def cd_dohistoryS
+def cd_dohistoryS []
   [flchar lchar rchar] = (cd_getrc)
   print "Specials:"
   for count in (range $cd_maxspecial -1 -1)
@@ -8400,11 +8400,11 @@ def cd_dohistoryS
 
 # The widths to show: [whole line, history, specials], from the
 # terminal's width (80 when there's no terminal).
-def cd_getrc
+def cd_getrc []
   columns = (shutil.get_terminal_size).columns
   [($columns - 5) ($columns // 2 - 5) ($columns // 2 - 5)]
 
-def cd_doselection a1 a2
+def cd_doselection [a1 a2]
   global cd_npwd cd_specDir cd_doflag
   cd_doflag = True
   if $CD_MODE == "PREV" and not $cd_npwd
@@ -8457,7 +8457,7 @@ def cd_doselection a1 a2
         cd_version ; cd_doflag = False
       # (-r, -R, -s and -S without a number are done above, as 0.)
 
-def cd_chdefm verbose
+def cd_chdefm [verbose]
   global CD_MODE
   if $CD_MODE == PREV
     CD_MODE = ""
@@ -8470,9 +8470,9 @@ def cd_chdefm verbose
 
 # The entries file: CD[n]="dir" and CDS[n]="dir" lines, as the bash
 # version writes and reads them.
-def cd_file name = Path ($CDPath + ($name or $CDFile))
+def cd_file [name] = Path ($CDPath + ($name or $CDFile))
 
-def cd_fsave show name=""
+def cd_fsave [show name=""]
   sfile = cd_file $name
   if $show == SHOW
     print "Saved to $sfile"
@@ -8482,7 +8482,7 @@ def cd_fsave show name=""
     for [i d] in (enumerate $CDS)
       print "CDS[$i]=\"$d\"" file=$f
 
-def cd_upload show name=""
+def cd_upload [show name=""]
   sfile = cd_file $name
   if $show == SHOW
     print "Loading from $sfile"
@@ -8496,7 +8496,7 @@ def cd_upload show name=""
 builtin_cd = $cd             # (bash: command cd)
 
 @command
-def cd_new a1="" a2=""
+def cd_new [a1="" a2=""]
   global cd_npwd cd_specDir
   choose = 0
   cd_npwd = $a1
@@ -8643,7 +8643,7 @@ done
 # Truncate right: the right-hand end of a string, at most `length` long,
 # with "<--" in front when it's cut.
 #
-def cd_right_trunc s length
+def cd_right_trunc [s length]
   if (len $s) <= $length
     return $s
   diff = (len $s) - $length
@@ -8671,7 +8671,7 @@ import os glob
 # suggestions, with 5 of each; and a made-up tree of folders to try it on.)
 mkdir -p projects/alpha projects/beta docs music
 top = (pwd)
-def here d = if $d then (os.path.relpath $d $top) else "-"
+def here [d] = if $d then (os.path.relpath $d $top) else "-"
 
 cd_maxhistory = 4 ; cd_maxspecial = 4
 CD = [""] * ($cd_maxhistory + 1) ; CDS = [""] * ($cd_maxspecial + 1)
@@ -8679,7 +8679,7 @@ cd_sugg = {}
 builtin_cd = $cd
 
 @command
-def cd_new a1="" a2=""
+def cd_new [a1="" a2=""]
   npwd = $a1 ; specDir = -1
   if $npwd =~ re'^-[asr]'           # -s3, -r2 dir, -a0: letter, entry number
     nm = int ($npwd[2:] or 0)
@@ -8918,10 +8918,10 @@ for dev in /sys/bus/pnp/devices/*
 # Parse resource settings.
 # A device's settings: the second word of each line after the first
 # ("state = active"); the first words are labels: "io", "irq", "dma".
-def settings dev = [($line.split)[1] for line in ((($dev / resources).read_text).splitlines)[1:]]
+def settings [dev] = [($line.split)[1] for line in ((($dev / resources).read_text).splitlines)[1:]]
 
 # The start of a port range: 0x530-0x537 -> 0x530
-def start ports = ($ports.partition "-")[0]
+def start [ports] = ($ports.partition "-")[0]
 
 [port1 port2 port3 irq dma1 dma2] = (settings $WSSDEV)[:6]
 #  Hack: with PnPBIOS: ports are: port1: WSS, port2:
@@ -9016,10 +9016,10 @@ CTLDEV = Path ctl
 
 # A device's settings: the second word of each line after the first
 # ("state = active"); the first words are labels: "io", "irq", "dma".
-def settings dev = [($line.split)[1] for line in ((($dev / resources).read_text).splitlines)[1:]]
+def settings [dev] = [($line.split)[1] for line in ((($dev / resources).read_text).splitlines)[1:]]
 
 # The start of a port range: 0x530-0x537 -> 0x530
-def start ports = ($ports.partition "-")[0]
+def start [ports] = ($ports.partition "-")[0]
 
 for WSSDEV in [(Path pnpbios) (Path acpi)]
   [port1 port2 port3 irq dma1 dma2] = settings $WSSDEV
@@ -9157,7 +9157,7 @@ if (len $args) != $ARGCOUNT
   exit $E_WRONGARGS
 file = $args[0]  # Target filename.
 
-def file_read path    # Scan file for pattern, then print line.
+def file_read [path]  # Scan file for pattern, then print line.
   after_blank = False                 # Blank line flag.
   with (open $path) as f
     for [lineno line] in (enumerate $f 1)
@@ -9294,7 +9294,7 @@ numelem = len $list
 # Shows the list, marking the element whose index is i
 # by surrounding it with the two chars passed as marks.
 # Whole line prefixed with prefix.
-def showlist i marks prefix
+def showlist [i marks prefix]
   words = [(str $n) for n in $list]
   $words[$i] = $marks[0] + $words[$i] + $marks[1]
   if $i > 0
@@ -9524,12 +9524,12 @@ if not ($datafile.exists)
 # -----------------------------------------------------
 
 # A number cut to SC decimal places, as bc's scale cuts its results.
-def scale x = $x.quantize (Decimal "1e-$SC") rounding=$ROUND_DOWN
+def scale [x] = $x.quantize (Decimal "1e-$SC") rounding=$ROUND_DOWN
 
 # The data points, read once, as exact decimals.
 values = [(Decimal $line) for line in (($datafile.read_text).split)]
 
-def arith_mean values
+def arith_mean [values]
   rt = Decimal 0                 # Running total.
   for value in $values           # One data point at a time.
     rt = scale ($rt + $value)
@@ -9537,7 +9537,7 @@ def arith_mean values
   [$am (len $values)]            # This function returns TWO values!
                                  # (No limit of 255, as a return status has.)
 
-def sd mean1 values
+def sd [mean1 values]
   sum2 = Decimal 0               # Sum of squared differences ("variance").
   for value in $values
     diff = scale ($mean1 - $value)    # Difference between arith. mean and data point.

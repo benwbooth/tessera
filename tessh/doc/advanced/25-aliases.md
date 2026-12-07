@@ -17,7 +17,7 @@ it runs; an alias that starts with its own name runs the program, as
 bash's don't expand recursively. A function does more. A plain `def` gets
 its arguments as values. With `@command` before it, it gets them as the
 words a program would, globs and all, so it reads like a command and
-passes its arguments on: `def ll *words` then `ls -l *$words`. Unlike an
+passes its arguments on: `def ll [*words]` then `ls -l *$words`. Unlike an
 alias, a function works anywhere once defined, in an `if` or a loop too.
 In the REPL, functions in `~/.config/tessh/rc.tsh` are there in every
 session, as aliases in `~/.bashrc` are.
@@ -112,14 +112,14 @@ lines of the script, `$argv[0]`.
 mkdir -p bin ; touch bin/mkdirhier bin/mkfontdir bin/xterm
 
 # First, some fun.
-def Jesse_James
+def Jesse_James []
   print "\"Alias Jesse James\" was a 1959 comedy starring Bob Hope."
 Jesse_James
 
 print ; print ; print
 
 @command
-def ll *words
+def ll [*words]
   ls -1 *$words      # (ls -l in the original)
 
 print "Trying \"ll\":"
@@ -132,7 +132,7 @@ prefix = 'mk*'  # See if wild card causes problems.
 print "Variables \"directory\" + \"prefix\" = $directory$prefix"
 print
 
-def lll
+def lll []
   ls -1 (Glob "$directory$prefix")
 
 print "Trying \"lll\":"
@@ -144,7 +144,7 @@ print
 
 if $TRUE
   @command
-  def rr *words
+  def rr [*words]
     ls -1 *$words
   print "Trying \"rr\" within if/then statement:"
   rr bin/mk*   # A function works here, as an alias wouldn't.
@@ -155,14 +155,14 @@ print
 
 for count in (range 3)
   @command
-  def rrr *words
+  def rrr [*words]
     ls -1 *$words
   print "Trying \"rrr\" within \"for\" loop:"
   rrr bin/mk*
 
 print ; print
 
-def xyz
+def xyz []
   head -n 3 $argv[0]   # Script lists (the start of) itself.
 xyz
 
@@ -235,7 +235,7 @@ exit 0
 #!/usr/bin/env tessh
 touch unalias.tsh        # (Something for ls to show.)
 
-def llm
+def llm []
   ls -a | more
 
 llm

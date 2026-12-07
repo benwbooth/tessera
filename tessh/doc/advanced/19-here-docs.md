@@ -821,7 +821,7 @@ gives back the six values, and the caller unpacks them.
 
 ```tessh
 #!/usr/bin/env tessh
-def GetPersonalData
+def GetPersonalData []
   [(input) for _ in (range 6)]
 # This certainly appears to be an interactive function, but . . .
 
@@ -1512,7 +1512,7 @@ if not $args
   print "Usage: $(Path $argv[0]).name mailbox-file [pattern]"
   exit $E_MISSING_ARG
 
-def mbox_grep mailbox pattern=""    # Parse mailbox file.
+def mbox_grep [mailbox pattern=""]  # Parse mailbox file.
   body = 0 ; matched = 0
   date = [] ; sender = []
 

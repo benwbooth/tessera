@@ -201,7 +201,7 @@ duration = 2000     # If 8000 bytes = 1 second, then 2000 = 1/4 second.
 volume = 0xc0       # Max volume = 0xff (or 0x00).
 mute = 0x80         # No volume = 0x80 (the middle).
 
-def mknote hz       # hz = the note in bytes (A = 440Hz ::
+def mknote [hz]     # hz = the note in bytes (A = 440Hz ::
                     #  8000 fps / 440 = 16 :: A = 16 bytes per second)
   bytes [(if $t % $hz == 0 then $volume else $mute) for t in (range ($duration + 1))]
 
@@ -590,7 +590,7 @@ if not $pidno          # If no pid, then process is not running.
 else
   print "Connected." ; print
 
-def ip_stats
+def ip_stats []
   text = ((Path /proc/net/snmp).read_text)
   [names values] = [($l.split)[1:] for l in ($text.splitlines) if ($l.startswith "Ip:")]
   dict (zip $names $values)

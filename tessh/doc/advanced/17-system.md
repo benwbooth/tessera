@@ -83,7 +83,7 @@ function as a pipe stage gets what's piped in as its last argument.
 import os
 # (A made-up /etc/passwd, and a stand-in for the passwd program, to try it on.)
 print "root:x:0:0:root:/root:/bin/bash\nbozo:x:1000:100:Bozo:/home/bozo:/bin/bash" >passwd
-def passwd *args
+def passwd [*args]
   # (The real passwd --stdin would set the user's password to its input.)
   print "passwd: (stand-in) new password for ${$args[-2]} is \"${$args[-1]}\""
 

@@ -96,11 +96,11 @@ echo $?
 ```
 
 ```tessh
-def f
+def f []
   false
 f
 print $?          # The last program's status: false's.
-def g
+def g []
   return 5
 print (g)         # A function's value is what it returns.
 ```

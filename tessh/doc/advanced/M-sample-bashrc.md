@@ -990,7 +990,7 @@ import os sys re shutil socket resource atexit datetime contextlib io
 #  Automatic setting of $DISPLAY (if not set already).
 #--------------------------------------------------------------
 
-def get_xserver
+def get_xserver []
   match ($env.get TERM "")
     case xterm
       # The host in "who am i"'s last field: (host:0) or (host).
@@ -1023,7 +1023,7 @@ unset MAILCHECK
 #-------------------------------------------------------------
 
 # Color definitions (taken from Color Bash Prompt HowTo).
-def color code = "\x1b[$(code)m"
+def color [code] = "\x1b[$(code)m"
 [Black Red Green Yellow Blue Purple Cyan White] = [(color "0;$n") for n in (range 30 38)]
 [BBlack BRed BGreen BYellow BBlue BPurple BCyan BWhite] = [(color "1;$n") for n in (range 30 38)]
 [On_Black On_Red On_Green On_Yellow On_Blue On_Purple On_Cyan On_White] = [(color $n) for n in (range 40 48)]
@@ -1037,7 +1037,7 @@ date
 if (os.access /usr/games/fortune $os.X_OK)
   /usr/games/fortune -s        # Makes our day a bit more fun.... :-)
 
-def _exit                      # Function to run upon exit of shell.
+def _exit []                   # Function to run upon exit of shell.
   print "${BRed}Hasta la vista, baby${NC}"
 atexit.register $_exit
 
@@ -1079,10 +1079,10 @@ MLOAD = 200 * $NCPU            # Medium load
 XLOAD = 400 * $NCPU            # Xlarge load
 
 # Returns system load as percentage, i.e., 40 rather than 0.40.
-def load = int ((os.getloadavg)[0] * 100)
+def load [] = int ((os.getloadavg)[0] * 100)
 
 # Returns a color indicating system load.
-def load_color
+def load_color []
   sysload = (load)
   if $sysload > $XLOAD
     $ALERT
@@ -1094,7 +1094,7 @@ def load_color
     $Green
 
 # Returns a color according to free disk space in the current folder.
-def disk_color
+def disk_color []
   here = (pwd)
   if not (os.access $here $os.W_OK)
     return $Red                # No 'write' privilege in the current folder.
@@ -1110,7 +1110,7 @@ def disk_color
     $Green                     # Free disk space is ok.
 
 # Returns a color according to running/stopped jobs.
-def job_color
+def job_color []
   buf = (io.StringIO)
   with (contextlib.redirect_stdout $buf)
     jobs
@@ -1122,7 +1122,7 @@ def job_color
   else
     ""
 
-def status
+def status []
   time = (datetime.datetime.now).strftime "%H:%M"
   user = $env.get USER "?"
   host = ((socket.gethostname).split ".")[0]
@@ -1145,37 +1145,37 @@ export HOSTFILE=~/.hosts       # Put a list of remote hosts in ~/.hosts
 #-------------------
 
 @command
-def rm *args
+def rm [*args]
   \rm -i *$args
 @command
-def cp *args
+def cp [*args]
   \cp -i *$args
 @command
-def mv *args
+def mv [*args]
   \mv -i *$args
 # -> Prevents accidentally clobbering files.
 @command
-def mkdir *args
+def mkdir [*args]
   \mkdir -p *$args
 
 @command
-def j *args
+def j [*args]
   jobs
 # (h: history is a builtin, as in bash. which: tessh's own which says
 #  where a program is, and type -a works. ..: a line that's only a folder
 #  goes there.)
 
 # Pretty-print of some PATH variables:
-def path
+def path []
   print ($env.PATH.replace ":" "\n")
-def libpath
+def libpath []
   print (($env.get LD_LIBRARY_PATH "").replace ":" "\n")
 
 @command
-def du *args
+def du [*args]
   \du -kh *$args                # Makes a more readable output.
 @command
-def df *args
+def df [*args]
   \df -kTh *$args
 
 #-------------------------------------------------------------
@@ -1183,39 +1183,39 @@ def df *args
 #-------------------------------------------------------------
 # Add colors for filetype and human-readable sizes by default on 'ls':
 @command
-def ls *args
+def ls [*args]
   \ls -h --color *$args
 @command
-def lx *args
+def lx [*args]
   ls -lXB *$args                # Sort by extension.
 @command
-def lk *args
+def lk [*args]
   ls -lSr *$args                # Sort by size, biggest last.
 @command
-def lt *args
+def lt [*args]
   ls -ltr *$args                # Sort by date, most recent last.
 @command
-def lc *args
+def lc [*args]
   ls -ltcr *$args               # Sort by/show change time, most recent last.
 @command
-def lu *args
+def lu [*args]
   ls -ltur *$args               # Sort by/show access time, most recent last.
 
 # The ubiquitous 'll': directories first, with alphanumeric sorting:
 @command
-def ll *args
+def ll [*args]
   ls -lv --group-directories-first *$args
 @command
-def lm *args
+def lm [*args]
   ls -lv --group-directories-first *$args | less   # Pipe through 'more'
 @command
-def lr *args
+def lr [*args]
   ll -R *$args                  # Recursive ls.
 @command
-def la *args
+def la [*args]
   ll -A *$args                  # Show hidden files.
 @command
-def tree *args
+def tree [*args]
   \tree -Csuh *$args            # Nice alternative to 'recursive ls' ...
 
 #-------------------------------------------------------------
@@ -1223,7 +1223,7 @@ def tree *args
 #-------------------------------------------------------------
 
 @command
-def more *args
+def more [*args]
   less *$args
 export PAGER=less
 export LESSCHARSET=latin1
@@ -1245,19 +1245,19 @@ $env.LESS_TERMCAP_us = "\x1b[01;32m"
 #-------------------------------------------------------------
 
 @command
-def xs *args
+def xs [*args]
   cd *$args
 @command
-def vf *args
+def vf [*args]
   cd *$args
 @command
-def moer *args
+def moer [*args]
   less *$args
 @command
-def moew *args
+def moew [*args]
   less *$args
 @command
-def kk *args
+def kk [*args]
   ll *$args
 
 #-------------------------------------------------------------
@@ -1265,22 +1265,22 @@ def kk *args
 #-------------------------------------------------------------
 
 # Adds some text in the terminal frame (if applicable).
-def xtitle *words
+def xtitle [*words]
   if ($env.get TERM "") =~ re'term|rxvt'
     print "\x1b]0;$(' '.join (map $str $words))\a" end=""
 
 # Functions that use xtitle
 @command
-def top *args
+def top [*args]
   xtitle Processes on (socket.gethostname)
   \top *$args
 @command
-def make *args
+def make [*args]
   xtitle Making (Path (pwd)).name
   \make *$args
 
 @command
-def man *pages
+def man [*pages]
   for i in $pages
     xtitle The ($i.rstrip ".0123456789") manual
     \man -a $i
@@ -1290,20 +1290,20 @@ def man *pages
 #-------------------------------------------------------------
 
 @command
-def te *args                   # wrapper around xemacs/gnuserv
+def te [*args]                 # wrapper around xemacs/gnuserv
   if (gnuclient -batch -eval t 2>&-) == "t"
     gnuclient -q *$args
   else
     xemacs *$args &
 
 @command
-def soffice *args
+def soffice [*args]
   \soffice *$args &
 @command
-def firefox *args
+def firefox [*args]
   \firefox *$args &
 @command
-def xpdf *args
+def xpdf [*args]
   \xpdf *$args &
 
 #-------------------------------------------------------------
@@ -1312,17 +1312,17 @@ def xpdf *args
 
 # Find a file with a pattern in name:
 @command
-def ff *pattern
+def ff [*pattern]
   find . -type f -iname "*$(' '.join $pattern)*" -ls
 
 # Find a file with pattern $1 in name and Execute $2 on it:
 @command
-def fe pattern="" cmd="file"
+def fe [pattern="" cmd="file"]
   find . -type f -iname "*${pattern}*" -exec $cmd "{}" ";"
 
 #  Find a pattern in a set of files and highlight them:
 @command
-def fstr *args
+def fstr [*args]
   args = list $args
   usage = "fstr: find string in files.\nUsage: fstr [-i] \"pattern\" [\"filename pattern\"] "
   mycase = []
@@ -1339,7 +1339,7 @@ def fstr *args
   names = if (len $args) > 1 then $args[1] else "*"
   find . -type f -name $names -print0 | xargs -0 grep -E --color=always -sn $mycase $args[0] 2>&- | less
 
-def swap a b
+def swap [a b]
   # Swap 2 filenames around, if they exist (from Uzi's bashrc).
   for f in [$a $b]
     if not (os.path.lexists $f)
@@ -1350,7 +1350,7 @@ def swap a b
   os.rename $b $a
   os.rename $tmp $b
 
-def extract file               # Handy Extract Program
+def extract [file]             # Handy Extract Program
   if not (os.path.isfile $file)
     print "'$file' is not a valid file!"
     return
@@ -1376,43 +1376,43 @@ def extract file               # Handy Extract Program
     print "'$file' cannot be extracted via >extract<"
 
 # Creates an archive (*.tar.gz) from given directory.
-def maketar dir
+def maketar [dir]
   dir = $dir.rstrip "/"
   tar cvzf "${dir}.tar.gz" "$dir/"
 
 # Create a ZIP archive of a file or folder.
-def makezip path
+def makezip [path]
   name = $path.rstrip "/"
   zip -r "${name}.zip" $path
 
 # Make your directories and files access rights sane.
 @command
-def sanitize *paths
+def sanitize [*paths]
   chmod -R u=rwX,g=rX,o= $paths
 
 #-------------------------------------------------------------
 # Process/system related functions:
 #-------------------------------------------------------------
 
-def ps_list *args
+def ps_list [*args]
   # Your processes (pid, %cpu, %mem, time, command), as a list of lines.
   (ps *$args -u $env.USER -o pid,%cpu,%mem,bsdtime,command).lines
 
 @command
-def my_ps *args
+def my_ps [*args]
   print ("\n".join (ps_list *$args))
 
-def pp pattern=".*"
+def pp [pattern=".*"]
   for line in (ps_list f)
     if $line =~ (re.compile $pattern)
       print $line
 
-def ask question
+def ask [question]
   answer = input "$question [y/n] "
   (.lower $answer).startswith "y"
 
 @command
-def killps *args                # kill by process name
+def killps [*args]              # kill by process name
   if not (1 <= (len $args) <= 2)
     print "Usage: killps [-SIGNAL] pattern"
     return
@@ -1424,7 +1424,7 @@ def killps *args                # kill by process name
       kill $sig $pid
 
 @command
-def mydf *filesystems           # Pretty-print of 'df' output.
+def mydf [*filesystems]         # Pretty-print of 'df' output.
   for fs in $filesystems        # Inspired by 'dfc' utility.
     if not (os.path.isdir $fs)
       print "$fs :No such file or directory"
@@ -1436,12 +1436,12 @@ def mydf *filesystems           # Pretty-print of 'df' output.
     used = $usage.used * 100 // $usage.total
     print "$used% [$bar] ($free free on $fs)"
 
-def my_ip                       # Get IP address on ethernet.
+def my_ip []                    # Get IP address on ethernet.
   out = ip -4 -o addr show scope global
   m = $out =~ re'inet (\S+)/'
   print (if $m then ($m.group 1) else "Not connected")
 
-def ii                          # Get current host related info.
+def ii []                       # Get current host related info.
   print "\nYou are logged on ${BRed}$(socket.gethostname)"
   print "\n${BRed}Additional information:$NC " ; uname -a
   print "\n${BRed}Users logged on:$NC " ; print ("\n".join (sorted (set [($l.split)[0] for l in (w -hs).lines])))
@@ -1457,11 +1457,11 @@ def ii                          # Get current host related info.
 # Misc utilities:
 #-------------------------------------------------------------
 
-def repeat n f *args            # Repeat n times a function or command.
+def repeat [n f *args]          # Repeat n times a function or command.
   for i in (range $n)
     f *$args
 
-def corename *files             # Get name of app that created a corefile.
+def corename [*files]           # Get name of app that created a corefile.
   for file in $files
     print "$file :" end=""
     gdb "--core=$file" --batch | head -1
@@ -1476,7 +1476,7 @@ answer, since it would read the terminal):
 
 ```tessh
 import os
-def swap a b
+def swap [a b]
   # Swap 2 filenames around, if they exist (from Uzi's bashrc).
   for f in [$a $b]
     if not (os.path.lexists $f)
@@ -1487,7 +1487,7 @@ def swap a b
   os.rename $b $a
   os.rename $tmp $b
 
-def extract file               # Handy Extract Program (part of it)
+def extract [file]             # Handy Extract Program (part of it)
   if not (os.path.isfile $file)
     print "'$file' is not a valid file!"
     return
@@ -1498,15 +1498,15 @@ def extract file               # Handy Extract Program (part of it)
   else
     print "'$file' cannot be extracted via >extract<"
 
-def maketar dir
+def maketar [dir]
   dir = $dir.rstrip "/"
   tar cvzf "${dir}.tar.gz" "$dir/"
 
-def repeat n f *args
+def repeat [n f *args]
   for i in (range $n)
     f *$args
 
-def ask question answer="y"    # (canned: really input "$question [y/n] ")
+def ask [question answer="y"]  # (canned: really input "$question [y/n] ")
   print "$question [y/n] $answer"
   (.lower $answer).startswith "y"
 
@@ -1614,7 +1614,7 @@ import os datetime getpass
 DARKGRAY = "\x1b[1;30m" ; LIGHTRED = "\x1b[1;31m" ; GREEN = "\x1b[32m"
 YELLOW = "\x1b[1;33m" ; LIGHTBLUE = "\x1b[1;34m" ; NC = "\x1b[m"
 
-def prompt n
+def prompt [n]
   # Evaluated each time it's called, so the root test is always current.
   pct = if (os.geteuid) == 0 then $LIGHTRED else $LIGHTBLUE
   folder = (pwd).replace ($env.get HOME "~") "~"

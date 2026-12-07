@@ -372,7 +372,7 @@ goes to the function as it would to the program, and so to the `cat` in it.
 # (Made up: a file to send, and the password "secret", "encrypted" with rot13.)
 echo "the report" >report.txt
 echo frperg >password_encrypted.file
-def ftp *args                # (A stand-in for ftp: it shows what it's sent.)
+def ftp [*args]              # (A stand-in for ftp: it shows what it's sent.)
   print "[ftp $(' '.join $args)]"
   cat
 
@@ -642,7 +642,7 @@ COLUMNS = 10                 # Output 10 values per line.
 h = int (if (len $argv) > 1 then $argv[1] else 27)   # Seed.
                              # (The original falls back on its PID.)
 
-def hailstone n
+def hailstone [n]
   while True
     yield $n
     n = if $n % 2 == 0 then $n // 2 else $n * 3 + 1
@@ -877,20 +877,20 @@ MIY = 12
 DIM = 31
 LEAPCYCLE = 4
 
-def Param_Error              # Command-line parameters wrong.
+def Param_Error []           # Command-line parameters wrong.
   print "Usage: $((Path $argv[0]).name) [M]M/[D]D/YYYY [M]M/[D]D/YYYY"
   print "       (date must be after 1/3/1600)"
   exit $E_PARAM_ERR
 
-def Parse_Date text          # Parse date from command-line params.
+def Parse_Date [text]        # Parse date from command-line params.
   [month day year] = [int $part for part in ($text.split "/")]
   [$day $month $year]
 
-def check_date day month year     # Checks for invalid date(s) passed.
+def check_date [day month year]   # Checks for invalid date(s) passed.
   if $day > $DIM or $month > $MIY or $year < $REFYR
     Param_Error              # Exit script on bad value(s).
 
-def day_index day month year # Gauss' Formula:
+def day_index [day month year] # Gauss' Formula:
                              # Days from March 1, 1600 to date passed.
   month -= 2
   if $month <= 0
@@ -1244,7 +1244,7 @@ groups = [bfpv cgjkqsxz dt l mn r]
 VALUES = str.maketrans {$c: (str $n) for [n letters] in (enumerate $groups 1) for c in $letters}
 DROP_WH = str.maketrans "" "" wh
 
-def assign_value name        #  Assigns numerical value
+def assign_value [name]      #  Assigns numerical value
                              #+ to letters of name.
   value = $name.translate $DROP_WH         # Ignore 'w' and 'h', even as
                                            # separators: delete them first.
@@ -1254,7 +1254,7 @@ def assign_value name        #  Assigns numerical value
   re'[aeiouy]'.sub '' $value               # Ignore vowels, except as
                                            # separators: delete them last.
 
-def soundex input_name
+def soundex [input_name]
   name = ($input_name.lower) # Just in case argument is mixed case.
 
   # Prefix of soundex code: first letter of name.
@@ -1278,7 +1278,7 @@ def soundex input_name
   MAXLEN = 4                 # Truncate to maximum of 4 chars.
   $soun[:$MAXLEN]
 
-def main args
+def main [args]
   if (len $args) != $ARGCOUNT
     print "Usage: $((Path $argv[0]).name) name"
     exit $E_WRONGARGS
@@ -1333,7 +1333,7 @@ groups = [bfpv cgjkqsxz dt l mn r]
 VALUES = str.maketrans {$c: (str $n) for [n letters] in (enumerate $groups 1) for c in $letters}
 DROP_WH = str.maketrans "" "" wh
 
-def soundex name
+def soundex [name]
   name = ($name.lower)
   code = -> $name (.translate $DROP_WH) (.translate $VALUES)
   code = ->> $code (re'(\d)\1+'.sub '\1') (re'[aeiouy]'.sub '')
@@ -1825,22 +1825,22 @@ grid = [[($cell == $ALIVE1) for cell in $line] for line in (cat $startfile).line
 ROWS = len $grid             # The grid's size is the file's.
 COLS = len $grid[0]
 
-def is_valid row col         # Test if cell coordinate valid.
+def is_valid [row col]       # Test if cell coordinate valid.
   0 <= $row < $ROWS and 0 <= $col < $COLS
 
-def get_count grid row col   # Count live cells in the cell's neighborhood
+def get_count [grid row col] # Count live cells in the cell's neighborhood
   sum (1 for r in [($row - 1) $row ($row + 1)]       # (not the cell itself).
          for c in [($col - 1) $col ($col + 1)]
          if [$r $c] != [$row $col] and (is_valid $r $c) and $grid[$r][$c])
 
-def is_alive grid row col    # Is the cell alive in the next generation?
+def is_alive [grid row col]  # Is the cell alive in the next generation?
   nhbd = get_count $grid $row $col
   $nhbd == $BIRTH or ($grid[$row][$col] and $nhbd == $SURVIVE)
 
-def next_gen grid            # The next generation.
+def next_gen [grid]          # The next generation.
   [[(is_alive $grid $r $c) for c in (range $COLS)] for r in (range $ROWS)]
 
-def display grid generation
+def display [grid generation]
   print
   for row in $grid
     line = ''.join [(if $alive then $ALIVE1 else " ") for alive in $row]
@@ -1850,7 +1850,7 @@ def display grid generation
   print "Generation $generation  -  $alive alive"
   $alive
 
-def reverse_video state      # (Only on a terminal.)
+def reverse_video [state]    # (Only on a terminal.)
   if $on_terminal
     setterm -reverse $state
 
@@ -2153,14 +2153,14 @@ print "From: bozo@example.com\nSubject: Lunch\n\nNoon, then?\n   \n-- Bozo" >mai
 #+ empty line.
 #  Author: Mark Moraes, University of Toronto
 
-def body lines               # The lines after the header, without blank ones.
+def body [lines]             # The lines after the header, without blank ones.
   lines = iter $lines
   for line in $lines         # The header: up to the first empty line.
     if $line == ""
       break
   [$line for line in $lines if ($line.strip)]
 
-def behead args
+def behead [args]
   if not $args
     # If no command-line args present, then works on file redirected to stdin.
     text = (sys.stdin.read)
@@ -2464,7 +2464,7 @@ import sys
 LIMIT = 1000                 # Primes, 2 ... 1000.
 sys.setrecursionlimit 5000   # (One call per number: deeper than Python likes.)
 
-def Primes n *primes         # The last number tried, and the primes so far.
+def Primes [n *primes]       # The last number tried, and the primes so far.
   n += 1                     # Bump to next integer.
   if $n == $LIMIT
     print *$primes
@@ -2600,7 +2600,7 @@ touch project/README project/src/main.c
 #+ by Jordi Sanfeliu (the original author), and patched by Ian Kjos.
 #  Copyright (c) 2002, by Jordi Sanfeliu, Rick Boivie, and Ian Kjos.
 
-def search level             # level: how deep we are.
+def search [level]           # level: how deep we are.
   global numdirs
   for dir in *
     if ($dir.is_dir)         # If it is a folder...
@@ -2799,9 +2799,9 @@ E_DIR = 81                   # Directory not specified.
 SELF = (Path $argv[0]).name  # Our own program name.
 sizes = {}                   # Every file and folder's size, in K.
 
-def dot n = "${n:>11,}"      # Convert number to dotted thousand.
+def dot [n] = "${n:>11,}"      # Convert number to dotted thousand.
 
-def du path                  # Put the sizes under path in sizes, as "du -ak".
+def du [path]                # Put the sizes under path in sizes, as "du -ak".
   if ($path.is_dir)
     size = sum [(du $p) for p in ($path.iterdir)]
   else
@@ -2810,7 +2810,7 @@ def du path                  # Put the sizes under path in sizes, as "du -ak".
   $size
 
 # Usage: tree <recursion> <indent prefix> <min size> <directory>
-def tree recurs prefix minsize dirname
+def tree [recurs prefix minsize dirname]
   # Get ($TOP) biggest subdirs/subfiles.
   entries = [[$sizes[$p] $p] for p in ($dirname.iterdir) if $sizes[$p] > $minsize]
   LIST = (sorted $entries reverse=True)[:$TOP]
@@ -3180,33 +3180,33 @@ import re
 # Public domain
 # Conversion to bash v2 syntax done by Chet Ramey
 
-def strcat s1 s2             # Appends the value of variable s2 to variable s1.
+def strcat [s1 s2]           # Appends the value of variable s2 to variable s1.
   (globals)[$s1] += (globals)[$s2]
 
-def strncat s1 s2 n          # Like strcat, but appends at most n characters.
+def strncat [s1 s2 n]        # Like strcat, but appends at most n characters.
   (globals)[$s1] += (globals)[$s2][0:(int $n)]
 
-def strcmp s1 s2             # Less than, equal to or greater than zero, as s1
+def strcmp [s1 s2]           # Less than, equal to or greater than zero, as s1
   ($s1 > $s2) - ($s1 < $s2)  # is less than, equal to or greater than s2.
 
-def strncmp s1 s2 n          # Like strcmp, comparing at most n characters
+def strncmp [s1 s2 n]        # Like strcmp, comparing at most n characters
   n = int $n                 # (n less than or equal to zero yields equality).
   if $n <= 0 then 0 else strcmp $s1[:$n] $s2[:$n]
 
-def strlen s                 # The length of the value of the variable named s.
+def strlen [s]               # The length of the value of the variable named s.
   len (globals)[$s]
 
-def strspn s1 s2             # The length of the longest start of s1 that
+def strspn [s1 s2]           # The length of the longest start of s1 that
   len (take_while (fn ($% in $s2)) $s1)       # is all characters from s2,
-def strcspn s1 s2            # and of the one that's all characters not from s2.
+def strcspn [s1 s2]          # and of the one that's all characters not from s2.
   len (take_while (fn ($% not in $s2)) $s1)
 
-def strstr s1 s2             # s1 from the first s2 in it, or None
+def strstr [s1 s2]           # s1 from the first s2 in it, or None
   i = $s1.find $s2           # if s2 does not occur in it.
   if $i < 0 then None else $s1[$i:]
 
 strtok_rest = ""             # What's left of strtok's string.
-def strtok s1 s2             # The next token of s1, separated by spans of the
+def strtok [s1 s2]           # The next token of s1, separated by spans of the
   global strtok_rest         # characters in s2. With s1 empty it goes on
   if $s1                     # through the string from the last call.
     strtok_rest = $s1
@@ -3215,7 +3215,7 @@ def strtok s1 s2             # The next token of s1, separated by spans of the
   strtok_rest = $strtok_rest[($m.end):]
   $m.group 1
 
-def strtrunc n *strings      # The first n characters of each string.
+def strtrunc [n *strings]    # The first n characters of each string.
   for z in $strings
     print $z[0:(int $n)]
 
@@ -3267,24 +3267,24 @@ file):
 ```tessh
 print '''
 import re
-def strcat s1 s2
+def strcat [s1 s2]
   (globals)[$s1] += (globals)[$s2]
-def strncat s1 s2 n
+def strncat [s1 s2 n]
   (globals)[$s1] += (globals)[$s2][0:(int $n)]
-def strcmp s1 s2
+def strcmp [s1 s2]
   ($s1 > $s2) - ($s1 < $s2)
-def strncmp s1 s2 n
+def strncmp [s1 s2 n]
   n = int $n
   if $n <= 0 then 0 else strcmp $s1[:$n] $s2[:$n]
-def strspn s1 s2
+def strspn [s1 s2]
   len (take_while (fn ($% in $s2)) $s1)
-def strcspn s1 s2
+def strcspn [s1 s2]
   len (take_while (fn ($% not in $s2)) $s1)
-def strstr s1 s2
+def strstr [s1 s2]
   i = $s1.find $s2
   if $i < 0 then None else $s1[$i:]
 strtok_rest = ""
-def strtok s1 s2
+def strtok [s1 s2]
   global strtok_rest
   if $s1
     strtok_rest = $s1
@@ -3292,7 +3292,7 @@ def strtok s1 s2
   m = re.match "[${chars}]*([^${chars}]*)" $strtok_rest
   strtok_rest = $strtok_rest[($m.end):]
   $m.group 1
-def strtrunc n *strings
+def strtrunc [n *strings]
   for z in $strings
     print $z[0:(int $n)]
 ''' >string.tsh
@@ -3946,7 +3946,7 @@ class Entry
   path: Path
   target: str = ""
 
-def ListDirectory pattern
+def ListDirectory [pattern]
   entries = []
   for p in (Glob $pattern)
     s = os.lstat $p
@@ -3959,7 +3959,7 @@ Index Filesystem Directory Information: IndexList gives, for each inode,
 the names that share it. A name with company is a hard link.
 '''
 
-def IndexList entries
+def IndexList [entries]
   index = {}
   for e in $entries
     (index.setdefault $e.inode []).append $e.path
@@ -3972,15 +3972,15 @@ Distinguishing files by their name is just so 20th Century. The content is
 distinguished by its md5 checksum, 32 hexadecimal characters.
 '''
 
-def md5 data                 # The md5 checksum of some bytes.
+def md5 [data]               # The md5 checksum of some bytes.
   (hashlib.md5 $data).hexdigest
 
-def DigestFile path
+def DigestFile [path]
   md5 ($path.read_bytes)
 
 # And then there was some test code
 
-def ListArray name items     # ListArray Name items
+def ListArray [name items]   # ListArray Name items
   print
   print "-*-*- List of Array -*-*-"
   print "Size of array $name: $(len $items)"
@@ -3988,7 +3988,7 @@ def ListArray name items     # ListArray Name items
   for [i item] in (enumerate $items)
     print "\tElement $i: $item"
 
-def show e                   # (What doesn't change from run to run.)
+def show [e]                 # (What doesn't change from run to run.)
   arrow = if $e.target then " -> $e.target" else ""
   "$e.mode $e.links ${e.size:>3} $e.path$arrow"
 
@@ -4037,13 +4037,13 @@ Today's `stat -tf` prints one file system ID where it printed two, so its
 slices differ by one from the bash's. This output is the machine's own.
 
 ```tessh
-def LocateFile name          # LocateFile FileName
+def LocateFile [name]        # LocateFile FileName
   LOC1 = ((stat -t $name).split)
   LOC2 = ((stat -tf $name).split)
   # Name, type and permissions … last status change; file system ID and type.
   $LOC1[0:1] + $LOC1[3:14] + $LOC2[1:2] + $LOC2[3:4]
 
-def ListArray name items
+def ListArray [name items]
   print
   print "-*-*- List of Array -*-*-"
   print "Size of array $name: $(len $items)"
@@ -4294,57 +4294,57 @@ here by a short test of each function; saved as `Hash.tsh`,
 
 hashes = {}                  # Every hash, by its name.
 
-def table hash               # The dict of the hash named hash.
+def table [hash]             # The dict of the hash named hash.
   hashes.setdefault $hash {}
 
 # Emulates:  hash[key]=value
-def hash_set hash key value
+def hash_set [hash key value]
   (table $hash)[$key] = $value
 
 # Emulates:  value=hash[key]  (hash_get_into: write "value = hash_get hash key")
-def hash_get hash key
+def hash_get [hash key]
   (table $hash)[$key]
 
 # Emulates:  echo hash[key]  (echo_params: like -n, for example)
-def hash_echo hash key *echo_params
+def hash_echo [hash key *echo_params]
   echo *$echo_params (hash_get $hash $key)
 
 # Emulates:  hash1[key1]=hash2[key2]
-def hash_copy hash1 key1 hash2 key2
+def hash_copy [hash1 key1 hash2 key2]
   (table $hash1)[$key1] = (table $hash2)[$key2]
 
 # Emulates:  hash[keyN-1]=hash[key2]=...hash[key1]
 # Copies first key to rest of keys.
-def hash_dup hash key *keys
+def hash_dup [hash key *keys]
   for k in $keys
     (table $hash)[$k] = (table $hash)[$key]
 
 # Emulates:  unset hash[key]
-def hash_unset hash key
+def hash_unset [hash key]
   (table $hash).pop $key None
 
 # Emulates something similar to:  ref=&hash[key]
 # The reference is the dict and the key in it.
-def hash_get_ref hash key
+def hash_get_ref [hash key]
   ((table $hash), $key)
 
 # Emulates something similar to:  echo &hash[key]
 # That reference is the name the value is held under.
-def hash_echo_ref hash key *echo_params
+def hash_echo_ref [hash key *echo_params]
   echo *$echo_params "hashes[$hash][$key]"
 
 # Emulates something similar to:  $$hash[key](param1, param2, ...)
-def hash_call hash key *params
+def hash_call [hash key *params]
   (hash_get $hash $key) *$params
 
 # Emulates something similar to:  isset(hash[key]) or hash[key]==NULL
-def hash_is_set hash key
+def hash_is_set [hash key]
   $key in (table $hash)
 
 # Emulates something similar to:
 #   foreach($hash as $key => $value) { fun($key,$value); }
 # (In sorted order of the keys, as bash lists its variables.)
-def hash_foreach hash fun
+def hash_foreach [hash fun]
   for key in (sorted (table $hash))
     fun $key (table $hash)[$key]
 
@@ -4482,10 +4482,10 @@ colors = {
   reset_color:  "${ESC}[0;00m"
 }
 
-def try_colors name value    # The key's name, and its value.
+def try_colors [name value]  # The key's name, and its value.
   print "${value}This line is $name."
 
-def foreach hash fun         # fun key value, for each key in sorted order.
+def foreach [hash fun]       # fun key value, for each key in sorted order.
   for key in (sorted $hash)
     fun $key $hash[$key]
 
@@ -4750,15 +4750,15 @@ the last key, as the bash does.)
 
 hashes = {}                  # NAME -> [keys values]
 
-def newhash name             # Usage: newhash NAME
+def newhash [name]           # Usage: newhash NAME
   $hashes[$name] = [[] []]
 
-def addhash name k v         # Usage: addhash NAME KEY 'VALUE with spaces'
+def addhash [name k v]       # Usage: addhash NAME KEY 'VALUE with spaces'
   [keys values] = $hashes[$name]
   keys.append $k
   values.append $v
 
-def gethash name key         # Usage: gethash NAME KEY
+def gethash [name key]       # Usage: gethash NAME KEY
   # That's not a proper hash -- we simply linearly search through the keys.
   [keys values] = $hashes[$name]
   for [k v] in (zip $keys $values)
@@ -4766,7 +4766,7 @@ def gethash name key         # Usage: gethash NAME KEY
       return $v
   None                       # (Not found.)
 
-def keyshash name            # Usage: keyshash NAME
+def keyshash [name]          # Usage: keyshash NAME
   [keys values] = $hashes[$name]    # Returns list of all keys defined.
   for k in $keys
     print "'$k'" end=" "
@@ -4982,10 +4982,10 @@ IAM = $argv[0]
 ##
 # Functions lifted near-verbatim from usb-mount code.
 #
-def allAttachedScsiUsb scsi=/proc/scsi    # The usb-storage entries attached.
+def allAttachedScsiUsb [scsi=/proc/scsi]  # The usb-storage entries attached.
   [$p for p in ($scsi.glob "usb-storage*/*") if ($p.is_file) and "Attached: Yes" in ($p.read_text)]
 
-def scsiDevFromScsiUsb entry # …/usb-storage-N/… -> /dev/sd + the Nth letter
+def scsiDevFromScsiUsb [entry] # …/usb-storage-N/… -> /dev/sd + the Nth letter
   n = int (re.split '[-/]' (str $entry))[-2]
   "/dev/sd" + $string.ascii_lowercase[$n]
 
@@ -5071,10 +5071,10 @@ mkdir -p scsi/usb-storage-0 scsi/usb-storage-1
 print "Host scsi0: usb-storage\nAttached: No" >scsi/usb-storage-0/0
 print "Host scsi1: usb-storage\nAttached: Yes" >scsi/usb-storage-1/1
 
-def allAttachedScsiUsb scsi=/proc/scsi
+def allAttachedScsiUsb [scsi=/proc/scsi]
   [$p for p in ($scsi.glob "usb-storage*/*") if ($p.is_file) and "Attached: Yes" in ($p.read_text)]
 
-def scsiDevFromScsiUsb entry
+def scsiDevFromScsiUsb [entry]
   n = int (re.split '[-/]' (str $entry))[-2]
   "/dev/sd" + $string.ascii_lowercase[$n]
 
@@ -5293,13 +5293,13 @@ CENTER = "<center>"
 END_CENTER = "</center>"
 LF = "<br>"
 
-def write_headers
+def write_headers []
   print $HDR01 "" $HDR02 $HDR03 "" "" $HDR10 $HDR11 $HDR121 $HDR11a $HDR13 "" sep="\n"
   print "$HDR14a$FNTSIZE$HDR14b"
   print
   print $BOLD                # Everything in bold (more easily readable).
 
-def process_text
+def process_text []
   for line in $sys.stdin     # Read one line at a time.
     line = ($line.strip)
     if not $line             # Blank line?
@@ -5319,7 +5319,7 @@ def process_text
 
     print $line
 
-def write_footers            # Termination tags.
+def write_footers []         # Termination tags.
   print $FTR10
   print $FTR11
 
@@ -5369,7 +5369,7 @@ punctuation or the end. An underscore inside a word, or one never closed,
 is left alone.
 
 ```tessh
-def italics line
+def italics [line]
   re'(^|\s)_([^_]+)_(?=[\s,.;:!?]|$)'.sub '\1<i>\2</i>' $line
 
 for line in ["It was a _dark and stormy_ night." "_Suddenly_, the snake_case villain fled." "An _open phrase never closed."]
@@ -5763,11 +5763,11 @@ the empty string.
         restored.
 '''
 
-def _protect_literal_str *args   # The 'for illustration' function form
+def _protect_literal_str [*args] # The 'for illustration' function form
   tmp = "'" + (' '.join $args) + "'"   # Enclose in hard quotes.
   print "$tmp is $(len $tmp) long."    # Output AND information.
 
-def _pls *args                   # This is the short-named version.
+def _pls [*args]                 # This is the short-named version.
   "'" + (' '.join $args) + "'"
 
 # See how that looks when printed.
@@ -5982,7 +5982,7 @@ import string
         Makes the substitutions embedded in the protected string.
 '''
 
-def _upls protected          # Substitution on the template.
+def _upls [protected]        # Substitution on the template.
   (string.Template $protected).substitute (globals)
 
 # The protected string (no quotes needed to keep it from expanding).

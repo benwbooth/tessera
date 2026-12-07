@@ -322,7 +322,7 @@ exit 0
 variable1 = "".join [(str $i) for i in [1 2 3 4 5]]
 print "variable1 = $variable1"  # variable1 = 12345
 
-def digits                      # A while loop, as a generator.
+def digits []                   # A while loop, as a generator.
   i = 0
   while $i < 10
     yield (str $i)
@@ -439,7 +439,7 @@ from collections import Counter
 printf "%s\n" teacher cheater hectare reteach rachet each tea >words
 
 @command
-def anagram letters
+def anagram [letters]
   # Stand-in for yawl's anagram: words spelled from the letters given.
   have = Counter $letters
   for word in ((cat words).lines)

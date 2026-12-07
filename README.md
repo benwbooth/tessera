@@ -157,7 +157,7 @@ ls -la ~/src | grep tessera          # a name that isn't Python's runs a program
 name = world
 print hello $name                    # barewords are strings, $ is a variable
 
-def fib n
+def fib [n]
   if $n < 2
     $n                               # the last form is the value (implicit return)
   else
@@ -167,7 +167,7 @@ branch = git rev-parse --abbrev-ref HEAD    # output captured as a string
 if git diff --quiet
   print clean
 
-defmacro unless cond:expr *body
+defmacro unless [cond:expr *body]
   quasi
     if (not ~cond)
       ~@body

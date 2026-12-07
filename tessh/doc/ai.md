@@ -23,11 +23,18 @@ shell:
 - Strings: `"hello $name, $(2 + 2), ${n:.2f}"` interpolate; `'raw'` doesn't.
 - Lists `[1 2 3]`, dicts `{a: 1 b: [2 3]}`, sets `{1 2}`, tuples `(1, 2)`.
   Comprehensions: `[$x * 2 for x in $xs if $x > 1]`.
+- `def name [params]`: parameters in brackets, as `fn [x y]`; `def main []`
+  for none; `def sq [x] = $x * $x` on one line.
 - Blocks: the header line has no `:` and no do/then/end; the body is
   indented on the next lines. Never write bash's `do … done`, `then … fi`,
   `[[ … ]]`, or `$(…)` outside a string (use `(…)`).
 - `$?` is the last exit status. `(expr)?` turns an error into a false
   value: `n = (int $s)? || 0`. Regex: `$line =~ re'(\d+)'`.
+- Sets, lazy as Nix's: `pkg =` then lines of `name = value` (or
+  `{a=1 b=2}`, `rec`, `inherit x`, `meta.license = mit`); `$a | $b` is `//`.
+- `def add [a] [b]`: curried, `(add 1)` is a function, `add 1 2` is 3.
+- A def calling itself last is a loop (no recursion limit); `recur args`
+  says so, `loop [i=0]` + block with `recur` is Clojure's loop.
 - A pipe stage can be a Python callable: it gets the text so far.
 
 ```tessh
@@ -52,7 +59,7 @@ else
   print none
 while $n > 0
   n -= 1
-def greet who greeting="hi"
+def greet [who greeting="hi"]
   "$greeting, $who!"
 print (greet Ben)
 import json

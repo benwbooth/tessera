@@ -239,7 +239,7 @@ remoteNet = (globals)["isdn${isdnOnlineService}RemoteNet"]
 print $remoteNet     # 172.16.0.100
 
 #  Given a variable named getSparc, but no such variable getIa64:
-def chkMirrorArchs arch
+def chkMirrorArchs [arch]
   name = "get" + ($arch[0].upper) + $arch[1:]
   ((globals).get $name "false") == "true"
 

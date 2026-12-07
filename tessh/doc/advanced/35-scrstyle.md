@@ -87,7 +87,7 @@ mkdir -p $projectdir ; touch $projectdir/a.o $projectdir/b.o
 # Parameter: target_directory                               #
 # Returns: 0 on success, E_BADDIR if something went wrong.  #
 # --------------------------------------------------------- #
-def cleanup_pfiles target_directory
+def cleanup_pfiles [target_directory]
   if not ($target_directory.is_dir)
     print "$target_directory is not a directory."
     return $E_BADDIR
@@ -153,7 +153,7 @@ A tessh function returns the number itself, not through the exit status
 the interactive way.
 
 ```tessh
-def get_answer prompt answers
+def get_answer [prompt answers]
   print $prompt end=""
   answer = next $answers           # (input $prompt, interactively)
   print $answer

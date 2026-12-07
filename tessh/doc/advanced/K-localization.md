@@ -80,7 +80,7 @@ msgfmt -o locale/fr/LC_MESSAGES/localized.mo fr.po
 
 E_CDERROR = 65
 
-def run_in language
+def run_in [language]
   t = gettext.translation "localized" "locale" languages=([$language]) fallback=True   # (in parentheses: a bug, for now)
   _ = $t.gettext
   var = /no/such/folder

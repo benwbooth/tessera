@@ -28,7 +28,7 @@ pub fn usage(name: &str) -> Option<&'static str> {
         "history" => "history [N]\nhistory -c   history -d N   history -s text\n\nThe commands typed at tessh's prompt, numbered, the last N of them with N. -c clears the history file, -d N deletes entry N, -s adds text. The file is $XDG_DATA_HOME/tessh/history (~/.local/share/tessh/history); the editor's ↑ and Ctrl+R search it with bash's and zsh's.",
         "fc" => "fc [-e editor] [-r] [first [last]]\nfc -l [-nr] [first [last]]   fc -s [old=new] [command]\n\nEdit past commands (the last without first: a number, -n back, or the start of one) in $FCEDIT, $EDITOR or vi, and run what's saved, shown first. -l lists them instead, as history does; -s runs one again at once, with old made new.",
         "caller" => "caller\n\nNot in tessh: a function's caller is Python's frame. traceback.print_stack shows the calls (import traceback), inspect.stack gives them as values.",
-        "builtin" => "builtin name [arg …]\n\nRun tessh's builtin of that name, even when a function of yours has the name (def cd … that ends with builtin cd $dir).",
+        "builtin" => "builtin name [arg …]\n\nRun tessh's builtin of that name, even when a function of yours has the name (def cd [*args] … that ends with builtin cd $dir).",
         "enable" => "enable\n\nNot in tessh: its builtins can't be turned off. A function of the same name takes a builtin's place, and \\name runs the program of that name.",
         "type" => "type [-afptP] name …\n\nWhat each name is as a command: an alias, a tessh keyword, a function (yours, or a command function), a variable, a tessh builtin, a Python builtin, or a program (and where). -t says only which (alias, keyword, function, variable, builtin or file), -p only a program's path, -P looks only for a program, -a shows everything the name is. Given a value instead of words (type $x), it's Python's type.",
         "hash" => "hash [-r] [-t name …] [name …]\n\ntessh doesn't remember where programs are: it looks each one up on $PATH as it runs it, so hash -r has nothing to forget. hash name checks it's there (and fails if not); -t prints where. Given a value (hash $x), it's Python's hash.",
@@ -2331,7 +2331,7 @@ def sh_caller(*args):
     raise NotImplementedError("caller: " + "tessh's functions are Python's: traceback.print_stack shows the calls (import traceback), and inspect.stack gives them as values.")
 
 def sh_enable(*args):
-    raise NotImplementedError("enable: tessh's builtins can't be turned off: a function of the same name takes a builtin's place (def cd …), and \\name runs the program of that name.")
+    raise NotImplementedError("enable: tessh's builtins can't be turned off: a function of the same name takes a builtin's place (def cd [*args] …), and \\name runs the program of that name.")
 
 def sh_builtin(name=None, *args, _ns=None):
     if name is None:

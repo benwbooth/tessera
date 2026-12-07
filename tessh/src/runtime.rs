@@ -740,6 +740,579 @@ def juxt(*fs):
     """juxt f g: a function returning [f x, g x]."""
     return lambda *a, **k: [f(*a, **k) for f in fs]
 
+# ---- lazy values and attribute sets (Nix's) ----------------------------------
+
+import os, sys, itertools
+from collections.abc import Mapping
+
+class InfiniteRecursion(RecursionError):
+    """A lazy value that needs itself to be worked out."""
+
+
+class Thunk:
+    """A value worked out the first time it's wanted, then kept."""
+    __slots__ = ("f", "v", "state")
+
+    def __init__(self, f):
+        self.f, self.v, self.state = f, None, 0
+
+    def force(self):
+        if self.state == 2:
+            return self.v
+        if self.state == 1:
+            raise InfiniteRecursion("infinite recursion: a lazy value needs itself")
+        self.state = 1
+        try:
+            v = self.f()
+            while isinstance(v, Thunk):
+                v = v.force()
+        except BaseException:
+            self.state = 0
+            raise
+        self.v, self.state, self.f = v, 2, None
+        return v
+
+    def __repr__(self):
+        return repr(self.v) if self.state == 2 else "«lazy»"
+
+
+def force(v):
+    """v's value, if it's lazy (a Thunk); v otherwise."""
+    return v.force() if isinstance(v, Thunk) else v
+
+
+def deep_force(v):
+    """v with everything in it worked out (Nix's deepSeq): sets, lists,
+    dicts, all the way down. Returns v."""
+    v = force(v)
+    if isinstance(v, AttrSet):
+        for k in v._d:
+            deep_force(v[k])
+    elif isinstance(v, dict):
+        for x in v.values():
+            deep_force(x)
+    elif isinstance(v, (list, tuple)):
+        for x in v:
+            deep_force(x)
+    return v
+
+
+class AttrSet(Mapping):
+    """Nix's attribute set: names to values, each worked out only when it's
+    read (s.name, s["name"]) and then kept. Names come sorted. s | t is
+    Nix's s // t: t's names win, and nothing is worked out. Calling a set
+    with __functor calls that; str of one with __toString or outPath gives
+    that."""
+    __slots__ = ("_d",)
+
+    def __init__(self, d=None, **kw):
+        object.__setattr__(self, "_d", dict(d or (), **kw))
+
+    def _fill(self, keys, vals):
+        self._d.update(zip(keys, vals))
+        return self
+
+    def __getitem__(self, k):
+        v = self._d[k]
+        if isinstance(v, Thunk):
+            v = v.force()
+            self._d[k] = v
+        return v
+
+    def __getattr__(self, k):
+        if k.startswith("__") and k.endswith("__"):
+            raise AttributeError(k)
+        try:
+            return self[k]
+        except KeyError:
+            raise AttributeError(f"attribute '{k}' missing (it has {', '.join(sorted(self._d)) or 'none'})") from None
+
+    def __setattr__(self, k, v):
+        raise TypeError("a set doesn't change: make a new one, $s | {%s=…}" % k)
+
+    def __contains__(self, k):
+        return k in self._d
+
+    def __iter__(self):
+        return iter(sorted(self._d))
+
+    def __len__(self):
+        return len(self._d)
+
+    def __or__(self, other):
+        if isinstance(other, AttrSet):
+            return AttrSet({**self._d, **other._d})
+        if isinstance(other, Mapping):
+            return AttrSet({**self._d, **other})
+        return NotImplemented
+
+    def __ror__(self, other):
+        if isinstance(other, Mapping):
+            return AttrSet({**dict(other), **self._d})
+        return NotImplemented
+
+    def __eq__(self, other):
+        if isinstance(other, AttrSet):
+            return sorted(self._d) == sorted(other._d) and all(self[k] == other[k] for k in self._d)
+        if isinstance(other, Mapping):
+            return dict(self) == dict(other)
+        return NotImplemented
+
+    __hash__ = None
+
+    def __call__(self, *a, **k):
+        if "__functor" not in self._d:
+            raise TypeError("a set without __functor isn't a function")
+        return self["__functor"](self)(*a, **k)
+
+    def __str__(self):
+        if "__toString" in self._d:
+            return str(self["__toString"](self))
+        if "outPath" in self._d:
+            return str(self["outPath"])
+        return repr(self)
+
+    def __repr__(self):
+        parts = []
+        for k in sorted(self._d):
+            v = self._d[k]
+            parts.append(f"{k}={'«lazy»' if isinstance(v, Thunk) and v.state != 2 else repr(force(v))}")
+        return "{" + " ".join(parts) + "}"
+
+    def __dir__(self):
+        return sorted(self._d)
+
+    def raw(self, k):
+        """The value as it is, lazy or not (no working out)."""
+        return self._d[k]
+
+
+def attrs(keys, vals):
+    """A set of those names and values (a value may be a Thunk)."""
+    return AttrSet(dict(zip(keys, vals)))
+
+
+def attr_of(s, k):
+    """s's attribute k: a set's, a mapping's, else an object's."""
+    s = force(s)
+    try:
+        return s[k] if isinstance(s, Mapping) else getattr(s, k)
+    except (KeyError, AttributeError):
+        raise AttributeError(f"attribute '{k}' missing") from None
+
+
+def fix(f):
+    """The set f makes when given itself (Nix's lib.fix): f's values can
+    use the finished set's, lazily: fix (fn [self] = a = 1; b = $self.a + 1)."""
+    box = []
+
+    class _Self(Mapping):
+        __slots__ = ()
+
+        def __getitem__(self, k):
+            return box[0][k]
+
+        def __getattr__(self, k):
+            if k.startswith("__") and k.endswith("__"):
+                raise AttributeError(k)
+            return attr_of(box[0], k)
+
+        def __iter__(self):
+            return iter(box[0])
+
+        def __len__(self):
+            return len(box[0])
+
+        def __contains__(self, k):
+            return k in box[0]
+
+        def __repr__(self):
+            return "«self»" if not box else repr(box[0])
+
+    box.append(None)
+    box[0] = force(f(_Self()))
+    return box[0]
+
+
+def extends(overlay, f):
+    """f with overlay on top (Nix's lib.extends): overlay gets the final
+    set and the one before, and what it gives is laid over that one.
+    fix (extends $overlay $base)."""
+    def g(final):
+        prev = f(final)
+        return prev | overlay(final)(prev) if _curried_one(overlay) else prev | overlay(final, prev)
+    return g
+
+
+def _curried_one(f):
+    return isinstance(f, Curried) and f.arities and f.arities[0] == 1
+
+
+def compose_extensions(*overlays):
+    """Several overlays as one, applied in order."""
+    def composed(final, prev=None):
+        if prev is None:
+            return lambda prev: composed(final, prev)
+        out = AttrSet()
+        for o in overlays:
+            step = o(final)(prev | out) if _curried_one(o) else o(final, prev | out)
+            out = out | step
+        return out
+    return composed
+
+
+def apply_overlays(base, *overlays):
+    """fix with each overlay laid on the base set's function in turn."""
+    f = base if callable(base) else (lambda final: base)
+    for o in overlays:
+        f = extends(o, f)
+    return fix(f)
+
+
+def function_args(f):
+    """Nix's builtins.functionArgs: the names f takes by name, each True if
+    it has a default."""
+    import inspect
+    out = {}
+    for prm in inspect.signature(f).parameters.values():
+        if prm.kind in (prm.KEYWORD_ONLY, prm.POSITIONAL_OR_KEYWORD):
+            out[prm.name] = prm.default is not prm.empty
+    return AttrSet(out)
+
+
+def call_package(pkgs, f, overrides=None, **kw):
+    """Nix's callPackage: call f with what it asks for by name from pkgs,
+    overrides (a set or name=value) winning. f may be a .tsh file's path,
+    loaded first."""
+    if isinstance(f, (str, os.PathLike)):
+        f = load(f)
+    over = dict(overrides or {}, **kw)
+    takes = function_args(f)
+    args = {}
+    for n in takes:
+        if n in over:
+            args[n] = over[n]
+        elif n in pkgs:
+            args[n] = pkgs[n]
+        elif not takes[n]:
+            raise TypeError(f"call_package: {getattr(f, '__name__', 'it')} needs {n}, and the set has none")
+    return f(**args)
+
+
+_loaded = {}
+
+
+def load(path):
+    """A .tsh file's value (Nix's import): its `default` if it has one,
+    else its names as a set. A folder means its default.tsh. Each file is
+    run once."""
+    import __tessh__ as T, types
+    path = os.path.abspath(os.path.expanduser(os.fspath(path)))
+    if os.path.isdir(path):
+        path = os.path.join(path, "default.tsh")
+    if path in _loaded:
+        return _loaded[path]
+    mod = types.ModuleType("__tessh_load__")
+    ns = mod.__dict__
+    T.run_module(path, ns)
+    missing = object()
+    names = {k: v for k, v in ns.items() if not k.startswith("_") and getattr(T, k, missing) is not v}
+    v = names["default"] if "default" in names else AttrSet(names)
+    _loaded[path] = v
+    return v
+
+
+class _Lib:
+    """Nix's lib and builtins, as far as Python doesn't have them already."""
+
+    @staticmethod
+    def attr_names(s):
+        return sorted(s)
+
+    @staticmethod
+    def attr_values(s):
+        return [s[k] for k in sorted(s)]
+
+    @staticmethod
+    def map_attrs(f, s):
+        return AttrSet({k: Thunk((lambda k: lambda: f(k, s[k]))(k)) for k in s})
+
+    @staticmethod
+    def filter_attrs(pred, s):
+        return AttrSet({k: _raw(s, k) for k in s if pred(k, s[k])})
+
+    @staticmethod
+    def list_to_attrs(pairs):
+        out = {}
+        for p in pairs:
+            name, value = (p["name"], p["value"]) if isinstance(p, Mapping) else p
+            out.setdefault(name, value)
+        return AttrSet(out)
+
+    @staticmethod
+    def gen_attrs(names, f):
+        return AttrSet({n: Thunk((lambda n: lambda: f(n))(n)) for n in names})
+
+    @staticmethod
+    def remove_attrs(s, names):
+        return AttrSet({k: _raw(s, k) for k in s if k not in set(names)})
+
+    @staticmethod
+    def intersect_attrs(a, b):
+        return AttrSet({k: _raw(b, k) for k in b if k in a})
+
+    @staticmethod
+    def cat_attrs(name, sets):
+        return [s[name] for s in sets if name in s]
+
+    @staticmethod
+    def zip_attrs_with(f, sets):
+        names = sorted({k for s in sets for k in s})
+        return AttrSet({n: Thunk((lambda n: lambda: f(n, [s[n] for s in sets if n in s]))(n)) for n in names})
+
+    @staticmethod
+    def recursive_update(a, b):
+        out = dict(_rawmap(a))
+        for k in b:
+            if k in a and isinstance(a[k], Mapping) and isinstance(b[k], Mapping):
+                out[k] = _Lib.recursive_update(a[k], b[k])
+            else:
+                out[k] = _raw(b, k)
+        return AttrSet(out)
+
+    @staticmethod
+    def attr_by_path(path, default, s):
+        for k in path:
+            if not isinstance(s, Mapping) or k not in s:
+                return default
+            s = s[k]
+        return s
+
+    @staticmethod
+    def set_attr_by_path(path, value):
+        for k in reversed(path):
+            value = AttrSet({k: value})
+        return value
+
+    @staticmethod
+    def has_attr_by_path(path, s):
+        for k in path:
+            if not isinstance(s, Mapping) or k not in s:
+                return False
+            s = s[k]
+        return True
+
+    @staticmethod
+    def optional_attrs(cond, s):
+        return s if cond else AttrSet()
+
+    @staticmethod
+    def optionals(cond, xs):
+        return list(xs) if cond else []
+
+    @staticmethod
+    def optional(cond, x):
+        return [x] if cond else []
+
+    @staticmethod
+    def generic_closure(start_set, operator):
+        """builtins.genericClosure: start_set's items and everything operator
+        reaches from them, each key once."""
+        seen, out, work = set(), [], list(start_set)
+        while work:
+            item = work.pop(0)
+            k = item["key"]
+            if k in seen:
+                continue
+            seen.add(k)
+            out.append(item)
+            work.extend(operator(item))
+        return out
+
+    @staticmethod
+    def compare_versions(a, b):
+        sa, sb = _Lib.split_version(a), _Lib.split_version(b)
+        for x, y in itertools.zip_longest(sa, sb, fillvalue=""):
+            if x == y:
+                continue
+            xd, yd = x.isdigit(), y.isdigit()
+            if xd and yd:
+                return -1 if int(x) < int(y) else 1
+            if x == "pre":
+                return -1
+            if y == "pre":
+                return 1
+            if x == "":
+                return -1 if yd else 1
+            if y == "":
+                return 1 if xd else -1
+            if xd != yd:
+                return 1 if xd else -1
+            return -1 if x < y else 1
+        return 0
+
+    @staticmethod
+    def split_version(v):
+        import re
+        return re.findall(r"\d+|[^\d.\-]+", v)
+
+    @staticmethod
+    def parse_drv_name(s):
+        import re
+        m = re.match(r"^(.*?)-(?=\d)(.*)$", s)
+        return AttrSet(name=m.group(1), version=m.group(2)) if m else AttrSet(name=s, version="")
+
+    @staticmethod
+    def concat_strings_sep(sep, xs):
+        return sep.join(map(str, xs))
+
+    @staticmethod
+    def concat_map_strings(f, xs):
+        return "".join(f(x) for x in xs)
+
+    @staticmethod
+    def replace_strings(froms, tos, s):
+        out, i = [], 0
+        while i <= len(s):
+            for a, b in zip(froms, tos):
+                if a and s.startswith(a, i):
+                    out.append(b)
+                    i += len(a)
+                    break
+            else:
+                if i < len(s):
+                    out.append(s[i])
+                i += 1
+        return "".join(out)
+
+    @staticmethod
+    def trace(msg, v):
+        print(f"trace: {msg}", file=sys.stderr)
+        return v
+
+    @staticmethod
+    def seq(a, b):
+        force(a)
+        return b
+
+    @staticmethod
+    def deep_seq(a, b):
+        deep_force(a)
+        return b
+
+    @staticmethod
+    def try_eval(f):
+        try:
+            return AttrSet(success=True, value=deep_force(f() if callable(f) else f))
+        except Exception:
+            return AttrSet(success=False, value=False)
+
+    @staticmethod
+    def to_json(v):
+        import json
+        return json.dumps(deep_force(v), default=lambda o: dict(o) if isinstance(o, Mapping) else str(o), separators=(",", ":"))
+
+    @staticmethod
+    def from_json(s):
+        import json
+        return json.loads(s, object_hook=AttrSet)
+
+    @staticmethod
+    def hash_string(algo, s):
+        import hashlib
+        return hashlib.new(algo, s.encode()).hexdigest()
+
+    fix = staticmethod(fix)
+    extends = staticmethod(extends)
+    compose_extensions = staticmethod(compose_extensions)
+    apply_overlays = staticmethod(apply_overlays)
+    function_args = staticmethod(function_args)
+    call_package = staticmethod(call_package)
+    force = staticmethod(force)
+    deep_force = staticmethod(deep_force)
+
+    def __dir__(self):
+        return [n for n in type(self).__dict__ if not n.startswith("_")]
+
+    def __repr__(self):
+        return "<lib: " + " ".join(sorted(self.__dir__())) + ">"
+
+
+def _raw(s, k):
+    return s.raw(k) if isinstance(s, AttrSet) else s[k]
+
+
+def _rawmap(s):
+    return s._d if isinstance(s, AttrSet) else s
+
+
+lib = _Lib()
+
+class Curried:
+    """A function taking its arguments a group at a time (def f [a] [b],
+    or curry f): with fewer it waits for the rest, with more the value
+    it gives is called with what's left."""
+    __slots__ = ("f", "arities", "args", "__wrapped__")
+
+    def __init__(self, f, arities, args=()):
+        self.f, self.arities, self.args = f, tuple(arities), tuple(args)
+        self.__wrapped__ = f
+
+    def __call__(self, *a, **k):
+        if k:
+            raise TypeError(f"{self.__name__} is curried: its arguments go in order, without names")
+        args = self.args + a
+        f, ar = self.f, self.arities
+        while ar and len(args) >= ar[0]:
+            f, args, ar = f(*args[:ar[0]]), args[ar[0]:], ar[1:]
+        if ar:
+            return Curried(f, ar, args)
+        return f(*args) if args else f
+
+    @property
+    def __name__(self):
+        return getattr(self.f, "__name__", "curried")
+
+    @property
+    def __doc__(self):
+        return getattr(self.f, "__doc__", None)
+
+    def __repr__(self):
+        got = f" given {len(self.args)}" if self.args else ""
+        return f"<curried {self.__name__} {list(self.arities)}{got}>"
+
+    def __get__(self, obj, cls=None):
+        # (A curried def in a class: the object is its first argument.)
+        if obj is None:
+            return self
+        import functools
+        return functools.partial(self, obj)
+
+
+def curried(f, arities):
+    """def f [a] [b]: f taking [a], then [b]."""
+    return Curried(f, arities)
+
+
+def curry(f, n=None):
+    """curry f: f taking its arguments one or more at a time, as many as it
+    needs (n, or its required positional parameters): ((curry $max 2) 1) 3 is 3."""
+    if n is None:
+        import inspect
+        ps = inspect.signature(f).parameters.values()
+        n = sum(1 for p in ps if p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD))
+    return Curried(f, [n]) if n else f
+
+
+def trampoline(f, *a, **k):
+    """trampoline f args: f's value, and while that's a function, its value
+    called with nothing: functions that call each other last, without the
+    stack growing (each returns (fn (other x)) instead of calling it)."""
+    v = f(*a, **k)
+    while callable(v):
+        v = v()
+    return v
+
 def inc(x):
     """x + 1."""
     return x + 1
@@ -927,7 +1500,7 @@ def update_in(d, path, f, *args):
 "#;
 
 /// Clojure-style functions every namespace gets (the prelude's).
-pub const CORE: &[&str] = &["partial", "identity", "constantly", "comp", "complement", "juxt", "inc", "dec", "first", "second", "last", "rest", "butlast", "take", "drop", "take_while", "drop_while", "some", "every", "keep", "mapcat", "frequencies", "group_by", "partition", "partition_all", "partition_by", "interpose", "interleave", "distinct", "flatten", "iterate", "repeatedly", "zipmap", "select_keys", "merge_with", "get_in", "assoc_in", "update_in"];
+pub const CORE: &[&str] = &["partial", "identity", "constantly", "comp", "complement", "juxt", "trampoline", "curry", "fix", "call_package", "load", "lib", "inc", "dec", "first", "second", "last", "rest", "butlast", "take", "drop", "take_while", "drop_while", "some", "every", "keep", "mapcat", "frequencies", "group_by", "partition", "partition_all", "partition_by", "interpose", "interleave", "distinct", "flatten", "iterate", "repeatedly", "zipmap", "select_keys", "merge_with", "get_in", "assoc_in", "update_in"];
 
 fn prelude(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     static P: pyo3::sync::PyOnceLock<Py<PyModule>> = pyo3::sync::PyOnceLock::new();
@@ -3415,6 +3988,10 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
         m.add(n, prelude(py)?.getattr(n)?)?;
     }
     m.add("pick", prelude(py)?.getattr("pick")?)?;
+    m.add("curried", prelude(py)?.getattr("curried")?)?;
+    for n in ["Thunk", "AttrSet", "attrs", "attr_of", "force", "deep_force", "InfiniteRecursion"] {
+        m.add(n, prelude(py)?.getattr(n)?)?;
+    }
     for n in CORE {
         m.add(*n, prelude(py)?.getattr(*n)?)?;
     }

@@ -1340,12 +1340,12 @@ mod tests {
 
     #[test]
     fn indentation_blocks() {
-        let ls = read("def f x\n  if $x\n    a\n  else\n    b\nf 1\n").unwrap();
+        let ls = read("def f [x]\n  if $x\n    a\n  else\n    b\nf 1\n").unwrap();
         assert_eq!(ls.len(), 2);
         match &ls[0].kind {
             Kind::Line { children, .. } => {
                 assert_eq!(children.len(), 2);
-                assert_eq!(show(&ls[0]), "def f x\n  if $x\n    a\n  else\n    b");
+                assert_eq!(show(&ls[0]), "def f [x]\n  if $x\n    a\n  else\n    b");
             }
             _ => panic!(),
         }

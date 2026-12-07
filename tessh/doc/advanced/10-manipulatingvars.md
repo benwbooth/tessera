@@ -430,14 +430,14 @@ echo ${stringZ%%b*c}     # a
 ```tessh
 from fnmatch import fnmatchcase
 
-def strip_front s pat longest=False    # ${s#pat}, or ${s##pat} if longest
+def strip_front [s pat longest=False]  # ${s#pat}, or ${s##pat} if longest
   ends = if $longest then (range (len $s) -1 -1) else (range ((len $s) + 1))
   for i in $ends
     if (fnmatchcase $s[:$i] $pat)
       return $s[$i:]
   $s
 
-def strip_back s pat longest=False     # ${s%pat}, or ${s%%pat} if longest
+def strip_back [s pat longest=False]   # ${s%pat}, or ${s%%pat} if longest
   starts = if $longest then (range ((len $s) + 1)) else (range (len $s) -1 -1)
   for i in $starts
     if (fnmatchcase $s[$i:] $pat)
@@ -761,7 +761,7 @@ which differ when the value has an `=` in it).
 
 ```tessh
 #!/usr/bin/env tessh
-def getopt_simple *params
+def getopt_simple [*params]
   print "getopt_simple()"
   print "Parameters are '$(" ".join $params)'"
   opts = {}
@@ -996,7 +996,7 @@ missing argument:
 - `$x if $x is not None else default` is `${x-default}`.
 - `$env.get NAME default` for an environment variable, `$d.get key default`
   for a dict.
-- A function parameter's default (`def f name=default`) for an argument.
+- A function parameter's default (`def f [name=default]`) for an argument.
 
 ```bash
 var1=1
@@ -1075,9 +1075,9 @@ function, so the output doesn't depend on who runs it.)
 
 ```tessh
 #!/usr/bin/env tessh
-def whoami = "bozo"    # (In place of the whoami program.)
+def whoami [] = "bozo"    # (In place of the whoami program.)
 
-def default value fallback
+def default [value fallback]
   # ${value-fallback}: the fallback only if value is unset (None).
   if $value is None then $fallback else $value
 
@@ -1337,7 +1337,7 @@ import sys
 export USER=bozo HOME=/home/bozo MAIL=/var/spool/mail/bozo
 HOSTNAME = darkstar     # (socket.gethostname)
 
-def required *names msg=None
+def required [*names msg=None]
   # bash's : ${name?msg}: stop the script if a name isn't set.
   for name in $names
     if $name not in (globals) and $name not in $env
@@ -1523,7 +1523,7 @@ nothing is left. (Python's `int "08"` is 8: no octal surprise to guard
 against.)
 
 ```tessh
-def strip_leading_zero s = ($s.lstrip "0") or "0"
+def strip_leading_zero [s] = ($s.lstrip "0") or "0"
 
 print (strip_leading_zero "0042") (strip_leading_zero "000") (int "08")
 ```
@@ -1624,14 +1624,14 @@ With the two functions from 10.1:
 #!/usr/bin/env tessh
 from fnmatch import fnmatchcase
 
-def strip_front s pat longest=False    # ${s#pat}, or ${s##pat} if longest
+def strip_front [s pat longest=False]  # ${s#pat}, or ${s##pat} if longest
   ends = if $longest then (range (len $s) -1 -1) else (range ((len $s) + 1))
   for i in $ends
     if (fnmatchcase $s[:$i] $pat)
       return $s[$i:]
   $s
 
-def strip_back s pat longest=False     # ${s%pat}, or ${s%%pat} if longest
+def strip_back [s pat longest=False]   # ${s%pat}, or ${s%%pat} if longest
   starts = if $longest then (range ((len $s) + 1)) else (range (len $s) -1 -1)
   for i in $starts
     if (fnmatchcase $s[$i:] $pat)

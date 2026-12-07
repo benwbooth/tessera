@@ -366,7 +366,7 @@ run to run.
 #!/usr/bin/env tessh
 LOGFILE = logfile.txt
 
-def report
+def report []
   # ----------------------------------------------------------- #
   # All output from commands in this block sent to file $LOGFILE.
 
@@ -479,7 +479,7 @@ if (len $args) < 2
 
 [infile outfile] = $args[:2]
 
-def convert
+def convert []
   # -----------------------------------------------
   cat - | tr a-z A-Z   # Uppercase conversion.
   #   ^^^^^                # Reads from stdin.
@@ -707,7 +707,7 @@ printf "%s\n" Aristotle Arrhenius Belisarius Capablanca Dickens Euler Goethe \
 Filename = if (len $argv) > 1 and $argv[1] then $argv[1] else names.data
 #  (Default, if no filename specified.)
 
-def read_names
+def read_names []
   count = 0
   name = ""
   while $name != Smith
@@ -1011,7 +1011,7 @@ line_count = wc $Filename | awk '{ print $1 }'
 #
 # More concise is     line_count = (len (open $Filename).readlines)
 
-def names_loop
+def names_loop []
   for n in (seq $line_count).lines  # Recall that "seq" prints sequence of numbers.
     name = (input)                  # Reads from $Filename, rather than stdin.
     print $name
@@ -1090,7 +1090,7 @@ FinalName = Jonah                # Name to terminate "read" on.
 
 line_count = wc $Filename | awk '{ print $1 }'  # Number of lines in target file.
 
-def names_loop
+def names_loop []
   for n in (seq $line_count).lines
     name = (input)
     print $name
@@ -1154,7 +1154,7 @@ Filename = if (len $argv) > 1 and $argv[1] then $argv[1] else names.data
 
 TRUE = 1
 
-def first_name
+def first_name []
   if $TRUE
     name = (input)
     print $name
@@ -1242,7 +1242,7 @@ the loop, as in bash.
 # (Made-up pictures to try it on.)
 head -c 1500 /dev/zero >a.jpg ; head -c 2048 /dev/zero >b.jpg
 
-def doesOutput
+def doesOutput []
   # Could be an external command too, of course.
   # Here we show you can use a function as well.
   return (ls -al *.jpg | awk '{print $5,$9}')
@@ -1373,14 +1373,14 @@ FD_DEBUG3 = 5
 # LOG_EVENTS = 1
 # LOG_VARS = 1
 
-def exec_to fd target mode=w    # bash's exec fd>target (mode a: fd>>target)
+def exec_to [fd target mode=w]  # bash's exec fd>target (mode a: fd>>target)
   if isinstance $target $int
     os.dup2 $target $fd           # exec fd>&target
   else
     with (open $target $mode) as f
       os.dup2 ($f.fileno) $fd
 
-def log *words  # Writes time and date to log file.
+def log [*words] # Writes time and date to log file.
   echo "$(date)  $(' '.join $words)" >&7     # This *appends* the date to the file.
 
 match (os.environ.get LOG_LEVEL)

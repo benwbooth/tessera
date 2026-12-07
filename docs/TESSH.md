@@ -17,14 +17,14 @@ git log --oneline -n 5 | head -3
 name = world
 print hello $name                 # hello world
 
-def greet who greeting="hi"
+def greet [who greeting="hi"]
   print "$greeting, $who!"
 
 greet Ben                          # hi, Ben!
 greet Ben greeting=hello           # hello, Ben!
 
 # Infix operators. Applying a function binds tighter than any operator.
-def fib n
+def fib [n]
   if $n < 2
     $n
   else
@@ -270,21 +270,21 @@ unless it `return`s earlier or is a generator.
 ```tessh
 x = 5                        # assignment; also $o.attr = …, $d[k] = …
 [a b] = [1 2]                # destructuring (or: a, b = 1, 2)
-x += 1                       # augmented: += -= *= /= //= %= **= @= &= ^= <<= >>=
+x += 1                       # augmented: += -= *= /= //= %= **= @= &= |= ^= <<= >>=
 
-def name a b=1 *rest k=2 **kw   # parameters: bare names, defaults glued
+def name [a b=1 *rest k=2 **kw] # parameters: bare names, defaults glued
   body…
-async def fetch url
+async def fetch [url]
   await (session.get $url)
 page = await (fetch $url)    # top-level await (async for, async with) in scripts, the REPL, cells
 xs = [$x async for x in $agen]   # async comprehensions
 fn [x y] ($x + $y)           # lambda; a block body works too
 @functools.cache             # decorators
-def slow n
+def slow [n]
   …
 
 class Point Base metaclass=ABCMeta
-  def __init__ self x y
+  def __init__ [self x y]
     $self.x = $x
     $self.y = $y
 
@@ -351,10 +351,44 @@ variable). `{1 2 3}` is a set, `()` an empty tuple, and `(1, 2)` a tuple.
   a missing key without a default raises KeyError.
 - `fn body` without `[params]`: parameters from `$%`/`$%1`…`$%9` and `$%&`
   (varargs), hygienic. Not nestable.
+- Sets (Nix's attribute sets, lazy): `name =` with lines of `name = value`
+  under it, `{a=1 b=2}`, a `def`/`fn` ending in `=` with such lines, and a
+  call with them under it (one set argument; `rec` last on the call's line
+  makes it rec) make an `AttrSet`: each value a `Thunk` (a literal as it
+  is), worked out on first read and kept; a Thunk that needs itself raises
+  `InfiniteRecursion`. `rec` (`x = rec` and lines, `rec {…}`): `$name` in
+  its values is the set's, unless a scope inside binds the name. `inherit
+  a b` (the names around it, read when the set is made), `inherit $s a b`
+  (lazily from `$s`), `a.b.c = v` (sets inside, merged by name), `"any
+  name" = v`. AttrSet is a read-only Mapping: names sorted, `.name` and
+  `["name"]`, `|` is Nix's `//`, `in` its `?`, `__functor` and
+  `__toString`/`outPath` as Nix's. `{a b=1 ...}` as a parameter: keyword-
+  only parameters (`...` is `**_`), Nix's set pattern. Core: `fix`,
+  `call_package`, `load` (a file's `default`, or its names as a set),
+  `lib` (Nix's builtins and lib that Python lacks).
+- Currying: `def f [a] [b c] [d]` (or `fn` with several groups) is a def
+  of the first group returning a `fn` of the next, and so on, wrapped in
+  `__tessh__.curried(f, [1, 2, 1])`: called with fewer arguments than its
+  group it waits for the rest; with more, it goes on to the next group, and
+  the final value is called with what's left. Groups are plain names; no
+  keyword arguments. `curry f [n]` wraps a Python function: it waits
+  until it has n arguments (by default its required positionals), however
+  many calls they come in.
+- Tail calls: a def's call to itself as its last step (its value, through
+  `if`/`elif`/`else`, `match` and `do`, or `return f …`) compiles to a
+  `while True` that sets the parameters and continues. Not inside `try`,
+  `with` or a loop, nor for a def with a decorator, `*rest`/keyword-only/
+  `**kw` parameters, async, or a `fn`/`def`/`class`/`let`/`yield`/generator
+  expression in its body (a closure would see the loop's later values); a
+  call that leaves a parameter to its default stays a call. `recur args`
+  asks for it, and is a compile error where it can't be done. `loop
+  [a=1 b=2]` with a block is a def of its own, called with those values,
+  for `recur` to go back to. `trampoline f args` calls f, then its value
+  while that's callable, for functions that call each other.
 - `#_` drops the next form; first on a line, the line and its block. (`#__…`
   is still a comment.)
 - Core functions, installed in every namespace (a name you define wins):
-  `partial identity constantly comp complement juxt inc dec first second rest
+  `partial identity constantly comp complement juxt trampoline curry fix call_package load lib inc dec first second rest
   butlast take drop take_while drop_while some every keep mapcat frequencies
   group_by partition partition_all partition_by interpose interleave distinct
   flatten iterate repeatedly zipmap select_keys merge_with get_in assoc_in
@@ -421,7 +455,7 @@ They're **hygienic**:
    defined, even if the user has a local variable with the same name.
 
 ```tessh
-defmacro swap a b
+defmacro swap [a b]
   quasi
     tmp = $~a
     ~a = $~b
@@ -431,7 +465,7 @@ tmp = 1 ; other = 2
 swap tmp other           # the macro's tmp is not the user's tmp
 print $tmp $other        # 2 1
 
-defmacro unless cond:expr *body
+defmacro unless [cond:expr *body]
   quasi
     if (not ~cond)
       ~@body
@@ -440,7 +474,7 @@ unless ($x > 3)
   print small
 ```
 
-- `defmacro name params…` with a body. Parameters are `name`, which takes one
+- `defmacro name [params…]` with a body. Parameters are `name`, which takes one
   item of the line, `*name`, which takes the rest of the items (including the
   indented lines), and `name:expr`, which takes the rest of the line as one
   infix expression.
@@ -472,7 +506,7 @@ defined.
 ## 8. Custom operators
 
 ```tessh
-def concat a b
+def concat [a b]
   $a + $b
 print ([1] `concat` [2])         # [1, 2]
 

@@ -1297,7 +1297,7 @@ one subtraction, a `timedelta`, and halving it is `/ 2`. The exercise
 # After Nathan Coulter's date-calc.sh.
 from datetime import datetime timedelta
 
-def diff current target = $target - $current     # a timedelta
+def diff [current target] = $target - $current     # a timedelta
 
 CURRENT = datetime 2007 9 1 17 30 24
 TARGET = datetime 2007 12 25 12 30 0
@@ -2802,7 +2802,7 @@ $quote | tr "a-z" "A-Z" | tr "A-Z" $key
 #      |  to uppercase  |     encrypt
 
 # In Python, with the exercise: encrypt, or decrypt with -d.
-def crypto text decrypt=False
+def crypto [text decrypt=False]
   [frm to] = [$string.ascii_uppercase $key]
   if $decrypt
     [frm to] = [$to $frm]
@@ -3050,7 +3050,7 @@ byte-order mark). Unlike the original, it keeps any newline in the
 string; `tr -d \\n` was deleting a byte of the UTF-16 text.
 
 ```tessh
-def write_utf8_string string booklist
+def write_utf8_string [string booklist]
   with (open $booklist ab) as f
     $f.write ($string.encode "utf-16-le")
 

@@ -1720,22 +1720,22 @@ mod tests {
     #[test]
     fn blocks_and_indentation() {
         let m: Vec<String> = vec!["unless".into()];
-        assert!(opens_block("def f x", &m));
+        assert!(opens_block("def f [x]", &m));
         assert!(opens_block("x = if $a", &m));
         assert!(opens_block("unless $x", &m));
-        assert!(!opens_block("def sq x = $x * $x", &m));
+        assert!(!opens_block("def sq [x] = $x * $x", &m));
         assert!(!opens_block("ls -la", &m));
         assert!(!opens_block("y = if $a then 1 else 2", &m));
-        assert!(needs_more(&["def f x"], &m));
-        assert!(needs_more(&["def f x", "  print hi"], &m));
-        assert!(!needs_more(&["def f x", "  print hi", ""], &m));
+        assert!(needs_more(&["def f [x]"], &m));
+        assert!(needs_more(&["def f [x]", "  print hi"], &m));
+        assert!(!needs_more(&["def f [x]", "  print hi", ""], &m));
         assert!(!needs_more(&["ls"], &m));
         assert!(needs_more(&["x = (1"], &m));
-        assert_eq!(next_indent(&["def f x"], &m), 2);
-        assert_eq!(next_indent(&["def f x", "  if $x"], &m), 4);
-        assert_eq!(next_indent(&["def f x", "  print hi"], &m), 2);
+        assert_eq!(next_indent(&["def f [x]"], &m), 2);
+        assert_eq!(next_indent(&["def f [x]", "  if $x"], &m), 4);
+        assert_eq!(next_indent(&["def f [x]", "  print hi"], &m), 2);
         assert_eq!(fix_indent(&["if $x", "  a"], "  else"), "else");
-        assert_eq!(fix_indent(&["def f", "  try", "    a"], "    except"), "  except");
+        assert_eq!(fix_indent(&["def f []", "  try", "    a"], "    except"), "  except");
         assert_eq!(fix_indent(&["if $x", "  a"], "  b"), "  b");
     }
 
@@ -1773,11 +1773,11 @@ mod tests {
         let mut h = TesshHook { shared: Default::default() };
         assert_eq!(h.edit(&ReedlineEvent::Enter, &ctx("ls -la")), Some(ReedlineEvent::Submit));
         assert_eq!(
-            h.edit(&ReedlineEvent::Enter, &ctx("def f x")),
+            h.edit(&ReedlineEvent::Enter, &ctx("def f [x]")),
             Some(ReedlineEvent::Edit(vec![EditCommand::MoveToEnd { select: false }, EditCommand::InsertNewline, EditCommand::InsertString("  ".into())]))
         );
         // (A blank line ends the block: double Enter.)
-        assert_eq!(h.edit(&ReedlineEvent::Enter, &ctx("def f x\n  print hi\n  ")), Some(ReedlineEvent::Submit));
+        assert_eq!(h.edit(&ReedlineEvent::Enter, &ctx("def f [x]\n  print hi\n  ")), Some(ReedlineEvent::Submit));
         // (else goes back to its if, and opens a block of its own.)
         assert_eq!(h.edit(&ReedlineEvent::Enter, &ctx("if $x\n  a\n  else")), Some(ReedlineEvent::Edit(vec![EditCommand::Clear, EditCommand::InsertString("if $x\n  a\nelse\n  ".into())])));
         // (In a menu, Enter is the menu's.)

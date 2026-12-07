@@ -995,7 +995,7 @@ const TESSH_NOTES: &str = " Their shell, tessh, runs ordinary commands, pipes an
     but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \
     $name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, \
     and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, \
-    e.g. `for p in *.py` or `if $n > 1`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. \
+    e.g. `for p in *.py` or `if $n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. \
     Never use bash's do/done, then/fi, $(...) or [[ ]].";
 
 /// tessh for models (tessh/doc/ai.md, a condensed guide), sent as its own
@@ -1039,7 +1039,7 @@ pub fn block_reply(reply: &str, typed: &str, tessh: bool) -> String {
 }
 
 /// tessh's block keywords: their lines end with no ':' and no do/then.
-const TESSH_BLOCKS: [&str; 13] = ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case"];
+const TESSH_BLOCKS: [&str; 14] = ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"];
 
 /// A tessh suggestion without the bash or Python a model adds anyway: on a
 /// block line (`if`, `for`, `def`, …) cut at a top-level ':' (Python's) or

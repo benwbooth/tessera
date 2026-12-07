@@ -257,7 +257,7 @@ The ABS Guide gives the square root as pseudo-code, and warns that bash,
 with no floating point, makes it messy. In tessh it's the pseudo-code:
 
 ```tessh
-def newton_sqrt argument tolerance=0.000001
+def newton_sqrt [argument tolerance=0.000001]
   #  (Isaac) Newton's Method for speedy extraction of square roots.
   guess = float $argument    # The first guess is the argument itself.
   oldguess = 0.0

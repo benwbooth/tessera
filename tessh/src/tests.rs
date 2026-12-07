@@ -12,19 +12,157 @@ fn barewords_and_variables() {
 
 #[test]
 fn application_binds_tighter() {
-    let (_, out) = run("def fib n\n  if $n < 2\n    $n\n  else\n    fib ($n - 1) + fib ($n - 2)\nprint (fib 15)");
+    let (_, out) = run("def fib [n]\n  if $n < 2\n    $n\n  else\n    fib ($n - 1) + fib ($n - 2)\nprint (fib 15)");
     assert_eq!(out, "610\n");
 }
 
 #[test]
 fn implicit_return_and_if_value() {
-    let (ns, _) = run("def sign n\n  if $n < 0\n    'neg'\n  elif $n == 0\n    'zero'\n  else\n    'pos'\nr = [(sign -1) (sign 0) (sign 3)]");
+    let (ns, _) = run("def sign [n]\n  if $n < 0\n    'neg'\n  elif $n == 0\n    'zero'\n  else\n    'pos'\nr = [(sign -1) (sign 0) (sign 3)]");
     assert_eq!(repr(&ns, "r"), "['neg', 'zero', 'pos']");
+}
+
+/// Sets as Nix's: lazy values, rec, inherit, a.b paths, {…} parameters,
+/// fix and overlays, call_package.
+#[test]
+fn lazy_sets() {
+    let (ns, _) = run(concat!(
+        "s =\n  bad = (1 / 0)\n  ok = 1\n",
+        "a = $s.ok\n",
+        "r = rec\n  x = 1\n  y = $x + 1\n  z = [$x $y]\n",
+        "b = $r.z\n",
+        "version = 7\n",
+        "t =\n  version = $version\n  meta.description = hi\n  meta.license = mit\n",
+        "c = [$t.version $t.meta.description $t.meta.license]\n",
+        "u = {p=1 q=(2 + 3)}\n",
+        "d = [$u.p $u.q]\n",
+        "v = rec {p=4 q=($p * 2)}\n",
+        "e = $v.q\n",
+        "w =\n  inherit version\n  inherit $r x y\n",
+        "f = [$w.version $w.x $w.y]\n",
+        "m = $w | {version=8}\n",
+        "g = [$m.version $w.version $m.x]\n",
+        "def name_of [args] = $args.name\n",
+        "h = name_of\n  name = hello\n  junk = (1 / 0)\n",
+        "def add [{x y=2 ...}] = $x + $y\n",
+        "i = (add x=1 other=9)\n",
+        "def base [self] =\n  a = 1\n  b = $self.a + 1\n",
+        "j = (fix $base).b\n",
+        "def over [final] [prev] =\n  a = 10\n",
+        "k = (lib.apply_overlays $base $over).b\n",
+        "pkgs = {x=3 y=4}\n",
+        "l = (call_package $pkgs $add)\n",
+        "loop_ = rec\n  a = $a\n",
+        "n = bool ($loop_.a)?\n",
+        "def mk [n] =\n  double = $n * 2\n  inherit n\n",
+        "o = (mk 21).double\n",
+        "q = (lib.attr_names $t)\n",
+        "x2 = fn [n] =\n  sum = $n + 1\n",
+        "y2 = ($x2 2).sum\n",
+    ));
+    assert_eq!(get::<i64>(&ns, "a"), 1);
+    assert_eq!(repr(&ns, "b"), "[1, 2]");
+    assert_eq!(repr(&ns, "c"), "[7, 'hi', 'mit']");
+    assert_eq!(repr(&ns, "d"), "[1, 5]");
+    assert_eq!(get::<i64>(&ns, "e"), 8);
+    assert_eq!(repr(&ns, "f"), "[7, 1, 2]");
+    assert_eq!(repr(&ns, "g"), "[8, 7, 1]");
+    assert_eq!(get::<String>(&ns, "h"), "hello");
+    assert_eq!(get::<i64>(&ns, "i"), 3);
+    assert_eq!(get::<i64>(&ns, "j"), 2);
+    assert_eq!(get::<i64>(&ns, "k"), 11);
+    assert_eq!(get::<i64>(&ns, "l"), 7);
+    assert!(!get::<bool>(&ns, "n"));
+    assert_eq!(get::<i64>(&ns, "o"), 42);
+    assert_eq!(repr(&ns, "q"), "['meta', 'version']");
+    assert_eq!(get::<i64>(&ns, "y2"), 3);
+    for (src, why) in [("s =\n  a = 1\n  a = 2", "set twice"), ("s =\n  inherit", "inherit a b")] {
+        let e = check_one(src);
+        assert!(e.iter().any(|x| x.3.contains(why)), "{src}: {e:?}");
+    }
+}
+
+/// def f [a] [b], fn [a] [b]: a group at a time, more applied to the value.
+#[test]
+fn currying() {
+    let (ns, _) = run(concat!(
+        "def add [a] [b] = $a + $b\n",
+        "inc = (add 1)\n",
+        "a = ($inc 41)\n",
+        "b = (add 2 3)\n",
+        "def vol [x y] [z]\n  $x * $y * $z\n",
+        "c = ((vol 2 3) 4)\n",
+        "d = (vol 2 3 4)\n",
+        "e = (list (map (add 10) [1 2]))\n",
+        "mul = fn [a] [b] ($a * $b)\n",
+        "f = (($mul 6) 7)\n",
+        "def twice [f] [x] = $f ($f $x)\n",
+        "g = (twice (add 3) 1)\n",
+        "h = ((curry $max 2) 4 9)\n",
+        "i = ((curry $pow) 2 10)\n",
+    ));
+    assert_eq!(get::<i64>(&ns, "a"), 42);
+    assert_eq!(get::<i64>(&ns, "b"), 5);
+    assert_eq!(get::<i64>(&ns, "c"), 24);
+    assert_eq!(get::<i64>(&ns, "d"), 24);
+    assert_eq!(repr(&ns, "e"), "[11, 12]");
+    assert_eq!(get::<i64>(&ns, "f"), 42);
+    assert_eq!(get::<i64>(&ns, "g"), 7);
+    assert_eq!(get::<i64>(&ns, "h"), 9);
+    assert_eq!(get::<i64>(&ns, "i"), 1024);
+    for (src, why) in [
+        ("def f [a=1] [b] = 1", "plain names"),
+        ("def f [*a] [b] = 1", "plain names"),
+        ("def f [] [b] = 1", "a parameter or more"),
+        ("async def f [a] [b] = 1", "isn't curried"),
+    ] {
+        let e = check_one(src);
+        assert!(e.iter().any(|x| x.3.contains(why)), "{src}: {e:?}");
+    }
+}
+
+/// A def calling itself last is a loop: no stack to run out of.
+#[test]
+fn tail_calls_loop() {
+    let (ns, _) = run(concat!(
+        "def count [n acc]\n  if $n == 0\n    $acc\n  else\n    count ($n - 1) ($acc + 1)\n",
+        "a = (count 100000 0)\n",
+        "def count2 [n acc]\n  if $n == 0\n    return $acc\n  return count2 ($n - 1) acc=($acc + 2)\n",
+        "b = (count2 100000 0)\n",
+        "def fact [n acc]\n  if $n <= 1\n    $acc\n  else\n    recur ($n - 1) ($acc * $n)\n",
+        "c = (fact 5 1)\n",
+        "d = loop [i=0 s=0]\n  if $i == 100000\n    $s\n  else\n    recur ($i + 1) ($s + $i)\n",
+        "def ev [n]\n  if $n == 0\n    True\n  else\n    fn [] (od ($n - 1))\n",
+        "def od [n]\n  if $n == 0\n    False\n  else\n    fn [] (ev ($n - 1))\n",
+        "e = (trampoline $ev 100001)\n",
+        "def swap [a b n]\n  if $n == 0\n    [$a $b]\n  else\n    swap $b $a ($n - 1)\n",
+        "f = (swap 1 2 3)\n",
+    ));
+    assert_eq!(get::<i64>(&ns, "a"), 100000);
+    assert_eq!(get::<i64>(&ns, "b"), 200000);
+    assert_eq!(get::<i64>(&ns, "c"), 120);
+    assert_eq!(get::<i64>(&ns, "d"), 4999950000);
+    assert!(!get::<bool>(&ns, "e"));
+    assert_eq!(repr(&ns, "f"), "[2, 1]");
+    // (Not tail calls: they stay calls.)
+    let (ns, _) = run("def fib [n]\n  if $n < 2\n    $n\n  else\n    fib ($n - 1) + fib ($n - 2)\ng = (fib 10)\ndef w [n]\n  try\n    if $n == 0\n      0\n    else\n      w ($n - 1)\n  finally\n    pass\nh = (w 3)");
+    assert_eq!(get::<i64>(&ns, "g"), 55);
+    assert_eq!(get::<i64>(&ns, "h"), 0);
+    for (src, why) in [
+        ("def f [x]\n  recur $x\n  print 1", "goes last"),
+        ("def f [x]\n  for i in [1]\n    return recur $x", "not in a loop"),
+        ("def f [*xs]\n  recur 1", "plain parameters"),
+        ("recur 1", "goes last"),
+        ("def f [x y]\n  recur 1", "every parameter"),
+    ] {
+        let e = check_one(src);
+        assert!(e.iter().any(|x| x.3.contains(why)), "{src}: {e:?}");
+    }
 }
 
 #[test]
 fn inline_if_and_one_line_def() {
-    let (ns, _) = run("def sq x = $x * $x\ny = if (sq 3) > 5 then big else small");
+    let (ns, _) = run("def sq [x] = $x * $x\ny = if (sq 3) > 5 then big else small");
     assert_eq!(get::<String>(&ns, "y"), "big");
 }
 
@@ -89,7 +227,7 @@ fn bare_loop_variables() {
     let e = check_one("for x in [1 2]\n  print x");
     assert!(e[0].3.contains("write $x"), "{:?}", e);
     // (Its own names elsewhere, a dict key, a nested for's: fine.)
-    assert!(check_one("for x in [1 2]\n  def g x\n    $x\n  print {x: $x} ([$y for y in [$x]])").is_empty());
+    assert!(check_one("for x in [1 2]\n  def g [x]\n    $x\n  print {x: $x} ([$y for y in [$x]])").is_empty());
     assert!(check_one("print [[$i $j] for i in [1 2] for j in [a b]]").is_empty());
 }
 
@@ -119,7 +257,7 @@ fn destructuring_and_augmented() {
 
 #[test]
 fn classes_and_methods() {
-    let (_, out) = run("class P\n  def __init__ self x\n    $self.x = $x\n  def double self = $self.x * 2\nprint ((P 21).double)");
+    let (_, out) = run("class P\n  def __init__ [self x]\n    $self.x = $x\n  def double [self] = $self.x * 2\nprint ((P 21).double)");
     assert_eq!(out, "42\n");
 }
 
@@ -131,13 +269,13 @@ fn try_except_value() {
 
 #[test]
 fn match_patterns() {
-    let (ns, _) = run("def m x\n  match $x\n    case [go $dir]\n      $dir\n    case {k: $v}\n      $v\n    case (int)\n      'int'\n    case _\n      'other'\nr = [(m [go north]) (m {k: 5}) (m 3) (m 'z')]");
+    let (ns, _) = run("def m [x]\n  match $x\n    case [go $dir]\n      $dir\n    case {k: $v}\n      $v\n    case (int)\n      'int'\n    case _\n      'other'\nr = [(m [go north]) (m {k: 5}) (m 3) (m 'z')]");
     assert_eq!(repr(&ns, "r"), "['north', 5, 'int', 'other']");
 }
 
 #[test]
 fn lambda_and_custom_operators() {
-    let (ns, _) = run("f = fn [x y] ($x + $y)\na = $f 1 2\ndef cat a b = $a + $b\nb = [1] `cat` [2]\ndefop <> 6 left cat\nc = [1] <> [2] <> [3]");
+    let (ns, _) = run("f = fn [x y] ($x + $y)\na = $f 1 2\ndef cat [a b] = $a + $b\nb = [1] `cat` [2]\ndefop <> 6 left cat\nc = [1] <> [2] <> [3]");
     assert_eq!(get::<i64>(&ns, "a"), 3);
     assert_eq!(repr(&ns, "b"), "[1, 2]");
     assert_eq!(repr(&ns, "c"), "[1, 2, 3]");
@@ -151,7 +289,7 @@ fn imports() {
 
 #[test]
 fn decorators_and_generators() {
-    let (ns, _) = run("import functools\n@functools.cache\ndef sq x = $x * $x\ndef gen n\n  for i in (range $n)\n    yield $i\nr = (list (gen 3))\ns = sq 4");
+    let (ns, _) = run("import functools\n@functools.cache\ndef sq [x] = $x * $x\ndef gen [n]\n  for i in (range $n)\n    yield $i\nr = (list (gen 3))\ns = sq 4");
     assert_eq!(repr(&ns, "r"), "[0, 1, 2]");
     assert_eq!(get::<i64>(&ns, "s"), 16);
 }
@@ -212,7 +350,7 @@ fn function_redirections_reach_programs() {
     let d = std::env::temp_dir().join(format!("tessh-fr-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     let f = d.join("out.txt").to_string_lossy().to_string();
-    let (_, out) = run(&format!("def blk\n  echo from-echo\n  print from-print\nblk >{f}\ncat {f}\ndef g\n  cat\ng <<<four\ndef e\n  sh -c 'echo oops >&2'\ne 2>{f}\ncat {f}"));
+    let (_, out) = run(&format!("def blk []\n  echo from-echo\n  print from-print\nblk >{f}\ncat {f}\ndef g []\n  cat\ng <<<four\ndef e []\n  sh -c 'echo oops >&2'\ne 2>{f}\ncat {f}"));
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(out, "from-echo\nfrom-print\nfour\noops\n");
 }
@@ -229,7 +367,7 @@ fn lone_word_conditions_run() {
 /// called as before.
 #[test]
 fn value_head_runs_program() {
-    let (ns, out) = run("exe = echo\n$exe hi there\nx = $exe captured\ndef f a = $a * 2\ng = $f\ny = $g 21");
+    let (ns, out) = run("exe = echo\n$exe hi there\nx = $exe captured\ndef f [a] = $a * 2\ng = $f\ny = $g 21");
     assert_eq!(out, "hi there\n");
     assert_eq!(get::<String>(&ns, "x"), "captured");
     assert_eq!(get::<i64>(&ns, "y"), 42);
@@ -285,7 +423,7 @@ fn not_found_redirect_and_list_globs() {
     std::fs::write(d.join("a.1"), "").unwrap();
     std::fs::write(d.join("b.1"), "").unwrap();
     let d = d.to_string_lossy().to_string();
-    let (ns, out) = run(&format!("cd {d}\nno-such-program-x 2>err.txt\ne = cat err.txt\ndef ll *w\n  echo *$w\nll *.1\nprintf 'b\\na\\n' |  # sorted\n  sort\ncd -"));
+    let (ns, out) = run(&format!("cd {d}\nno-such-program-x 2>err.txt\ne = cat err.txt\ndef ll [*w]\n  echo *$w\nll *.1\nprintf 'b\\na\\n' |  # sorted\n  sort\ncd -"));
     let _ = std::fs::remove_dir_all(&d);
     assert!(get::<String>(&ns, "e").contains("command not found: no-such-program-x"));
     assert_eq!(out.lines().filter(|l| !l.starts_with('/')).collect::<Vec<_>>(), ["a.1 b.1", "a", "b"]);
@@ -325,7 +463,7 @@ fn and_or_status() {
 
 #[test]
 fn backslash_forces_the_program() {
-    let (_, out) = run("def echo *a = print python\n\\echo program\necho x");
+    let (_, out) = run("def echo [*a] = print python\n\\echo program\necho x");
     assert_eq!(out, "program\npython\n");
 }
 
@@ -364,7 +502,7 @@ fn lists_splat_into_commands() {
 
 #[test]
 fn command_function_decorator() {
-    let (_, out) = run("@command\ndef greet *names\n  print hi (' '.join $names)\ngreet *.nothing x");
+    let (_, out) = run("@command\ndef greet [*names]\n  print hi (' '.join $names)\ngreet *.nothing x");
     assert_eq!(out, "hi *.nothing x\n");
 }
 
@@ -373,7 +511,7 @@ fn tracebacks_point_at_tessh_lines() {
     let _g = crate::runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
     pyo3::Python::attach(|py| {
         let ns = crate::runner::new_namespace(py, "__main__", vec![]).unwrap();
-        let r = crate::runner::run_source(py, "x = 1\n\ndef f\n  1 / 0\nf", &ns, "<tb>", false);
+        let r = crate::runner::run_source(py, "x = 1\n\ndef f []\n  1 / 0\nf", &ns, "<tb>", false);
         let Err(crate::runner::TesshError::Py(e)) = r else { panic!("no error") };
         let tb = py.import("traceback").unwrap().getattr("extract_tb").unwrap().call1((e.traceback(py).unwrap(),)).unwrap();
         let last = tb.get_item(-1).unwrap();
@@ -406,44 +544,44 @@ fn to_python() {
 
 #[test]
 fn swap_does_not_capture() {
-    let (_, out) = run("defmacro swap a b\n  quasi\n    tmp = $~a\n    ~a = $~b\n    ~b = $tmp\ntmp = 1\nother = 2\nswap tmp other\nprint $tmp $other");
+    let (_, out) = run("defmacro swap [a b]\n  quasi\n    tmp = $~a\n    ~a = $~b\n    ~b = $tmp\ntmp = 1\nother = 2\nswap tmp other\nprint $tmp $other");
     assert_eq!(out, "2 1\n");
 }
 
 #[test]
 fn macro_binding_does_not_clobber_user_variable() {
-    let (ns, _) = run("defmacro my_or a b\n  quasi\n    t = ~a\n    if $t then $t else ~b\nt = 5\nr = my_or 0 $t");
+    let (ns, _) = run("defmacro my_or [a b]\n  quasi\n    t = ~a\n    if $t then $t else ~b\nt = 5\nr = my_or 0 $t");
     assert_eq!(get::<i64>(&ns, "r"), 5);
     assert_eq!(get::<i64>(&ns, "t"), 5);
 }
 
 #[test]
 fn free_names_mean_the_definition_site() {
-    let (ns, _) = run("defmacro mklist x\n  :(list ~x)\ndef f\n  list = 7\n  mklist \"ab\"\nr = (f)");
+    let (ns, _) = run("defmacro mklist [x]\n  :(list ~x)\ndef f []\n  list = 7\n  mklist \"ab\"\nr = (f)");
     assert_eq!(repr(&ns, "r"), "['a', 'b']");
 }
 
 #[test]
 fn capture_is_unhygienic_on_purpose() {
-    let (_, out) = run("defmacro aif cond:expr *body\n  it = capture \"it\"\n  quasi\n    ~it = ~cond\n    if $~it\n      ~@body\naif (len [1 2 3])\n  print got $it");
+    let (_, out) = run("defmacro aif [cond:expr *body]\n  it = capture \"it\"\n  quasi\n    ~it = ~cond\n    if $~it\n      ~@body\naif (len [1 2 3])\n  print got $it");
     assert_eq!(out, "got 3\n");
 }
 
 #[test]
 fn expr_parameter_and_splice() {
-    let (_, out) = run("defmacro unless cond:expr *body\n  quasi\n    if (not ~cond)\n      ~@body\nx = 2\nunless $x > 3\n  print a\n  print b");
+    let (_, out) = run("defmacro unless [cond:expr *body]\n  quasi\n    if (not ~cond)\n      ~@body\nx = 2\nunless $x > 3\n  print a\n  print b");
     assert_eq!(out, "a\nb\n");
 }
 
 #[test]
 fn nested_macros_keep_hygiene() {
-    let (_, out) = run("defmacro inc v\n  quasi\n    tmp = $~v + 1\n    ~v = $tmp\ndefmacro inc2 v\n  quasi\n    inc ~v\n    inc ~v\ntmp = 10\nn = 0\ninc2 n\nprint $n $tmp");
+    let (_, out) = run("defmacro inc [v]\n  quasi\n    tmp = $~v + 1\n    ~v = $tmp\ndefmacro inc2 [v]\n  quasi\n    inc ~v\n    inc ~v\ntmp = 10\nn = 0\ninc2 n\nprint $n $tmp");
     assert_eq!(out, "2 10\n");
 }
 
 #[test]
 fn unquote_expression() {
-    let (ns, _) = run("defmacro const3\n  quasi\n    ~(1 + 2)\nr = const3");
+    let (ns, _) = run("defmacro const3 []\n  quasi\n    ~(1 + 2)\nr = const3");
     assert_eq!(get::<i64>(&ns, "r"), 3);
 }
 
@@ -451,7 +589,7 @@ fn unquote_expression() {
 /// `@command` still makes a command function.
 #[test]
 fn command_runs_a_program() {
-    let (ns, out) = run("def echo *w\n  print python\ncommand echo hi\nstep = [echo there]\nr = command *$step\nok = $r.ok");
+    let (ns, out) = run("def echo [*w]\n  print python\ncommand echo hi\nstep = [echo there]\nr = command *$step\nok = $r.ok");
     assert_eq!(out, "hi\nthere\n");
     assert!(get::<bool>(&ns, "ok"));
 }
@@ -485,7 +623,7 @@ fn empty_blocks_and_set_options_are_errors() {
 
 #[test]
 fn macro_errors_have_positions() {
-    let e = check_one("defmacro m a\n  quasi\n    ~a\nm\n");
+    let e = check_one("defmacro m [a]\n  quasi\n    ~a\nm\n");
     assert_eq!(e[0].0, 4, "{:?}", e);
     assert!(e[0].3.contains("needs a"), "{:?}", e);
 }
@@ -1115,9 +1253,9 @@ fn strict_mode_stops_on_a_failing_program() {
 fn top_level_await() {
     let (ns, out) = run(concat!(
         "import asyncio\n",
-        "async def twice x\n  await (asyncio.sleep 0)\n  $x * 2\n",
+        "async def twice [x]\n  await (asyncio.sleep 0)\n  $x * 2\n",
         "r = await (twice 21)\n",
-        "async def gen\n  for i in (range 3)\n    yield $i\n",
+        "async def gen []\n  for i in (range 3)\n    yield $i\n",
         "got = [$i async for i in (gen)]\n",
         "async for i in (gen)\n  print $i\n",
         "t = asyncio.ensure_future (twice 5)\n",
@@ -1205,7 +1343,7 @@ fn wait_for_jobs() {
         "rg = wait -n\n",
         "ok = (wait)\n",
         "missing = (wait 1)\n",
-        "def six\n  6\n",
+        "def six []\n  6\n",
         "py_job = six &\n",
         "rp = (wait $py_job)\n",
     ));
@@ -1304,7 +1442,7 @@ fn builtin_errors_are_one_line() {
 fn traps() {
     let (out, _, code) = run_forked("trap 'print bye $n' EXIT\nn = 2\nexit 7");
     assert_eq!((out.as_str(), code), ("bye 2\n", 7));
-    let (out, _, _) = run_forked("def done\n  print cleaned\ntrap done EXIT\nprint working");
+    let (out, _, _) = run_forked("def done []\n  print cleaned\ntrap done EXIT\nprint working");
     assert_eq!(out, "working\ncleaned\n");
     let (out, _, _) = run_forked(concat!(
         "import os time\n",
@@ -1404,7 +1542,7 @@ fn getopts_and_shift() {
 #[test]
 fn type_command_v_hash() {
     let (ns, out) = run(concat!(
-        "def f x = $x\n",
+        "def f [x] = $x\n",
         "x = 1\n",
         "type cd\n",
         "type -t if f cd sh\n",
@@ -1468,7 +1606,7 @@ fn builtin_history_logout() {
     let (ns, out) = run(&format!(concat!(
         "old = $env.get 'XDG_DATA_HOME'\n",
         "$env.XDG_DATA_HOME = '{}'\n",
-        "def cd *a\n  builtin cd *$a\n  print moved\n",
+        "def cd [*a]\n  builtin cd *$a\n  print moved\n",
         "cd .\n",
         "history\n",
         "history 1\n",
@@ -1543,7 +1681,7 @@ fn select_readonly_lineno_err_complete() {
         "readonly LIMIT=10\n",
         "r = (eval 'LIMIT = 11' 2>/dev/null)\n",
         "line = $LINENO\n",
-        "def check w words = [one two]\n",
+        "def check [w words] = [one two]\n",
         "complete -F check mycmd\n",
         "complete -W 'start stop' svc\n",
         "complete -p svc\n",
@@ -1612,7 +1750,7 @@ fn debug_return_traps_and_set_options() {
     let (out, _, _) = run_forked("trap 'print dbg $BASH_COMMAND' DEBUG\necho hi\ntrap - DEBUG\necho after");
     // (As bash's: it runs before `trap - DEBUG` too.)
     assert_eq!(out, "dbg echo hi\nhi\ndbg trap - DEBUG\nafter\n");
-    let (out, _, _) = run_forked("def f\n  print 'in f'\ntrap 'print returned' RETURN\nf\nprint (len [1 2])\ntrap - RETURN\nf");
+    let (out, _, _) = run_forked("def f []\n  print 'in f'\ntrap 'print returned' RETURN\nf\nprint (len [1 2])\ntrap - RETURN\nf");
     assert_eq!(out, "in f\nreturned\n2\nin f\n");
     let (out, err, _) = run_forked("set -x\necho hi | tr a-z A-Z\nset +x\necho no");
     assert_eq!(out, "HI\nno\n");
@@ -1649,7 +1787,7 @@ fn mapfile_and_read_loop() {
             "keep = [k1 k2 k3]\n",
             "mapfile -t -O 1 keep <<< \"new\"\n",
             "seen = []\n",
-            "def cb i line\n  seen.append [$i $line]\n",
+            "def cb [i line]\n  seen.append [$i $line]\n",
             "mapfile -t -C cb -c 2 cbl <<< \"1\\n2\\n3\\n4\"\n",
             "got = []\n",
             "while read line <{f}\n  got.append $line\n",
@@ -1697,7 +1835,7 @@ fn coproc_and_time() {
 #[test]
 fn bash_style_completion() {
     let (ns, _) = run(concat!(
-        "def _svc cmd cur prev\n",
+        "def _svc [cmd cur prev]\n",
         "  global COMPREPLY\n",
         "  COMPREPLY = [$w for w in [start stop status] if ($w.startswith $cur)]\n",
         "  if $COMP_CWORD > 1\n    COMPREPLY = [$prev]\n",
@@ -1785,7 +1923,7 @@ fn noglob_noexec_ignoreeof() {
 fn explicit_option() {
     let (out, err, _) = run_forked(concat!(
         "set -o explicit\n",
-        "def hi\n  print hi\n",
+        "def hi []\n  print hi\n",
         "hi\n",
         "\\echo program\n",
         "/usr/bin/env echo path\n",
@@ -1893,7 +2031,7 @@ fn aliases() {
 fn bash_completion_bridge() {
     let f = std::env::temp_dir().join(format!("tessh-bashcomp-{}", std::process::id()));
     std::fs::write(&f, "_mycmd() { COMPREPLY=($(compgen -W \"alpha beta $COMP_CWORD\" -- \"$2\")); }\ncomplete -F _mycmd mycmd\ncomplete -W 'one two' wordy\n").unwrap();
-    let (ns, _) = run("def mine x = $x");
+    let (ns, _) = run("def mine [x] = $x");
     Python::attach(|py| {
         let os = py.import("os").unwrap();
         os.getattr("environ").unwrap().set_item("TESSH_BASH_COMPLETION", f.to_string_lossy().to_string()).unwrap();
@@ -1939,7 +2077,7 @@ fn block_redirections_pipes_and_subshells() {
         "do 2>&1 | tr a-z A-Z\n  echo out\n  sh -c 'echo err >&2'\n",
         "x = do | wc -l\n  echo a\n  echo b\n",
         "print got ($x.strip)\n",
-        "def nums\n  print 1\n  print 2\n",
+        "def nums []\n  print 1\n  print 2\n",
         "nums | tac\n",
         "print (nums | str.upper)\n",
         "here = (pwd)\n",
@@ -1973,12 +2111,12 @@ fn small_bash_forms() {
         "print st $?\n",
         ">in.txt\n",
         "print size (os.path.getsize 'in.txt')\n",
-        "def f *xs\n  'Says the items.'\n  print $xs\n",
+        "def f [*xs]\n  'Says the items.'\n  print $xs\n",
         "f *[1 2]\n",
         "print $f.__doc__\n",
-        "def g **k\n  print $k\n",
+        "def g [**k]\n  print $k\n",
         "g languages=[fr de] one=[x]\n",
-        "def h\n  'only a string: its value'\n",
+        "def h []\n  'only a string: its value'\n",
         "print (h) $h.__doc__\n",
     ));
     assert_eq!(err, "");
@@ -2057,7 +2195,7 @@ fn break_n_eval_and_bareword_and_or() {
     let (ns, out) = run(concat!(
         "for i in [1 2 3]\n  for j in [1 2 3]\n    if $j == 2\n      continue 2\n    print c $i $j\n",
         "for i in [1 2]\n  for j in [1 2 3]\n    for k in [1 2]\n      if $j == 2\n        break 2\n      print b $i $j $k\n",
-        "def f\n  n = 0\n  while true\n    for x in [1 2]\n      n += 1\n      if $n > 3\n        break 9\n  return $n\n",
+        "def f []\n  n = 0\n  while true\n    for x in [1 2]\n      n += 1\n      if $n > 3\n        break 9\n  return $n\n",
         "print f (f)\n",
         "for i in [1 2]\n  break 1\nprint after $i\n",
         "x = 0\n",

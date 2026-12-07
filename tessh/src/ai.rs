@@ -118,7 +118,7 @@ def _resolve(task):
 
 # tessh/doc/ai.md (a condensed guide for models), set from Rust.
 PRIMER = ""
-BLOCKS = {"for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case"}
+BLOCKS = {"for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"}
 
 def looks_tessh(line):
     """tessh's own (Python-ish) line rather than a plain command: only then
@@ -174,7 +174,7 @@ def ready(task):
 def system_prompt(task, cwd):
     base = ("You are built into tessh, a shell language (bash-like commands work: pipes, redirections, globs, "
             "&&, ||) that also runs Python. The user's OS is %s, current folder %s. Its own lines are tessh, "
-            "not Python or bash: block lines (if, for, def, while) end with no ':' and no do/then." % (os.uname().sysname, cwd))
+            "not Python or bash: block lines (if, for, def, while) end with no ':' and no do/then; def's parameters go in brackets: def f [x y]." % (os.uname().sysname, cwd))
     return base + {
         "inline": " Complete the command the user is typing. Reply with ONLY the complete command line (including what they typed), "
                   "no explanation, no quotes, no code fence. If you have no good completion, reply with exactly what they typed.",

@@ -532,7 +532,8 @@ pub fn definitions(text: &str) -> Vec<Def> {
             head.split_whitespace()
                 .skip_while(|w| *w == "async" || *w == "def" || *w == "defmacro")
                 .skip(1)
-                .map(|p| p.trim_start_matches('*').split('=').next().unwrap_or("").trim_end_matches(':').to_string())
+                .take_while(|w| *w != "->")
+                .map(|p| p.trim_start_matches('[').trim_start_matches('*').split(['=', ']']).next().unwrap_or("").split(':').next().unwrap_or("").to_string())
                 .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_'))
                 .collect()
         } else {
@@ -572,7 +573,7 @@ fn find_definition(text: &str, w: &str, line: usize) -> Option<Def> {
         // (A parameter: its function's def line.)
         defs.iter().filter(|d| d.line <= line && line <= d.end_line && d.params.iter().any(|p| p == w)).last().map(|d| {
             let l = text.lines().nth(d.line).unwrap_or("");
-            let at = l.find(&format!(" {w}")).map(|i| i + 1).or_else(|| l.find(&format!("*{w}")).map(|i| i + 1)).unwrap_or(d.name_at.0);
+            let at = [" ", "[", "*"].iter().find_map(|p| l.find(&format!("{p}{w}")).map(|i| i + 1)).unwrap_or(d.name_at.0);
             Def { name: w.to_string(), kind: SymKind::Variable, line: d.line, end_line: d.line, indent: d.indent, name_at: (at, at + w.len()), signature: format!("{w}: parameter of {}", d.signature), params: vec![], doc: String::new() }
         })
     })
@@ -641,7 +642,7 @@ pub fn document_symbols(text: &str) -> Value {
 mod tests {
     use super::*;
 
-    const SRC: &str = "# Say hello.\ndef greet who greeting=hi\n  \"$greeting, $who\"\n\nclass Point\n  def norm self\n    0\n\nname = world\ndef sq x = $x * $x\nprint (greet $name)\n";
+    const SRC: &str = "# Say hello.\ndef greet [who greeting=hi]\n  \"$greeting, $who\"\n\nclass Point\n  def norm [self]\n    0\n\nname = world\ndef sq [x] = $x * $x\nprint (greet $name)\n";
 
     #[test]
     fn definitions_from_lines() {
@@ -651,7 +652,7 @@ mod tests {
         assert_eq!(d[0].params, ["who", "greeting"]);
         assert_eq!(d[0].doc, "Say hello.");
         assert_eq!((d[0].line, d[0].end_line), (1, 2));
-        assert_eq!(d[4].signature, "def sq x");
+        assert_eq!(d[4].signature, "def sq [x]");
         assert_eq!(&SRC.lines().nth(1).unwrap()[d[0].name_at.0..d[0].name_at.1], "greet");
     }
 
@@ -665,7 +666,7 @@ mod tests {
         assert_eq!(r["range"]["start"], json!({"line": 1, "character": 4}));
         // ($who in greet's body: the parameter on its def line.)
         let r = definition("file:///x.tsh", SRC, 2, 17);
-        assert_eq!(r["range"]["start"], json!({"line": 1, "character": 10}));
+        assert_eq!(r["range"]["start"], json!({"line": 1, "character": 11}));
     }
 
     #[test]
@@ -689,7 +690,7 @@ mod tests {
         std::fs::write(dir.join("sub/foo.txt"), "").unwrap();
         std::fs::write(dir.join("sub/fob.rs"), "").unwrap();
         let uri = format!("file://{}/demo.tsh", dir.display());
-        let text = "cat sub/fo\ndef f x = $x\nf gr\n./sub/f\ncd su\n";
+        let text = "cat sub/fo\ndef f [x] = $x\nf gr\n./sub/f\ncd su\n";
         let cwd = std::env::current_dir().unwrap();
         Python::attach(|py| {
             let mut sv = Server::new(py, std::fs::File::create("/dev/null").unwrap()).unwrap();

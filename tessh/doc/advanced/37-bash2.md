@@ -258,7 +258,7 @@ B1725_inventory = 89
 
 # ============================================================== #
 
-def lookup catalog_number field    # The variable named NUMBER_FIELD.
+def lookup [catalog_number field]  # The variable named NUMBER_FIELD.
   (globals)["${catalog_number}_$field"]
 
 print
@@ -455,14 +455,14 @@ UPPER_LIMIT = 51
 CARDS_IN_SUIT = 13
 CARDS = 52
 
-def initialize_deck              # Every card unpicked.
+def initialize_deck []           # Every card unpicked.
   print
   [$UNPICKED for i in (range $LOWER_LIMIT ($UPPER_LIMIT + 1))]
 
 Suits = [C D H S]                # Clubs Diamonds Hearts Spades
 Cards = [2 3 4 5 6 7 8 9 10 J Q K A]
 
-def pick_a_card deck
+def pick_a_card [deck]
   card_number = random.randrange $CARDS   # 0 - 51, i.e., 52 cards.
   if $deck[$card_number] == $UNPICKED
     $deck[$card_number] = $PICKED
@@ -470,12 +470,12 @@ def pick_a_card deck
   else
     None                         # Already dealt.
 
-def parse_card number
+def parse_card [number]
   suit = $Suits[$number // $CARDS_IN_SUIT]
   card = $Cards[$number % $CARDS_IN_SUIT]
   print "$suit-${card:<4}" end=""         # Print cards in neat columns.
 
-def deal_cards deck
+def deal_cards [deck]
   print
   cards_picked = 0
   while $cards_picked <= $UPPER_LIMIT
@@ -614,7 +614,7 @@ for i in (range 1 11)
 print
 # 1 2 3 4 5 6 7 8 9 10
 
-def letters a b                     # Like {a..b}, either way round.
+def letters [a b]                   # Like {a..b}, either way round.
   step = if (ord $a) <= (ord $b) then 1 else -1
   [(chr $c) for c in (range (ord $a) ((ord $b) + $step) $step)]
 
@@ -986,10 +986,10 @@ E_DB = 99    # Error code for missing entry.
 
 address = {}
 
-def store_address name addr
+def store_address [name addr]
   $address[$name] = $addr
 
-def fetch_address name
+def fetch_address [name]
   if $name not in $address
     print "$name's address is not in database."
     return $E_DB
@@ -1078,7 +1078,7 @@ fall-through is just the line after.
 
 ```tessh
 #!/usr/bin/env tessh
-def test_char c
+def test_char [c]
   if ($c.isprintable)
     print "$c is a printable character."
   if ($c.isalnum)
@@ -1511,7 +1511,7 @@ With the following argument(s): "arg1" "arg2"
 #!/usr/bin/env tessh
 import shutil
 
-def run_or_complain cmd *args       # A wrapper doing the handler's job.
+def run_or_complain [cmd *args]     # A wrapper doing the handler's job.
   if not (shutil.which $cmd)
     print "The following command is not valid: \"$cmd\""
     quoted = ["\"$a\"" for a in $args]

@@ -299,7 +299,7 @@ E_BADDIR = 85
 
 var = nonexistent_directory
 
-def error fmt *args
+def error [fmt *args]
   print ($fmt % $args) >&2   # Formats the arguments passed, and sends them to stderr.
   print
   exit $E_BADDIR
@@ -539,7 +539,7 @@ as bash's does.)
 import sys io
 sys.stdin = io.StringIO "first line \\\nsecond line\nfirst line \\\n"   # (Canned answers.)
 
-def read_joined f=$sys.stdin
+def read_joined [f=$sys.stdin]
   # A line, carried on past each line ending in "\" (read without -r).
   line = (($f.readline).rstrip "\n")
   while $line.endswith "\\"
@@ -610,7 +610,7 @@ showing it, and `termios` puts the terminal back after.
 ```tessh no-run
 import sys os tty termios
 
-def read_keys n prompt=""
+def read_keys [n prompt=""]
   # n keystrokes, without Enter and without echoing them (read -s -n n -p prompt).
   print $prompt end="" flush=True
   fd = ($sys.stdin.fileno)
@@ -784,7 +784,7 @@ keys = [
 SUCCESS = 0
 OTHER = 65
 
-def detect key
+def detect [key]
   for [code name] in $keys
     if $code in $key                 # Check if character code detected.
       print "$name key pressed."
@@ -808,7 +808,7 @@ Mark Alexander's shorter version, in the same file, is a `case` on the
 three characters; that's tessh's `match`, with the codes as patterns:
 
 ```tessh
-def arrow x
+def arrow [x]
   match $x
     case "\x1b[A"
       print "You pressed up-arrow"
@@ -1476,7 +1476,7 @@ arr = {
 }
 #     0  1  2  3  4  5      Element number (zero-indexed)
 
-def choose_array array_number element_number
+def choose_array [array_number element_number]
   array_member = ($arr.get $array_number [])[$element_number:][:1]
   array_member = if $array_member then $array_member[0] else ""
   print "Element $element_number of array $array_number is $array_member"
@@ -1661,7 +1661,7 @@ module's `globals` dict. (A function that returns the scrambled text,
 #!/usr/bin/env tessh
 # A version of "rot13" setting a variable by name.
 
-def setvar_rot_13 varname varvalue    # "rot13" scrambling
+def setvar_rot_13 [varname varvalue]  # "rot13" scrambling
   (globals)[$varname] = echo $varvalue | tr a-z n-za-m
 
 setvar_rot_13 var "foobar"   # Run "foobar" through rot13.
@@ -2281,7 +2281,7 @@ import getopt
 NO_ARGS = 0
 E_OPTERROR = 85
 
-def main args
+def main [args]
   if (len $args) == $NO_ARGS        # Script invoked with no command-line args?
     print "Usage: $(Path $argv[0]).name options (-mnopqrs)"
     return $E_OPTERROR              # Exit and explain usage.
@@ -2440,7 +2440,7 @@ variable4 = 97
 message1 = "Greetings from *** line ${(inspect.currentframe).f_lineno} *** of the data file!"
 message2 = "Enough for now. Goodbye."
 
-def print_message *words
+def print_message [*words]
   # Prints any message passed to it.
   if not $words
     return 1                 # Error, if argument missing.
@@ -2723,12 +2723,12 @@ caller 0     # Has no effect because it's not inside a function.
 #!/usr/bin/env tessh
 import inspect
 
-def caller
+def caller []
   # Where the function that called this one was called from.
   f = (inspect.stack)[2]
   print $f.lineno $f.function (Path $f.filename).name
 
-def function1
+def function1 []
   # Inside function1.
   caller     # Tell me about it.
 

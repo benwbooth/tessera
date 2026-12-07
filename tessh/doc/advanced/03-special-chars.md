@@ -198,7 +198,7 @@ ls -l data.xxx | cut -d' ' -f5
 import os
 : > data.xxx   # File "data.xxx" now empty.
 print $?
-def not_empty
+def not_empty []
   pass         # Python's null statement.
 not_empty
 print "function ran"
@@ -467,7 +467,7 @@ if (len $argv) < 2 or not $argv[1]
   exit $E_NOARGS
 rpm_file = $argv[1]
 
-def report                    # Begin code block.
+def report []                 # Begin code block.
   print
   print "Archive Description:"
   rpm -qpi $rpm_file          # Query description.
@@ -614,7 +614,7 @@ command_test $cmd; echo $?   # 1
 
 ```tessh
 import shutil
-def command_test cmd = (shutil.which $cmd) is not None
+def command_test [cmd] = (shutil.which $cmd) is not None
 
 cmd = rmdir                  # Legitimate command.
 print (command_test $cmd)    # True
@@ -814,7 +814,7 @@ script doesn't end before it does; `wait` does too, as in bash.
 
 ```tessh
 #!/usr/bin/env tessh
-def first_loop
+def first_loop []
   for i in (range 1 11)        # First loop.
     print $i end=" "
 
