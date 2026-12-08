@@ -2299,3 +2299,26 @@ fn break_n_eval_and_bareword_and_or() {
     assert!(msg("break 2").contains("outside a loop"), "{}", msg("break 2"));
     assert!(msg("for i in [1]\n  break 0").contains("out of range"));
 }
+
+#[test]
+fn none_coalesce_op() {
+    let (ns, _) = run(concat!(
+        "calls = [0]\n",
+        "def bump\n  $calls[0] = $calls[0] + 1\n  return 99\n",
+        "a = None ?? fallback\n",
+        "b = \"\" ?? fallback\n",
+        "c = 0 ?? 42\n",
+        "d = False ?? True\n",
+        "e = 7 ?? (bump)\n",
+        "f = None ?? None ?? 11\n",
+        "g = $env.TESSH_UNSET_TEST_VAR_XYZ ?? default_env\n",
+    ));
+    assert_eq!(get::<String>(&ns, "a"), "fallback");
+    assert_eq!(get::<String>(&ns, "b"), "");
+    assert_eq!(get::<i64>(&ns, "c"), 0);
+    assert_eq!(get::<bool>(&ns, "d"), false);
+    assert_eq!(get::<i64>(&ns, "e"), 7);
+    assert_eq!(get::<i64>(&ns, "f"), 11);
+    assert_eq!(get::<String>(&ns, "g"), "default_env");
+    assert_eq!(get::<Vec<i64>>(&ns, "calls"), vec![0]);
+}

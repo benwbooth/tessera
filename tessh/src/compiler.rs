@@ -158,7 +158,7 @@ pub fn is_special(n: &str) -> bool {
 fn prec(n: &str) -> u8 {
     match n {
         ":=" => 0,
-        "or" | "||" => 1,
+        "or" | "||" | "??" => 1,
         "and" | "&&" => 2,
         "|" => 4,
         "^" => 7,
@@ -1616,7 +1616,7 @@ impl<'py, 's> Compiler<'py, 's> {
                 Kind::Op { name, tick } => {
                     if *tick {
                         toks.push(Tok::Op(format!("`{name}"), x.clone()));
-                    } else if binop(name).is_some() || cmpop(name).is_some() || self.st.ops.contains_key(name) || [":=", "!", "||", "&&"].contains(&name.as_str()) {
+                    } else if binop(name).is_some() || cmpop(name).is_some() || self.st.ops.contains_key(name) || [":=", "!", "||", "&&", "??"].contains(&name.as_str()) {
                         toks.push(Tok::Op(name.clone(), x.clone()));
                     } else {
                         toks.push(Tok::X(Form::sym_at(name, &[], x.pos)));
@@ -1791,6 +1791,25 @@ impl<'py, 's> Compiler<'py, 's> {
                         rs.push(self.compile_tree(x, sub, &[])?);
                     }
                     return self.bool_chain(is_and, rs);
+                }
+                if op == "??" {
+                    let a = self.compile_tree(*l, Ctx::Value, &[])?;
+                    let b = self.compile_tree(*r, Ctx::Value, &[])?;
+                    let t = self.tmp("nc");
+                    let mut stmts = a.stmts;
+                    stmts.push(self.assign(&t, self.val(a.expr)?)?);
+                    let test = self.n(
+                        "Compare",
+                        vec![
+                            ("left", self.name(&t, false)?),
+                            ("ops", self.list(vec![self.n0("Is")?])?),
+                            ("comparators", self.list(vec![self.n("Constant", vec![("value", self.none())])?])?),
+                        ],
+                    )?;
+                    let mut body = b.stmts;
+                    body.push(self.assign(&t, self.val(b.expr)?)?);
+                    stmts.push(self.n("If", vec![("test", test), ("body", self.list(body)?), ("orelse", self.list(vec![])?)])?);
+                    return Ok(Res::s(stmts, self.at(self.name(&t, false)?, &f)));
                 }
                 if op == ":=" {
                     let target = match *l {
