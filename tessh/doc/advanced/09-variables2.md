@@ -1643,7 +1643,7 @@ except FrozenInstanceError as e
 ```
 
 ```output
-def func1 []
+def func1
   echo "This is a function."
 
 var1 declared as 2367
