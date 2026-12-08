@@ -195,6 +195,7 @@ fn kind_style(kind: &str) -> Option<Style> {
         "function" => Color::Blue.bold(),
         "variable" => Style::new().fg(Color::Cyan),
         "punctuation" => Style::new().fg(Color::DarkGray),
+        "url" => Style::new().fg(Color::Blue).underline(),
         _ => return None,
     })
 }

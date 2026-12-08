@@ -302,6 +302,7 @@ fn sgr(kind: &str) -> &'static str {
         "punctuation" | "delimiter" => "\x1b[90m",
         "type" | "constructor" | "namespace" | "module" => "\x1b[33m",
         "tag" => "\x1b[34m",
+        "url" => "\x1b[4;34m",
         _ => "",
     }
 }

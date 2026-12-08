@@ -68,6 +68,7 @@ pub fn kind_color(kind: &str) -> Option<Sty> {
         "operator" | "property" | "escape" | "special" => a(6),
         "variable" | "tag" => a(1),
         "embedded" => a(13),
+        "url" => Some(Sty { fg: Some(Col::Ansi(4)), underline: true, ..Sty::default() }),
         _ => None,
     }
 }
