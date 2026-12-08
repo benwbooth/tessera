@@ -2678,6 +2678,19 @@ fn command_not_found_words(words: &[String], enabled: bool) -> Vec<String> {
     }
     #[cfg(unix)]
     {
+        // On benOS (or when `ben` is available and `/ben/var/ben-index.json` exists),
+        // consult `ben locate <cmd>` before falling back to nix-command-not-found.
+        if let Some(ben_bin) = which("ben") {
+            if let Ok(out) = std::process::Command::new(&ben_bin).args(["locate", &words[0]]).output() {
+                if out.status.success() {
+                    let hint = String::from_utf8_lossy(&out.stdout);
+                    if !hint.trim().is_empty() {
+                        eprintln!("The program '{}' is not installed. Available via benOS:\n{}", words[0], hint.trim_end());
+                        return vec!["/bin/sh".into(), "-c".into(), "exit 127".into()];
+                    }
+                }
+            }
+        }
         let args: Vec<std::ffi::OsString> = words[1..].iter().map(std::ffi::OsString::from).collect();
         let resolved = match nix_command_not_found::resolve(&words[0], &args) {
             Ok(nix_command_not_found::Outcome::Run(argv)) => argv.into_iter().map(|s| s.to_string_lossy().into_owned()).collect(),
