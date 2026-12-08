@@ -125,7 +125,9 @@ FocusScope {
     }
     onKernelsChanged: takeDefault()
     onViewChanged: { kernelDir = ""; takeDefault() }
-    Timer { interval: 2000; repeat: true; running: nb.visible && nb.controller !== null && nb.kernels.length === 0; onTriggered: nb.listKernels() }
+    // (The shell placeholder alone means the real list hasn't arrived yet:
+    // keep asking, so a first answer before the daemon was ready isn't final.)
+    Timer { interval: 2000; repeat: true; running: nb.visible && nb.controller !== null && nb.kernels.length <= 1; onTriggered: nb.listKernels() }
     property string kernelState: ""     // "", starting, idle, busy, dead
     property string kernelMessage: ""
     property string language: "bash"
@@ -157,10 +159,15 @@ FocusScope {
         const apply = (json) => {
             // (An older answer than one shown, or another host's: not shown.)
             if (s > kernelsApplied && h === sshHost) {
+                let got = []
+                try { got = JSON.parse(json) } catch (e) {}
+                // (An empty answer once kernels are known: tesserad was busy
+                // or just starting; keep the list rather than losing it.)
+                if (got.length === 0 && kernels.length > 1) { if (done) done(); return }
                 kernelsApplied = s
                 let ks = []
                 if (view) ks.push({ name: "tessera-shell", display: "This pane's shell", language: "bash" })
-                try { ks = ks.concat(JSON.parse(json)) } catch (e) {}
+                ks = ks.concat(got)
                 // (Then every language Tessera can run code in without a kernel.)
                 let run = []
                 try { run = JSON.parse(controller.runnableLanguages()) } catch (e) {}
@@ -168,6 +175,9 @@ FocusScope {
                     .map(r => ({ name: "tessera-run:" + r[0], display: r[1] + " (each cell on its own)", language: r[0], oneShot: true }))
                     .sort((a, b) => a.display.toLowerCase() < b.display.toLowerCase() ? -1 : 1)
                 kernels = ks.concat(more)
+                // (Logged when it went wrong, so the journal says why.)
+                if (kernels.length <= 1 || (controller && controller.testEnv("KERNEL_LOG") !== ""))
+                    console.log("kernels: " + kernels.length + " host=" + JSON.stringify(sshHost) + " got=" + got.length + " json=" + json.length)
             }
             if (done) done()
         }
@@ -647,7 +657,11 @@ FocusScope {
     property bool wasAtEnd: true        // (shown again: back to the end, if it was there)
     // (At once, before the frame is drawn, so a tab switched to shows its
     // end straight away; and again once it's laid out.)
-    onVisibleChanged: if (visible && wasAtEnd) { sticking = true; pin(); Qt.callLater(pin) }
+    onVisibleChanged: {
+        if (visible) { if (wasAtEnd) { sticking = true; pin(); Qt.callLater(pin) } listKernels() }
+        markNotebook(visible)
+    }
+    onShellPidChanged: if (visible) markNotebook(true)
     property bool pinning: false
     function follow() { sticking = true; Qt.callLater(pin) }
     function pin() {
@@ -1663,6 +1677,13 @@ FocusScope {
         touch()
         controller.jupyterInput(r.key, String(t.status))
     }
+    // (This pane's shell is a notebook's while the notebook shows: a marker
+    // file by its pid, which the command-not-found picker checks, so it
+    // never draws a menu into a cell. Nothing is added to the commands.)
+    function markNotebook(on) {
+        if (!controller || shellPid <= 0) return
+        Async.call(controller, k => controller.notebookCell(k, shellPid, on), r => {})
+    }
     function shellRun(cid, code) {
         if (!view) return
         shellWaiting = shellWaiting.concat([cid])
@@ -2551,8 +2572,8 @@ FocusScope {
         if (path !== "" && path === written) { written = ""; return }
         load()
     }
-    Component.onCompleted: if (controller) { load(); refreshJobs() }
-    onControllerChanged: if (controller && !loaded) load()
+    Component.onCompleted: if (controller) { load(); refreshJobs(); listKernels(); if (visible) markNotebook(true) }
+    onControllerChanged: if (controller) { if (!loaded) load(); listKernels() }
     // (A pane's notebook's kernels stay, in tesserad, as long as its session:
     // the window closing doesn't end them. A file's go with it.)
     function kernelsRunning() {
@@ -2607,7 +2628,9 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Alt+J"; enabled: nb.keysHere; context: Qt.WindowShortcut; onActivated: nb.toggleJobs() }
     Shortcut { sequence: "Ctrl+Alt+B"; enabled: nb.keysHere; context: Qt.WindowShortcut; onActivated: nb.insertCell(nb.current + 1, "code") }
     Shortcut { sequence: "Ctrl+Alt+M"; enabled: nb.keysHere; context: Qt.WindowShortcut; onActivated: nb.insertCell(nb.current + 1, "markdown") }
-    Shortcut { sequence: "Ctrl+Alt+P"; enabled: nb.keysHere; context: Qt.WindowShortcut; onActivated: { nb.listKernels(); kernelBox.popup.open() } }
+    // (Opened from Main.qml's window shortcut too: the kernel picker, as the
+    // toolbar's kernel combo shows it.)
+    function openKernelPicker() { listKernels(); kernelBox.popup.open() }
     // (Test hook: TESSERA_TEST_SAVE_MENU opens the Save menu at 12 s.)
     Timer { interval: 12000; running: nb.controller !== null && nb.controller.testEnv("SAVE_MENU") !== ""; onTriggered: saveMenu.popup(saveTool, 0, saveTool.height + 2) }
     // (Test hook: TESSERA_TEST_KERNEL_LIST opens the kernels list at 12 s.)

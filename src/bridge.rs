@@ -260,6 +260,11 @@ pub mod ffi {
         /// A notebook named on the command line (tessera x.ipynb), or "".
         #[qinvokable]
         fn open_doc(self: &Controller) -> QString;
+        /// A pane's shell (`pid`) is running notebook cells (`on`): a marker
+        /// the command-not-found picker checks, so it never draws its menu
+        /// into a cell. No command text or environment is involved.
+        #[qinvokable]
+        fn notebook_cell(self: &Controller, reply: &QString, pid: i32, on: bool);
         /// Hand memory freed since back to the system (glibc keeps it
         /// otherwise), on a thread of its own.
         #[qinvokable]
@@ -1182,7 +1187,23 @@ impl ffi::Controller {
     fn jupyter_kernels(&self, reply: &ffi::QString, host: &ffi::QString) {
         let host = host.to_string();
         if host.is_empty() {
-            return self.answer(reply, false, || crate::client::rpc("", "kernel.specs", serde_json::json!({})).unwrap_or_else(|_| serde_json::json!([])).to_string());
+            // (This computer's: asked now, but an answer kept from before
+            // stays if this one fails or is empty — a window whose first
+            // ask came before tesserad was ready showed no kernels at all.)
+            type Local = std::sync::Mutex<Option<String>>;
+            static LOCAL: std::sync::OnceLock<Local> = std::sync::OnceLock::new();
+            let cache = LOCAL.get_or_init(Default::default);
+            let had = cache.lock().unwrap().clone();
+            return self.answer(reply, false, move || {
+                match crate::client::rpc("", "kernel.specs", serde_json::json!({})) {
+                    Ok(v) if v.as_array().is_some_and(|a| !a.is_empty()) => {
+                        let s = v.to_string();
+                        *cache.lock().unwrap() = Some(s.clone());
+                        s
+                    }
+                    _ => had.unwrap_or_else(|| "[]".into()),
+                }
+            });
         }
         // (Another host's: looking for its kernels can take a while there,
         // so never on this thread. What it said last, and asked again.)
@@ -2244,6 +2265,28 @@ impl ffi::Controller {
 
     fn screenshot_delay(&self) -> i32 {
         std::env::var("TESSERA_SHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(3500)
+    }
+
+    fn notebook_cell(&self, reply: &ffi::QString, pid: i32, on: bool) {
+        if pid <= 0 {
+            self.answer(reply, false, String::new);
+            return;
+        }
+        self.answer(reply, false, move || {
+            let dir = std::env::var_os("XDG_RUNTIME_DIR")
+                .filter(|p| !p.is_empty())
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
+                .join(format!("tessera-notebook-{}", unsafe { libc::getuid() }));
+            let _ = std::fs::create_dir_all(&dir);
+            let f = dir.join((pid as u32).to_string());
+            if on {
+                let _ = std::fs::write(&f, b"1");
+            } else {
+                let _ = std::fs::remove_file(&f);
+            }
+            String::new()
+        });
     }
 
     fn test_env(&self, name: &ffi::QString) -> ffi::QString {

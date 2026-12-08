@@ -131,6 +131,9 @@ Rectangle {
     }
     readonly property var languages: { try { return JSON.parse(controller.syntaxLanguages()) } catch (e) { return [["bash", "Shell"]] } }
     property string keys: "emacs"      // "emacs", "vi", "vscode"
+    /// A notebook is shown in the pane: Ctrl+Alt+P picks its kernel instead
+    /// of opening the prompt bar's choices (one sequence, one owner).
+    property bool notebookShown: false
     property var history: []           // oldest first (shared by the window)
     property var historyLangs: ({})    // (a line's language, when not a shell's: shared too)
     property var themeData: ({})       // the terminal's theme (ansi colors)
@@ -1092,7 +1095,7 @@ Rectangle {
     Shortcut { sequence: "Ctrl+Alt+S"; enabled: box.keysHere; context: Qt.WindowShortcut; onActivated: { box.focusEditor(); box.openIndent() } }
     Shortcut { sequence: "Ctrl+Alt+O"; enabled: box.keysHere; context: Qt.WindowShortcut; onActivated: { box.focusEditor(); box.openOptions() } }
     Shortcut { sequence: "Ctrl+Alt+X"; enabled: box.keysHere && box.view !== null && box.view.lastStatus !== 0 && box.chatReady && box.aiBusy === ""; context: Qt.WindowShortcut; onActivated: box.askFix() }
-    Shortcut { sequence: "Ctrl+Alt+P"; enabled: box.keysHere && box.showPrompt; context: Qt.WindowShortcut; onActivated: { box.focusEditor(); widgetMenu.popup(promptBar, 8, promptBar.height) } }
+    Shortcut { sequence: "Ctrl+Alt+P"; enabled: box.keysHere && box.showPrompt && !box.notebookShown; context: Qt.WindowShortcut; onActivated: { box.focusEditor(); widgetMenu.popup(promptBar, 8, promptBar.height) } }
     Shortcut { sequences: ["Shift+F10", "Menu"]; enabled: box.keysHere && edit.activeFocus; context: Qt.WindowShortcut; onActivated: editMenu.popup(edit, edit.cursorRectangle.x, edit.cursorRectangle.y + edit.cursorRectangle.height) }
     // The prompt bar's widgets that offer choices (Ctrl+Alt+P): one picked opens its list.
     SlimMenu {

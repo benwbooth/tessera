@@ -103,8 +103,10 @@ fn loop_script(shell: &str, dir: &Path) -> String {
             "set -g __tessera_d {d}\n\
              while read -l __tessera_l\n\
              set -l __tessera_c (printf '%s' $__tessera_l | base64 -d | string collect)\n\
+             set -lx TESSERA_NOTEBOOK 1\n\
              eval $__tessera_c\n\
              set -l __tessera_s $status\n\
+             set -e TESSERA_NOTEBOOK\n\
              command env -0 > $__tessera_d/env 2>/dev/null\n\
              printf '%s' $PWD > $__tessera_d/pwd\n\
              printf '\\e]7777;tessera-done;%s\\a' $__tessera_s\n\
@@ -119,7 +121,9 @@ fn loop_script(shell: &str, dir: &Path) -> String {
              \x20   for _tl in _tf:\n\
              \x20       _tc = _tb.b64decode(_tl.strip()).decode()\n\
              \x20       try:\n\
+             \x20           _to.environ['TESSERA_NOTEBOOK'] = '1'\n\
              \x20           execx(_tc, 'exec', globals())\n\
+             \x20           _to.environ.pop('TESSERA_NOTEBOOK', None)\n\
              \x20           _tst = __xonsh__.env.get('LAST_RETURN_CODE', 0)\n\
              \x20       except BaseException as _te:\n\
              \x20           print(repr(_te), file=_ts.stderr)\n\
@@ -137,8 +141,10 @@ fn loop_script(shell: &str, dir: &Path) -> String {
              \x20 $__tessera_c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__tessera_l))\n\
              \x20 $global:LASTEXITCODE = 0\n\
              \x20 $__tessera_ok = $true\n\
+             \x20 $env:TESSERA_NOTEBOOK = '1'\n\
              \x20 try {{ Invoke-Expression $__tessera_c | Out-Host; $__tessera_ok = $? }} catch {{ Write-Host $_ -ForegroundColor Red; $__tessera_ok = $false }}\n\
              \x20 $__tessera_s = if ($LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($__tessera_ok) {{ 0 }} else {{ 1 }}\n\
+             \x20 Remove-Item Env:TESSERA_NOTEBOOK -ErrorAction SilentlyContinue\n\
              \x20 try {{ [Environment]::CurrentDirectory = (Get-Location -PSProvider FileSystem).ProviderPath }} catch {{}}\n\
              \x20 [IO.File]::WriteAllText(\"$__tessera_d/env\", ((Get-ChildItem env: | ForEach-Object {{ \"$($_.Name)=$($_.Value)`0\" }}) -join ''))\n\
              \x20 [IO.File]::WriteAllText(\"$__tessera_d/pwd\", (Get-Location).ProviderPath)\n\
@@ -153,8 +159,10 @@ fn loop_script(shell: &str, dir: &Path) -> String {
             "__tessera_d={d}\n\
              while IFS= read -r __tessera_l; do\n\
              __tessera_c=$(printf '%s' \"$__tessera_l\" | base64 -d)\n\
+             TESSERA_NOTEBOOK=1; export TESSERA_NOTEBOOK\n\
              eval \"$__tessera_c\"\n\
              __tessera_s=$?\n\
+             unset TESSERA_NOTEBOOK\n\
              command env -0 > \"$__tessera_d/env\" 2>/dev/null\n\
              printf '%s' \"$PWD\" > \"$__tessera_d/pwd\"\n\
              printf '\\033]7777;tessera-done;%s\\007' \"$__tessera_s\"\n\

@@ -129,6 +129,10 @@ fn lazy_args_and_with() {
         "u = [$args.a $args.b]\n",
         "def rcp [{fetch}] =\n  src = (fetch \"x\")\n",
         "v = (rcp fetch=(fn [u] \"got $u\")).src\n",
+        "def rcp2 {fetch} =\n  src = fetch \"y\"\n",
+        "v2 = (rcp2 fetch=(fn [u] \"got $u\")).src\n",
+        "f2 = fn {a b=2} ($a + $b)\n",
+        "v3 = $f2 a=10\n",
     ));
     assert_eq!(get::<String>(&ns, "a"), "L-C");
     assert_eq!(get::<i64>(&ns, "b"), 10);
@@ -143,6 +147,21 @@ fn lazy_args_and_with() {
     assert!(get::<bool>(&ns, "t"));
     assert_eq!(repr(&ns, "u"), "[False, True]");
     assert_eq!(get::<String>(&ns, "v"), "got x");
+    assert_eq!(get::<String>(&ns, "v2"), "got y");
+    assert_eq!(get::<i64>(&ns, "v3"), 12);
+}
+
+#[test]
+fn triple_quote_dedent() {
+    let (ns, _) = run(concat!(
+        "who = \"benix\"\n",
+        "a = \"\"\"\n    hello $who\n      indented\n  \"\"\"\n",
+        "b = '''\n      line1\n        line2\n    '''\n",
+        "c = \"\"\"inline $who\"\"\"\n",
+    ));
+    assert_eq!(get::<String>(&ns, "a"), "hello benix\n  indented\n");
+    assert_eq!(get::<String>(&ns, "b"), "line1\n  line2\n");
+    assert_eq!(get::<String>(&ns, "c"), "inline benix");
 }
 
 /// def f [a] [b], fn [a] [b]: a group at a time, more applied to the value.

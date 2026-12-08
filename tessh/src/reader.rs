@@ -237,12 +237,17 @@ fn lines_parser<'a>() -> impl Parser<'a, &'a str, Vec<RawLine>, Ex<'a>> {
         just(q)
             .ignore_then(parts.repeated().collect::<Vec<Piece>>())
             .then_ignore(just(q).labelled(if triple { "'\"\"\"' to close the string" } else { "'\"' to close the string" }))
+            .map(move |ps| if triple { dedent_pieces(ps) } else { ps })
             .boxed()
     };
     let sq = |triple: bool| {
         let q = if triple { "'''" } else { "'" };
         let body = if triple { just("'''").not().ignore_then(any()).repeated().to_slice().boxed() } else { none_of("'").repeated().to_slice().boxed() };
-        just(q).ignore_then(body).then_ignore(just(q).labelled(if triple { "\"'''\" to close the string" } else { "\"'\" to close the string" })).map(|s: &str| s.to_string()).boxed()
+        just(q)
+            .ignore_then(body)
+            .then_ignore(just(q).labelled(if triple { "\"'''\" to close the string" } else { "\"'\" to close the string" }))
+            .map(move |s: &str| if triple { dedent_str(s) } else { s.to_string() })
+            .boxed()
     };
     let pieces_to_string = |ps: Vec<Piece>, kind: char, pos| -> Form {
         if ps.iter().all(|p| matches!(p, Piece::Text(_))) {
@@ -430,6 +435,96 @@ fn merge(ps: Vec<Piece>) -> Vec<Piece> {
         match (out.last_mut(), p) {
             (Some(Piece::Text(prev)), Piece::Text(t)) => prev.push_str(&t),
             (_, p) => out.push(p),
+        }
+    }
+    out
+}
+
+/// Automatically dedent a triple-quoted string when it starts with a newline
+/// right after the opening `"""` or `'''` (like Nix `''...''` / Swift `"""`).
+/// Strings that do not start with a newline are left untouched.
+fn dedent_str(s: &str) -> String {
+    let ps = dedent_pieces(vec![Piece::Text(s.to_string())]);
+    match ps.into_iter().next() {
+        Some(Piece::Text(t)) => t,
+        _ => String::new(),
+    }
+}
+
+fn dedent_pieces(ps: Vec<Piece>) -> Vec<Piece> {
+    let mut ps = merge(ps);
+    // Only dedent when the opening fence is immediately followed by a newline.
+    let leading_nl = match ps.first() {
+        Some(Piece::Text(t)) if t.starts_with("\r\n") => 2,
+        Some(Piece::Text(t)) if t.starts_with('\n') => 1,
+        _ => return ps,
+    };
+    if let Some(Piece::Text(t)) = ps.first_mut() {
+        t.drain(..leading_nl);
+    }
+    // Trim trailing horizontal whitespace on the closing-fence line.
+    if let Some(Piece::Text(t)) = ps.last_mut() {
+        let tail_start = t.rfind('\n').map_or(0, |i| i + 1);
+        if t[tail_start..].bytes().all(|b| b == b' ' || b == b'\t') {
+            t.truncate(tail_start);
+        }
+    }
+    // Compute minimum indentation across all non-empty lines.
+    let mut min_indent: Option<usize> = None;
+    let mut at_start = true;
+    let mut cur_indent = 0usize;
+    for p in &ps {
+        match p {
+            Piece::F(_) => {
+                if at_start {
+                    min_indent = Some(min_indent.map_or(cur_indent, |m| m.min(cur_indent)));
+                    at_start = false;
+                }
+            }
+            Piece::Text(t) => {
+                for b in t.bytes() {
+                    if b == b'\n' {
+                        at_start = true;
+                        cur_indent = 0;
+                    } else if at_start {
+                        if b == b' ' || b == b'\t' {
+                            cur_indent += 1;
+                        } else if b != b'\r' {
+                            min_indent = Some(min_indent.map_or(cur_indent, |m| m.min(cur_indent)));
+                            at_start = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let Some(strip) = min_indent.filter(|&n| n > 0) else {
+        return ps;
+    };
+    // Strip up to `strip` leading spaces/tabs from every line.
+    let mut rem = strip;
+    let mut out = Vec::with_capacity(ps.len());
+    for p in ps {
+        match p {
+            Piece::F(f) => {
+                rem = 0;
+                out.push(Piece::F(f));
+            }
+            Piece::Text(t) => {
+                let mut buf = String::with_capacity(t.len());
+                for ch in t.chars() {
+                    if ch == '\n' {
+                        buf.push(ch);
+                        rem = strip;
+                    } else if rem > 0 && (ch == ' ' || ch == '\t') {
+                        rem -= 1;
+                    } else {
+                        rem = 0;
+                        buf.push(ch);
+                    }
+                }
+                out.push(Piece::Text(buf));
+            }
         }
     }
     out

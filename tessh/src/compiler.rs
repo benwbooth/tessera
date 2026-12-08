@@ -4316,16 +4316,21 @@ impl<'py, 's> Compiler<'py, 's> {
     fn sf_def(&mut self, items: &[Form], children: &[Form], decos: &[Form], is_async: bool) -> R<Res<'py>> {
         let head = &items[0];
         let Some(nsym) = items.get(1).filter(|x| x.sym_name().is_some()) else { return err("def name [parameters]", Some(head)) };
-        // (The parameters in brackets, as fn's and Clojure's: def greet [who greeting=hi].)
-        let Some(Kind::Group { open: '[', items: pitems }) = items.get(2).map(|x| &x.kind) else {
-            let at = items.get(2).unwrap_or(nsym);
-            let was: Vec<String> = items[2..].iter().take_while(|x| !x.is_op("=") && !x.is_op("->")).map(crate::forms::show).collect();
-            return err(format!("def's parameters go in brackets: def {} [{}]", show(nsym), was.join(" ")), Some(at));
+        // (The parameters in brackets, as fn's and Clojure's: def greet [who greeting=hi],
+        // or directly in braces for a single lazy-set argument: def recipe {fetch make}.)
+        let pitems: &[Form] = match items.get(2).map(|x| &x.kind) {
+            Some(Kind::Group { open: '[', items }) => items,
+            Some(Kind::Group { open: '{', .. }) => &items[2..3],
+            _ => {
+                let at = items.get(2).unwrap_or(nsym);
+                let was: Vec<String> = items[2..].iter().take_while(|x| !x.is_op("=") && !x.is_op("->")).map(crate::forms::show).collect();
+                return err(format!("def's parameters go in brackets: def {} [{}]", show(nsym), was.join(" ")), Some(at));
+            }
         };
         // (Several groups, def add [a] [b]: curried. Each group after the
         // first is a fn the one before returns, and curried takes the
         // arguments a group at a time.)
-        let ngroups = items[2..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[', .. })).count();
+        let ngroups = items[2..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[' | '{', .. })).count();
         if ngroups > 1 {
             return self.curried_def(nsym, &items[2..2 + ngroups], &items[2 + ngroups..], children, decos, is_async, head);
         }
@@ -4410,7 +4415,12 @@ impl<'py, 's> Compiler<'py, 's> {
 
     fn sf_fn(&mut self, items: &[Form], children: &[Form]) -> R<Res<'py>> {
         let head = &items[0];
-        if (items.len() > 1 && !matches!(items[1].kind, Kind::Group { open: '[', .. })) || (items.len() == 1 && !children.is_empty()) {
+        let has_param_group = items.get(1).is_some_and(|x| match x.kind {
+            Kind::Group { open: '[', .. } => true,
+            Kind::Group { open: '{', .. } => items.len() > 2 || !children.is_empty(),
+            _ => false,
+        });
+        if (items.len() > 1 && !has_param_group) || (items.len() == 1 && !children.is_empty()) {
             // fn body with $% (or $%1 $%2…, and $%& for the rest): the parameters.
             let (mut most, mut rest) = (0u32, false);
             let mut scan = |f: Form| {
@@ -4448,7 +4458,7 @@ impl<'py, 's> Compiler<'py, 's> {
             let kids: Vec<Form> = children.iter().map(|x| x.clone().map(&mut rename)).collect();
             return self.sf_fn(&new_items, &kids);
         }
-        let ngroups = items[1..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[', .. })).count();
+        let ngroups = items[1..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[' | '{', .. })).count();
         if ngroups > 1 {
             // (fn [a] [b] body: curried, as def's.)
             let groups = &items[1..1 + ngroups];
@@ -4459,7 +4469,11 @@ impl<'py, 's> Compiler<'py, 's> {
             let e = self.rcall("curried", vec![self.val(r.expr)?, self.list_node(ns)?])?;
             return Ok(Res::s(r.stmts, self.at(e, head)));
         }
-        let Some(Kind::Group { open: '[', items: pitems }) = items.get(1).map(|x| &x.kind) else { return err("fn [parameters] body", Some(head)) };
+        let pitems: &[Form] = match items.get(1).map(|x| &x.kind) {
+            Some(Kind::Group { open: '[', items }) => items,
+            Some(Kind::Group { open: '{', .. }) => &items[1..2],
+            _ => return err("fn [parameters] body", Some(head)),
+        };
         self.pattern = None;
         let params = self.parse_params(pitems)?;
         let pat = self.pattern.take();

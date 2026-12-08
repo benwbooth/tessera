@@ -8,6 +8,7 @@ Item {
     id: pane
     property var host: null
     property alias view: term
+    // (Its notebook: Main.qml's Ctrl+Alt+P opens its kernel picker.)
     property alias notebookView: notebook
     property alias attachId: term.attachId
     // Where its shell runs: "" here, else an SSH host (its tesserad, set up
@@ -406,6 +407,8 @@ Item {
         historyLangs: pane.historyLangs
         // (A notebook with a Jupyter kernel: the editor writes its next cell.)
         readonly property bool forNotebook: notebook.visible && !notebook.shellKernel
+        // (Ctrl+Alt+P is the notebook's (its kernel list) while it shows.)
+        notebookShown: notebook.visible
         // (tessh as the pane's shell, not only started from another: its
         // completions, colors and checks, and what's typed goes to it.)
         autoLang: forNotebook ? notebook.language : pane.replLang !== "" ? pane.replLang : pane.shellName === "tessh" ? "tessh" : "bash"
