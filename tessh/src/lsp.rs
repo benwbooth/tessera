@@ -392,9 +392,16 @@ impl Server {
 
     fn hover(&mut self, py: Python<'_>, text: &str, line: usize, ch: u32) -> Value {
         let l = text.lines().nth(line).unwrap_or("");
-        let Some((s, e)) = word_at(l, byte_of_utf16(l, ch)) else { return Value::Null };
+        let byte = byte_of_utf16(l, ch);
+        let Some((s, e)) = word_at(l, byte) else { return Value::Null };
         let w = &l[s..e];
-        let md = self.hover_markdown(py, text, w, line);
+        let dotted = dotted_prefix_at(l, s, e);
+        let md = if dotted != w {
+            self.hover_markdown(py, text, dotted, line)
+                .or_else(|| self.hover_markdown(py, text, w, line))
+        } else {
+            self.hover_markdown(py, text, w, line)
+        };
         match md {
             Some(md) => json!({
                 "contents": {"kind": "markdown", "value": md},
@@ -406,25 +413,27 @@ impl Server {
 
     fn hover_markdown(&self, py: Python<'_>, text: &str, w: &str, line: usize) -> Option<String> {
         // (The file's own definition: its line, and the comments over it.)
-        if let Some(d) = find_definition(text, w, line) {
-            let mut md = format!("```tessh\n{}\n```", d.signature);
-            if !d.doc.is_empty() {
-                md.push_str("\n\n");
-                md.push_str(&d.doc);
-            }
-            return Some(md);
-        }
-        // (A keyword or anything the guide has a topic for, by its key.)
-        let lw = w.to_lowercase();
-        let is_kw = keywords().any(|k| k == w);
-        if is_kw || (!self.ns.bind(py).contains(w).unwrap_or(false) && help::topics().iter().any(|t| t.keys.contains(&lw))) {
-            if let Some(md) = help::lookup(w) {
+        if !w.contains('.') {
+            if let Some(d) = find_definition(text, w, line) {
+                let mut md = format!("```tessh\n{}\n```", d.signature);
+                if !d.doc.is_empty() {
+                    md.push_str("\n\n");
+                    md.push_str(&d.doc);
+                }
                 return Some(md);
             }
+            // (A keyword or anything the guide has a topic for, by its key.)
+            let lw = w.to_lowercase();
+            let is_kw = keywords().any(|k| k == w);
+            if is_kw || (!self.ns.bind(py).contains(w).unwrap_or(false) && help::topics().iter().any(|t| t.keys.contains(&lw))) {
+                if let Some(md) = help::lookup(w) {
+                    return Some(md);
+                }
+            }
         }
-        // (A builtin: tessh's usage, else Python's signature and docs.)
+        // (A builtin, imported module/symbol, or dotted attribute like os.path.lexists.)
         let ns = self.ns.bind(py);
-        let obj = ns.get_item(w).ok().flatten().or_else(|| py.import("builtins").ok()?.getattr(w).ok())?;
+        let obj = resolve_py_symbol(py, ns, text, w)?;
         if let Ok(u) = obj.getattr("_tessh_usage").and_then(|u| u.extract::<String>()) {
             let (head, rest) = u.split_once("\n\n").unwrap_or((&u, ""));
             return Some(format!("```tessh\n{head}\n```\n\n{rest}").trim_end().to_string());
@@ -567,6 +576,101 @@ fn word_at(l: &str, at: usize) -> Option<(usize, usize)> {
     let e = l[at..].find(|c: char| !name_char(c)).map(|i| at + i).unwrap_or(l.len());
     let e = s + l[s..e].trim_end_matches('-').len();
     (s < e).then_some((s, e))
+}
+
+/// Extend a word `(s, e)` backward across dotted identifier segments (e.g. `os.path.lexists`
+/// when hovering `lexists`, or `os.path` when hovering `path`).
+fn dotted_prefix_at(l: &str, s: usize, e: usize) -> &str {
+    let mut start = s;
+    let b = l.as_bytes();
+    while start >= 2 && b[start - 1] == b'.' {
+        let mut p = start - 1;
+        while p > 0 && (b[p - 1].is_ascii_alphanumeric() || b[p - 1] == b'_') {
+            p -= 1;
+        }
+        if p == start - 1 || b[p].is_ascii_digit() {
+            break;
+        }
+        start = p;
+    }
+    &l[start..e]
+}
+
+/// Resolve a bare or dotted Python symbol (e.g. `os.path.lexists`, `shutil.copy2`,
+/// or a name brought in by `import` / `from ... import ...` in `text`).
+fn resolve_py_symbol<'py>(
+    py: Python<'py>,
+    ns: &Bound<'py, PyDict>,
+    text: &str,
+    dotted: &str,
+) -> Option<Bound<'py, PyAny>> {
+    let parts: Vec<&str> = dotted.split('.').collect();
+    let root = *parts.first()?;
+    if root.is_empty() {
+        return None;
+    }
+
+    // Collect `import mod [as alias]` and `from mod import name [as alias]` from the file.
+    let mut imported_mod: Option<String> = None;
+    let mut imported_from: Option<(String, String)> = None;
+    for raw_line in text.lines() {
+        let t = raw_line.trim();
+        if let Some(rest) = t.strip_prefix("import ") {
+            for item in rest.split(',') {
+                let toks: Vec<&str> = item.split_whitespace().collect();
+                match toks.as_slice() {
+                    [m] if *m == root || m.split('.').next() == Some(root) => {
+                        imported_mod = Some(root.to_string());
+                    }
+                    [m, "as", alias] if *alias == root => {
+                        imported_mod = Some((*m).to_string());
+                    }
+                    _ => {}
+                }
+            }
+        } else if let Some(rest) = t.strip_prefix("from ") {
+            if let Some((m, names)) = rest.split_once(" import ") {
+                let m = m.trim();
+                for item in names.trim_matches(|c| c == '(' || c == ')').split(',') {
+                    let toks: Vec<&str> = item.split_whitespace().collect();
+                    match toks.as_slice() {
+                        [n] if *n == root => imported_from = Some((m.to_string(), (*n).to_string())),
+                        [n, "as", alias] if *alias == root => imported_from = Some((m.to_string(), (*n).to_string())),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    let mut obj = ns
+        .get_item(root)
+        .ok()
+        .flatten()
+        .or_else(|| py.import("builtins").ok()?.getattr(root).ok())
+        .or_else(|| {
+            if let Some((m, n)) = &imported_from {
+                py.import(m.as_str()).ok()?.getattr(n.as_str()).ok()
+            } else if let Some(m) = &imported_mod {
+                py.import(m.as_str()).ok().map(Bound::into_any)
+            } else if parts.len() > 1 {
+                py.import(root).ok().map(Bound::into_any)
+            } else {
+                None
+            }
+        })?;
+
+    let mut mod_path = imported_mod.unwrap_or_else(|| root.to_string());
+    for seg in &parts[1..] {
+        if let Ok(next) = obj.getattr(*seg) {
+            obj = next;
+        } else {
+            mod_path.push('.');
+            mod_path.push_str(seg);
+            obj = py.import(mod_path.as_str()).ok()?.into_any();
+        }
+    }
+    Some(obj)
 }
 
 fn utf16_col(line: &str, byte: usize) -> u32 {
@@ -894,5 +998,21 @@ mod tests {
             assert_eq!(d[0]["range"]["start"]["line"], 1);
             assert_eq!(d[0]["severity"], 1);
         });
+    }
+
+    #[test]
+    fn hover_dotted_python_module_attr() {
+        let _g = runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let text = "import os\nif not (os.path.lexists $dst)\n  pass\n";
+        let path = std::env::temp_dir().join(format!("tessh-lsp-hover-{}", std::process::id()));
+        Python::attach(|py| {
+            let mut sv = Server::new(py, std::fs::File::create(&path).unwrap()).unwrap();
+            let col = "if not (os.path.lex".len() as u32;
+            let v = sv.hover(py, text, 1, col);
+            let md = v["contents"]["value"].as_str().expect("hover markdown");
+            assert!(md.contains("os.path.lexists("), "{md}");
+            assert!(md.to_lowercase().contains("symbolic link") || md.to_lowercase().contains("path"), "{md}");
+        });
+        let _ = std::fs::remove_file(&path);
     }
 }
