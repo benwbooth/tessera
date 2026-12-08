@@ -2678,15 +2678,40 @@ fn command_not_found_words(words: &[String], enabled: bool) -> Vec<String> {
     }
     #[cfg(unix)]
     {
-        // On benOS (or when `ben` is available and `/ben/var/ben-index.json` exists),
-        // consult `ben locate <cmd>` before falling back to nix-command-not-found.
+        // On benOS (or when `ben` is on PATH), consult `ben locate --json <cmd>`:
+        // - If ben-index has a native recipe or /ben/store hit, auto-run via `ben locate --run`.
+        // - If only nix-index matched and we're on pure benOS (no `nix` on PATH) or
+        //   BEN_AUTO_INSTALL=1, auto-fetch from the Nix binary cache into /ben/store and run.
+        // - Otherwise fall through to the interactive nix-command-not-found picker.
         if let Some(ben_bin) = which("ben") {
-            if let Ok(out) = std::process::Command::new(&ben_bin).args(["locate", &words[0]]).output() {
+            if let Ok(out) = std::process::Command::new(&ben_bin)
+                .args(["locate", "--json", &words[0]])
+                .output()
+            {
                 if out.status.success() {
-                    let hint = String::from_utf8_lossy(&out.stdout);
-                    if !hint.trim().is_empty() {
-                        eprintln!("The program '{}' is not installed. Available via benOS:\n{}", words[0], hint.trim_end());
-                        return vec!["/bin/sh".into(), "-c".into(), "exit 127".into()];
+                    if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                        let has_ben = val
+                            .get("ben_providers")
+                            .and_then(|v| v.as_array())
+                            .is_some_and(|a| !a.is_empty());
+                        let has_nix = val
+                            .get("nix_providers")
+                            .and_then(|v| v.as_array())
+                            .is_some_and(|a| !a.is_empty());
+                        let auto_nix = has_nix
+                            && (which("nix").is_none()
+                                || std::env::var("BEN_AUTO_INSTALL").as_deref() == Ok("1"));
+                        if has_ben || auto_nix {
+                            let mut argv = vec![
+                                ben_bin,
+                                "locate".into(),
+                                "--run".into(),
+                                words[0].clone(),
+                                "--".into(),
+                            ];
+                            argv.extend(words[1..].iter().cloned());
+                            return argv;
+                        }
                     }
                 }
             }
