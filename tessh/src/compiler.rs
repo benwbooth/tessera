@@ -3886,7 +3886,7 @@ impl<'py, 's> Compiler<'py, 's> {
         Ok((node, stmts))
     }
 
-    fn function_body(&mut self, children: &[Form], inline: Option<&[Form]>) -> R<Vec<Obj<'py>>> {
+    fn function_body(&mut self, children: &[Form], inline: Option<&[Form]>, void: bool) -> R<Vec<Obj<'py>>> {
         let mut sc = std::mem::take(self.scope());
         self.prescan(children, &mut sc);
         *self.scope() = sc;
@@ -3901,9 +3901,9 @@ impl<'py, 's> Compiler<'py, 's> {
                 }
                 self.compile_items(items, children, Ctx::Tail, &[], &[])?
             }
-            None => self.compile_body(children, Ctx::Tail)?,
+            None => self.compile_body(children, if void { Ctx::Stmt } else { Ctx::Tail })?,
         };
-        if self.scope().is_gen {
+        if self.scope().is_gen || (void && inline.is_none()) {
             let s = self.as_stmts(r)?;
             return Ok(if s.is_empty() { vec![self.pass()?] } else { s });
         }
@@ -4359,7 +4359,9 @@ impl<'py, 's> Compiler<'py, 's> {
             rest = &rest[..eq];
         }
         let mut returns = self.none();
+        let mut returns_none = false;
         if let Some(a) = rest.iter().position(|x| x.is_op("->")) {
+            returns_none = matches!(&rest[a + 1..], [x] if x.is_sym("None"));
             let r = self.name_slot(&rest[a + 1..])?;
             returns = self.val(r.expr)?;
             rest = &rest[..a];
@@ -4402,7 +4404,7 @@ impl<'py, 's> Compiler<'py, 's> {
                 Some(p) => self.pattern_prologue(p, head)?,
                 None => vec![],
             };
-            let body = self.function_body(children, inline);
+            let body = self.function_body(children, inline, returns_none);
             if pat.is_some() {
                 self.lazy.pop();
             }
@@ -4531,7 +4533,7 @@ impl<'py, 's> Compiler<'py, 's> {
                 }
                 lines.extend(children.iter().cloned());
                 let mut body = pro.clone();
-                body.extend(self.function_body(&lines, None)?);
+                body.extend(self.function_body(&lines, None, false)?);
                 Ok(Err(body))
             })();
             if pat.is_some() {
@@ -4811,7 +4813,7 @@ impl<'py, 's> Compiler<'py, 's> {
         let r = (|| -> R<(Obj<'py>, Vec<Obj<'py>>)> {
             let p = self.parse_params(&fake)?;
             let (arguments, _) = self.build_arguments(p)?;
-            let body = self.function_body(children, None)?;
+            let body = self.function_body(children, None, false)?;
             Ok((arguments, body))
         })();
         self.scopes = saved;

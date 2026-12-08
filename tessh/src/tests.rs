@@ -2322,3 +2322,14 @@ fn none_coalesce_op() {
     assert_eq!(get::<String>(&ns, "g"), "default_env");
     assert_eq!(get::<Vec<i64>>(&ns, "calls"), vec![0]);
 }
+
+#[test]
+fn def_returning_none_does_not_implicit_return() {
+    let (ns, _) = run(concat!(
+        "def side_effect -> None\n",
+        "  xs = [1 2 3]\n",
+        "  xs.pop\n",
+        "res = (side_effect)\n",
+    ));
+    assert!(get::<Option<i64>>(&ns, "res").is_none());
+}
