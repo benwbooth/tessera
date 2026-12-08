@@ -11,9 +11,8 @@ also spelled `set -e` / `set +e`, `set -o errexit` and `tessh -e`. `set -x`
 / `set +x` (xtrace) shows each command on stderr before it runs, after
 `$PS4` or `+ `. `set -v` (verbose) shows each line on stderr as it's read.
 `set -o pipefail` makes a pipe fail if any program in it fails, and `set
--C` (noclobber) keeps `>` from overwriting a file (`>|` still does). `set
--o name` and `set +o name` take errexit, xtrace, verbose, nounset,
-pipefail and noclobber, and `set -o` alone lists them. `set -u` is always on: an unset
+-C` (noclobber) keeps `>` from overwriting a file (`>|` still does). `set -o name` and `set +o name` take errexit, xtrace, verbose, nounset,
+pipefail, noclobber, ignoreeof and explicit, and `set -o` alone lists them. `set -u` is always on: an unset
 name is an error, and `set +u` says so and fails. `set -- a b` (or `set a
 b`) makes `$argv` `[script a b]`. The rest of tessh's behavior is fixed,
 mostly at what bash's careful scripters turn on, and Python modules cover
@@ -56,6 +55,7 @@ Bash's options, and where tessh stands on each:
 | `-n` | noexec | `set -n`: the rest of the script is read and checked, not run (ignored at the prompt); `tessh --check script` checks one from outside |
 | `-o posix` | | none |
 | `-o pipefail` | | `set -o pipefail`: a pipe fails if any program in it fails. Without it a pipe's status is its last program's. `$PIPESTATUS` lists every program's status |
+| *(tessh)* | explicit | `set -o explicit`: unknown commands aren't run as external programs (use `\name` or a path), and `$NAME` doesn't silently fall back to environment variables (use `$env.NAME`) |
 | `-p` | privileged | none |
 | `-r` | restricted | none |
 | `-s` | stdin | `tessh --check` reads stdin; a script is read from a file or `-c` |

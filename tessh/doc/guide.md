@@ -154,18 +154,29 @@ print "${file}.txt" "${items!r}" "${len $items}" "${items[-1]}"
 notes.txt ['a', 'b'] 2 b
 ```
 
-Triple quotes span lines. `b"…"` is bytes and `r"…"` a raw string.
+Triple quotes span lines. When a triple-quoted string starts with a
+newline, common leading indentation is stripped automatically (like
+Python's `textwrap.dedent`), so indented blocks inside functions stay
+clean. `b"…"` is bytes and `r"…"` a raw string.
 
 ```tessh
 text = """one
 two"""
+indented = """
+  alpha
+    beta
+"""
 print $text
+print $indented
 print b"bytes" r"raw\n"
 ```
 
 ```output
 one
 two
+alpha
+  beta
+
 b'bytes' raw\n
 ```
 
@@ -237,7 +248,7 @@ out-7.log file_7
 A call is the function then its arguments, spaced: `f a b c`.
 
 ```tessh
-def add [a b]
+def add a b
   $a + $b
 print (add 1 2)
 print (max 3 9 4)
@@ -346,7 +357,7 @@ Indent with spaces; tabs are an error. `elif`, `else`, `except` and `finally`
 continue the form above them at the same indentation.
 
 ## Operators
-<!-- help: operators operator precedence infix arithmetic comparison and or not walrus ternary -->
+<!-- help: operators operator precedence infix arithmetic comparison and or not walrus ternary coalesce ?? -->
 
 Python's operators, spaced, with Python's precedence. Comparisons chain.
 
@@ -368,11 +379,24 @@ False True False
 False True True
 ```
 
-From the loosest to the tightest: `||` `or`, `&&` `and`, `not` `!`, `|`,
+From the loosest to the tightest: `||` `or` `??`, `&&` `and`, `not` `!`, `|`,
 comparisons, backtick and custom operators, `^`, `&`, `<<` `>>`, `+` `-`,
 `*` `/` `//` `%` `@`, prefix `-x` `+x`, `**`, application, then glued
 `.attr` and `[i]`. (`~` is your home folder and a macro's unquote, so
 bitwise not is `operator.invert`.)
+
+`??` is None-coalescing: `$a ?? $b` short-circuits and evaluates `$b`
+only when `$a is None`, preserving falsy values like `0`, `False` and `""`
+(unlike `or`, which falls back on any falsy value). It pairs naturally with
+`$env.VAR`, which returns `None` when an environment variable is unset.
+
+```tessh
+print (None ?? fallback) (0 ?? 42) ("" ?? fallback) (False ?? True)
+```
+
+```output
+fallback 0  False
+```
 
 `and`, `or`, `not`, `in` and `is` are always keywords, never words: a
 bareword next to one is its text (`$x or default`), and for the keyword's
@@ -449,10 +473,10 @@ tightest, 6 is the custom level), its associativity (`left`, `right` or
 `none`) and its function.
 
 ```tessh
-def concat [a b]
+def concat a b
   $a + $b
 defop <> 6 left concat
-def power [a b]
+def power a b
   $a ** $b
 defop ^^ 12 right power
 print ([1] <> [2] <> [3]) (2 ^^ 3 ^^ 2)
@@ -533,13 +557,15 @@ a b|c|
 
 `\name` runs the program even when a Python function has that name.
 With `set -o explicit` that's the only way: a name that isn't a function
-is an error instead of a program, so a typo or a missing `def` stops the
-script rather than running whatever has that name. `\name` or a path
-(`./build.sh`, `/usr/bin/env`) runs a program; functions and builtins work
-as before. `set +o explicit` turns it off.
+is an error instead of a program, and `$NAME` no longer silently falls back
+to environment variables (use `$env.NAME` explicitly), so a typo or a
+missing `def` stops the script rather than running a program or reading an
+unrelated env var. `\name` or a path (`./build.sh`, `/usr/bin/env`) runs a
+program; functions and builtins work as before. `set +o explicit` turns it
+off.
 
 ```tessh
-def echo [*words]
+def echo *words
   print python echo
 echo x
 \echo program echo
@@ -556,7 +582,7 @@ included, with `@command`.
 
 ```tessh
 @command
-def shout [*words]
+def shout *words
   print (str.upper (' '.join $words))
 shout hello *.nothing-matches
 ```
@@ -686,7 +712,7 @@ A function first in a pipe sends what it prints down it, then what it gives
 back, if anything, as `<(f)` does; `do` puts a block there (see Do).
 
 ```tessh
-def numbers []
+def numbers
   print 1
   print 2
 numbers | tac
@@ -846,7 +872,7 @@ reads what's written to. With a value in them
 ```tessh
 diff <(printf "a\nb\n") <(printf "a\nc\n")
 echo split | tee >(tr a-z A-Z) >/dev/null
-def numbers []
+def numbers
   print 1
   print 2
 paste <(numbers) <(printf "a\nb\n")
@@ -1135,7 +1161,7 @@ list they're kept in, in order; take one out with `prompt_hooks.remove $f`.
 
 ```tessh
 @before_prompt
-def remember_folder []
+def remember_folder
   $env.LAST_FOLDER = (str (pwd))
 print ($prompt_hooks[-1].__name__)
 ```
@@ -1213,12 +1239,16 @@ total 6
 ## Functions
 <!-- help: functions function def return lambda fn recur loop trampoline tail-call curry curried parameters defaults args kwargs implicit async await asyncio top-level-await event-loop -->
 
-`def name [params…]` with an indented body. The parameters go in brackets,
-as `fn`'s do (`def main []` takes none). The value of the last form is
-returned.
+`def name params…` (or `def name [params…]`) with an indented body. Brackets
+around a single parameter list are optional: `def main` takes none,
+`def greet who greeting=hi` takes positional/defaulted parameters, and
+`def recipe {fetch arch}` destructures keys from a mapping or `AttrSet`
+(with lazy `{arg}` bindings callable directly in command-head position).
+Use brackets when currying multiple parameter groups (`def add [a] [b]`).
+The value of the last form is returned.
 
 ```tessh
-def greet [who greeting=hi *more punct="!" **extra]
+def greet who greeting=hi *more punct="!" **extra
   "$greeting, $who$punct" + (str $more) + (str $extra)
 print (greet Ben)
 print (greet Ben hello x y punct=? z=1)
@@ -1232,8 +1262,8 @@ hello, Ben?('x', 'y'){'z': 1}
 A one-line `def` puts the body after `=`. `return` leaves early.
 
 ```tessh
-def sq [x] = $x * $x
-def first_even [xs]
+def sq x = $x * $x
+def first_even xs
   for x in $xs
     if $x % 2 == 0
       return $x
@@ -1290,7 +1320,7 @@ to, as in Clojure. Functions that call each other last return a `fn []`
 of the call instead, and `trampoline` runs them.
 
 ```tessh
-def count [n acc]
+def count n acc
   if $n == 0
     $acc
   else
@@ -1302,8 +1332,8 @@ x = loop [i=0 total=0]
   else
     recur ($i + 1) ($total + $i)
 print $x
-def even [n] = if $n == 0 then True else (fn [] (odd ($n - 1)))
-def odd [n] = if $n == 0 then False else (fn [] (even ($n - 1)))
+def even n = if $n == 0 then True else (fn [] (odd ($n - 1)))
+def odd n = if $n == 0 then False else (fn [] (even ($n - 1)))
 print (trampoline $even 10001)
 ```
 
@@ -1324,9 +1354,9 @@ Decorators go on the lines before. `yield` makes a generator.
 ```tessh
 import functools
 @functools.cache
-def fib [n]
+def fib n
   if $n < 2 then $n else (fib ($n - 1)) + (fib ($n - 2))
-def count_up [n]
+def count_up n
   for i in (range $n)
     yield $i
 print (fib 50) (list (count_up 3))
@@ -1340,13 +1370,13 @@ print (fib 50) (list (count_up 3))
 
 ```tessh
 total = 0
-def bump []
+def bump
   global total
   total += 1
 bump ; bump
-def counter []
+def counter
   n = 0
-  def inc []
+  def inc
     nonlocal n
     n += 1
     $n
@@ -1397,7 +1427,7 @@ programs alongside other tasks.
 `if` is an expression: its value is the branch's.
 
 ```tessh
-def sign [n]
+def sign n
   if $n < 0
     'neg'
   elif $n == 0
@@ -1555,7 +1585,7 @@ back on the tessh lines they're about. Code without hints isn't
 second-guessed, so a script can be typed a part at a time.
 
 ```tessh no-run
-def area [w:int h:int] -> int
+def area w:int h:int -> int
   $w * $h
 x: int = (area 2 3)
 y: str = (area 2 3)       # t.tsh:4:11: error: int is not assignable to str
@@ -1625,7 +1655,7 @@ under a call are one set argument, as Nix's `mkDerivation { … }`, and a
 `s ? name`, and `($s.a.b)? || default` its `s.a.b or default`.
 
 ```tessh
-def describe [pkg] = "$pkg.pname: $pkg.meta.description"
+def describe pkg = "$pkg.pname: $pkg.meta.description"
 d = describe
   pname = hello
   meta.description = "Says hello"
@@ -1652,14 +1682,14 @@ and `lib.apply_overlays base overlay…` lays them on. `load path` is Nix's
 `import`: a .tsh file's `default`, or its names as a set.
 
 ```tessh
-def base [self] =
+def base self =
   greeting = hi
   message = "$self.greeting, world"
 def louder [final] [prev] =
   greeting = HI
 pkgs = (lib.apply_overlays $base $louder)
 print $pkgs.message
-def greet [{message punct="!" ...}] = "$message$punct"
+def greet {message punct="!" ...} = "$message$punct"
 print (call_package $pkgs $greet)
 ```
 
@@ -1685,7 +1715,7 @@ name). As a value, with lines of `name = value` under it, it's a set. With
 anything that isn't a set (a lock, an open file) it's Python's `with`.
 
 ```tessh
-def module [{config lib ...}] =
+def module {config lib ...} =
   enable = True
   port = if $config.enable then 80 else 0
   meta = with $lib
@@ -1703,12 +1733,12 @@ print $conf.port $conf.meta.license
 
 ```tessh
 class Animal
-  def __init__ [self name]
+  def __init__ self name
     $self.name = $name
-  def speak [self] = "$self.name makes a sound"
+  def speak self = "$self.name makes a sound"
 
 class Dog Animal
-  def speak [self] = "$self.name barks"
+  def speak self = "$self.name barks"
 
 for a in [(Animal cat) (Dog rex)]
   print ($a.speak)
@@ -1734,7 +1764,7 @@ print (Point 1 2) (Point y=5)
 
 class Registry type
   names = []
-  def __new__ [mcs name bases ns]
+  def __new__ mcs name bases ns
     $mcs.names.append $name
     type.__new__ $mcs $name $bases $ns
 class Plugin metaclass=Registry
@@ -1846,7 +1876,7 @@ cleanup
 `raise`, `raise … from …` and `assert`:
 
 ```tessh
-def check [n]
+def check n
   assert ($n > 0) "n must be positive"
   $n
 try
@@ -1983,7 +2013,7 @@ AB
 Barewords in a pattern match strings, `$name` captures, `_` is anything.
 
 ```tessh
-def route [cmd]
+def route cmd
   match $cmd
     case [go $dir]
       "going $dir"
@@ -2016,7 +2046,7 @@ class Pt
 class Color enum.Enum
   RED = 1
   BLUE = 2
-def what [v]
+def what v
   match $v
     case (Pt 0 0)
       'origin'
@@ -2125,11 +2155,11 @@ status 3
 `del`, `global`, `nonlocal`, `raise` and `assert` are forms like any other.
 
 ```tessh
-def gen []
+def gen
   yield 1
   yield from [2 3]
 print (list (gen))
-def nothing []
+def nothing
   pass
 print (nothing)
 ```
@@ -2938,9 +2968,11 @@ assigns changes the running script.
 any editor with LSP can run it over stdin and stdout): the problems
 `--check` finds as you type, completion of keywords, builtins, the file's
 own functions and variables, commands on PATH, a program's options,
-subcommands and paths as the REPL completes them, the guide's help or a
-builtin's usage on hover, a function's `def` line and the `#` comments
-above it, the file's outline, and go to definition.
+subcommands and paths as the REPL completes them, hover for the guide's
+help, builtins, dotted Python module attributes (such as `os.path.lexists`),
+local and loop variables, `$env.VAR`, functions' `def` lines and `#`
+comments, and workspace type stubs (`.tessh-types.pyi` or `lib/types.pyi`),
+the file's outline, and go to definition.
 
 ## Notebooks
 <!-- help: notebooks notebook kernel jupyter display input rich html plots matplotlib -->

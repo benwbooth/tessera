@@ -67,15 +67,17 @@ With `p = Path name` (or a bareword path such as `./x`), and `import os`:
 
 A tessh variable that was never set is an error, not an empty string, so
 "not set" and "empty" are told apart in different ways: an environment
-variable with `$env.get NAME default`, a tessh one with `(globals).get
-"name" default`, and "empty" by the value's truth.
+variable with `$env.NAME ?? $DEFAULT` (or `$env.get NAME $DEFAULT`), a
+None-coalescing check with `$x ?? $DEFAULT` (only falls back on `None`,
+keeping `""` and `0`), a tessh global with `(globals).get "name" default`,
+and "empty" by the value's truth (`$var or $DEFAULT`).
 
 | bash | meaning | tessh |
 |---|---|---|
 | `${var}` | var's value | `$var`, `${var}` |
-| `${var-$DEFAULT}` | `$DEFAULT` if var isn't set | `$env.get var $DEFAULT` |
+| `${var-$DEFAULT}` | `$DEFAULT` if var isn't set | `$env.var ?? $DEFAULT` (or `$x ?? $DEFAULT` for `None`) |
 | `${var:-$DEFAULT}` | … or is empty | `$var or $DEFAULT` |
-| `${var=$DEFAULT}`, `${var:=$DEFAULT}` | the same, and assign it | `var = $var or $DEFAULT` |
+| `${var=$DEFAULT}`, `${var:=$DEFAULT}` | the same, and assign it | `var = $var ?? $DEFAULT` / `var = $var or $DEFAULT` |
 | `${var+$OTHER}`, `${var:+$OTHER}` | `$OTHER` if var is set (not empty), else "" | `if $var then $OTHER else ""` |
 | `${var?$ERR_MSG}`, `${var:?$ERR_MSG}` | stop with `$ERR_MSG` if not set | `if not $var` … `raise (SystemExit $ERR_MSG)` |
 | `${!varprefix*}`, `${!varprefix@}` | the names starting with varprefix | `[$n for n in (globals) if ($n.startswith "varprefix")]` |

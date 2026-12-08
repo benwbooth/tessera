@@ -5,8 +5,10 @@ A function is a named block of code: write the steps once, call them by
 name. bash has functions, though limited ones: they take arguments as `$1`,
 `$2`…, give back only an exit status (0 to 255), and set variables for the
 caller to read. A tessh function is a Python function written as tessh:
-`def name [params…]`, an indented body, parameters with names and defaults,
-and any value given back, the last form's or a `return`'s.
+`def name params…` (brackets around a single parameter list are optional;
+`def name {a b}` destructures keys from a mapping or `AttrSet`), an
+indented body, parameters with names, types and defaults, and any value
+given back, the last form's or a `return`'s.
 
 ```bash no-run
 function function_name {
@@ -19,10 +21,13 @@ command...
 ```
 
 ```tessh no-run
-def function_name []
+def function_name
   command...
 
-def function_name [param1 param2=default *rest]
+def function_name param1 param2=default *rest
+  command...
+
+def function_name {arg1 arg2}
   command...
 ```
 

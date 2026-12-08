@@ -718,8 +718,23 @@ fn classify(mut ps: Vec<Piece>, pos: Option<Pos>) -> Form {
     // (A heredoc, as read_at has it: `<<` glued to the triple-quoted text.)
     if let Some(d) = first.strip_suffix("<<").filter(|d| d.bytes().all(|b| b.is_ascii_digit())) {
         if let [Piece::F(f)] = rest.as_slice() {
-            if matches!(f.kind, Kind::Str { .. } | Kind::IStr(_)) {
-                return Form::new(Kind::Redir { op: format!("{d}<<"), target: Some(Box::new(f.clone())) }, pos);
+            let mut f = f.clone();
+            match &mut f.kind {
+                Kind::Str { value, .. } => {
+                    if let Some(s) = value.strip_prefix('\x01') {
+                        *value = s.to_string();
+                    }
+                    return Form::new(Kind::Redir { op: format!("{d}<<"), target: Some(Box::new(f)) }, pos);
+                }
+                Kind::IStr(parts) => {
+                    if let Some(Part::Text(t)) = parts.first_mut() {
+                        if let Some(s) = t.strip_prefix('\x01') {
+                            *t = s.to_string();
+                        }
+                    }
+                    return Form::new(Kind::Redir { op: format!("{d}<<"), target: Some(Box::new(f)) }, pos);
+                }
+                _ => {}
             }
         }
     }
@@ -1013,7 +1028,7 @@ fn heredocs(text: &str) -> Result<std::borrow::Cow<'_, str>, ReadError> {
         for (start, end, fd, strip, quoted, delim) in toks {
             cur.push_str(&line[at..start]);
             let q = if quoted { "'''" } else { "\"\"\"" };
-            cur.push_str(&format!("{fd}<<{q}"));
+            cur.push_str(&format!("{fd}<<{q}\x01"));
             out.push(std::mem::take(&mut cur));
             loop {
                 let Some(l) = lines.get(j) else {

@@ -10,7 +10,9 @@ tessh's own: `$name` is a Python variable (or the environment's), `$(…)`
 any form, `${…}` any expression.
 
 A heredoc can feed any program, even one that isn't usually scripted, such
-as `wall`.
+as `wall`. For multi-line strings inside indented code (like a `def`),
+tessh's triple-quoted strings (`"""\n…\n"""` and `'''\n…\n'''`) also
+auto-dedent their common leading indentation automatically.
 
 ### Example 19-1. broadcast: Sends message to everyone logged in (`ex70.sh`)
 
