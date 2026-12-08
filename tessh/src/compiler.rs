@@ -4316,25 +4316,24 @@ impl<'py, 's> Compiler<'py, 's> {
     fn sf_def(&mut self, items: &[Form], children: &[Form], decos: &[Form], is_async: bool) -> R<Res<'py>> {
         let head = &items[0];
         let Some(nsym) = items.get(1).filter(|x| x.sym_name().is_some()) else { return err("def name [parameters]", Some(head)) };
-        // (The parameters in brackets, as fn's and Clojure's: def greet [who greeting=hi],
-        // or directly in braces for a single lazy-set argument: def recipe {fetch make}.)
-        let pitems: &[Form] = match items.get(2).map(|x| &x.kind) {
-            Some(Kind::Group { open: '[', items }) => items,
-            Some(Kind::Group { open: '{', .. }) => &items[2..3],
-            _ => {
-                let at = items.get(2).unwrap_or(nsym);
-                let was: Vec<String> = items[2..].iter().take_while(|x| !x.is_op("=") && !x.is_op("->")).map(crate::forms::show).collect();
-                return err(format!("def's parameters go in brackets: def {} [{}]", show(nsym), was.join(" ")), Some(at));
-            }
-        };
-        // (Several groups, def add [a] [b]: curried. Each group after the
-        // first is a fn the one before returns, and curried takes the
-        // arguments a group at a time.)
+        // (Parameters can be in brackets `def greet [who greeting=hi]`, in braces
+        // `def recipe {fetch make}`, curried `def add [a] [b]`, or bare
+        // `def greet who greeting=hi` / `def build -> None`.)
         let ngroups = items[2..].iter().take_while(|x| matches!(x.kind, Kind::Group { open: '[' | '{', .. })).count();
         if ngroups > 1 {
             return self.curried_def(nsym, &items[2..2 + ngroups], &items[2 + ngroups..], children, decos, is_async, head);
         }
-        let mut rest: &[Form] = &items[3..];
+        let (pitems, mut rest): (&[Form], &[Form]) = match items.get(2).map(|x| &x.kind) {
+            Some(Kind::Group { open: '[', items: ps }) => (ps.as_slice(), &items[3..]),
+            Some(Kind::Group { open: '{', .. }) => (&items[2..3], &items[3..]),
+            _ => {
+                let end = items[2..]
+                    .iter()
+                    .position(|x| x.is_op("->") || x.is_op("="))
+                    .map_or(items.len(), |i| 2 + i);
+                (&items[2..end], &items[end..])
+            }
+        };
         let mut inline = None;
         if let Some(eq) = rest.iter().position(|x| x.is_op("=")) {
             inline = Some(&rest[eq + 1..]);

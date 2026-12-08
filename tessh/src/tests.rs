@@ -133,6 +133,9 @@ fn lazy_args_and_with() {
         "v2 = (rcp2 fetch=(fn [u] \"got $u\")).src\n",
         "f2 = fn {a b=2} ($a + $b)\n",
         "v3 = $f2 a=10\n",
+        "def bare_add a:int b=5 -> int\n  return ($a + $b)\n",
+        "def zero -> int\n  return 42\n",
+        "v4 = (bare_add 3) + (zero)\n",
     ));
     assert_eq!(get::<String>(&ns, "a"), "L-C");
     assert_eq!(get::<i64>(&ns, "b"), 10);
@@ -149,6 +152,7 @@ fn lazy_args_and_with() {
     assert_eq!(get::<String>(&ns, "v"), "got x");
     assert_eq!(get::<String>(&ns, "v2"), "got y");
     assert_eq!(get::<i64>(&ns, "v3"), 12);
+    assert_eq!(get::<i64>(&ns, "v4"), 50);
 }
 
 #[test]
