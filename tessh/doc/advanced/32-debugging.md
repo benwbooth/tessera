@@ -229,7 +229,7 @@ debecho $Whatever   # (Will not echo.)
 ```tessh
 ### debecho (debug-echo), by Stefano Falsetto ###
 ### Will echo passed parameters only if DEBUG is set to a value. ###
-def debecho [*words]
+def debecho *words
   if $DEBUG
     print *$words >&2      # to stderr
 
@@ -527,7 +527,7 @@ registered.
 # Hunting variables with an exit handler.
 import atexit
 
-def listing []
+def listing
   print Variable Listing --- a = $a b = $b
 atexit.register $listing
 #  The function doesn't run until the script exits.
@@ -800,7 +800,7 @@ interval = 0.2           # (1 in the original)
 long_interval = 2        # (10 in the original)
 stop = (threading.Event)
 
-def progress_bar []
+def progress_bar
   if $stop.wait ($interval * 2)
     return
   while not ($stop.wait $interval)
@@ -887,7 +887,7 @@ two statements.
 #!/usr/bin/env tessh
 import sys
 
-def vartrace [frame event arg]
+def vartrace frame event arg
   if $event == "line" and $frame.f_code.co_filename == $__file__
     print "VARIABLE-TRACE> \$variable = \"$((globals).get 'variable' '')\""
   $vartrace

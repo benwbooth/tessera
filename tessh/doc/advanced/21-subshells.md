@@ -150,7 +150,7 @@ import os sys
 
 level = 0       # (bash's $BASH_SUBSHELL)
 
-def subshell [f]
+def subshell f
   # Run f in a child process and wait for it, as bash's ( … ) does.
   global level
   $sys.stdout.flush
@@ -176,7 +176,7 @@ global_variable = ""
 #+ value of subshell variable.
 
 @subshell
-def _ []
+def _
   global inner_variable global_variable
   print "We are inside the subshell."
   print "Subshell level INSIDE subshell = $level"
@@ -213,7 +213,7 @@ print "-----------------" ; print
 var = 41                                                 # Global variable.
 
 @subshell
-def _ []
+def _
   global var
   var += 1 ; print "\$var INSIDE subshell = $var"          # 42
 
@@ -384,7 +384,7 @@ variables) or in `$env` (the environment). Here it's tried before and
 after it's set.
 
 ```tessh
-def is_set [name]
+def is_set name
   $name in (globals) or $name in $env
 
 for _ in (range 2)
@@ -426,7 +426,7 @@ tessh version tries twice, to show both answers.
 
 ```tessh
 import os
-def lock [path]
+def lock path
   try
     os.close (os.open $path ($os.O_CREAT | $os.O_EXCL | $os.O_WRONLY))
     True       # lock_file didn't exist: no user running the script

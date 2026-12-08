@@ -590,7 +590,7 @@ if not $pidno          # If no pid, then process is not running.
 else
   print "Connected." ; print
 
-def ip_stats []
+def ip_stats
   text = ((Path /proc/net/snmp).read_text)
   [names values] = [($l.split)[1:] for l in ($text.splitlines) if ($l.startswith "Ip:")]
   dict (zip $names $values)

@@ -355,7 +355,7 @@ With the loop in a function, it's tried both ways.
 
 ```tessh
 #!/usr/bin/env tessh
-def show_args [args]
+def show_args args
   for a in $args
     print "$a " end=""
   print
@@ -606,7 +606,7 @@ done
 ```
 
 ```tessh
-def generate_list [] = [one two three]   # A function returns the list itself.
+def generate_list = [one two three]   # A function returns the list itself.
 
 for word in (generate_list)
   print $word
@@ -754,7 +754,7 @@ OUTFILE = symlinks.list            # save-file
 args = $argv[1:] or [stuff]        # (sample argument)
 directory = Path $args[0]
 
-def list_links []
+def list_links
   for file in (sorted [$f for f in ($directory.rglob "*") if ($f.is_symlink)])
     print $file
 
@@ -1104,7 +1104,7 @@ $sys.stdin = io.StringIO "first\nsecond\nend\n"   # (What someone types.)
 var1 = unset
 previous = $var1
 
-def keep_going []
+def keep_going
   # Three things to do, then the test that controls the loop.
   global previous
   print "previous-variable = $previous"
@@ -1235,7 +1235,7 @@ done
 ```tessh
 t = 0
 
-def condition []
+def condition
   global t
   t += 1
   $t < 5          # True or False, rather than an exit status.
@@ -1608,7 +1608,7 @@ exit 0
 
 ```tessh
 #!/usr/bin/env tessh
-def groups []
+def groups
   for outerloop in (range 1 6)
     print "Group $outerloop:   " end=""
 
@@ -2047,7 +2047,7 @@ esac
 ```
 
 ```tessh
-def filename_for [arg]
+def filename_for arg
   match $arg
     case ""
       print "Usage: $(Path $argv[0]).name <filename>"
@@ -2208,7 +2208,7 @@ variable is a guard (or plainly `==`).
 
 ```tessh
 #!/usr/bin/env tessh
-def match_string [*args]
+def match_string *args
   # Exact string match.
   MATCH = 0
   E_NOMATCH = 90
@@ -2482,7 +2482,7 @@ says so when it doesn't (the exercise). The answers are canned.
 import io sys
 $sys.stdin = io.StringIO "peas\n2\n"     # (What someone types.)
 
-def select [prompt items]
+def select prompt items
   # Bash's select: a numbered menu, asked until a choice is on it.
   for [n item] in (enumerate $items 1)
     print "$n) $item"
@@ -2557,7 +2557,7 @@ exit 0
 import io sys
 $sys.stdin = io.StringIO "6\n"           # (What someone types.)
 
-def select [prompt items]
+def select prompt items
   for [n item] in (enumerate $items 1)
     print "$n) $item"
   while True
@@ -2570,7 +2570,7 @@ PS3 = 'Choose your favorite vegetable: '
 
 print
 
-def choice_of [*vegetables]
+def choice_of *vegetables
   vegetable = select $PS3 $vegetables    # The function's arguments.
   print
   print "Your favorite veggie is $vegetable."

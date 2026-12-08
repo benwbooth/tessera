@@ -302,7 +302,7 @@ def clear []                    # Clear screen (only when it is one).
   if (sys.stdout.isatty)
     \clear
 
-def fill_in [field extra=""]
+def fill_in field extra=""
   prompt = if $extra then "$field $extra? " else "$field? "
   var = $answers.get $field ""  # (read var, in the original)
   print "$prompt$var"
@@ -312,7 +312,7 @@ def fill_in [field extra=""]
     print "\t\t<$field>$var</$field>" >>$savefile
   len $var                      # The length of the answer.
 
-def check_field_length [max actual]
+def check_field_length max actual
   if $actual > $max
     print "Warning: Maximum field length of $max characters exceeded!"
 
@@ -327,12 +327,12 @@ with (open $savefile w) as f
   for h in $HDR
     print (" ".join ($h.split "\n")) file=$f
 
-def section [title tag]
+def section title tag
   clear
   print $title
   print "<$tag>" >>$savefile
 
-def end_section [tag indent="\t"]
+def end_section tag indent="\t"
   print "$indent</$tag>" >>$savefile
 
 # Company_Info
@@ -703,7 +703,7 @@ answers = iter [
   "y"                             # View the saved man page?
 ]
 
-def ask [prompt]
+def ask prompt
   ans = next $answers             # (read, in the original)
   print "$prompt$ans"
   $ans
@@ -731,7 +731,7 @@ def clear []                      # Clear screen (only when it is one).
   if (sys.stdout.isatty)
     \clear
 
-def start []
+def start
   clear
   print ManEd
   print -----
@@ -741,7 +741,7 @@ def start []
   print "License: GPL3"
   print ; print ; print
 
-def progname [header]
+def progname header
   global savefile
   name = ask "Program name? "
   section = ask "Manpage section? [Hit RETURN for default (\"1\") ]  "
@@ -759,13 +759,13 @@ def progname [header]
     print "$BOLD $name" file=$f
     print "\\- $sdesc" file=$f
 
-def fill_in [header prompt]
+def fill_in header prompt
   var = ask "$prompt? "
   if not $var                     # Don't append empty field to file.
     return $E_NOINPUT             # Not critical here.
   print "$header \n$var" >>$savefile
 
-def end []
+def end
   clear
   ans = ask "Would you like to view the saved man page (y/n)? "
   if $ans in [n N]
@@ -1057,7 +1057,7 @@ random.seed 7    # (RANDOM=$$ in the original: seeded, so a run repeats.)
 
 # Colors, when the output is a terminal.
 tty = (sys.stdout.isatty)
-def esc [code] = if $tty then "\033[${code}m" else ""
+def esc code = if $tty then "\033[${code}m" else ""
 
 # Bones (ASCII graphics for dice): the top, middle and bottom row of each face.
 bone_top = [None "|         |" "|       o |" "|       o |" "| o     o |" "| o     o |" "| o     o |"]
@@ -1068,21 +1068,21 @@ bone = "+---------+"
 # (The player, canned: a wild guess, then one who has caught on,
 #  and Enter after each answer.)
 rolls = 0
-def read_guess [dice]
+def read_guess dice
   global rolls
   rolls += 1
   g = if $rolls <= 1 then "4" else (str (sum [{3: 2, 5: 4}.get $d 0 for d in $dice]))
   print $g
   $g
-def read_enter []
+def read_enter
   print
   ""
 
-def clear []
+def clear
   if $tty
     \clear
 
-def instructions []
+def instructions
   clear
   ans = n                     # (read ans: the canned player says no)
   print "Do you need instructions? (y/n) $ans"
@@ -1104,9 +1104,9 @@ INSTRUCTIONSZZZ
   else
     clear
 
-def fortune [] = random.randint 1 6
+def fortune = random.randint 1 6
 
-def throw []
+def throw
   # Calculate each individual die.
   dice = [(fortune) for _ in (range 5)]
   def calc [d]                # Function embedded within a function!
@@ -1119,7 +1119,7 @@ def throw []
         0                     # Simplified algorithm.
   [$dice (sum (map $calc $dice))]
 
-def game []
+def game
   # Generate graphic display of dice throw.
   [dice answer] = (throw)
   print (esc 1)               # Bold.
@@ -1800,7 +1800,7 @@ bash's `read -t 10` gives up on a word after ten seconds. In tessh,
 ```tessh no-run
 #!/usr/bin/env tessh
 import sys select
-def get_word []
+def get_word
   print "Next word: " end="" flush=True
   [ready _ _] = select.select [$sys.stdin] [] [] $TIMEOUT
   if $ready then (sys.stdin.readline).strip else ""   # Timed out: "".
@@ -1840,17 +1840,17 @@ t g t i t l u e u v n e o x y m r k]
 
 randseed = if (len $argv) > 1 then (int $argv[1]) else 12   # (sample seed, when none is given)
 
-def clear []
+def clear
   if (sys.stdout.isatty)
     \clear
 
-def instructions []
+def instructions
   clear
   print "Welcome to QUACKEY, the anagramming word construction game." ; print
   print "Do you need instructions? (y/n) n"   # (The canned player says no;
   clear                                       #  the three pages are as in bash.)
 
-def seed_random []
+def seed_random
   # Seed random number generator: the same seed gives the same letterset,
   # for play in competitive mode.
   print "RANDOM seed set to $randseed"
@@ -1858,13 +1858,13 @@ def seed_random []
   print
 
 LS = []
-def get_letset []
+def get_letset
   print "Letterset:"
   for _ in (range $NVLET)         # Pick random letters to fill out letterset.
     $LS.append (random.choice $letters)
   print (" ".join $LS)
 
-def get_score [wrd]
+def get_score wrd
   global last total bonus
   wlen = len $wrd
   numwords = $count[$wlen]
@@ -1879,13 +1879,13 @@ def get_score [wrd]
   last = if $numwords == 0 then $first_word else $add_word
   total += $last + $bonus
 
-def penalize [why]
+def penalize why
   global last total
   $Status[penalty] = $why
   last = - $PENALTY
   total -= $PENALTY
 
-def add_word [wrd]
+def add_word wrd
   $Status[penalty] = ""
   $Status[bonus] = ""
   if $wrd in $Words
@@ -1894,12 +1894,12 @@ def add_word [wrd]
   $Words.append $wrd
   get_score $wrd
 
-def get_word []
+def get_word
   wrd = next $typed               # (read -t $TIMEOUT wrd, in the original)
   print $wrd
   $wrd
 
-def is_constructable [word]
+def is_constructable word
   local_LS = (list $LS)           # Local copy of letter set.
   for c in $word
     if $c not in $local_LS        # Not constructable!
@@ -1925,7 +1925,7 @@ def check_word [word]             # The reason it's no good, or None.
     return "Category-$n-overflow-PENALTY"
   None
 
-def display_words []
+def display_words
   clear
   print "Letterset:   $(' '.join $LS)"
   print "Threes:    Fours:    Fives:     Sixes:    Sevens:    Eights:"
@@ -1934,7 +1934,7 @@ def display_words []
   for w in $Words
     print (" " * ($indent.get (len $w) 0)) $w sep=""
 
-def play []
+def play
   word = "Start game"             # Dummy word, to start ...
   while $word                     # If player just hits return, the game ends.
     print "$word: $(' '.join [$s for s in ($Status.values) if $s])"
@@ -2414,7 +2414,7 @@ Rows = [0 5 4 3 2 1]   # Pegs in each row; Rows[0] holds the total.
 random.seed 3    # (bash's $RANDOM, seeded so a run repeats.)
 # (The human player, canned: the answers typed, row then how many.)
 typed = iter [9 2 6 4 4 2 3 3]
-def read [prompt]
+def read prompt
   ans = str (next $typed "")      # (read, in the original)
   print "$prompt$ans"
   $ans
@@ -2424,14 +2424,14 @@ def tput [what]                   # Bold and back, on a terminal.
   if $tty
     \tput $what
 
-def instructions []
+def instructions
   print "Welcome to the game of Nim." ; print
   print "Do you need instructions? (y/n) n"   # (The canned player says no.)
 
 def tally_up []                   # Add up how many pegs remaining.
   $Rows[0] = sum $Rows[1:]
 
-def display []
+def display
   print
   for index in (range 1 ($ROWS + 1))
     # Staggered rows: the row number, an indent, then the pegs.
@@ -2443,14 +2443,14 @@ def display []
   print "      $final_msg"
   print
 
-def end [status *lines]
+def end status *lines
   for line in $lines
     print "      $line"
   tput sgr0                       # Restore display.
   print
   exit $status
 
-def player_move []
+def player_move
   print "Your move:"
   while True                      # Validity check, etc.
     idx = read "Which row? "
@@ -2479,7 +2479,7 @@ def player_move []
   if $Rows[0] == 0                # Snatching defeat from the jaws of victory . . .
     end $LOST "Fool!" "You just removed the last peg!" "Bot wins!"
 
-def bot_move []
+def bot_move
   row_b = 0
   while $row_b == 0 or $Rows[$row_b] == 0
     row_b = random.randrange $ROWS    # Choose random row.
@@ -2738,14 +2738,14 @@ import sys
 # sw.sh: a command-line stopwatch.
 # Author: Pádraig Brady, http://www.pixelbeat.org/scripts/sw
 
-def fmt_seconds [seconds]
+def fmt_seconds seconds
   mins = int ($seconds // 60)
   if $mins
     "$mins:${$seconds - $mins * 60:05.2f}"
   else
     "${seconds:.2f}"
 
-def stopwatch [keys now]
+def stopwatch keys now
   # keys: the keys pressed, one at a time, ending at Ctrl-C;
   # now: a function giving the time in seconds.
   print "Space for lap | ? for split | Ctrl-C to stop | Space to start..." file=$sys.stderr
@@ -2802,7 +2802,7 @@ turns off line editing and echo, as `stty -echo -icanon` would, and
 
 ```tessh no-run
 import sys tty termios time
-def keys []
+def keys
   fd = (sys.stdin.fileno)
   saved = termios.tcgetattr $fd
   tty.setcbreak $fd               # One key at a time, not echoed.
@@ -2958,18 +2958,18 @@ L = [
 alph = (list "ABCDEFGHIJKLMNOPQRSTUVWXYZ.,: ")
 
 tty = (sys.stdout.isatty)
-def esc [s] = if $tty then $s else ""   # (Bell and colors on a terminal only.)
+def esc s = if $tty then $s else ""   # (Bell and colors on a terminal only.)
 
-def pt_lt [n]
+def pt_lt n
   print $alph[$n] (esc "\a") sep="" end="" flush=True
   time.sleep $DLA
 
-def b_r [] = print (esc "\033[31;48m\033[1m")
-def cr []
+def b_r = print (esc "\033[31;48m\033[1m")
+def cr
   print (esc "\a")
   time.sleep $DLA
-def restore [] = print (esc "\033[0m")   # Bold off.
-def p_l [line]
+def restore = print (esc "\033[0m")   # Bold off.
+def p_l line
   for ltr in ($line.split)
     pt_lt (int $ltr)
 
@@ -3662,7 +3662,7 @@ movenum = 0
 startpos = 0
 currpos = 0
 
-def print_board []
+def print_board
   print "    _____________________________________"
   for row in (range 7 -1 -1)      # Reverse order of rows, as on a chessboard.
     squares = $board[$ROWS * $row : $ROWS * ($row + 1)]
@@ -3671,7 +3671,7 @@ def print_board []
   print "    -------------------------------------"
   print "     a    b    c    d    e    f    g    h"
 
-def failure []
+def failure
   # Whine, then bail out.
   print ; print_board ; print
   print "   Waah!!! Ran out of squares to move to!"
@@ -3701,13 +3701,13 @@ def generate_moves [pos]          # All knight moves from pos; [0] counts the go
   moves = [(if 0 <= $col + $side < $COLS then $side + $up * $ROWS else $BADMOVE) for [side up] in $hops]
   [(len [$m for m in $moves if $m != $BADMOVE])] + $moves
 
-def is_on_board [pos] = $MIN <= $pos <= $MAX
-def free [pos] = (is_on_board $pos) and $board[$pos] == $UNVISITED
+def is_on_board pos = $MIN <= $pos <= $MAX
+def free pos = (is_on_board $pos) and $board[$pos] == $UNVISITED
 
 def possible_moves [pos]          # How many moves from pos.
   len [$m for m in (generate_moves $pos)[1:] if (free ($pos + $m))]
 
-def decide_move [moves patched]
+def decide_move moves patched
   # Warnsdorff's algorithm: the accessible square with the fewest
   # onward moves; the first of equals (the last, patched for f5).
   lmin = $ROWS
@@ -3723,7 +3723,7 @@ def decide_move [moves patched]
     print "lmin = $lmin  iex = $iex :: moves[iex] = $moves[$iex]"
   $iex
 
-def show_move [square Moves]
+def show_move square Moves
   print (to_algebraic $square) end=" "
   if $Moves % $LINELEN == 0       # Print LINELEN=21 moves per line.
     print
@@ -3751,7 +3751,7 @@ def do_move_stupid [moves Moves]  # Dingbat algorithm, *not* Warnsdorff:
       return
   $FAIL
 
-def strategy [stupid]
+def strategy stupid
   print
   move = if $stupid then $do_move_stupid else $do_move
   for Moves in (range 1 64)
@@ -3762,7 +3762,7 @@ def strategy [stupid]
   print
   print "Knight's Tour ends on $(to_algebraic $currpos) [square #$currpos]."
 
-def main [args]
+def main args
   global startpos currpos movenum board
   startpos = from_algebraic (if $args then $args[0] else None)
   if $startpos is None
@@ -3999,7 +3999,7 @@ EVEN = 2
 MAXSIZE = 31     # 31 rows x 31 cols.
 E_usage = 90     # Invocation error.
 
-def usage_message []
+def usage_message
   print "Usage: $(Path $argv[0]).name order"
   print "   ... where \"order\" (square size) is an ODD integer"
   print "       in the range 3 - 31."
@@ -4021,7 +4021,7 @@ def print_square [square]         # Output square, one row at a time.
   for row in $square
     print ("".join ["${n:3d}   " for n in $row])
 
-def main [args]
+def main args
   if not $args or (int $args[0]) > $MAXSIZE or (int $args[0]) % $EVEN == 0
     usage_message                 # Can't handle even-order squares.
   square = calculate (int $args[0])
@@ -4259,18 +4259,18 @@ E_PREMATURE_EXIT = 80
 
 Puzzle = [*(range 1 16) " "]
 
-def swap [a b]
+def swap a b
   [$Puzzle[$a] $Puzzle[$b]] = [$Puzzle[$b] $Puzzle[$a]]
 
 def Jumble []                     # Scramble the pieces at beginning of round.
   for _ in (range 100)
     swap (random.randrange $SQUARES) (random.randrange $SQUARES)
 
-def clear []
+def clear
   if (sys.stdout.isatty)
     \clear
 
-def PrintPuzzle []
+def PrintPuzzle
   clear
   print "Enter  quit  to exit." ; print   # Better that than Ctl-C.
   print ",----.----.----.----."           # Top border.
@@ -4280,7 +4280,7 @@ def PrintPuzzle []
       print "+----+----+----+----+"
   print "'----'----'----'----'"           # Bottom border.
 
-def GetNum []
+def GetNum
   # Test for valid input.
   while True
     print "Moves: $moves"         # Also counts invalid moves.
@@ -4292,7 +4292,7 @@ def GetNum []
     if ($puznum.isdigit) and 0 < (int $puznum) < $SQUARES
       return (int $puznum)
 
-def Move [pos]
+def Move pos
   # Slide the piece at pos into the space next to it, if there is one.
   for [ok other] in [[($pos > 3) ($pos - 4)] [($pos % 4 != 3) ($pos + 1)]
                      [($pos < 12) ($pos + 4)] [($pos % 4 != 0) ($pos - 1)]]
@@ -4301,9 +4301,9 @@ def Move [pos]
       return True
   False
 
-def Solved [] = $Puzzle[:15] == (list (range 1 16))
+def Solved = $Puzzle[:15] == (list (range 1 16))
 
-def play []
+def play
   global moves
   moves = 0
   while True                      # Loop continuously until puzzle solved.
@@ -4323,7 +4323,7 @@ def play []
 
 # (The player, canned: the lines typed.)
 typed = iter []
-def read [prompt]
+def read prompt
   line = next $typed
   print "$prompt$line"
   $line
@@ -4725,7 +4725,7 @@ def ToRod [weight rod]            # Where a disk of that weight goes: rod, heigh
   assert ($firstfree == 0 or $Rod[$rod][$firstfree - 1] > $weight)
   [$rod $firstfree]
 
-def PrintRods []
+def PrintRods
   print (" " * $DISKS) "|" (" " * (2 * $DISKS)) "|" (" " * (2 * $DISKS)) "|" sep=""
   for disk in (range ($DISKS - 1) -1 -1)
     line = ""
@@ -4736,7 +4736,7 @@ def PrintRods []
     print $line
   print ("=" * $basewidth)        # Print "base" beneath rods.
 
-def display [src dst]
+def display src dst
   print
   PrintRods
   [rod summit weight] = FromRod $src
@@ -5145,7 +5145,7 @@ def ToRod [weight rod]            # Where a disk of that weight goes: rod, heigh
   assert ($firstfree == 0 or $Rod[$rod][$firstfree - 1] > $weight)
   [$rod $firstfree]
 
-def PrintRods []
+def PrintRods
   tput cup 5 0
   print (" " * $DISKS) "|" (" " * (2 * $DISKS)) "|" (" " * (2 * $DISKS)) "|" sep=""
   for disk in (range ($DISKS - 1) -1 -1)
@@ -5157,7 +5157,7 @@ def PrintRods []
     print $line
   print ("=" * $basewidth)        # Print "base" beneath rods.
 
-def display [src dst]
+def display src dst
   print
   PrintRods
   [rod summit weight] = FromRod $src
@@ -5377,13 +5377,13 @@ import getopt
 # UseGetOpt.sh
 # Author: Peggy Russell <prusselltechgroup@gmail.com>
 
-def UseGetOpt [*argv]
+def UseGetOpt *argv
   E_OPTERR = 85
   ScriptName = (Path $argv[0]).name
   ShortOpts = "adf:hlt"
   LongOpts = [aoption debug "file=" help log test]   # (file: in getopt's spelling)
 
-  def DoSomething []
+  def DoSomething
     print "The function name is '$DoSomething.__name__'"
 
   # Python's getopt module reads the options as the getopt program does.
@@ -5675,7 +5675,7 @@ ScriptName = (Path $argv[0]).name
 ShortOpts = "adf:hlt"
 LongOpts = [aoption debug "file=" help log test]
 
-def DoSomething []
+def DoSomething
   print "The function name is '$DoSomething.__name__'"
 
 inputOptions = try
@@ -6108,12 +6108,12 @@ morse = {             # A dict: bash's associative array.
 ######### Play the sounds ############
 # (aplay "$DOT" in the original; here, without the sound files,
 #  each sound is shown as a character.)
-def dot [] = print "." end=""
-def dash [] = print "-" end=""
+def dot = print "." end=""
+def dash = print "-" end=""
 sounds = {dot: $dot dash: $dash}
 ######################################
 
-def play_letter [letter]
+def play_letter letter
   # bash runs "dot; dash" with eval; here each name is looked up and called.
   for name in ($morse[$letter].split ";")
     if (.strip $name)
@@ -6126,7 +6126,7 @@ def extract_letters [word]        # Slice string apart, letter by letter.
     play_letter $letter
     print "*" end=""              # Mark letter just played.
 
-def no_args []
+def no_args
   usage = [$argv[0] word1 word2 ...]
   print "Usage:" ; print
   print (" ".join $usage)
@@ -6136,7 +6136,7 @@ def no_args []
     print " " end=""              # Print space between words.
   print ; print
 
-def clear []
+def clear
   if (sys.stdout.isatty)
     \clear
 
@@ -6337,7 +6337,7 @@ base64_charset = $string.ascii_uppercase + $string.ascii_lowercase + $string.dig
 ###   (base64url encoding instead of original base64.)
 text_width = 64   # Output text width when encoding (as openssl).
 
-def encode_base64 [group]
+def encode_base64 group
   # Encode three 8-bit bytes into four 6-bit numbers.
   c8 = (list $group) + [0 0]      # (Missing bytes are 0, as in bash.)
   c6 = [($c8[0] >> 2), ((($c8[0] & 3) << 4) | ($c8[1] >> 4)),
@@ -6350,7 +6350,7 @@ def encode_base64 [group]
       $c6[2] = 64 ; $c6[3] = 64
   "".join [$base64_charset[$c] for c in $c6]
 
-def decode_base64 [chars]
+def decode_base64 chars
   # Decode four base64 characters into up to three bytes.
   c6 = [($base64_charset.index $c) for c in $chars if $c != "="]
   c8 = [((($c6[0] << 2) | ($c6[1] >> 4)) & 255)]
@@ -6367,7 +6367,7 @@ def decode [text]                 # Base64 text to bytes, in 4-character groups.
   text = $text.replace "\n" ""
   b"".join [(decode_base64 $text[$i : $i + 4]) for i in (range 0 (len $text) 4)]
 
-def main [args data]
+def main args data
   if $args[:1] == [-d]            # decode
     sys.stdout.flush
     sys.stdout.buffer.write (decode (.decode $data))
@@ -6680,7 +6680,7 @@ E_NOARGS = 76
 key = ""  ### Put key here!!! (10 characters!)
 #########################
 
-def crypt [plaintext offsets decrypt]
+def crypt plaintext offsets decrypt
   # Encrypt or decrypt, depending on decrypt.
   # (bash names this function ":", just to prove that it can be done;
   #  a tessh name has to be a Python name.)
@@ -6697,7 +6697,7 @@ def crypt [plaintext offsets decrypt]
     out += $alpha2[($off1 - 1) % $wraplen]   # Normalize, wrap around.
   if $decrypt then $out else "$out $Enc_suffix"
 
-def main [args]
+def main args
   if not $args
     print "Usage: $(Path $argv[0]).name TEXT TO ENCODE/DECODE"
     exit $E_NOARGS
@@ -6886,14 +6886,14 @@ Prefix = [B I N G O]
 # How often each number was called; 0 is flagged, so it won't be selected.
 Numbers = [1] + [0] * $MAX
 
-def generate_number []
+def generate_number
   while True
     number = random.randrange $MAX
     if $Numbers[$number] == 0     # Number not yet called.
       $Numbers[$number] += 1      # Flag it.
       return $number
 
-def print_numbers_called []
+def print_numbers_called
   # Print out the called number log in neat columns.
   print "Number Stats"
   for index in (range 1 ($MAX + 1))
@@ -6905,7 +6905,7 @@ def print_numbers_called []
 random.seed 2012                  # (RANDOM=$$ in the original.)
 # (The keys hit, canned: eight keys, then q.)
 keys = iter "        q"
-def clear []
+def clear
   if (sys.stdout.isatty)
     \clear
 
@@ -8045,7 +8045,7 @@ except NameError as e
   print NameError: $e
 
 # Functions and variables share one namespace, Python's.
-def _simple [] = "SimpleFunc"
+def _simple = "SimpleFunc"
 print (callable $_simple)         # The name is the function.
 ```
 
@@ -8159,7 +8159,7 @@ import shlex
 VarSomething = Literal
 
 # A function's result is what it gives back, not what it prints.
-def _simple [*args] = "SimpleFunc" + (" ".join $args)
+def _simple *args = "SimpleFunc" + (" ".join $args)
 print '- - Output of function _simple - -'
 print (_simple)
 print '- Is there a variable of that name? -'
@@ -8170,7 +8170,7 @@ print $_simple.__name__           # Yes: the function itself.
 # (the program: it runs the program named first).
 env *(shlex.split (_simple))   # Gives an error message (on stderr), as intended.
 
-def _print [*args] = "printf %q " + (" ".join $args)
+def _print *args = "printf %q " + (" ".join $args)
 print '- - Outputs of function _print - -'
 print (_print parm1 parm2)        # A result, not a command.
 env *(shlex.split (_print parm1 parm2)) ; echo   # Runs: printf %q parm1 parm2
@@ -8244,7 +8244,7 @@ for [x name] in [[$VarNull null] [$VarEmpty empty] [$VarSomething contents]]
 # The "default" can run code: bash's ${VarNull- _decT } runs _decT.
 print '- - Test 1 for undefined - -'
 t = 0
-def _decT []
+def _decT
   global t
   t -= 1
 if $VarNull is None
@@ -8256,7 +8256,7 @@ if $VarEmpty is None
 print $t                          # 0
 # bash then runs the *contents* of VarSomething='_simple' as a command;
 # tessh looks a function up by name only if you ask: globals.
-def _simple [] = print SimpleFunc end=""
+def _simple = print SimpleFunc end=""
 VarSomething = _simple
 t = len $VarSomething
 if $VarSomething is not None
@@ -8285,7 +8285,7 @@ for [x name] in [[$VarNull null] [$VarEmpty empty] [$VarSomething contents]]
   print "- $name -" (if $x is not None then 'Alt' else '') (if $x then 'Alt' else '') sep=" | "
 
 print '- - Test 2 for undefined - -'
-def _incT []
+def _incT
   global t
   t += 1
 for [x what] in [[$VarNull "Null reference"] [$VarEmpty " Null content"] [$VarSomething " Contents"]]
@@ -8394,20 +8394,20 @@ print " - non-null-reference count: $(len $sparseZ) elements"
 
 # bash's #, ##, % and %% take a glob off the front or the back, the
 # shortest or the longest match. As tessh functions, with fnmatch:
-def cut_prefix [s pat longest=False]
+def cut_prefix s pat longest=False
   ends = if $longest then (range (len $s) -1 -1) else (range ((len $s) + 1))
   for i in $ends
     if (fnmatchcase $s[:$i] $pat)
       return $s[$i:]
   $s
-def cut_suffix [s pat longest=False]
+def cut_suffix s pat longest=False
   starts = if $longest then (range ((len $s) + 1)) else (range (len $s) -1 -1)
   for i in $starts
     if (fnmatchcase $s[$i:] $pat)
       return $s[:$i]
   $s
 
-def _abc [] = "abc"                  # A function's result as the pattern.
+def _abc = "abc"                  # A function's result as the pattern.
 print '- Shortest prefix -'
 print (cut_prefix $stringZ "123")
 print (cut_prefix $stringZ (_abc))
@@ -8464,12 +8464,12 @@ line for line.
 stringZ = abcABC123ABCabc
 arrayZ = [abcabc ABCABC "123123" ABCABC abcabc]
 sparseZ = {1: abcabc 3: ABCABC 4: '' 5: "123123"}
-def _123 [] = "123"
-def _abc [] = "abc"
-def _simple [] = "SimpleFunc"
+def _123 = "123"
+def _abc = "abc"
+def _simple = "SimpleFunc"
 # Applied to each element, the results joined as echo shows them
 # (bash's unquoted echo drops the empty ones).
-def each [f xs] = " ".join [$r for r in (map $f $xs) if $r]
+def each f xs = " ".join [$r for r in (map $f $xs) if $r]
 
 # ${s/old/new} is .replace with a count of 1; ${s//old/new} is .replace.
 # A glob such as [b2] is a regex here: re'[b2]'.sub.
@@ -8597,7 +8597,7 @@ sparseZ = {1: abcabc 3: ABCABC 4: '' 5: "123123"}
 # The "nice-to-have dream": a replacement computed from each match, given
 # the whole element, the part before the match, the match and the part after.
 # A function as re.sub's replacement gets each match, and all of that with it.
-def _GenFunc [m]
+def _GenFunc m
   whole = $m.string
   start = ($m.start) ; end = ($m.end)
   "<$whole[0:$start]|$($m[0].upper)|$whole[$end:]>"
@@ -8716,7 +8716,7 @@ from contextlib import contextmanager
 
 # bash's `time` keyword, as a with-block: how long the block took.
 @contextmanager
-def timed []
+def timed
   start = (time.perf_counter)
   yield
   took = (time.perf_counter) - $start

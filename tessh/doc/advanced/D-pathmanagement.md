@@ -106,7 +106,7 @@ splitting and joining, a path is a list, and `p_filter` cleans a list.
 import re
 
 # Filter out empty items, multiple/trailing slashes, and duplicates.
-def p_filter [items]
+def p_filter items
   out = []
   for item in $items
     if not ($item.strip)
@@ -117,28 +117,28 @@ def p_filter [items]
   $out
 
 # A PATH-like string as a clean list, and a list back as a string.
-def p_show [path] = p_filter (($path or "").split ":")
-def p_build [items] = ":".join $items
+def p_show path = p_filter (($path or "").split ":")
+def p_build items = ":".join $items
 
 # Clean a path.
-def p_clean [path] = p_build (p_show $path)
+def p_clean path = p_build (p_show $path)
 
 # Remove dir from path.
-def p_rm [dir path]
+def p_rm dir path
   d = (p_filter [$dir])[0]
   p_build [$i for i in (p_show $path) if $i != $d]
 
 # Same as previous, but filters on a pattern (dangerous...
 # don't use 'bin' or '/' as pattern!).
-def p_rmpat [pat path]
+def p_rmpat pat path
   d = (p_filter [$pat])[0]
   p_build [$i for i in (p_show $path) if $d not in $i]
 
 # Delete dir from path and append it cleanly.
-def p_append [dir path] = p_build ((p_show (p_rm $dir $path)) + (p_filter [$dir]))
+def p_append dir path = p_build ((p_show (p_rm $dir $path)) + (p_filter [$dir]))
 
 # Delete dir from path and prepend it cleanly.
-def p_prepend [dir path] = p_build ((p_filter [$dir]) + (p_show (p_rm $dir $path)))
+def p_prepend dir path = p_build ((p_filter [$dir]) + (p_show (p_rm $dir $path)))
 
 # Some tests:
 print

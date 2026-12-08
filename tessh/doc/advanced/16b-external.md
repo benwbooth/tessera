@@ -575,7 +575,7 @@ ARGS = 2  # Two args to script expected.
 E_BADARGS = 85
 E_UNREADABLE = 86
 
-def compare [args]
+def compare args
   if (len $args) != $ARGS
     print "Usage: $(Path $argv[0]).name file1 file2"
     exit $E_BADARGS
@@ -863,11 +863,11 @@ E_BAD_DBFILE = 81
 dbfile = File_record.md5
 # Filename for storing records (database file).
 
-def set_up_database [directory]
+def set_up_database directory
   print $directory >$dbfile        # Directory name on the first line,
   md5sum $directory/* >>$dbfile    # then checksums and filenames.
 
-def check_database [directory]
+def check_database directory
   if not ((Path $dbfile).is_file)
     print "Unable to read checksum database file!"
     exit $E_BAD_DBFILE
@@ -887,7 +887,7 @@ def check_database [directory]
       # File has been changed since last checked.
 
 # main
-def main [args]
+def main args
   directory = if $args then $args[0] else "."   # Default: the current folder.
   print " Running file integrity check on $directory"
   print
@@ -977,7 +977,7 @@ with (open hello.uue w) as f
   print "`\nend" file=$f
 print "Just text." >plain.txt
 
-def uudecode [path]
+def uudecode path
   # Decode a uuencoded file into the file its "begin" line names.
   lines = (cat $path).lines
   [_ _ name] = $lines[0].split " " 2
@@ -1375,12 +1375,12 @@ BLACKLISTS = [
 ]
 
 # The dns text resource record: a reason, if the reply is an error code.
-def get_txt [error_code list_query]
+def get_txt error_code list_query
   if ($error_code.split ".")[0] == "127"
     " ".join (dig *$DIG_OPTS $list_query -t txt).lines
 
 # Look the reversed address up in one blacklist.
-def chk_adr [rev_dns list_server]
+def chk_adr rev_dns list_server
   server = "$rev_dns$list_server"
   reply = dig *$DIG_OPTS $server
   reason = None
@@ -1751,7 +1751,7 @@ EXCLUDE = [
 ]
 
 # Check if process exists.
-def check_pid []
+def check_pid
   if ($PID_FILE.exists) and ($PID_FILE.stat).st_size > 0
     print "PID file exists. Checking ..."
     PID = (($PID_FILE.read_text).split)[0]
@@ -1763,7 +1763,7 @@ def check_pid []
 
 # Set overall file update range, according to above patterns:
 # the rsync options, one argument each (no quotes inside, no eval).
-def set_range []
+def set_range
   opts = []
   for p in $INCLUDE
     $opts.extend [--include $p]
@@ -1772,7 +1772,7 @@ def set_range []
   $opts
 
 # Retrieve and refine rsync update list: the newest file of each package.
-def get_list [tmp]
+def get_list tmp
   try
     $PID_FILE.write_text "$(os.getpid)\n"
   except OSError
@@ -1803,7 +1803,7 @@ def get_list [tmp]
   print "done" ; print
 
 # Real rsync download part.
-def get_file [tmp]
+def get_file tmp
   print "Downloading..."
   nice rsync *$OPTS --filter "merge,+/ $tmp" --exclude '*' $URL $DEST | tee $LOG
   RET = $?
@@ -2238,7 +2238,7 @@ print "calculate the monthly payment."
 
 # (Canned answers; the original reads them from the terminal.)
 answers = ["150,000" "6.5" "360"]
-def ask [prompt]
+def ask prompt
   answer = $answers.pop 0
   print "$prompt $answer"
   $answer
@@ -2405,7 +2405,7 @@ NOARGS = 85
 PN = (Path $argv[0]).name            # Program name
 VER = ('$Revision: 1.2 $'.split " ")[1]
 
-def Usage []
+def Usage
   print """$PN - print number to different bases, $VER (stv '95)
 usage: $PN [number ...]
 
@@ -2417,11 +2417,11 @@ A number may be
     decimal			otherwise (i.e. 12)""" file=$sys.stderr
   exit $NOARGS
 
-def Msg [*msgs]
+def Msg *msgs
   for i in $msgs
     print "$PN: $i" file=$sys.stderr
 
-def PrintBases [numbers]
+def PrintBases numbers
   for i in $numbers
     # Determine base of the number, and remove its prefix.
     [ibase number] = match $i
@@ -2740,9 +2740,9 @@ M_PI = $math.pi    # For comparison purposes.
 
 random.seed 2      # (So each run is the same.)
 
-def get_random [] = random.randrange $DIMENSION     # Range less than 10000.
+def get_random = random.randrange $DIMENSION     # Range less than 10000.
 
-def hypotenuse [a b] = math.isqrt ($a * $a + $b * $b)  # Rounded down, as bc's scale=0.
+def hypotenuse a b = math.isqrt ($a * $a + $b * $b)  # Rounded down, as bc's scale=0.
 
 # main
 shots = 0
@@ -2863,7 +2863,7 @@ argument, is `int` in a `try`.
 E_NOARGS = 85    # Command-line arg missing.
 E_BADARG = 86
 
-def hexcvt [n=None]
+def hexcvt n=None
   if $n is None
     return 0     # "Return" 0 if no arg passed to function.
   "${n:X}"
@@ -2940,7 +2940,7 @@ E_NOARGS = 85
 E_TOOSMALL = 86
 E_NOTINT = 87
 
-def factors [n]
+def factors n
   # Trial division: by 2, then by odd numbers up to the square root.
   d = 2
   while $d * $d <= $n
@@ -3279,7 +3279,7 @@ MINARGS = 2          # Script requires at least two arguments.
 E_BADARGS = 65
 ME = (Path $argv[0]).name
 
-def show_help []
+def show_help
   print
   print "Usage: $ME file letters"
   print "Note: $ME arguments are case sensitive."
@@ -3391,7 +3391,7 @@ compares it with `getopts`.)
 #!/usr/bin/env tessh
 E_OPTERR = 65
 
-def main [args]
+def main args
   print "--- $(' '.join $args)"
   if not $args                     # Script needs at least one argument.
     print "Usage $argv[0] -[options a,b,c]"
@@ -3474,7 +3474,7 @@ yes ()
 ```
 
 ```tessh
-def yes [text="y"]
+def yes text="y"
   while True
     yield $text
 

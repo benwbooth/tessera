@@ -85,7 +85,7 @@ FUNCNAME =
 
 ```tessh
 import inspect
-def xyz23 []
+def xyz23
   print "$((inspect.currentframe).f_code.co_name) now executing."
 
 xyz23
@@ -257,7 +257,7 @@ for sep in ["+" "-" "," " "]
 # However ...
 # whitespace is split differently than other characters.
 
-def output_args_one_per_line [*args]
+def output_args_one_per_line *args
   for arg in $args
     echo "[$arg]"       # Embed within brackets, for your viewing pleasure.
 
@@ -404,14 +404,14 @@ answer = None
 # (The user, played by a program that answers in two seconds: too late.)
 user = subprocess.Popen [sh -c "sleep 2; echo carrot"] stdout=$subprocess.PIPE text=True
 
-def PrintAnswer []
+def PrintAnswer
   if $answer == TIMEOUT
     print $answer
   else           # Don't want to mix up the two instances.
     print "Your favorite veggie is $answer"
     signal.alarm 0   # The alarm isn't needed any more.
 
-def Int14Vector [signum frame]
+def Int14Vector signum frame
   global answer
   answer = TIMEOUT
   PrintAnswer
@@ -488,7 +488,7 @@ import os sys termios operator
 
 INTERVAL = 5                # timeout interval
 
-def timedout_read [timeout]
+def timedout_read timeout
   fd = (sys.stdin.fileno)
   old_tty_settings = termios.tcgetattr $fd      # stty -g
   new = termios.tcgetattr $fd
@@ -557,7 +557,7 @@ import os select
 
 TIMELIMIT = 1         # 1 second (4 in the original)
 
-def read_t [seconds fd]
+def read_t seconds fd
   # A line from fd, or None if none comes within the time.
   [ready _ _] = select.select [$fd] [] [] $seconds
   if $ready then (-> (os.read $fd 1024) .decode .strip) else None
@@ -954,13 +954,13 @@ exit 0
 args = ["First one" second "third:one" "" "Fifth: :one"]
 # The script's arguments (bash's set -- …), as a list.
 
-def show [label items end="---"]
+def show label items end="---"
   print $label
   for [c i] in (enumerate $items 1)
     print "$c: [$i]"        # This line remains the same in every instance.
   print $end
 
-def ifs_split [text sep=None]
+def ifs_split text sep=None
   # Bash's word splitting: at runs of whitespace, or at each sep
   # (and no empty field after a last one).
   if $sep is None
@@ -1361,7 +1361,7 @@ TIME_LIMIT = 3      # (10 in the original)
 INTERVAL = 1
 
 start = (time.monotonic)
-def SECONDS [] = int ((time.monotonic) - $start)
+def SECONDS = int ((time.monotonic) - $start)
 
 print
 print "Hit Control-C to exit before $TIME_LIMIT seconds."
@@ -1605,7 +1605,7 @@ catch, and assigning to a frozen dataclass's field raises
 import inspect
 from dataclasses import dataclass FrozenInstanceError
 
-def func1 []
+def func1
   echo "This is a function."
 
 # Lists the function above (declare -f).
@@ -1698,17 +1698,17 @@ bar
 alone, the second prints nothing.)
 
 ```tessh
-def foo []
+def foo
   global FOO
   FOO = "bar"
 
-def bar []
+def bar
   foo
   print $FOO
 
 bar   # Prints bar.
 
-def foo []
+def foo
   FOO = "baz"      # Local to foo, as with declare.
 
 bar   # Prints bar: the global FOO, which this foo didn't change.
@@ -1861,7 +1861,7 @@ comments) do the range arithmetic for you, without the slight bias of `%`.
 import random
 random.seed 21                         # (Same numbers each run.)
 
-def RANDOM [] = random.randrange 32768    # 0 - 32767, as bash's $RANDOM.
+def RANDOM = random.randrange 32768    # 0 - 32767, as bash's $RANDOM.
 
 MAXCOUNT = 10
 
@@ -2190,7 +2190,7 @@ def Initialize_Slots [] # Zero out all the slots.
   Slots = {$i: 0 for i in (range 1 ($NUMSLOTS + 1))}
   print               # Blank line at beginning of run.
 
-def Show_Slots []
+def Show_Slots
   print ; print
   print " " end=""
   for i in (range 1 ($NUMSLOTS + 1))  # Pretty-print the counts.
@@ -2496,9 +2496,9 @@ to keep the subscripts positive.
 import random
 random.seed 2003                 # (Same counts each run.)
 
-def div [a b] = int ($a / $b)      # Bash's integer division: toward zero.
+def div a b = int ($a / $b)      # Bash's integer division: toward zero.
 
-def randomBetween [min=0 max=32767 divisibleBy=1 *extra]
+def randomBetween min=0 max=32767 divisibleBy=1 *extra
   #  Generates a positive or negative random number
   #+ between $min and $max
   #+ and divisible by $divisibleBy.
@@ -2506,7 +2506,7 @@ def randomBetween [min=0 max=32767 divisibleBy=1 *extra]
   #
   #  Bill Gradwohl - Oct 1, 2003
 
-  def syntax []
+  def syntax
     # Function embedded within function.
     print
     print "Syntax: randomBetween [min] [max] [multiple]"
@@ -2693,7 +2693,7 @@ MAXTHROWS = 600        # Increase this if you have nothing better to do with you
 names = [ones twos threes fours fives sixes]
 counts = {$name: 0 for name in $names}   # Every count starts at zero.
 
-def print_result []
+def print_result
   print
   print "ones =   $counts[ones]"
   print "twos =   $counts[twos]"
@@ -2703,7 +2703,7 @@ def print_result []
   print "sixes =  $counts[sixes]"
   print
 
-def update_count [die]
+def update_count die
   $counts[$names[$die]] += 1    # A die has no "zero": 0 counts as a one.
 
 print
@@ -2810,7 +2810,7 @@ import random
 
 MAXCOUNT = 10       # How many numbers to generate (25 in the original).
 
-def random_numbers []
+def random_numbers
   for count in (range $MAXCOUNT)
     print (random.randrange 32768) end=" "
 
@@ -2855,7 +2855,7 @@ Random seed = 2
 ```tessh
 import random os
 
-def random_numbers []
+def random_numbers
   for count in (range 10)
     print (random.randrange 32768) end=" "
 

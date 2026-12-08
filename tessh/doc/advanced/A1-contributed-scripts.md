@@ -642,7 +642,7 @@ COLUMNS = 10                 # Output 10 values per line.
 h = int (if (len $argv) > 1 then $argv[1] else 27)   # Seed.
                              # (The original falls back on its PID.)
 
-def hailstone [n]
+def hailstone n
   while True
     yield $n
     n = if $n % 2 == 0 then $n // 2 else $n * 3 + 1
@@ -1254,7 +1254,7 @@ def assign_value [name]      #  Assigns numerical value
   re'[aeiouy]'.sub '' $value               # Ignore vowels, except as
                                            # separators: delete them last.
 
-def soundex [input_name]
+def soundex input_name
   name = ($input_name.lower) # Just in case argument is mixed case.
 
   # Prefix of soundex code: first letter of name.
@@ -1278,7 +1278,7 @@ def soundex [input_name]
   MAXLEN = 4                 # Truncate to maximum of 4 chars.
   $soun[:$MAXLEN]
 
-def main [args]
+def main args
   if (len $args) != $ARGCOUNT
     print "Usage: $((Path $argv[0]).name) name"
     exit $E_WRONGARGS
@@ -1333,7 +1333,7 @@ groups = [bfpv cgjkqsxz dt l mn r]
 VALUES = str.maketrans {$c: (str $n) for [n letters] in (enumerate $groups 1) for c in $letters}
 DROP_WH = str.maketrans "" "" wh
 
-def soundex [name]
+def soundex name
   name = ($name.lower)
   code = -> $name (.translate $DROP_WH) (.translate $VALUES)
   code = ->> $code (re'(\d)\1+'.sub '\1') (re'[aeiouy]'.sub '')
@@ -1840,7 +1840,7 @@ def is_alive [grid row col]  # Is the cell alive in the next generation?
 def next_gen [grid]          # The next generation.
   [[(is_alive $grid $r $c) for c in (range $COLS)] for r in (range $ROWS)]
 
-def display [grid generation]
+def display grid generation
   print
   for row in $grid
     line = ''.join [(if $alive then $ALIVE1 else " ") for alive in $row]
@@ -2160,7 +2160,7 @@ def body [lines]             # The lines after the header, without blank ones.
       break
   [$line for line in $lines if ($line.strip)]
 
-def behead [args]
+def behead args
   if not $args
     # If no command-line args present, then works on file redirected to stdin.
     text = (sys.stdin.read)
@@ -2799,7 +2799,7 @@ E_DIR = 81                   # Directory not specified.
 SELF = (Path $argv[0]).name  # Our own program name.
 sizes = {}                   # Every file and folder's size, in K.
 
-def dot [n] = "${n:>11,}"      # Convert number to dotted thousand.
+def dot n = "${n:>11,}"      # Convert number to dotted thousand.
 
 def du [path]                # Put the sizes under path in sizes, as "du -ak".
   if ($path.is_dir)
@@ -2810,7 +2810,7 @@ def du [path]                # Put the sizes under path in sizes, as "du -ak".
   $size
 
 # Usage: tree <recursion> <indent prefix> <min size> <directory>
-def tree [recurs prefix minsize dirname]
+def tree recurs prefix minsize dirname
   # Get ($TOP) biggest subdirs/subfiles.
   entries = [[$sizes[$p] $p] for p in ($dirname.iterdir) if $sizes[$p] > $minsize]
   LIST = (sorted $entries reverse=True)[:$TOP]
@@ -3267,24 +3267,24 @@ file):
 ```tessh
 print '''
 import re
-def strcat [s1 s2]
+def strcat s1 s2
   (globals)[$s1] += (globals)[$s2]
-def strncat [s1 s2 n]
+def strncat s1 s2 n
   (globals)[$s1] += (globals)[$s2][0:(int $n)]
-def strcmp [s1 s2]
+def strcmp s1 s2
   ($s1 > $s2) - ($s1 < $s2)
-def strncmp [s1 s2 n]
+def strncmp s1 s2 n
   n = int $n
   if $n <= 0 then 0 else strcmp $s1[:$n] $s2[:$n]
-def strspn [s1 s2]
+def strspn s1 s2
   len (take_while (fn ($% in $s2)) $s1)
-def strcspn [s1 s2]
+def strcspn s1 s2
   len (take_while (fn ($% not in $s2)) $s1)
-def strstr [s1 s2]
+def strstr s1 s2
   i = $s1.find $s2
   if $i < 0 then None else $s1[$i:]
 strtok_rest = ""
-def strtok [s1 s2]
+def strtok s1 s2
   global strtok_rest
   if $s1
     strtok_rest = $s1
@@ -3292,7 +3292,7 @@ def strtok [s1 s2]
   m = re.match "[${chars}]*([^${chars}]*)" $strtok_rest
   strtok_rest = $strtok_rest[($m.end):]
   $m.group 1
-def strtrunc [n *strings]
+def strtrunc n *strings
   for z in $strings
     print $z[0:(int $n)]
 ''' >string.tsh
@@ -3946,7 +3946,7 @@ class Entry
   path: Path
   target: str = ""
 
-def ListDirectory [pattern]
+def ListDirectory pattern
   entries = []
   for p in (Glob $pattern)
     s = os.lstat $p
@@ -3959,7 +3959,7 @@ Index Filesystem Directory Information: IndexList gives, for each inode,
 the names that share it. A name with company is a hard link.
 '''
 
-def IndexList [entries]
+def IndexList entries
   index = {}
   for e in $entries
     (index.setdefault $e.inode []).append $e.path
@@ -3975,7 +3975,7 @@ distinguished by its md5 checksum, 32 hexadecimal characters.
 def md5 [data]               # The md5 checksum of some bytes.
   (hashlib.md5 $data).hexdigest
 
-def DigestFile [path]
+def DigestFile path
   md5 ($path.read_bytes)
 
 # And then there was some test code
@@ -4043,7 +4043,7 @@ def LocateFile [name]        # LocateFile FileName
   # Name, type and permissions … last status change; file system ID and type.
   $LOC1[0:1] + $LOC1[3:14] + $LOC2[1:2] + $LOC2[3:4]
 
-def ListArray [name items]
+def ListArray name items
   print
   print "-*-*- List of Array -*-*-"
   print "Size of array $name: $(len $items)"
@@ -4298,53 +4298,53 @@ def table [hash]             # The dict of the hash named hash.
   hashes.setdefault $hash {}
 
 # Emulates:  hash[key]=value
-def hash_set [hash key value]
+def hash_set hash key value
   (table $hash)[$key] = $value
 
 # Emulates:  value=hash[key]  (hash_get_into: write "value = hash_get hash key")
-def hash_get [hash key]
+def hash_get hash key
   (table $hash)[$key]
 
 # Emulates:  echo hash[key]  (echo_params: like -n, for example)
-def hash_echo [hash key *echo_params]
+def hash_echo hash key *echo_params
   echo *$echo_params (hash_get $hash $key)
 
 # Emulates:  hash1[key1]=hash2[key2]
-def hash_copy [hash1 key1 hash2 key2]
+def hash_copy hash1 key1 hash2 key2
   (table $hash1)[$key1] = (table $hash2)[$key2]
 
 # Emulates:  hash[keyN-1]=hash[key2]=...hash[key1]
 # Copies first key to rest of keys.
-def hash_dup [hash key *keys]
+def hash_dup hash key *keys
   for k in $keys
     (table $hash)[$k] = (table $hash)[$key]
 
 # Emulates:  unset hash[key]
-def hash_unset [hash key]
+def hash_unset hash key
   (table $hash).pop $key None
 
 # Emulates something similar to:  ref=&hash[key]
 # The reference is the dict and the key in it.
-def hash_get_ref [hash key]
+def hash_get_ref hash key
   ((table $hash), $key)
 
 # Emulates something similar to:  echo &hash[key]
 # That reference is the name the value is held under.
-def hash_echo_ref [hash key *echo_params]
+def hash_echo_ref hash key *echo_params
   echo *$echo_params "hashes[$hash][$key]"
 
 # Emulates something similar to:  $$hash[key](param1, param2, ...)
-def hash_call [hash key *params]
+def hash_call hash key *params
   (hash_get $hash $key) *$params
 
 # Emulates something similar to:  isset(hash[key]) or hash[key]==NULL
-def hash_is_set [hash key]
+def hash_is_set hash key
   $key in (table $hash)
 
 # Emulates something similar to:
 #   foreach($hash as $key => $value) { fun($key,$value); }
 # (In sorted order of the keys, as bash lists its variables.)
-def hash_foreach [hash fun]
+def hash_foreach hash fun
   for key in (sorted (table $hash))
     fun $key (table $hash)[$key]
 
@@ -5071,10 +5071,10 @@ mkdir -p scsi/usb-storage-0 scsi/usb-storage-1
 print "Host scsi0: usb-storage\nAttached: No" >scsi/usb-storage-0/0
 print "Host scsi1: usb-storage\nAttached: Yes" >scsi/usb-storage-1/1
 
-def allAttachedScsiUsb [scsi=/proc/scsi]
+def allAttachedScsiUsb scsi=/proc/scsi
   [$p for p in ($scsi.glob "usb-storage*/*") if ($p.is_file) and "Attached: Yes" in ($p.read_text)]
 
-def scsiDevFromScsiUsb [entry]
+def scsiDevFromScsiUsb entry
   n = int (re.split '[-/]' (str $entry))[-2]
   "/dev/sd" + $string.ascii_lowercase[$n]
 
@@ -5293,13 +5293,13 @@ CENTER = "<center>"
 END_CENTER = "</center>"
 LF = "<br>"
 
-def write_headers []
+def write_headers
   print $HDR01 "" $HDR02 $HDR03 "" "" $HDR10 $HDR11 $HDR121 $HDR11a $HDR13 "" sep="\n"
   print "$HDR14a$FNTSIZE$HDR14b"
   print
   print $BOLD                # Everything in bold (more easily readable).
 
-def process_text []
+def process_text
   for line in $sys.stdin     # Read one line at a time.
     line = ($line.strip)
     if not $line             # Blank line?
@@ -5369,7 +5369,7 @@ punctuation or the end. An underscore inside a word, or one never closed,
 is left alone.
 
 ```tessh
-def italics [line]
+def italics line
   re'(^|\s)_([^_]+)_(?=[\s,.;:!?]|$)'.sub '\1<i>\2</i>' $line
 
 for line in ["It was a _dark and stormy_ night." "_Suddenly_, the snake_case villain fled." "An _open phrase never closed."]

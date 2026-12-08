@@ -439,7 +439,7 @@ from collections import Counter
 printf "%s\n" teacher cheater hectare reteach rachet each tea >words
 
 @command
-def anagram [letters]
+def anagram letters
   # Stand-in for yawl's anagram: words spelled from the letters given.
   have = Counter $letters
   for word in ((cat words).lines)

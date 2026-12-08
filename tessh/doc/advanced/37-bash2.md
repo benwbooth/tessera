@@ -462,7 +462,7 @@ def initialize_deck []           # Every card unpicked.
 Suits = [C D H S]                # Clubs Diamonds Hearts Spades
 Cards = [2 3 4 5 6 7 8 9 10 J Q K A]
 
-def pick_a_card [deck]
+def pick_a_card deck
   card_number = random.randrange $CARDS   # 0 - 51, i.e., 52 cards.
   if $deck[$card_number] == $UNPICKED
     $deck[$card_number] = $PICKED
@@ -470,12 +470,12 @@ def pick_a_card [deck]
   else
     None                         # Already dealt.
 
-def parse_card [number]
+def parse_card number
   suit = $Suits[$number // $CARDS_IN_SUIT]
   card = $Cards[$number % $CARDS_IN_SUIT]
   print "$suit-${card:<4}" end=""         # Print cards in neat columns.
 
-def deal_cards [deck]
+def deal_cards deck
   print
   cards_picked = 0
   while $cards_picked <= $UPPER_LIMIT
@@ -986,10 +986,10 @@ E_DB = 99    # Error code for missing entry.
 
 address = {}
 
-def store_address [name addr]
+def store_address name addr
   $address[$name] = $addr
 
-def fetch_address [name]
+def fetch_address name
   if $name not in $address
     print "$name's address is not in database."
     return $E_DB
@@ -1078,7 +1078,7 @@ fall-through is just the line after.
 
 ```tessh
 #!/usr/bin/env tessh
-def test_char [c]
+def test_char c
   if ($c.isprintable)
     print "$c is a printable character."
   if ($c.isalnum)

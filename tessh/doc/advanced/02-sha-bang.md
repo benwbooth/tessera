@@ -265,7 +265,7 @@ esac
 ```
 
 ```tessh
-def lines_for [args]
+def lines_for args
   match $args
     case [] | [""]
       50

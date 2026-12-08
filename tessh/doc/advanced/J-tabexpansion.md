@@ -82,7 +82,7 @@ What the function works out is a one-line filter in tessh:
 ```tessh
 OPTIONS = [-a -d -f -l -t -h --aoption --debug --file --log --test --help --]
 
-def _UseGetOpt_2 [cur]
+def _UseGetOpt_2 cur
   # The possible completions of the word being typed.
   if $cur.startswith "-"
     [$o for o in $OPTIONS if ($o.startswith $cur)]

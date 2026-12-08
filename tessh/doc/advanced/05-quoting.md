@@ -686,7 +686,7 @@ menu is shown once rather than redrawn for each key.
 #!/usr/bin/env tessh
 import sys os select termios tty
 
-def read_key []
+def read_key
   # One key press, as the characters it sends.
   fd = (sys.stdin.fileno)
   saved = termios.tcgetattr $fd
@@ -710,7 +710,7 @@ NAMES = {
 # The separate Home and End keys, as their keypad twins.
 SAME = {"\x1bOH": "\x1b[1~"  "\x1bOF": "\x1b[4~"}
 
-def show_menu []
+def show_menu
   print "Bash Extra Keys Demo. Keys to try:"
   print
   print "* Insert, Delete, Home, End, Page_Up and Page_Down"
@@ -723,7 +723,7 @@ def show_menu []
   print "================================"
   print
 
-def main [next_key]
+def main next_key
   show_menu
   while True
     print "Press a key: "

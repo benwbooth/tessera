@@ -823,7 +823,7 @@ gives back the six values, and the caller unpacks them.
 
 ```tessh
 #!/usr/bin/env tessh
-def GetPersonalData []
+def GetPersonalData
   [(input) for _ in (range 6)]
 # This certainly appears to be an interactive function, but . . .
 

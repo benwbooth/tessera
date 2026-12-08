@@ -806,7 +806,7 @@ after `exit` must still be tessh, so the spoken lines are a comment.
 #!/usr/bin/env tessh
 import urllib.parse
 
-def speak [text]
+def speak text
   # Invoke mplayer, then connect to Google translation server.
   url = "http://translate.google.com/translate_tts?tl=en&q=" + (urllib.parse.quote_plus $text)
   /usr/bin/mplayer -ao alsa -really-quiet -noconsolecontrols $url
@@ -1277,7 +1277,7 @@ cases. The answer is canned, as the script can't read the terminal here.
 import os sys
 
 USE_COLOR = (sys.stdout.isatty) and "NO_COLOR" not in $env
-def color [codes text]
+def color codes text
   if $USE_COLOR then "\e[${codes}m$text\e[0m" else $text
 
 if $USE_COLOR
@@ -1518,7 +1518,7 @@ HORZ = "-"
 VERT = "|"
 CORNER_CHAR = "+"
 
-def draw_box [screen row col height width color=None text=""]
+def draw_box screen row col height width color=None text=""
   # Usage: draw_box SCREEN ROW COLUMN HEIGHT WIDTH [COLOR] [TEXT]
   # ROW and COLUMN (from 1) are the box's upper left corner. COLOR is
   # 0=black 1=red 2=green 3=tan 4=blue 5=purple 6=cyan 7=white.
@@ -1664,7 +1664,7 @@ import sys
 COLORS = {black: 30 red: 31 green: 32 yellow: 33 blue: 34 magenta: 35 cyan: 36 white: 37}
 USE_COLOR = (sys.stdout.isatty) and "NO_COLOR" not in $env
 
-def cecho [message=None color=None bold=False background="white"]
+def cecho message=None color=None bold=False background="white"
   message = $message or "No message passed."    # Defaults to default message.
   color = $color or "black"                     # Defaults to black.
   if not $USE_COLOR
@@ -2127,7 +2127,7 @@ def paint [codes]                # Set colors, on a terminal.
   if $DRAW
     print "\e[${codes}m" end=""
 
-def random_1_9 [] = random.randint 1 9
+def random_1_9 = random.randint 1 9
 
 if $DRAW
   [N_COLS N_LINES] = (shutil.get_terminal_size)
@@ -2139,7 +2139,7 @@ if $DRAW
 BLANK80 = " " * 80
 HANDICAP_COLS = range 10 69 7     # Columns 10, 17, ... 66.
 
-def draw_field []
+def draw_field
   clear
   paint "37;47"
   for n in (range 5)
@@ -2189,7 +2189,7 @@ for hn in (range 1 10)
   $horses[$hn] = {pos: -1 type: 2 odds: (odds_for $handicap)
                  stops: (set (range 10 ($handicap * 7 + 4) 7))}
 
-def print_odds []
+def print_odds
   if $DRAW
     paint "30;42"
   for hn in (range 1 10)
@@ -2197,7 +2197,7 @@ def print_odds []
     odds = $horses[$hn][odds]
     print "#$hn odds-> ${odds:.2f}"
 
-def draw_horse [hn]
+def draw_horse hn
   h = $horses[$hn]
   look = if $h[type] == 1 then " //$hn//" else " \\\\$hn\\\\"
   move_and_echo ($hn + 6) ($h[pos] + 1) $look
@@ -2664,7 +2664,7 @@ BAR_CHAR_FULL = "="
 BRACKET_CHARS = 2
 LIMIT = 100
 
-def progress_bar [width percent]
+def progress_bar width percent
   # How many characters will be full, and how many empty.
   full_limit = ($width - $BRACKET_CHARS) * $percent // $LIMIT
   empty_limit = $width - $BRACKET_CHARS - $full_limit
@@ -3089,7 +3089,7 @@ print
 
 # And here is an even more explicit example:
 
-def ret_array []
+def ret_array
   list (range 11 21)             # [11 12 ... 20]
 
 arr = (ret_array)

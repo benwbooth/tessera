@@ -89,14 +89,14 @@ of `fun` as they do in bash.
 #!/usr/bin/env tessh
 JUST_A_SECOND = 0.1     # (1 in the original)
 
-def funky []
+def funky
   # This is about as simple as functions get.
   print "This is a funky function."
   print "Now exiting funky function."
   # Function declaration must precede call.
 
 
-def fun []
+def fun
   # A somewhat more complex function.
   REPEATS = 30
 
@@ -271,11 +271,11 @@ f1  #  Function "f2" is not actually called until this point,
 ```
 
 ```tessh
-def f1 []
+def f1
   print "Calling function \"f2\" from within function \"f1\"."
   f2
 
-def f2 []
+def f2
   print "Function \"f2\"."
 
 f1  #  Function "f2" is not actually called until this point,
@@ -308,10 +308,10 @@ func   # Second version of func ().
 ```
 
 ```tessh
-def func []
+def func
   print "First version of func ()."
 
-def func []
+def func
   print "Second version of func ()."
 
 func   # Second version of func ().
@@ -402,7 +402,7 @@ would be a `NameError` in tessh, so an empty string stands in for it.)
 #!/usr/bin/env tessh
 DEFAULT = default                             # Default param value.
 
-def func2 [p1=None p2=""]
+def func2 p1=None p2=""
   if not $p1                                  # Is parameter #1 empty?
     print "-Parameter #1 is zero length.-"    # Or no parameter passed.
   else
@@ -526,7 +526,7 @@ Second call to function: command-line arg passed explicitly.
 #!/usr/bin/env tessh
 args = $argv[1:] or [arg1]    # (sample arguments, when none are given)
 
-def func [arg=""]
+def func arg=""
   print $arg  # Prints first arg passed to the function.
               # Does a command-line arg qualify?
 
@@ -591,7 +591,7 @@ exit 0
 
 ```tessh
 #!/usr/bin/env tessh
-def echo_var [x]
+def echo_var x
   print $x
 
 message = Hello
@@ -661,7 +661,7 @@ passes a value as it is, so the space shows.
 
 ```tessh
 #!/usr/bin/env tessh
-def dereference [name]
+def dereference name
   y = "\$$name"   # Name of variable (not value!).
   print $y        # $Junk
 
@@ -739,7 +739,7 @@ original's passing of the name. (The variable is `entry`, not `var`:
 #!/usr/bin/env tessh
 ITERATIONS = 3  # How many times to get input.
 
-def my_read [name]
+def my_read name
   #  Called with my_read varname,
   #+ outputs the previous value between brackets as the default value,
   #+ then asks for a new value.
@@ -750,7 +750,7 @@ def my_read [name]
     $g[$name] = $local_var
   # If "local_var" then set the variable named in "name" to its value.
 
-def ask_all []
+def ask_all
   for icount in (range 1 ($ITERATIONS + 1))
     my_read entry
     print "Entry #$icount = $entry"
@@ -907,7 +907,7 @@ made-up password file.)
 import os
 printf "root:x:0:0::/root:/bin/sh\nbozo:x:1000:100::/home/bozo:/bin/bash\n" >passwd
 
-def count_lines [file=/etc/passwd]
+def count_lines file=/etc/passwd
   if os.access $file $os.R_OK
     len ((open $file).readlines)  # (wc -l <$file would do too.)
 
@@ -1165,7 +1165,7 @@ In tessh it's not needed, but it works the same with `global`:
 ```tessh
 Return_Val = None   # Global variable to hold the return value of function.
 
-def alt_return_test [fvar]
+def alt_return_test fvar
   global Return_Val
   Return_Val = $fvar
 
@@ -1482,7 +1482,7 @@ Function ()  # This doesn't work.
 ```
 
 ```tessh
-def Function [*words]
+def Function *words
   echo *$words | tr a b
 
 Function a cab bad
@@ -1539,7 +1539,7 @@ reads go through `(globals).get`, which gives a default.
 
 ```tessh
 #!/usr/bin/env tessh
-def func []
+def func
   loc_var = 23           # Local: assigned in the function.
   print
   print "\"loc_var\" in function = $loc_var"
@@ -1611,14 +1611,14 @@ Within function2, $func1var = 20.
 
 ```tessh
 #!/usr/bin/env tessh
-def function1 []
+def function1
   func1var = 20
 
   print "Within function1, \$func1var = $func1var."
 
   function2
 
-def function2 []
+def function2
   try
     print "Within function2, \$func1var = $func1var."
   except NameError
@@ -1660,7 +1660,7 @@ echo "global_var = $global_var"  # global_var = 37
 
 ```tessh
 #!/usr/bin/env tessh
-def func []
+def func
   global global_var
   global_var = 37  #  Not there at all
                    #+ before the function has been called.
@@ -1726,7 +1726,7 @@ hundreds of lines; to do what the original does, it's declared `global`.
 RECURSIONS = 9   # How many times to recurse.
 r_count = 0      # Must be global. Why?
 
-def recurse [n]
+def recurse n
   global var r_count
   var = $n
 
@@ -1792,7 +1792,7 @@ RECURSIONS = 10
 r_count = 0
 sp = " "
 
-def define_recursion []
+def define_recursion
   global r_count sp
   r_count += 1
   sp = $sp + " "
@@ -1860,7 +1860,7 @@ exit 0  # This script will not exit normally.
 
 ```tessh
 #!/usr/bin/env tessh
-def recursive_function [a b]
+def recursive_function a b
   if $a < $b
     recursive_function ($a + 1) $b
 
@@ -1955,7 +1955,7 @@ if (int $args[0]) > $MAX_ARG
   print "Out of range ($MAX_ARG is maximum)."
   exit $E_RANGE_ERR
 
-def fact [number]
+def fact number
   #  "number" is each call's own, as every function's names are.
   if $number == 0
     1    # Factorial of 0 = 1.
@@ -2044,7 +2044,7 @@ quicker still: see the guide's Functions section.)
 MAXTERM = 15       # Number of terms (+1) to generate.
 MINIDX = 2         # If idx is less than 2, then Fibo(idx) = idx.
 
-def Fibonacci [idx]
+def Fibonacci idx
   if $idx < $MINIDX
     $idx  # First two terms are 0 1 ... see above.
   else

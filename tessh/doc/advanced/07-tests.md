@@ -660,7 +660,7 @@ dividing by zero is a `ZeroDivisionError`, caught here with `try`.
 #!/usr/bin/env tessh
 # Arithmetic tests: an expression's truth.
 
-def show [label value]
+def show label value
   print "\"$label\" is ${bool $value}."
 
 show "0" 0
@@ -871,7 +871,7 @@ directorys = $argv[1:] or [links not-a-dir]   # (sample arguments)
 
 #  Check a folder for links that lead nowhere, and print them quoted.
 #  Go into the folders in it the same way.
-def linkchk [directory]
+def linkchk directory
   for element in $directory/*
     if ($element.is_symlink) and not ($element.exists)
       print "\"$element\""
@@ -1124,7 +1124,7 @@ variable would be an error; empty, `""`, stands in for it.)
 
 ```tessh
 #!/usr/bin/env tessh
-def check [string1]
+def check string1
   if test -n $string1         # One argument, never split or dropped.
     print "test: String \"string1\" is not null."
   else
@@ -1268,7 +1268,7 @@ Python's `and` and `or` stop early too.
 (Bash's `true`s go to standard error; the tessh version prints them.)
 
 ```tessh
-def noisy []
+def noisy
   print true
   True
 1 == 1 and (noisy)     # true

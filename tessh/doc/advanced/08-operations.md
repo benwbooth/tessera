@@ -159,7 +159,7 @@ except ValueError
   print "Both arguments must be whole numbers."
   exit $E_BADARGS
 
-def gcd [dividend divisor]
+def gcd dividend divisor
   # It doesn't matter which of the two is larger. Why not?
   while $divisor != 0
     dividend, divisor = $divisor, $dividend % $divisor   # Euclid's algorithm
@@ -690,7 +690,7 @@ print 0x9abc                             # 39612
 # in bash's 2 to 64 (10 digits, 26 lowercase, 26 uppercase, @, _).
 DIGITS = $string.digits + $string.ascii_lowercase + $string.ascii_uppercase + "@_"
 
-def from_base [number base]
+def from_base number base
   if $base <= 36
     return (int $number $base)
   n = 0

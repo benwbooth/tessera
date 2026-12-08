@@ -67,7 +67,7 @@ with a comment, in tessh or in bash.
 
 ```tessh
 #!/usr/bin/env tessh
-def main [args]
+def main args
   a1 = if (len $args) > 0 then $args[0] else ""
   a2 = if (len $args) > 1 then $args[1] else ""
 
@@ -219,7 +219,7 @@ in the lists, and `rm` a program.
 E_BADARGS = 85
 touch doomed.txt                # (A made-up file to delete.)
 
-def delete [args]
+def delete args
   if not $args
     print "Usage: delete filename"
     return $E_BADARGS   # No arg? Bail out.
