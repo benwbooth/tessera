@@ -1609,6 +1609,14 @@ fn lookup<'py>(py: Python<'py>, ns: Bound<'py, PyDict>, name: &str) -> PyResult<
     if let Some(v) = builtins_dict(py, &ns)?.get_item(name)? {
         return Ok(v);
     }
+    if EXPLICIT.load(Ordering::SeqCst) {
+        if std::env::var_os(name).is_some() {
+            return Err(PyNameError::new_err(format!(
+                "name '{name}' is not defined (set -o explicit is on: use $env.{name} for environment variables)"
+            )));
+        }
+        return Err(PyNameError::new_err(format!("name '{name}' is not defined")));
+    }
     if let Ok(v) = std::env::var(name) {
         return Ok(PyString::new(py, &v).into_any());
     }

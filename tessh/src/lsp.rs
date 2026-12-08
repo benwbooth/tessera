@@ -228,7 +228,7 @@ impl Server {
                 let (line, ch) = (p["position"]["line"].as_u64().unwrap_or(0) as usize, p["position"]["character"].as_u64().unwrap_or(0) as u32);
                 let r = match method.as_str() {
                     "textDocument/completion" => self.completion(py, &uri, &text, line, ch),
-                    "textDocument/hover" => self.hover(py, &text, line, ch),
+                    "textDocument/hover" => self.hover(py, &uri, &text, line, ch),
                     "textDocument/documentSymbol" => document_symbols(&text),
                     _ => definition(&uri, &text, line, ch),
                 };
@@ -390,17 +390,17 @@ impl Server {
         Some(json!({"isIncomplete": true, "items": items}))
     }
 
-    fn hover(&mut self, py: Python<'_>, text: &str, line: usize, ch: u32) -> Value {
+    fn hover(&mut self, py: Python<'_>, uri: &str, text: &str, line: usize, ch: u32) -> Value {
         let l = text.lines().nth(line).unwrap_or("");
         let byte = byte_of_utf16(l, ch);
         let Some((s, e)) = word_at(l, byte) else { return Value::Null };
         let w = &l[s..e];
         let dotted = dotted_prefix_at(l, s, e);
         let md = if dotted != w {
-            self.hover_markdown(py, text, dotted, line)
-                .or_else(|| self.hover_markdown(py, text, w, line))
+            self.hover_markdown(py, uri, text, dotted, line)
+                .or_else(|| self.hover_markdown(py, uri, text, w, line))
         } else {
-            self.hover_markdown(py, text, w, line)
+            self.hover_markdown(py, uri, text, w, line)
         };
         match md {
             Some(md) => json!({
@@ -411,8 +411,15 @@ impl Server {
         }
     }
 
-    fn hover_markdown(&self, py: Python<'_>, text: &str, w: &str, line: usize) -> Option<String> {
-        // (The file's own definition: its line, and the comments over it.)
+    fn hover_markdown(&self, py: Python<'_>, uri: &str, text: &str, w: &str, line: usize) -> Option<String> {
+        // ($env.VAR: explicit environment variable access.)
+        if let Some(var) = w.strip_prefix("env.") {
+            if let Some(md) = lookup_workspace_stub(py, uri, w) {
+                return Some(md);
+            }
+            return Some(format!("```tessh\n(env) $env.{var}: str\n```\n\nEnvironment variable `{var}`."));
+        }
+        // (The file's own def/class definition: its line, and the comments over it.)
         if !w.contains('.') {
             if let Some(d) = find_definition(text, w, line) {
                 let mut md = format!("```tessh\n{}\n```", d.signature);
@@ -429,6 +436,16 @@ impl Server {
                 if let Some(md) = help::lookup(w) {
                     return Some(md);
                 }
+            }
+        }
+        // (Workspace type stub, e.g. lib/types.pyi or .tessh-types.pyi: Arch, arch.musl, fetch_latest, out, src...)
+        if let Some(md) = lookup_workspace_stub(py, uri, w) {
+            return Some(md);
+        }
+        // (Local parameter, loop variable, or variable assignment in scope.)
+        if !w.contains('.') {
+            if let Some(md) = find_local_binding(text, w, line) {
+                return Some(md);
             }
         }
         // (A builtin, imported module/symbol, or dotted attribute like os.path.lexists.)
@@ -671,6 +688,218 @@ fn resolve_py_symbol<'py>(
         }
     }
     Some(obj)
+}
+
+/// Find a workspace type stub (`.tessh-types.pyi` or `lib/types.pyi`) by walking up from `uri`.
+fn find_workspace_stub(uri: &str) -> Option<std::path::PathBuf> {
+    let raw = uri.strip_prefix("file://").map(percent_decode)?;
+    let mut dir = std::path::Path::new(&raw).parent()?;
+    loop {
+        for rel in [".tessh-types.pyi", "lib/types.pyi"] {
+            let cand = dir.join(rel);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+        dir = dir.parent()?;
+    }
+}
+
+/// Look up a symbol or dotted attribute (`arch`, `arch.musl`, `fetch_latest`, `env.OUT`)
+/// in the workspace's `.tessh-types.pyi` / `lib/types.pyi` using Python's `ast` module.
+fn lookup_workspace_stub(py: Python<'_>, uri: &str, symbol: &str) -> Option<String> {
+    let stub_path = find_workspace_stub(uri)?;
+    let src = std::fs::read_to_string(&stub_path).ok()?;
+    let code = r##"
+import ast
+
+def _lookup(src, sym):
+    tree = ast.parse(src)
+    lines = src.splitlines()
+    classes = {}
+    funcs = {}
+    vars_ = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            fields = {}
+            for i, stmt in enumerate(node.body):
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                    fname = stmt.target.id
+                    fty = ast.unparse(stmt.annotation)
+                    fdoc = ""
+                    if i + 1 < len(node.body) and isinstance(node.body[i + 1], ast.Expr) and isinstance(node.body[i + 1].value, ast.Constant) and isinstance(node.body[i + 1].value.value, str):
+                        fdoc = node.body[i + 1].value.value.strip()
+                    elif stmt.lineno >= 2 and lines[stmt.lineno - 2].strip().startswith("#"):
+                        fdoc = lines[stmt.lineno - 2].strip().lstrip("# ")
+                    fields[fname] = (fty, fdoc)
+                elif isinstance(stmt, ast.FunctionDef):
+                    sig = ast.unparse(stmt.args)
+                    ret = f" -> {ast.unparse(stmt.returns)}" if stmt.returns else ""
+                    fields[stmt.name] = (f"({sig}){ret}", ast.get_docstring(stmt) or "")
+            classes[node.name] = (ast.get_docstring(node) or "", fields)
+        elif isinstance(node, ast.FunctionDef):
+            sig = ast.unparse(node.args)
+            ret = f" -> {ast.unparse(node.returns)}" if node.returns else ""
+            funcs[node.name] = (f"def {node.name}({sig}){ret}", ast.get_docstring(node) or "")
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            vname = node.target.id
+            vty = ast.unparse(node.annotation)
+            vdoc = ""
+            if node.lineno >= 2 and lines[node.lineno - 2].strip().startswith("#"):
+                vdoc = lines[node.lineno - 2].strip().lstrip("# ")
+            vars_[vname] = (vty, vdoc)
+
+    parts = sym.split(".")
+    if len(parts) == 1:
+        name = parts[0]
+        if name in funcs:
+            sig, doc = funcs[name]
+            return f"```python\n{sig}\n```" + (f"\n\n{doc}" if doc else "")
+        if name in vars_:
+            vty, vdoc = vars_[name]
+            cdoc = classes[vty][0] if vty in classes else ""
+            doc = vdoc or cdoc
+            return f"```python\n{name}: {vty}\n```" + (f"\n\n{doc}" if doc else "")
+        if name in classes:
+            cdoc, _ = classes[name]
+            return f"```python\nclass {name}\n```" + (f"\n\n{cdoc}" if cdoc else "")
+        return None
+
+    root = parts[0]
+    ty = vars_[root][0] if root in vars_ else (root if root in classes else None)
+    for seg in parts[1:]:
+        if ty not in classes:
+            return None
+        _, fields = classes[ty]
+        if seg not in fields:
+            return None
+        fty, fdoc = fields[seg]
+        if seg == parts[-1]:
+            if fty.startswith("("):
+                return f"```python\n(method) {ty}.{seg}{fty}\n```" + (f"\n\n{fdoc}" if fdoc else "")
+            return f"```python\n(attribute) {ty}.{seg}: {fty}\n```" + (f"\n\n{fdoc}" if fdoc else "")
+        ty = fty
+    return None
+"##;
+    let globals = PyDict::new(py);
+    py.run(&std::ffi::CString::new(code).ok()?, Some(&globals), None).ok()?;
+    let lookup_fn = globals.get_item("_lookup").ok()??;
+    let res = lookup_fn.call1((src, symbol)).ok()?;
+    if res.is_none() {
+        return None;
+    }
+    res.extract::<String>().ok()
+}
+
+/// Find a local parameter, loop variable, or variable assignment in scope at `line`.
+fn find_local_binding(text: &str, name: &str, line: usize) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let cur = line.min(lines.len().saturating_sub(1));
+    let cur_indent = lines.get(cur).map(|l| l.len() - l.trim_start().len()).unwrap_or(0);
+
+    // 1. Scan upward for assignments, `for` vars, or enclosing `def` parameters.
+    let mut min_indent = cur_indent;
+    for i in (0..=cur).rev() {
+        let raw = lines[i];
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = raw.len() - raw.trim_start().len();
+        if indent > min_indent {
+            continue;
+        }
+        min_indent = indent;
+
+        // Enclosing `def` parameters
+        if let Some(rest) = trimmed.strip_prefix("def ") {
+            let params_part = rest.split("->").next().unwrap_or(rest).split(" = ").next().unwrap_or(rest);
+            for tok in params_part.split_whitespace().skip(1) {
+                let clean = tok.trim_matches(|c| matches!(c, '[' | ']' | '{' | '}' | '(' | ')' | ','));
+                let (pname, pty) = if let Some((n, t)) = clean.split_once(':') {
+                    let t = t.split('=').next().unwrap_or(t);
+                    (n, Some(t))
+                } else if let Some((n, d)) = clean.split_once('=') {
+                    (n, infer_rhs_type(d))
+                } else {
+                    (clean, None)
+                };
+                if pname == name {
+                    let sig = match pty {
+                        Some(t) => format!("(parameter) {name}: {t}"),
+                        None => format!("(parameter) {name}"),
+                    };
+                    return Some(format!("```tessh\n{sig}\n```"));
+                }
+            }
+            if indent == 0 {
+                break;
+            }
+        }
+
+        // `for <vars> in <iter>`
+        if let Some(rest) = trimmed.strip_prefix("for ") {
+            if let Some((vars, iter_expr)) = rest.split_once(" in ") {
+                if vars.split_whitespace().any(|v| v == name) {
+                    return Some(format!("```tessh\n(loop variable) {name}\n```\n\nFrom `for {vars} in {iter_expr}`"));
+                }
+            }
+        }
+
+        // `name: Type = rhs` or `name = rhs`
+        if let Some((lhs, rhs)) = trimmed.split_once(" = ") {
+            let lhs = lhs.trim();
+            let (vname, explicit_ty) = if let Some((n, t)) = lhs.split_once(':') {
+                (n.trim(), Some(t.trim()))
+            } else {
+                (lhs, None)
+            };
+            if vname == name {
+                let ty = explicit_ty.or_else(|| infer_rhs_type(rhs.trim()));
+                let header = match ty {
+                    Some(t) => format!("(variable) {name}: {t}"),
+                    None => format!("(variable) {name}"),
+                };
+                let mut doc = String::new();
+                if i > 0 && lines[i - 1].trim().starts_with('#') {
+                    doc = lines[i - 1].trim().trim_start_matches('#').trim().to_string();
+                }
+                let mut md = format!("```tessh\n{header}\n```\n\n`{trimmed}`");
+                if !doc.is_empty() {
+                    md.push_str("\n\n");
+                    md.push_str(&doc);
+                }
+                return Some(md);
+            }
+        }
+    }
+    None
+}
+
+fn infer_rhs_type(rhs: &str) -> Option<&'static str> {
+    if rhs.starts_with('[') {
+        Some("list")
+    } else if rhs.starts_with('{') {
+        Some("dict")
+    } else if rhs.starts_with('"') || rhs.starts_with('\'') || rhs.starts_with('/') || rhs.contains('/') {
+        Some("str")
+    } else if rhs == "True" || rhs == "False" {
+        Some("bool")
+    } else if rhs == "None" {
+        Some("None")
+    } else if rhs.chars().all(|c| c.is_ascii_digit() || c == '_') && !rhs.is_empty() {
+        Some("int")
+    } else if rhs.starts_with("(set") {
+        Some("set")
+    } else if rhs.starts_with("(sorted ") || rhs.starts_with("(list ") {
+        Some("list")
+    } else if rhs.starts_with("(str ") {
+        Some("str")
+    } else if rhs.starts_with("(int ") {
+        Some("int")
+    } else {
+        None
+    }
 }
 
 fn utf16_col(line: &str, byte: usize) -> u32 {
@@ -1008,11 +1237,39 @@ mod tests {
         Python::attach(|py| {
             let mut sv = Server::new(py, std::fs::File::create(&path).unwrap()).unwrap();
             let col = "if not (os.path.lex".len() as u32;
-            let v = sv.hover(py, text, 1, col);
+            let v = sv.hover(py, "file:///tmp/t.tsh", text, 1, col);
             let md = v["contents"]["value"].as_str().expect("hover markdown");
             assert!(md.contains("os.path.lexists("), "{md}");
             assert!(md.to_lowercase().contains("symbolic link") || md.to_lowercase().contains("path"), "{md}");
         });
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn hover_local_var_param_env_and_stub() {
+        let _g = runner::tests::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("tessh-lsp-stub-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(dir.join("lib"));
+        let _ = std::fs::create_dir_all(dir.join("pkgs"));
+        std::fs::write(
+            dir.join("lib/types.pyi"),
+            "class Arch:\n    \"\"\"Target architecture metadata.\"\"\"\n    musl: str\n    \"\"\"Rust/musl triple, e.g. x86_64-unknown-linux-musl.\"\"\"\n\narch: Arch\n",
+        ).unwrap();
+        let file_uri = format!("file://{}/pkgs/demo.tsh", dir.display());
+        let text = "def build path:str -> None\n  # Staging directory\n  items = [a b]\n  echo $path $items $env.BEN_CORES ${arch.musl}\n";
+        let out_path = dir.join("out.json");
+        Python::attach(|py| {
+            let mut sv = Server::new(py, std::fs::File::create(&out_path).unwrap()).unwrap();
+            let line = "  echo $path $items $env.BEN_CORES ${arch.musl}";
+            let v_param = sv.hover(py, &file_uri, text, 3, (line.find("path").unwrap() + 1) as u32);
+            assert!(v_param["contents"]["value"].as_str().unwrap().contains("parameter"), "{v_param}");
+            let v_var = sv.hover(py, &file_uri, text, 3, (line.find("items").unwrap() + 1) as u32);
+            assert!(v_var["contents"]["value"].as_str().unwrap().contains("(variable) items: list"), "{v_var}");
+            let v_env = sv.hover(py, &file_uri, text, 3, (line.find("BEN_CORES").unwrap() + 1) as u32);
+            assert!(v_env["contents"]["value"].as_str().unwrap().contains("(env) $env.BEN_CORES: str"), "{v_env}");
+            let v_stub = sv.hover(py, &file_uri, text, 3, (line.find("musl").unwrap() + 1) as u32);
+            assert!(v_stub["contents"]["value"].as_str().unwrap().contains("Arch.musl: str"), "{v_stub}");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
