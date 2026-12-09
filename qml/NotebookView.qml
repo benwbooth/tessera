@@ -1343,7 +1343,7 @@ FocusScope {
     function langKey(l) { return key + "~" + l }
     // (Names the editor and kernels give a language.)
     function sameLang(a, b) {
-        const n = (x) => { x = (x || "").toLowerCase(); return ({ "c++": "cpp", "cxx": "cpp", "js": "javascript", "ts": "typescript", "sh": "bash", "shell": "bash", "pwsh": "powershell", "r": "r" })[x] || x }
+        const n = (x) => { x = (x || "").toLowerCase(); return ({ "c++": "cpp", "cxx": "cpp", "js": "javascript", "ts": "typescript", "sh": "bash", "shell": "bash", "pwsh": "powershell", "r": "r", "tessh": "bensh" })[x] || x }
         const x = n(a), y = n(b)
         return x === y || (x === "javascript" && y === "typescript") || (x === "typescript" && y === "javascript")
     }

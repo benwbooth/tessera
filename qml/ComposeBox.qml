@@ -62,6 +62,7 @@ Rectangle {
             if (!box || box.savedPick !== "") return
             let id = ""
             try { id = JSON.parse(JSON.parse(r).text || "{}").id || "" } catch (e) {}
+            if (id === "tessh") id = "bensh"
             box.savedPick = id
             if (id !== "") box.pickLanguage(id, false)
         })
