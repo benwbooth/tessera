@@ -1353,11 +1353,31 @@ Rectangle {
     // stays in view). Its rows are worked out as it opens.
     QuickMenu {
         id: optionsMenu
-        onClosed: if (!indentQuick.opened && !langPop.opened && !box.historyMode) edit.forceActiveFocus()
+        onClosed: if (!indentQuick.opened && !langPop.opened && !keysSheetPop.opened && !box.historyMode) edit.forceActiveFocus()
     }
     QuickMenu {
         id: indentQuick
         onClosed: edit.forceActiveFocus()
+    }
+    Popup {
+        id: keysSheetPop
+        function openAt(anchor) {
+            const p = anchor.mapToItem(box, 0, 0)
+            x = Math.max(4, Math.min(p.x, box.width - implicitWidth - 4))
+            y = -implicitHeight - 6
+            open()
+        }
+        padding: 10
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: edit.forceActiveFocus()
+        background: Rectangle { radius: 6; color: Theme.panel; border.color: Theme.divider }
+        contentItem: Text {
+            text: keysSheetPop.opened ? box.keysHelp() : ""
+            textFormat: Text.RichText
+            color: Theme.text
+            font.pixelSize: 12
+            renderType: Text.NativeRendering
+        }
     }
     function openOptions() {
         const r = []
@@ -1375,6 +1395,7 @@ Rectangle {
         r.push({ label: "Emacs", checked: box.keys === "emacs", act: keysTo("emacs") })
         r.push({ label: "vi", checked: box.keys === "vi", act: keysTo("vi") })
         r.push({ label: "VS Code", checked: box.keys === "vscode", act: keysTo("vscode") })
+        r.push({ label: "Keys cheat sheet\u2026", act: () => keysSheetPop.openAt(optionsBtn) })
         r.push({ sep: true })
         r.push({ label: "Hide the input box", key: "Ctrl+Shift+H", act: () => box.hideRequested() })
         optionsMenu.rows = r
@@ -1765,26 +1786,8 @@ Rectangle {
         width: flick.width
         elide: Text.ElideRight
         text: box.waiting ? "Running \u2014 click or tap left Ctrl to queue the next command"
-            : box.aiNL && box.chatReady ? "Type a command, or # and a request for the AI — hover for keys"
-                                         : "Type a command — hover for keys"
-        HoverHandler { id: hintHover }
-        // (Its own tooltip: the default one draws text, not a table.)
-        ToolTip {
-            visible: hintHover.hovered
-            delay: 300
-            topPadding: 8.001
-            bottomPadding: 8
-            leftPadding: 10
-            rightPadding: 10
-            contentItem: Text {
-                text: box.keysHelp()
-                textFormat: Text.RichText
-                color: Theme.text
-                font.pixelSize: 12
-                renderType: Text.NativeRendering
-            }
-            background: Rectangle { radius: 6; color: Theme.panel; border.color: Theme.divider }
-        }
+            : box.aiNL && box.chatReady ? "Type a command, or # and a request for the AI"
+                                         : "Type a command"
         color: Theme.textDim
         opacity: 0.55
         font: edit.font
