@@ -10,6 +10,7 @@ Item {
     property string mainTip: ""
     property string menuTip: ""
     property bool menuOpen: false
+    property bool showMenu: true
     // (A small mark beside the +: what it makes. "" none, "terminal" >_,
     // "notebook" a page of cells.)
     property string mainKind: ""
@@ -19,7 +20,7 @@ Item {
     readonly property Item menuAnchor: menuPane
 
     readonly property real r: 5
-    implicitWidth: mainKind !== "" ? 50 : 38
+    implicitWidth: (mainKind !== "" ? 35 : 23) + (showMenu ? 15 : 0)
     implicitHeight: 20
 
     // Solid colors (mixed over the bar), so the two pieces of a pane's fill
@@ -47,6 +48,7 @@ Item {
         anchors.margins: 1
         Rectangle { anchors.fill: parent; radius: sb.r - 1; color: pf.fill }
         Rectangle {
+            visible: sb.showMenu
             width: sb.r; height: parent.height
             x: pf.leftSide ? parent.width - width : 0
             color: pf.fill
@@ -92,7 +94,7 @@ Item {
     Item {
         id: mainPane
         x: 0; y: 0
-        width: sb.width - menuPane.width
+        width: sb.showMenu ? sb.width - menuPane.width : sb.width
         height: sb.height
         PaneFill {
             leftSide: true
@@ -121,6 +123,7 @@ Item {
 
     // The hairline between the panes.
     Rectangle {
+        visible: sb.showMenu
         x: menuPane.x - 0.5
         y: 4
         width: 1
@@ -130,6 +133,7 @@ Item {
 
     Item {
         id: menuPane
+        visible: sb.showMenu
         x: sb.width - width; y: 0
         width: 15
         height: sb.height
