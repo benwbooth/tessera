@@ -447,6 +447,8 @@ impl Server {
             if let Some(md) = find_local_binding(text, w, line) {
                 return Some(md);
             }
+        } else if let Some(md) = hover_typed_member(py, uri, text, w, line) {
+            return Some(md);
         }
         // (A builtin, imported module/symbol, or dotted attribute like os.path.lexists.)
         let ns = self.ns.bind(py);
@@ -837,11 +839,30 @@ fn find_local_binding(text: &str, name: &str, line: usize) -> Option<String> {
             }
         }
 
-        // `for <vars> in <iter>`
+        // `for <vars> in <iter>` (statement or comprehension on the same line)
         if let Some(rest) = trimmed.strip_prefix("for ") {
             if let Some((vars, iter_expr)) = rest.split_once(" in ") {
                 if vars.split_whitespace().any(|v| v == name) {
-                    return Some(format!("```tessh\n(loop variable) {name}\n```\n\nFrom `for {vars} in {iter_expr}`"));
+                    let ty = infer_iter_elem_type(iter_expr);
+                    let sig = match ty {
+                        Some(t) => format!("(loop variable) {name}: {t}"),
+                        None => format!("(loop variable) {name}"),
+                    };
+                    return Some(format!("```tessh\n{sig}\n```\n\nFrom `for {vars} in {iter_expr}`"));
+                }
+            }
+        } else if i == line {
+            if let Some((_, after_for)) = trimmed.split_once(" for ") {
+                if let Some((vars, iter_expr)) = after_for.split_once(" in ") {
+                    let iter_clean = iter_expr.split(" if ").next().unwrap_or(iter_expr).trim_end_matches(']');
+                    if vars.split_whitespace().any(|v| v == name) {
+                        let ty = infer_iter_elem_type(iter_clean);
+                        let sig = match ty {
+                            Some(t) => format!("(loop variable) {name}: {t}"),
+                            None => format!("(loop variable) {name}"),
+                        };
+                        return Some(format!("```tessh\n{sig}\n```\n\nFrom `for {vars} in {iter_clean}`"));
+                    }
                 }
             }
         }
@@ -876,8 +897,18 @@ fn find_local_binding(text: &str, name: &str, line: usize) -> Option<String> {
     None
 }
 
+fn infer_iter_elem_type(iter_expr: &str) -> Option<&'static str> {
+    if iter_expr.contains(".iterdir") || iter_expr.contains(".glob") || iter_expr.contains(".rglob") {
+        Some("Path")
+    } else {
+        None
+    }
+}
+
 fn infer_rhs_type(rhs: &str) -> Option<&'static str> {
-    if rhs.starts_with('[') {
+    if rhs.starts_with("Path ") || rhs.starts_with("(Path ") || rhs.contains(" / ") {
+        Some("Path")
+    } else if rhs.starts_with('[') {
         Some("list")
     } else if rhs.starts_with('{') {
         Some("dict")
@@ -900,6 +931,83 @@ fn infer_rhs_type(rhs: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Infer the type name of `var` at `line` (from local bindings, comprehension loops,
+/// or the workspace `lib/types.pyi` stub), then look up `attr` on the corresponding
+/// Python stdlib type (e.g. `pathlib.Path.suffix`, `str.startswith`, `list.append`).
+fn hover_typed_member(py: Python<'_>, uri: &str, text: &str, w: &str, line: usize) -> Option<String> {
+    let (root, attr) = w.split_once('.')?;
+    if attr.is_empty() || attr.contains('.') {
+        return None;
+    }
+    let ty = infer_var_type(py, uri, text, root, line)?;
+    let cls_obj = match ty.as_str() {
+        "Path" | "pathlib.Path" => py.import("pathlib").ok()?.getattr("Path").ok()?,
+        "str" => py.import("builtins").ok()?.getattr("str").ok()?,
+        "list" => py.import("builtins").ok()?.getattr("list").ok()?,
+        "dict" => py.import("builtins").ok()?.getattr("dict").ok()?,
+        "set" => py.import("builtins").ok()?.getattr("set").ok()?,
+        _ => return None,
+    };
+    let member = cls_obj.getattr(attr).ok()?;
+    let inspect = py.import("inspect").ok()?;
+    let sig = inspect.call_method1("signature", (&member,)).ok().map(|s| s.to_string()).unwrap_or_default();
+    let doc: String = inspect.call_method1("getdoc", (&member,)).ok().and_then(|d| d.extract().ok()).unwrap_or_default();
+    let kind = if sig.is_empty() { "property" } else { "method" };
+    let mut md = format!("```python\n({kind}) {ty}.{attr}{sig}\n```");
+    if !doc.is_empty() {
+        md.push_str("\n\n");
+        md.push_str(&doc);
+    }
+    Some(md)
+}
+
+fn infer_var_type(py: Python<'_>, uri: &str, text: &str, var: &str, line: usize) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    if line < lines.len() {
+        let cur = lines[line].trim();
+        if let Some((_, after_for)) = cur.split_once(" for ") {
+            if let Some((vars, iter_expr)) = after_for.split_once(" in ") {
+                let iter_clean = iter_expr.split(" if ").next().unwrap_or(iter_expr).trim_end_matches(']');
+                if vars.split_whitespace().any(|v| v == var) {
+                    if let Some(t) = infer_iter_elem_type(iter_clean) {
+                        return Some(t.to_string());
+                    }
+                }
+            }
+        }
+        for i in (0..=line).rev() {
+            let trimmed = lines[i].trim();
+            if let Some(rest) = trimmed.strip_prefix("for ") {
+                if let Some((vars, iter_expr)) = rest.split_once(" in ") {
+                    if vars.split_whitespace().any(|v| v == var) {
+                        if let Some(t) = infer_iter_elem_type(iter_expr) {
+                            return Some(t.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some((lhs, rhs)) = trimmed.split_once(" = ") {
+                let lhs = lhs.trim();
+                let (vname, explicit_ty) = match lhs.split_once(':') {
+                    Some((n, t)) => (n.trim(), Some(t.trim().to_string())),
+                    None => (lhs, None),
+                };
+                if vname == var {
+                    return explicit_ty.or_else(|| infer_rhs_type(rhs.trim()).map(String::from));
+                }
+            }
+        }
+    }
+    if let Some(md) = lookup_workspace_stub(py, uri, var) {
+        if let Some(first) = md.lines().nth(1) {
+            if let Some((_, ty)) = first.split_once(": ") {
+                return Some(ty.trim().to_string());
+            }
+        }
+    }
+    None
 }
 
 fn utf16_col(line: &str, byte: usize) -> u32 {
