@@ -2377,13 +2377,13 @@ ApplicationWindow {
             // More tabs than fit at their narrowest: the strip scrolls (the
             // wheel, and to keep the current tab in sight), and a ⌄ after it
             // lists them all.
-            readonly property bool overflow: tabs.length * 90 > box.width - 112
+            readonly property bool overflow: tabs.length * 90 > box.width - 100
             Item {
                 id: tabView
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: box.overflow ? Math.max(90, box.width - 112 - 30) : tabRow.width
+                width: box.overflow ? Math.max(90, box.width - 100 - 30) : tabRow.width
                 clip: box.overflow
                 property real scroll: 0
                 readonly property real maxScroll: Math.max(0, tabRow.width - width)
@@ -2412,7 +2412,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: tabs.length > 0 ? (tabs.length - 1) * step + tabWidth : 0
                 readonly property real overlap: 0
-                readonly property real available: box.overflow ? tabView.width : box.width - 112
+                readonly property real available: box.overflow ? tabView.width : box.width - 100
                 readonly property real tabWidth: settings.stretch_tabs
                     ? Math.max(90, available / Math.max(1, tabs.length))
                     : Math.max(90, Math.min(200, available / Math.max(1, tabs.length)))
@@ -2535,29 +2535,20 @@ ApplicationWindow {
                     }
                 }
             }
-            // Two + buttons: one for a new terminal tab, one for a new
-            // notebook tab (with the chevron for profiles, shells and SSH).
+            // 3-in-1 new tab pill: terminal, notebook, and dropdown menu
+            // (profiles, installed shells, and SSH hosts).
             SplitButton {
-                id: plusTerminal
+                id: plus
                 anchors.left: box.overflow ? overflowButton.right : tabView.right
                 anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                showMenu: false
-                mainKind: "terminal"
-                mainTip: "New Terminal Tab (Ctrl+Shift+T)"
-                onMainClicked: newKindTab("terminal")
-            }
-            SplitButton {
-                id: plus
-                anchors.left: plusTerminal.right
-                anchors.leftMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                mainKind: "notebook"
-                mainTip: "New Notebook Tab (Ctrl+Shift+J)"
+                terminalTip: "New Terminal Tab (Ctrl+Shift+T)"
+                notebookTip: "New Notebook Tab (Ctrl+Shift+J)"
                 menuTip: "Terminal or notebook, profiles, shells and SSH"
                 menuOpen: win.launchOpen
-                onMainClicked: newKindTab("notebook")
-                onMenuClicked: showMenu(launchMenu, plus.menuAnchor, 0, plus.menuAnchor.height + 4)
+                onTerminalClicked: newKindTab("terminal")
+                onNotebookClicked: newKindTab("notebook")
+                onMenuClicked: win.showMenu(launchMenu, plus.menuAnchor, 0, plus.menuAnchor.height + 4)
             }
 
             // Where a dragged tab would go.

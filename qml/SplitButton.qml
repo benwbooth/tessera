@@ -2,28 +2,28 @@ import QtQuick
 import QtQuick.Controls
 import Tessera
 
-// One control with two panes: the main action on the left (+, a new tab)
-// and a menu on the right (the chevron). A framed, rounded pill split by a
-// hairline; each pane lights up on its own when pointed at or pressed.
+// One framed, rounded pill split into three panes by hairlines:
+//   left:   + >_  (new terminal tab)
+//   middle: + ▤   (new notebook tab)
+//   right:  ⌄     (profiles, shells and SSH menu)
 Item {
     id: sb
-    property string mainTip: ""
+    property string terminalTip: ""
+    property string notebookTip: ""
     property string menuTip: ""
     property bool menuOpen: false
-    property bool showMenu: true
-    // (A small mark beside the +: what it makes. "" none, "terminal" >_,
-    // "notebook" a page of cells.)
-    property string mainKind: ""
-    signal mainClicked()
-    signal mainRightClicked()
+    signal terminalClicked()
+    signal notebookClicked()
     signal menuClicked()
     readonly property Item menuAnchor: menuPane
 
     readonly property real r: 5
-    implicitWidth: (mainKind !== "" ? 35 : 23) + (showMenu ? 15 : 0)
+    readonly property real paneW: 34
+    readonly property real menuW: 16
+    implicitWidth: paneW * 2 + menuW
     implicitHeight: 20
 
-    // Solid colors (mixed over the bar), so the two pieces of a pane's fill
+    // Solid colors (mixed over the bar), so the pieces of a pane's fill
     // never show where they overlap.
     readonly property color frame: Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.16 : 0.18)
     readonly property color base: Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.04 : 0.03)
@@ -39,18 +39,27 @@ Item {
         border.color: sb.frame
     }
 
-    // A pane's fill: rounded on the outside, square where it meets the other.
+    // A pane's fill: rounded on outer edge(s) only, square where it meets a hairline.
+    // side: "left", "middle", or "right"
     component PaneFill: Item {
         id: pf
-        property bool leftSide: true
+        property string side: "middle"
         property color fill: "transparent"
         anchors.fill: parent
-        anchors.margins: 1
-        Rectangle { anchors.fill: parent; radius: sb.r - 1; color: pf.fill }
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
+        anchors.leftMargin: side === "left" ? 1 : 0
+        anchors.rightMargin: side === "right" ? 1 : 0
         Rectangle {
-            visible: sb.showMenu
-            width: sb.r; height: parent.height
-            x: pf.leftSide ? parent.width - width : 0
+            anchors.fill: parent
+            radius: pf.side === "middle" ? 0 : sb.r - 1
+            color: pf.fill
+        }
+        Rectangle {
+            visible: pf.side !== "middle"
+            width: sb.r
+            height: parent.height
+            x: pf.side === "left" ? parent.width - width : 0
             color: pf.fill
         }
     }
@@ -91,54 +100,78 @@ Item {
         }
     }
 
+    // 1. Terminal pane (+ >_)
     Item {
-        id: mainPane
+        id: terminalPane
         x: 0; y: 0
-        width: sb.showMenu ? sb.width - menuPane.width : sb.width
+        width: sb.paneW
         height: sb.height
         PaneFill {
-            leftSide: true
-            fill: mainTap.pressed ? sb.down : (mainHover.hovered ? sb.lit : sb.base)
+            side: "left"
+            fill: termTap.pressed ? sb.down : (termHover.hovered ? sb.lit : sb.base)
         }
         Row {
             anchors.centerIn: parent
             spacing: 1
-            Glyph {
-                kind: "plus"
-                ink: mainHover.hovered ? Theme.text : Theme.textDim
-            }
-            Glyph {
-                visible: sb.mainKind !== ""
-                kind: sb.mainKind
-                ink: mainHover.hovered ? Theme.text : Theme.textDim
-            }
+            Glyph { kind: "plus"; ink: termHover.hovered ? Theme.text : Theme.textDim }
+            Glyph { kind: "terminal"; ink: termHover.hovered ? Theme.text : Theme.textDim }
         }
-        HoverHandler { id: mainHover }
-        TapHandler { id: mainTap; onTapped: sb.mainClicked() }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: sb.mainRightClicked() }
-        ToolTip.visible: mainHover.hovered && sb.mainTip !== ""
-        ToolTip.text: sb.mainTip
+        HoverHandler { id: termHover }
+        TapHandler { id: termTap; onTapped: sb.terminalClicked() }
+        ToolTip.visible: termHover.hovered && sb.terminalTip !== ""
+        ToolTip.text: sb.terminalTip
         ToolTip.delay: 700
     }
 
-    // The hairline between the panes.
+    // Hairline between terminal and notebook panes.
     Rectangle {
-        visible: sb.showMenu
-        x: menuPane.x - 0.5
+        x: sb.paneW - 0.5
         y: 4
         width: 1
         height: sb.height - 8
         color: sb.frame
     }
 
+    // 2. Notebook pane (+ ▤)
     Item {
-        id: menuPane
-        visible: sb.showMenu
-        x: sb.width - width; y: 0
-        width: 15
+        id: notebookPane
+        x: sb.paneW; y: 0
+        width: sb.paneW
         height: sb.height
         PaneFill {
-            leftSide: false
+            side: "middle"
+            fill: nbTap.pressed ? sb.down : (nbHover.hovered ? sb.lit : sb.base)
+        }
+        Row {
+            anchors.centerIn: parent
+            spacing: 1
+            Glyph { kind: "plus"; ink: nbHover.hovered ? Theme.text : Theme.textDim }
+            Glyph { kind: "notebook"; ink: nbHover.hovered ? Theme.text : Theme.textDim }
+        }
+        HoverHandler { id: nbHover }
+        TapHandler { id: nbTap; onTapped: sb.notebookClicked() }
+        ToolTip.visible: nbHover.hovered && sb.notebookTip !== ""
+        ToolTip.text: sb.notebookTip
+        ToolTip.delay: 700
+    }
+
+    // Hairline between notebook and menu panes.
+    Rectangle {
+        x: sb.paneW * 2 - 0.5
+        y: 4
+        width: 1
+        height: sb.height - 8
+        color: sb.frame
+    }
+
+    // 3. Dropdown chevron pane (⌄)
+    Item {
+        id: menuPane
+        x: sb.paneW * 2; y: 0
+        width: sb.menuW
+        height: sb.height
+        PaneFill {
+            side: "right"
             fill: menuTap.pressed || sb.menuOpen ? sb.down : (menuHover.hovered ? sb.lit : sb.base)
         }
         Glyph {
