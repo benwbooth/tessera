@@ -562,12 +562,12 @@ a b|c|
 ```
 
 `\name` runs the program even when a Python function has that name.
-With `set -o explicit` that's the only way: a name that isn't a function
+With `set -o strict` that's the only way: a name that isn't a function
 is an error instead of a program, and `$NAME` no longer silently falls back
 to environment variables (use `$env.NAME` explicitly), so a typo or a
 missing `def` stops the script rather than running a program or reading an
 unrelated env var. `\name` or a path (`./build.sh`, `/usr/bin/env`) runs a
-program; functions and builtins work as before. `set +o explicit` turns it
+program; functions and builtins work as before. `set +o strict` turns it
 off.
 
 ```bensh
