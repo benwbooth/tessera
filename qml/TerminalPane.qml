@@ -493,7 +493,8 @@ Item {
             const inTerm = pane.viewMode !== "notebook"
             const shellLang = (l) => ["bensh", "tessh", "fish", "nu", "powershell", "elvish", "xonsh"].indexOf(l) >= 0
             const asLang = () => {
-                if (inTerm && L === pane.shellName) { plain(); return }
+                const sameShell = L === pane.shellName || ((L === "bensh" || L === "tessh") && (pane.shellName === "bensh" || pane.shellName === "tessh"))
+                if (inTerm && sameShell) { plain(); return }
                 if (inTerm && shellLang(L) && controller) { snippet(L, plain); return }
                 if (!inTerm && pane.replLang === "" && L !== "" && L !== "bash" && controller && notebook.hasKernelFor(L)) {
                     notebook.submitLang(t, L)
