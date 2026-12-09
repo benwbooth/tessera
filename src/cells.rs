@@ -661,7 +661,7 @@ pub fn markdown_html(md: &str) -> String {
 /// (`<nav>`) and the guide (`<main>`), headings with ids, bensh examples
 /// highlighted (`pre.bensh`) and their output (`pre.output`).
 pub fn bensh_manual_html() -> String {
-    const GUIDE: &str = include_str!("../../bensh/doc/guide.md");
+    const GUIDE: &str = include_str!("../vendor/bensh-doc/guide.md");
     let md: String = GUIDE.lines().filter(|l| !l.starts_with("<!-- help:")).collect::<Vec<_>>().join("\n");
     crate::manual::manual_html(&md, "")
 }
@@ -670,7 +670,7 @@ pub fn bensh_manual_html() -> String {
 /// ported to bensh) as a manual, as the bensh guide is.
 /// Each example's bensh and bash versions are two tabs, bensh's shown.
 pub fn bensh_advanced_manual_html() -> String {
-    const FILES: &[(&str, &str)] = include!("../../bensh/doc/advanced.rs");
+    const FILES: &[(&str, &str)] = include!("../vendor/bensh-doc/advanced.rs");
     let md: String = FILES.iter().flat_map(|(_, t)| t.lines().chain(["", ""])).filter(|l| !l.starts_with("<!-- help:")).collect::<Vec<_>>().join("\n");
     let html = crate::manual::manual_html(&example_tabs(&md), "");
     let mut out = String::with_capacity(html.len() + 65536);

@@ -1001,7 +1001,7 @@ const BENSH_NOTES: &str = " Their shell, bensh, runs ordinary commands, pipes an
 /// bensh for models (../../bensh/doc/ai.md, a condensed guide), sent as its own
 /// first system message when the shell is bensh.
 pub fn bensh_primer() -> &'static str {
-    let doc = include_str!("../../bensh/doc/ai.md");
+    let doc = include_str!("../vendor/bensh-doc/ai.md");
     doc.split_once("-->").map(|(_, rest)| rest.trim()).unwrap_or(doc)
 }
 
