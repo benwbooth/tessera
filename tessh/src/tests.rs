@@ -2333,3 +2333,31 @@ fn def_returning_none_does_not_implicit_return() {
     ));
     assert!(get::<Option<i64>>(&ns, "res").is_none());
 }
+
+#[test]
+fn bare_dotted_zero_arg_calls_in_expressions() {
+    let (ns, _) = run(concat!(
+        "import os\n",
+        "from pathlib import Path\n",
+        "here = os.getcwd\n",
+        "p = Path /etc/hosts\n",
+        "missing = Path /nonexistent_tessh_test_xyz\n",
+        "is_f = p.is_file\n",
+        "not_missing = not missing.is_file\n",
+        "both = p.exists and not missing.exists\n",
+        "filtered = [$x.name for x in [$p $missing] if x.is_file]\n",
+        "bound_method_callable = callable $p.is_file\n",
+        "bare_file = index.html\n",
+        "builtin_file = list.txt\n",
+        "cmd_arg = (echo p.is_file)\n",
+    ));
+    assert!(!get::<String>(&ns, "here").is_empty());
+    assert_eq!(get::<bool>(&ns, "is_f"), true);
+    assert_eq!(get::<bool>(&ns, "not_missing"), true);
+    assert_eq!(get::<bool>(&ns, "both"), true);
+    assert_eq!(get::<Vec<String>>(&ns, "filtered"), vec!["hosts".to_string()]);
+    assert_eq!(get::<bool>(&ns, "bound_method_callable"), true);
+    assert_eq!(get::<String>(&ns, "bare_file"), "index.html");
+    assert_eq!(get::<String>(&ns, "builtin_file"), "list.txt");
+    assert_eq!(get::<String>(&ns, "cmd_arg").trim(), "p.is_file");
+}

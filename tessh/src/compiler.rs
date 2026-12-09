@@ -581,6 +581,42 @@ impl<'py, 's> Compiler<'py, 's> {
         self.py_builtins.contains(root)
     }
 
+    /// Is `s` a bare dotted name (`obj.method` / `mod.fn`) whose root is a
+    /// lexically bound variable, import, or module global (not a Python builtin
+    /// like `list`/`id`/`map` that commonly collides with filenames)?
+    /// Used in expression position so 0-arg methods can be called without parens
+    /// (`if not idx.is_file`, `here = os.getcwd`) while `$idx.attr` stays
+    /// attribute access and `index.html` stays a bareword string.
+    fn is_dotted_call(&self, s: &Form) -> bool {
+        let (name, marks) = match &s.kind {
+            Kind::Sym { name, marks } => (name.as_str(), marks.as_slice()),
+            _ => return false,
+        };
+        if !name.contains('.') {
+            return false;
+        }
+        let mut parts = name.split('.');
+        let root = parts.next().unwrap_or("");
+        if !is_ident(root) || !parts.all(is_ident) {
+            return false;
+        }
+        if self.binding(root, marks).is_some() || self.lazy_binding(root, marks).is_some() {
+            return true;
+        }
+        for sc in self.scopes.iter().rev().chain(std::iter::once(&self.st.module)) {
+            if sc.commands.contains(root) {
+                return false;
+            }
+            if sc.known.contains(root) {
+                return true;
+            }
+        }
+        if let Some(v) = self.ns_get(root) {
+            return !Self::is_command_fn(&v);
+        }
+        false
+    }
+
     fn shell_block(&mut self, items: &[Form], children: &[Form], ctx: Ctx) -> R<Option<Res<'py>>> {
         let Kind::Sym { name, marks } = &items[0].kind else { return Ok(None) };
         if self.binding(name, marks).is_some() || self.ns_get(name).is_some_and(|v| !Self::is_command_fn(&v)) {
@@ -1869,6 +1905,9 @@ impl<'py, 's> Compiler<'py, 's> {
 
     fn compile_operand(&mut self, chunk: &[Form], ctx: Ctx, children: &[Form]) -> R<Res<'py>> {
         if chunk.len() == 1 && children.is_empty() {
+            if self.is_dotted_call(&chunk[0]) {
+                return self.compile_application(chunk, children, ctx);
+            }
             return self.compile_value(&chunk[0], ctx);
         }
         self.compile_application(chunk, children, ctx)

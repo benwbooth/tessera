@@ -288,11 +288,15 @@ a-b-c
 ```
 
 A function with no arguments is called when it stands alone on its line or
-alone in parentheses.
+alone in parentheses. A dotted 0-arg method or module function on a known
+name (`os.getcwd`, `idx.is_file`) is also called without parentheses in
+expression position (`here = os.getcwd`, `if not idx.is_file`); use `$`
+(`$idx.is_file`, `$idx.suffix`) to read an attribute or method value without
+calling it.
 
 ```tessh
 import os
-here = (os.getcwd)
+here = os.getcwd
 print ((len $here) > 0)
 ```
 
@@ -916,8 +920,9 @@ work too, and `$j.pid` is its process ID (bash's `$!`).
 
 `wait` waits for every job (status 0), or for those named (the last one's
 status); `$j.wait` on a line of its own does the same for one job, and
-`r = ($j.wait)` keeps its status. A method is called alone on a line or
-alone in parentheses: `r = $j.wait` would be the method itself.
+`r = j.wait` (or `r = ($j.wait)`) keeps its status. A dotted method on a
+known variable (`j.wait`) is called in expression position without
+parentheses; `r = $j.wait` with `$` is the bound method itself.
 
 ```tessh
 a = sh -c "sleep 0.1; exit 3" &

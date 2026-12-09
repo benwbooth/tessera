@@ -133,8 +133,13 @@ In expression mode:
   operator, as in Haskell, so `print $x + 1` is `print(x) + 1`. Write
   `print ($x + 1)`.
 - An operand with a single item is its value. A bareword is then a string:
-  `x = hello` sets `x` to `"hello"`. The exception is a bareword alone in
-  parentheses, which is a call or a command: `x = (pwd)`.
+  `x = hello` sets `x` to `"hello"`. Two exceptions:
+  - A bareword alone in parentheses is a call or a command: `x = (pwd)`.
+  - A dotted name whose first part is a known variable, import, or module
+    global (not a Python builtin like `list` or `id`) is a 0-arg call:
+    `here = os.getcwd`, `if not p.is_file`, `if a.exists and b.is_file`.
+    Use `$p.attr` to read an attribute or bound method without calling it,
+    and quote filenames like `"out.txt"` if their prefix is a variable in scope.
 - An operator with nothing on one side becomes a word (`ls *`, `cd -`).
 
 **Command mode.** When the head is a bareword that isn't a known name, the form
