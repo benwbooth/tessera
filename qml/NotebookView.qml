@@ -1547,7 +1547,8 @@ FocusScope {
     function runTty(cid, tty, k) {
         if (!view) { controller.jupyterInput(k, "127"); return }
         const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'"
-        const cmd = (tty.cwd && tty.cwd !== shellDir ? "cd " + q(tty.cwd) + " && " : "") + tty.command
+        const vp = (() => { const p = view ? view.pwd : ""; let x = (p || "").replace(/^file:\/\/[^/]*/, ""); try { x = decodeURIComponent(x) } catch (e) {} return x })()
+        const cmd = (tty.cwd && tty.cwd !== vp ? "cd " + q(tty.cwd) + " && " : "") + tty.command
         // (since: the terminal's newest command now; the one this starts comes
         // after it, and reads as cmd.)
         const ts = termCells()
@@ -1570,7 +1571,8 @@ FocusScope {
     function adoptTty(cid, tty, k) {
         if (!view || (ttyRun && ttyRun.key === k)) return
         const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'"
-        const cmd = (tty.cwd && tty.cwd !== shellDir ? "cd " + q(tty.cwd) + " && " : "") + tty.command
+        const vp = (() => { const p = view ? view.pwd : ""; let x = (p || "").replace(/^file:\/\/[^/]*/, ""); try { x = decodeURIComponent(x) } catch (e) {} return x })()
+        const cmd = (tty.cwd && tty.cwd !== vp ? "cd " + q(tty.cwd) + " && " : "") + tty.command
         const ts = termCells()
         let t = null
         for (let i = ts.length - 1; i >= 0 && !t; --i) if ((ts[i].command || "").trim() === cmd.trim() || (ts[i].command || "").trim() === String(tty.command).trim()) t = ts[i]

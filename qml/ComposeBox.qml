@@ -1361,22 +1361,36 @@ Rectangle {
     }
     Popup {
         id: keysSheetPop
+        parent: Overlay.overlay
         function openAt(anchor) {
-            const p = anchor.mapToItem(box, 0, 0)
-            x = Math.max(4, Math.min(p.x, box.width - implicitWidth - 4))
-            y = -implicitHeight - 6
+            keysSheetText.text = box.keysHelp()
+            const ow = Overlay.overlay ? Overlay.overlay.width : 1000
+            const oh = Overlay.overlay ? Overlay.overlay.height : 700
+            const w = Math.min(Math.ceil(keysSheetText.implicitWidth) + 24, ow - 16)
+            const h = Math.min(Math.ceil(keysSheetText.implicitHeight) + 20, oh - 40)
+            width = w
+            height = h
+            const p = anchor.mapToItem(Overlay.overlay, 0, 0)
+            x = Math.max(8, Math.min(p.x, ow - w - 8))
+            y = Math.max(8, Math.min(p.y - h - 6, oh - h - 8))
             open()
         }
         padding: 10
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: edit.forceActiveFocus()
         background: Rectangle { radius: 6; color: Theme.panel; border.color: Theme.divider }
-        contentItem: Text {
-            text: keysSheetPop.opened ? box.keysHelp() : ""
-            textFormat: Text.RichText
-            color: Theme.text
-            font.pixelSize: 12
-            renderType: Text.NativeRendering
+        contentItem: Flickable {
+            clip: true
+            contentWidth: keysSheetText.implicitWidth
+            contentHeight: keysSheetText.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            Text {
+                id: keysSheetText
+                textFormat: Text.RichText
+                color: Theme.text
+                font.pixelSize: 12
+                renderType: Text.NativeRendering
+            }
         }
     }
     function openOptions() {
