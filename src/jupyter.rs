@@ -416,16 +416,15 @@ pub fn specs() -> Vec<Spec> {
             }
         }
     }
-    // tessh, Tessera's shell language: the one next to Tessera (or on PATH),
-    // else from Tessera's flake.
-    if !out.iter().any(|s| s.name == "tessh") {
-        let argv = match crate::syntax::tessh_program() {
+    // bensh: the one next to Tessera (or on PATH), else from bensh's flake.
+    if !out.iter().any(|s| s.name == "bensh") {
+        let argv = match crate::syntax::bensh_program() {
             Some(p) => vec![p.to_string_lossy().to_string(), "--kernel".into(), "-f".into(), CF.into()],
-            None if on_path("nix") => ["nix", "shell", "--quiet", "github:benwbooth/tessera#tessh", "-c", "tessh", "--kernel", "-f", CF].map(String::from).to_vec(),
+            None if on_path("nix") => ["nix", "shell", "--quiet", "github:benwbooth/bensh", "-c", "bensh", "--kernel", "-f", CF].map(String::from).to_vec(),
             None => vec![],
         };
         if !argv.is_empty() {
-            out.push(Spec { name: "tessh".into(), display: "tessh".into(), language: "tessh".into(), argv, env: HashMap::new(), interrupt_message: false });
+            out.push(Spec { name: "bensh".into(), display: "bensh".into(), language: "bensh".into(), argv, env: HashMap::new(), interrupt_message: false });
         }
     }
     *CACHE.lock().unwrap() = Some((Instant::now(), out.clone()));
@@ -500,7 +499,7 @@ pub fn write_apply(pid: u32, set: Vec<(String, String)>, unset: Vec<String>, cd:
     if let Some(d) = &cd {
         let _ = std::fs::write(dir.join(format!("{pid}.cwd")), d);
     }
-    if matches!(shell.as_str(), "nu" | "xonsh" | "tessh") {
+    if matches!(shell.as_str(), "nu" | "xonsh" | "bensh" | "tessh") {
         let mut a: Value = std::fs::read_to_string(&apply).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"set": {}, "unset": []}));
         for (k, v) in &set {
             a["set"][k] = json!(v);
@@ -1219,7 +1218,7 @@ impl Kernel {
 
     fn send_execute(&self, cell: &str, code: &str) -> bool {
         let mut content = json!({"code": code, "silent": false, "store_history": true, "user_expressions": {}, "allow_stdin": true, "stop_on_error": true});
-        if self.spec.language == "tessh" { content["tessera_tty"] = json!(true); }
+        if self.spec.language == "bensh" || self.spec.language == "tessh" { content["tessera_tty"] = json!(true); }
         let id = self.send_shell_id(
             "execute_request",
             // (tessera_tty: this side runs a tessh kernel's programs in the pane's terminal.)
@@ -1550,8 +1549,8 @@ fn sync_code(language: &str, set: &[(&String, &String)], unset: &[&String], cd: 
             }
             out.push("del _tessera_os".into());
         }
-        "tessh" => {
-            // (Base64 JSON, applied by tessh's runtime: no quoting to get wrong.)
+        "bensh" | "tessh" => {
+            // (Base64 JSON, applied by bensh's runtime: no quoting to get wrong.)
             use base64::Engine;
             let m: serde_json::Map<String, Value> = set.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
             let a = json!({"set": m, "unset": unset, "cd": cd});
@@ -1817,7 +1816,7 @@ fn sh_quote(s: &str) -> String {
 }
 
 fn exports_environment(language: &str) -> bool {
-    matches!(language.to_ascii_lowercase().as_str(), "tessh" | "bash" | "zsh" | "sh" | "xonsh" | "powershell")
+    matches!(language.to_ascii_lowercase().as_str(), "bensh" | "tessh" | "bash" | "zsh" | "sh" | "xonsh" | "powershell")
 }
 
 /// Ask the runtime itself: wrappers (bash_kernel, Octave, evcxr, etc.) can
@@ -1878,7 +1877,7 @@ fn look_at(k: &Arc<Kernel>, what: &str) -> Option<Box<dyn FnOnce() -> Option<(Ha
     let code = match k.spec.language.to_ascii_lowercase().as_str() {
         "bash" | "zsh" | "sh" => format!("command env -0 > {} 2>/dev/null; printf '%s' \"$PWD\" > {}", sh_quote(&e), sh_quote(&w)),
         "xonsh" => format!("import os as _t\nopen({e:?}, 'w').write(''.join(f'{{a}}={{b}}\\0' for a, b in _t.environ.items()))\nopen({w:?}, 'w').write(_t.getcwd())\ndel _t"),
-        "tessh" => {
+        "bensh" | "tessh" => {
             use base64::Engine;
             let b = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s);
             format!("__tessh__.dump_env '{}' '{}'", b(&e), b(&w))
@@ -2077,9 +2076,10 @@ pub fn ansi_to_html(text: &str) -> String {
         c if (c as u32) < 0x20 => {}
         c => out.push(c),
     };
-    let mut out = String::from("<span style=\"white-space:pre-wrap\">");
+    let mut out = String::from("<div style=\"white-space:pre-wrap\">");
     let mut st = Style::default();
     let mut opened = false;
+    let mut line_empty = true;
     let mut chars = text.chars().peekable();
     // Text pending in the current style (spans are opened lazily, and never
     // across a line break, so a background stays on its line's text).
@@ -2177,7 +2177,11 @@ pub fn ansi_to_html(text: &str) -> String {
                 out.push_str("</span>");
                 opened = false;
             }
-            out.push_str("<br>");
+            if line_empty {
+                out.push_str("<br>");
+            }
+            out.push_str("</div><div style=\"white-space:pre-wrap\">");
+            line_empty = true;
             continue;
         }
         if !opened {
@@ -2187,12 +2191,16 @@ pub fn ansi_to_html(text: &str) -> String {
                 opened = true;
             }
         }
+        let before = out.len();
         esc(c, &mut out);
+        if out.len() > before {
+            line_empty = false;
+        }
     }
     if opened {
         out.push_str("</span>");
     }
-    out.push_str("</span>");
+    out.push_str("</div>");
     out
 }
 

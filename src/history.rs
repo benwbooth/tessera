@@ -126,8 +126,10 @@ pub fn all() -> Vec<Entry> {
     // (tessh's own file, from before it wrote here too: its lines, a
     // command's line breaks as <\n>.)
     let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| h.join(".local/share"));
-    if let Some(text) = read_lossy(&data.join("tessh/history")) {
-        lists.push(text.lines().filter(|l| !l.trim().is_empty()).map(|l| Entry { cmd: l.replace("<\\n>", "\n"), t: 0, cwd: String::new(), lang: "tessh".into() }).collect());
+    for (rel, lang) in [("bensh/history", "bensh"), ("tessh/history", "bensh")] {
+        if let Some(text) = read_lossy(&data.join(rel)) {
+            lists.push(text.lines().filter(|l| !l.trim().is_empty()).map(|l| Entry { cmd: l.replace("<\\n>", "\n"), t: 0, cwd: String::new(), lang: lang.into() }).collect());
+        }
     }
     if let Some(text) = read_lossy(&own_file()) {
         lists.push(text.lines().filter_map(|l| serde_json::from_str::<Entry>(l).ok()).collect());
@@ -251,7 +253,7 @@ fn when(now: u64, t: u64, cwd: &str) -> String {
 /// Whether a history entry's language is a shell's (any shell's line can be
 /// suggested in any shell's editor; ""/unknown counts as one).
 pub fn is_shell_lang(l: &str) -> bool {
-    matches!(l, "" | "bash" | "sh" | "zsh" | "fish" | "tessh" | "nu" | "nushell" | "powershell" | "pwsh" | "elvish" | "xonsh" | "dash" | "ksh" | "shell")
+    matches!(l, "" | "bash" | "sh" | "zsh" | "fish" | "bensh" | "tessh" | "nu" | "nushell" | "powershell" | "pwsh" | "elvish" | "xonsh" | "dash" | "ksh" | "shell")
 }
 
 /// {command: language} for the last `limit` entries written in something

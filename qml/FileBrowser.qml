@@ -263,7 +263,50 @@ Item {
     // it scrolls, refilled, never remade. Without a view (not in a card): all.
     readonly property bool windowed: viewTop > -1e8
     readonly property int totalLines: lined ? rows.length : view === "list" ? grid.rows : 0
-    readonly property int firstLine: windowed ? Math.max(0, Math.floor((viewTop - headerH - 4) / row) - 40) : 0
+    readonly property int firstLine: windowed ? Math.max(0, (view === "details" ? lineAtY((viewTop - headerH - 4) / row) : Math.floor((viewTop - headerH - 4) / row)) - 40) : 0
+    // (Details rows can span multiple lines when a symlink target wraps below.)
+    function linkWrapX(depth) {
+        const base = (nameCol && nameCol.x < width * 0.4 ? nameCol.x : 0) + depth * arrowW + arrowW + cw * 2
+        return Math.min(base, Math.max(0, width - cw * 16 - 8))
+    }
+    function linkWrapW(depth) {
+        return Math.max(cw * 8, width - linkWrapX(depth) - 8)
+    }
+    function linkWraps(e, depth) {
+        if (view !== "details" || !e.link || !e.target || !nameCol) return false
+        return 2 + plainName(e).length + 3 + e.target.length > nameCol.w - depth * 2
+    }
+    function linkExtraLines(e, depth) {
+        if (!linkWraps(e, depth)) return 0
+        const cpl = Math.max(8, Math.floor(linkWrapW(depth) / cw) - 1)
+        return Math.max(1, Math.ceil((2 + e.target.length) / cpl))
+    }
+    readonly property var rowLayout: {
+        if (view !== "details") return { y: [], h: [], total: rows.length }
+        const n = rows.length
+        const ys = new Array(n)
+        const hs = new Array(n)
+        let acc = 0
+        for (let i = 0; i < n; ++i) {
+            ys[i] = acc
+            const r = rows[i]
+            const h = 1 + linkExtraLines(r.e, r.depth)
+            hs[i] = h
+            acc += h
+        }
+        return { y: ys, h: hs, total: acc }
+    }
+    function lineAtY(targetRow) {
+        const ys = rowLayout.y
+        const n = ys.length
+        if (n === 0 || targetRow <= 0) return 0
+        let lo = 0, hi = n - 1
+        while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1
+            if (ys[mid] <= targetRow) lo = mid; else hi = mid - 1
+        }
+        return lo
+    }
     // (No more than it has lines: a small folder's pane in ls * made 160
     // a column all the same, thousands of items for nothing.)
     readonly property int slotLines: Math.max(1, windowed ? Math.min(160, totalLines) : totalLines)
@@ -319,11 +362,13 @@ Item {
     function statsOf(key, list) {
         let st = stats[key]
         if (st) return st
-        st = { name: 0, size: 0, user: 0, group: 0, nlink: 0, ino: 0, blocks: 0 }
+        st = { name: 0, linkName: 0, size: 0, user: 0, group: 0, nlink: 0, ino: 0, blocks: 0 }
         const ks = ["size", "user", "group", "nlink", "ino", "blocks"].filter(k => colOn(k))
         for (const e of list) {
             const nl = plainName(e).length
             if (nl > st.name) st.name = nl
+            const ll = e.link && e.target ? nl + 3 + e.target.length : nl
+            if (ll > st.linkName) st.linkName = ll
             for (const k of ks) { const v = cell(e, k).length; if (v > st[k]) st[k] = v }
         }
         stats[key] = st
@@ -339,8 +384,10 @@ Item {
         if (view !== "details") return []
         // Each column's natural width (in characters): its widest cell.
         const nat = { name: 8, size: 4, date: lsOpts.fullTime ? 19 : 24, mode: 11, nlink: 5, user: 5, group: 5, ino: 5, blocks: 6 }
+        let natLink = 8
         const add = (st, depth) => {
             nat.name = Math.max(nat.name, depth * 2 + 5 + st.name)
+            natLink = Math.max(natLink, depth * 2 + 5 + (st.linkName || st.name))
             for (const k of ["size", "user", "group", "nlink", "ino", "blocks"]) if (st[k] > nat[k]) nat[k] = st[k]
         }
         add(statsOf("", entries), 0)
@@ -350,12 +397,16 @@ Item {
         order = order.filter(k => colOn(k))
         const cols = order.map(k => ({ key: k, title: colTitle(k), right: ["size", "nlink", "ino", "blocks"].indexOf(k) >= 0,
                                        w: k === sizingCol ? sizingW : (colW[k] || Math.max(nat[k], colTitle(k).length + 2)) }))
-        // (Name not sized by hand: as wide as the widest, or what's left.)
+        // (Name not sized by hand: as wide as the widest, or what's left.
+        // If every symlink target also fits in what's left, give Name room for
+        // them inline; otherwise keep Name compact and wrap long targets below.)
         const ni = cols.findIndex(c => c.key === "name")
         if (ni >= 0 && !colW.name && sizingCol !== "name") {
             let rest = 0
             for (const c of cols) if (c.key !== "name") rest += c.w + 2
-            cols[ni].w = Math.max(16, Math.min(cols[ni].w, Math.floor((width - 8) / cw) - rest - 2))
+            const avail = Math.floor((width - 8) / cw) - rest - 2
+            const want = natLink <= avail ? natLink : cols[ni].w
+            cols[ni].w = Math.max(16, Math.min(want, avail))
         }
         let x = 0
         for (const c of cols) { c.x = x * cw; c.px = c.w * cw; x += c.w + 2 }
@@ -519,7 +570,7 @@ Item {
     readonly property real headerH: barH + (navigated ? row + 6 : 0)
     readonly property real bodyH: entries.length === 0 ? (view === "details" ? 2 * row : row)
                                 : view === "commas" ? commasText.implicitHeight
-                                : lined ? (rows.length + (view === "details" ? 1 : 0)) * row
+                                : lined ? (rowLayout.total + (view === "details" ? 1 : 0)) * row
                                 : view === "tiles" ? Math.ceil(entries.length / tileCols) * (tileW + 24)
                                 : grid.rows * row
     implicitHeight: collapseEmpty && listed && entries.length === 0 ? 0 : headerH + bodyH + 8
@@ -779,11 +830,14 @@ Item {
                 readonly property real indent: depth * fb.arrowW + (fb.view === "details" ? fb.arrowW : 0)
                 readonly property real nameX: fb.view === "details" && fb.nameCol ? fb.nameCol.x : 0
                 readonly property bool sel: has && fb.selected === e.path
+                readonly property bool wrapsLink: has && fb.linkWraps(e, depth)
+                readonly property int rowSpan: has && fb.view === "details" && line < fb.rowLayout.h.length ? fb.rowLayout.h[line] : 1
+                readonly property int rowY: has && fb.view === "details" && line < fb.rowLayout.y.length ? fb.rowLayout.y[line] : line
                 visible: has
                 x: fb.lined ? 0 : (fb.colX[col] || 0)
-                y: (line + (fb.view === "details" ? 1 : 0)) * fb.row
+                y: (fb.view === "details" ? rowY + 1 : line) * fb.row
                 width: fb.lined ? body.width : Math.max(0, (fb.grid.widths[col] || 0) - fb.cw)
-                height: fb.row
+                height: rowSpan * fb.row
                 radius: 3
                 color: sel ? Theme.mix(Theme.bg, Theme.accent, 0.3) : eh.hovered ? Theme.mix(Theme.bg, Theme.fg, 0.07) : "transparent"
                 HoverHandler { id: eh; enabled: ent.has; cursorShape: Qt.PointingHandCursor }
@@ -792,7 +846,7 @@ Item {
                     visible: ent.has && ent.e.dir && fb.view === "details"
                     x: ent.nameX + ent.indent - fb.arrowW
                     width: fb.arrowW
-                    height: parent.height
+                    height: fb.row
                     verticalAlignment: Text.AlignVCenter
                     topPadding: 0.001
                     text: fb.isOpen(ent.e.path) ? "▾" : "▸"
@@ -831,25 +885,44 @@ Item {
                     onTapped: { fb.entryTapAt = Date.now(); fb.selected = ent.e.path; fb.openEntry(ent.e) }
                 }
                 TapHandler { enabled: ent.has; acceptedButtons: Qt.RightButton; onTapped: (pt) => { fb.entryTapAt = Date.now(); fb.selected = ent.e.path; fb.menuEntry = ent.e; itemMenu.popup(ent, pt.position.x, pt.position.y) } }
-                ToolTip.visible: ent.has && eh.hovered && fb.view !== "details"
+                ToolTip.visible: ent.has && eh.hovered && (fb.view !== "details" || nameText.truncated)
                 ToolTip.delay: 900
                 ToolTip.text: ent.e.mode + "  " + ent.e.user + " " + ent.e.group + "  " + fb.sizeText(ent.e) + "\n" + fb.when(ent.e.mtime) + (ent.e.link ? "\n→ " + ent.e.target : "")
                 // the name: icon and name (the list; the table's first column)
                 Text {
+                    id: nameText
                     visible: ent.has
                     x: ent.nameX + ent.indent
                     width: fb.view === "details" && fb.nameCol ? Math.max(0, fb.nameCol.px - ent.indent + fb.arrowW) : implicitWidth
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 0.001
+                    height: fb.row
+                    verticalAlignment: Text.AlignVCenter
+                    topPadding: 0.001
                     textFormat: Text.StyledText
                     text: (fb.view !== "details" && (fb.lsOpts.inode || fb.lsOpts.blocks) ? "<font color='" + Theme.textDim + "'>" + fb.prefix(ent.e).replace(/ /g, "&nbsp;") + "</font>" : "") + fb.label(ent.e)
-                          + (ent.e.link && fb.view === "details" ? "<font color='" + Theme.textDim + "'> ⇒ " + fb.esc(ent.e.target) + "</font>" : "")
+                          + (ent.e.link && fb.view === "details" && !ent.wrapsLink ? "<font color='" + Theme.textDim + "'> ⇒ " + fb.esc(ent.e.target) + "</font>" : "")
                     color: fb.tint(ent.e)
                     elide: Text.ElideRight
                     font.family: fb.fontFamily
                     font.pointSize: fb.pointSize
                     font.bold: !!(ent.e.dir || ent.e.exec)
                     font.underline: eh.hovered
+                }
+                // A symlink target too long for the Name column: wrapped underneath across the row.
+                Text {
+                    visible: ent.wrapsLink
+                    x: fb.linkWrapX(ent.depth)
+                    y: fb.row
+                    width: fb.linkWrapW(ent.depth)
+                    height: Math.max(0, (ent.rowSpan - 1) * fb.row)
+                    topPadding: 0.001
+                    text: ent.wrapsLink ? "⇒ " + ent.e.target : ""
+                    color: Theme.textDim
+                    wrapMode: Text.WrapAnywhere
+                    lineHeight: fb.row
+                    lineHeightMode: Text.FixedHeight
+                    font.family: fb.fontFamily
+                    font.pointSize: fb.pointSize
+                    renderType: Text.NativeRendering
                 }
                 // the table's other columns
                 Repeater {
@@ -891,7 +964,7 @@ Item {
                 TapHandler { acceptedButtons: Qt.RightButton; onTapped: (pt) => { fb.entryTapAt = Date.now(); fb.selected = tile.e.path; fb.menuEntry = tile.e; itemMenu.popup(tile, pt.position.x, pt.position.y) } }
                 ToolTip.visible: th.hovered
                 ToolTip.delay: 900
-                ToolTip.text: tile.e.mode + "  " + tile.e.user + " " + tile.e.group + "  " + fb.sizeText(tile.e) + "\n" + fb.when(tile.e.mtime)
+                ToolTip.text: tile.e.mode + "  " + tile.e.user + " " + tile.e.group + "  " + fb.sizeText(tile.e) + "\n" + fb.when(tile.e.mtime) + (tile.e.link ? "\n→ " + tile.e.target : "")
                 // tiles: a thumbnail or a big icon, the name under it
                 Item {
                     visible: fb.view === "tiles"

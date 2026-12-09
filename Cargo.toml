@@ -12,8 +12,8 @@ path = "src/main.rs"
 # tesserad, the backend (shells, kernels, cells, Nix), is its own crate: no
 # Qt, so it builds static. `cargo build` here builds both.
 [workspace]
-members = [".", "tesserad", "tessh", "tessh/launcher", "tree-sitter-tessh", "nix-command-not-found"]
-default-members = [".", "tesserad", "tessh"]
+members = [".", "tesserad", "nix-command-not-found"]
+default-members = [".", "tesserad"]
 
 [dependencies]
 # (Language detection, Google's model, run in Rust by tract: src/detect.rs.)
@@ -58,7 +58,7 @@ tree-sitter-python = "0.25.0"
 tree-sitter-ruby = "0.23.1"
 tree-sitter-rust = "0.24.2"
 tree-sitter-sequel = "0.3.13"
-tree-sitter-tessh = { path = "tree-sitter-tessh" }
+tree-sitter-bensh = { path = "../bensh/tree-sitter-bensh" }
 tree-sitter-toml-ng = "0.7.0"
 tree-sitter-typescript = "0.23.2"
 tree-sitter-yaml = "0.7.2"
@@ -72,7 +72,7 @@ htmd = "0.6"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 # The nix-index command-not-found picker, built in (`tessera
-# command-not-found`, for its zsh and bash panes; tessh's is built in too).
+# command-not-found`, for its zsh and bash panes; bensh's is built in too).
 nix-command-not-found = { path = "nix-command-not-found" }
 # The desktop in process (no notify-send, busctl, systemctl, dbus-send, gio,
 # trash-put, xdg-mime, tar): D-Bus, the freedesktop trash, shared-mime-info,

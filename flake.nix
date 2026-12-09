@@ -550,8 +550,8 @@
             pname = "tessera";
             version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
             inherit src cargoDeps;
-            nativeBuildInputs = [ pkgs.pkg-config pkgs.zig_0_15 pkgs.qt6.wrapQtAppsHook pkgs.qt6.qtbase tesshPython pkgs.makeWrapper pkgs.rsync pkgs.mold pkgs.flock ];
-            buildInputs = qtFor pkgs ++ [ qtEnv pkgs.libGL tesshPython ];
+            nativeBuildInputs = [ pkgs.pkg-config pkgs.zig_0_15 pkgs.qt6.wrapQtAppsHook pkgs.qt6.qtbase pkgs.makeWrapper pkgs.rsync pkgs.mold pkgs.flock ];
+            buildInputs = qtFor pkgs ++ [ qtEnv pkgs.libGL ];
             dontUseZigBuild = true;
             dontUseZigInstall = true;
             dontUseZigCheck = true;
@@ -559,7 +559,6 @@
             env = ghosttyEnv // {
               # cxx-qt wants every Qt module under one prefix.
               QMAKE = "${qtEnv}/bin/qmake";
-              PYO3_PYTHON = "${tesshPython}/bin/python3";
             };
             preBuild = ''
               # (Qt's setup hook sets QMAKE to qtbase's alone.)
@@ -577,25 +576,23 @@
               cargo = ''
                 CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=false \
                 CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false CARGO_PROFILE_DEV_OVERFLOW_CHECKS=false \
-                  cargo build --profile dev --bin tessera --bin tesserad --bin tessh --offline --locked -j "$NIX_BUILD_CORES"
+                  cargo build --profile dev --bin tessera --bin tesserad --offline --locked -j "$NIX_BUILD_CORES"
               '';
             } + ''
               runHook postBuild
             '';
             installPhase = ''
               runHook preInstall
-              for b in tessera tesserad tessh; do
+              for b in tessera tesserad; do
                 install -Dm755 target/debug/$b $out/bin/$b
               done
               runHook postInstall
             '';
-            # (tessh, built with it: a plain program, not a Qt one.)
             dontWrapQtApps = true;
             # (The picker's nix-locate and nix, inherited by its shells.)
             qtWrapperArgs = [ "--suffix" "PATH" ":" nixCnfTools ];
             postFixup = ''
               wrapQtApp $out/bin/tessera
-              ${tesshWrap "$out/bin/tessh"}
             '';
             postInstall = ''
               # The static tesserad, for SSH hosts without one (remote.rs).
@@ -614,11 +611,10 @@
             };
           };
         in
-        { default = tessera; inherit tessera tessh; nix-command-not-found = nixCommandNotFound; nix-command-not-found-static = nixCommandNotFound; tesserad-static = tesseradStatic; } // standalone);
+        { default = tessera; inherit tessera; nix-command-not-found = nixCommandNotFound; nix-command-not-found-static = nixCommandNotFound; tesserad-static = tesseradStatic; });
 
       apps = forAll (pkgs: {
         default = { type = "app"; program = "${self.packages.${pkgs.system}.default}/bin/tessera"; };
-        tessh = { type = "app"; program = "${self.packages.${pkgs.system}.tessh}/bin/tessh"; };
         nix-command-not-found = { type = "app"; program = "${self.packages.${pkgs.system}.nix-command-not-found}/bin/nix-command-not-found"; };
       });
 

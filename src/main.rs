@@ -80,7 +80,7 @@ fn main() {
     // documentation site (scripts/tessh-docs-site.sh): no window.
     if args.get(1).map(String::as_str) == Some("--guide-html") {
         let (Some(lang), Some(out)) = (args.get(2), args.get(3)) else {
-            eprintln!("usage: tessera --guide-html tessh|tessh-advanced OUT.html");
+            eprintln!("usage: tessera --guide-html bensh|bensh-advanced OUT.html");
             std::process::exit(2);
         };
         match guides::page_html(lang, false).and_then(|body| std::fs::write(out, body).map_err(|e| e.to_string())) {

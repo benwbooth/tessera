@@ -13,7 +13,7 @@ Rectangle {
     property var backend: null    // the Controller
     property var ansi: []
     property string fontFamily: "monospace"
-    property string lang: "tessh"
+    property string lang: "bensh"
     // (A language with more than one guide: the one chosen, "" for its first.)
     property string guideId: ""
     readonly property string key: guideId !== "" ? guideId : lang
@@ -30,7 +30,7 @@ Rectangle {
             web.loadHtml(shell("<nav><div class='title'>Search</div><a class='part' href='tessera-guide:back'>\u2190 Back to " + page.title.replace(/</g, "&lt;") + "</a></nav>" + html), "about:blank")
         })
     }
-    property string fallbackTitle: lang === "tessh" ? "tessh guide" : lang + " guide"
+    property string fallbackTitle: lang === "bensh" || lang === "tessh" ? "bensh guide" : lang + " guide"
     readonly property string title: {
         const c = choices.find(x => x[0] === key) || (guideId === "" && choices.length ? choices[0] : null)
         return c ? c[1] : fallbackTitle
@@ -74,7 +74,7 @@ Rectangle {
             // (What's off screen isn't laid out: a long guide's tab or a find
             // relays out only what shows, not the whole page.)
             + "main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}"
-            + "pre.tessh{border-left:3px solid " + c(Theme.accent) + "}"
+            + "pre.bensh,pre.tessh{border-left:3px solid " + c(Theme.accent) + "}"
             // (The contents list's edge: drag to make it wider or narrower.)
             + "#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2}"
             + "#navsplit:hover,#navsplit.on{background:" + c(Theme.accent) + ";opacity:.5}"
@@ -83,7 +83,7 @@ Rectangle {
             + ".ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:" + c(Theme.textDim) + "}"
             + ".ex-tabs>label:hover{color:" + c(Theme.text) + "}"
             + ".ex-tabs>input:checked+label{background:" + c(Theme.field) + ";color:" + c(Theme.fg) + ";font-weight:bold}"
-            + ".ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-tessh:checked~.ex-tessh{display:block}"
+            + ".ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block}"
             + ".ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0}"
             + "pre.output{background:transparent;border:1px dashed " + c(Theme.divider) + ";color:" + c(Theme.textDim) + ";margin-top:-6px}"
             + "pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px}"
@@ -107,7 +107,7 @@ Rectangle {
     // (While it's fetched: what it's doing, asked every 300 ms; a quick read.)
     property string progress: ""
     Timer {
-        interval: 300; repeat: true; running: page.busy && page.lang !== "tessh"
+        interval: 300; repeat: true; running: page.busy && page.lang !== "bensh" && page.lang !== "tessh"
         onTriggered: {
             const p = page.backend ? page.backend.guideProgress(page.key) : ""
             if (p === page.progress) return
@@ -185,7 +185,7 @@ Rectangle {
         loadingKey = key
         busy = true
         error = ""
-        if (lang !== "tessh")
+        if (lang !== "bensh" && lang !== "tessh")
             web.loadHtml(shell("<div class='msg'>Fetching <b>" + page.title
                 + "</b> from its official site and converting it to Markdown…<br><br><span id='prog'></span><br><br>It's kept for next time (and offline).</div>"), "about:blank")
         // (Written to a file and loaded from it: loadHtml shows at most 2 MB.)
@@ -220,7 +220,7 @@ Rectangle {
                 Text { topPadding: 0.001; text: page.title; color: Theme.fg; font.pixelSize: 14; font.bold: true; renderType: Text.NativeRendering; elide: Text.ElideRight; Layout.maximumWidth: page.width * 0.4 }
                 Text {
                     topPadding: 0.001
-                    text: page.key === "tessh-advanced" ? "The ABS Guide's examples, bash beside tessh; help advanced in tessh lists it" : page.lang === "tessh" ? "help TOPIC in tessh shows one part" : page.busy ? (page.progress || "Fetching…") : "From the language's own documentation; source and license at the top"
+                    text: (page.key === "bensh-advanced" || page.key === "tessh-advanced") ? "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it" : (page.lang === "bensh" || page.lang === "tessh") ? "help TOPIC in bensh shows one part" : page.busy ? (page.progress || "Fetching…") : "From the language's own documentation; source and license at the top"
                     color: Theme.textDim; font.pixelSize: 12; renderType: Text.NativeRendering; visible: page.width >= 900
                 }
                 Item { Layout.fillWidth: true }
@@ -238,7 +238,7 @@ Rectangle {
                     }
                 }
                 Chip {
-                    visible: page.lang !== "tessh"
+                    visible: page.lang !== "bensh" && page.lang !== "tessh"
                     base: Theme.panel
                     label: page.error !== "" ? "Retry" : "↻ Refresh"
                     tip: "Fetch the guide again from its site (it's kept, so it isn't fetched every time)"

@@ -195,7 +195,7 @@ ApplicationWindow {
             controller: controller
             onEditorKeysPicked: (k) => win.setSetting("editor_keys", k)
             markdownStyle: win.settings.markdown_style || "rich"
-            notebookKernel: win.settings.notebook_kernel !== undefined ? win.settings.notebook_kernel : "tessh"
+            notebookKernel: win.settings.notebook_kernel !== undefined ? win.settings.notebook_kernel : "bensh"
             onMarkdownStylePicked: (m) => win.setSetting("markdown_style", m)
             dimInactive: win.settings.dim_inactive
             dimAmount: win.settings.dim_amount
@@ -289,11 +289,11 @@ ApplicationWindow {
             Loader {
                 id: pageLoader
                 anchors.fill: parent
-                active: tabItem.page === "tessh-guide" || tabItem.page.startsWith("guide:")
+                active: tabItem.page === "bensh-guide" || tabItem.page === "tessh-guide" || tabItem.page.startsWith("guide:")
                 sourceComponent: GuidePage {
                     backend: controller
                     // ("guide:LANG", or "guide:LANG/GUIDE" for one of a language's guides.)
-                    lang: tabItem.page.startsWith("guide:") ? tabItem.page.slice(6).split("/")[0] : "tessh"
+                    lang: tabItem.page.startsWith("guide:") ? tabItem.page.slice(6).split("/")[0] : "bensh"
                     guideId: tabItem.page.startsWith("guide:") ? (tabItem.page.slice(6).split("/")[1] || "") : ""
                     fallbackTitle: win.guides[lang] || (lang + " guide")
                     onChose: (id, title) => { tabItem.page = "guide:" + lang + "/" + id; tabItem.customTitle = title }
@@ -317,11 +317,11 @@ ApplicationWindow {
     // A language's guide, a tab of its own (the one there is, if it's open).
     // `query`: find it in the guide once it's there (Shift+F1, the chip).
     function openGuide(lang, query) {
-        lang = lang || "tessh"
+        lang = lang || "bensh"
         // ("LANG/GUIDE": one of the language's guides.)
         const own = lang.indexOf("/") > 0 ? JSON.parse(controller.guideChoices(lang.split("/")[0]) || "[]").find(c => c[0] === lang.split("/")[1]) : null
         const page = "guide:" + lang
-        for (let i = 0; i < tabs.length; ++i) if (tabs[i].page === page || tabs[i].page.startsWith(page + "/") || (lang === "tessh" && tabs[i].page === "tessh-guide")) {
+        for (let i = 0; i < tabs.length; ++i) if (tabs[i].page === page || tabs[i].page.startsWith(page + "/") || ((lang === "bensh" || lang === "tessh") && (tabs[i].page === "bensh-guide" || tabs[i].page === "tessh-guide"))) {
             currentTab = i
             if (query && tabs[i].pageItem) tabs[i].pageItem.find(query)
             return
@@ -1325,6 +1325,15 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Shift+D"; autoRepeat: false; onActivated: splitPane(activePane, Qt.Horizontal) }
     Shortcut { sequence: "Ctrl+Shift+E"; autoRepeat: false; onActivated: splitPane(activePane, Qt.Vertical) }
+    // (The notebook's kernel picker: the toolbar's kernel combo, opened. Only
+    // while the notebook shows, so the prompt bar's Ctrl+Alt+P (ComposeBox)
+    // never competes with it.)
+    Shortcut {
+        sequence: "Ctrl+Alt+P"
+        context: Qt.WindowShortcut
+        enabled: activePane !== null && activePane.viewMode === "notebook" && activePane.notebookView !== null && activePane.notebookView.visible
+        onActivated: activePane.notebookView.openKernelPicker()
+    }
     // (In a text field with the keys, the input box or a notebook cell's
     // editor, they're its copy and paste; else the terminal's.)
     function focusedField() {

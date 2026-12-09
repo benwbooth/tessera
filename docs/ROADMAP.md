@@ -42,14 +42,14 @@ A multi-line editor under the terminal while the shell waits at its prompt
   hub, everything is direct. Decided on the request's thread (`ai::route`).
 - Ghost-text completion (Tab accepts) from a small local chat model — on
   this machine `qwen3.5:4b` in Ollama (~150–450 ms warm, 4 GB beside
-  Hearth's assistant model). Under tessh every request starts with
-  `tessh/doc/ai.md` (a ~1.2k-token condensed guide for models; the full guide
+  Hearth's assistant model). Under bensh every request starts with
+  `bensh/doc/ai.md` (a ~1.2k-token condensed guide for models; the full guide
   is ~23k tokens and made suggestions 3x slower for little more), except
-  suggestions for plain command lines (`ai::looks_tessh`), which stay at
-  ~200 ms; `ai::tessh_suggestion` cuts the bash a model adds anyway
+  suggestions for plain command lines (`ai::looks_bensh`), which stay at
+  ~200 ms; `ai::bensh_suggestion` cuts the bash a model adds anyway
   (`do … done`).
   A base coder model (`…-base`, starcoder, codestral: `ai::complete`, a raw
-  /completions prompt) is supported and quicker, but compared on real tessh
+  /completions prompt) is supported and quicker, but compared on real bensh
   lines (2026-11-26) it couldn't finish a half-typed word (`nixos-reb`,
   `| he`, `str.up`) and didn't know commands, so it isn't the default; with
   one, checks and # endings use the assistant's model. Larger models for chat.

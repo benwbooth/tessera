@@ -38,6 +38,7 @@ FocusScope {
     signal commandRequested(string command)   // run in the pane's shell, as if typed
     signal insertRequested(string text)       // into the pane's editor
     signal viewRequested(string path)         // a file, shown over the pane
+    signal focusInputRequested()              // focus the pane's input box
 
     // The notebook's kernels, in its host's tesserad ("host//nb-..." for
     // another host's). A pane's notebook keeps its key with it, so its
@@ -101,7 +102,7 @@ FocusScope {
     // notebook_kernel): a kernel's name ("tessh", "python3",
     // "tessera-sh-zsh"), a language ("python", "fish") or "tessera-shell",
     // the pane's own shell. One it can't find: the pane's shell.
-    property string defaultKernel: "tessh"
+    property string defaultKernel: "bensh"
     // (Picked in this notebook's list: kept, whatever the default.)
     property bool kernelPicked: false
     function defaultKernelName() {
@@ -181,7 +182,7 @@ FocusScope {
             }
             if (done) done()
         }
-        if (!controller) { apply(""); return }
+        if (!controller) { if (done) done(); return }   // (no controller yet: don't clear what's there)
         Async.call(controller, k => controller.jupyterKernels(k, h), apply)
     }
     function pickKernel(spec) {
@@ -416,7 +417,15 @@ FocusScope {
     // ---- the cells ----------------------------------------------------------------
     // tid: the terminal's cell (a command the shell ran), its output read from
     // the terminal; otherwise the outputs are Jupyter's (JSON).
-    ListModel { id: cells; onDataChanged: Qt.callLater(nb.updateJobsRunning); onCountChanged: Qt.callLater(nb.updateJobsRunning) }
+    ListModel {
+        id: cells
+        onDataChanged: Qt.callLater(nb.updateJobsRunning)
+        onCountChanged: {
+            Qt.callLater(nb.updateJobsRunning)
+            if (count === 0 && nb.visible && !nb.jobsView && nb.activeFocus) Qt.callLater(nb.focusInputRequested)
+        }
+    }
+    readonly property int cellCount: cells.count
     property int current: 0
     property int nextId: 1
     property var kinds: ({})            // cid -> chosen view (the dropdown)
@@ -441,7 +450,7 @@ FocusScope {
     property var seenH: ({})
     // The guide for the cells' language, in a tab of its own (Main's openGuide).
     readonly property string guideLang: Window.window && Window.window.guideFor
-        ? ((kernelName === "tessh" || kernelName.endsWith("-tessh")) ? "tessh" : Window.window.guideFor(String(runsIn).toLowerCase(), "")) : ""
+        ? ((kernelName === "bensh" || kernelName === "tessh" || kernelName.endsWith("-bensh") || kernelName.endsWith("-tessh")) ? "bensh" : Window.window.guideFor(String(runsIn).toLowerCase(), "")) : ""
     function openGuide() { if (guideLang !== "") Window.window.openGuide(guideLang) }
     // ---- a card's command, colored as the editor colors it -------------------
     readonly property var synColors: ({
@@ -523,7 +532,8 @@ FocusScope {
         picked = ({})
         current = Math.max(0, Math.min(idxs[idxs.length - 1], cells.count - 1))
         touch()
-        Qt.callLater(focusCell, current, false)
+        if (cells.count > 0) Qt.callLater(focusCell, current, false)
+        else Qt.callLater(focusInputRequested)
     }
     property var undoCells: []
     function undoDelete() {
@@ -657,11 +667,7 @@ FocusScope {
     property bool wasAtEnd: true        // (shown again: back to the end, if it was there)
     // (At once, before the frame is drawn, so a tab switched to shows its
     // end straight away; and again once it's laid out.)
-    onVisibleChanged: {
-        if (visible) { if (wasAtEnd) { sticking = true; pin(); Qt.callLater(pin) } listKernels() }
-        markNotebook(visible)
-    }
-    onShellPidChanged: if (visible) markNotebook(true)
+    onVisibleChanged: if (visible) { if (wasAtEnd) { sticking = true; pin(); Qt.callLater(pin) } listKernels() }
     property bool pinning: false
     function follow() { sticking = true; Qt.callLater(pin) }
     function pin() {
@@ -776,14 +782,14 @@ FocusScope {
     function bgLang(c) {
         if (!c) return ""
         const L = c.lang !== "" ? c.lang : shellKernel ? "shell" : language
-        if (L === "tessh") return "tessh"
+        if (L === "bensh" || L === "tessh") return "bensh"
         if (L === "shell" || ["bash", "zsh", "sh", "fish"].indexOf(L) >= 0) return view || L !== "shell" ? "shell" : ""
         return ""
     }
     function isBgLine(src) { const t = src.trim(); return t.indexOf("\n") < 0 && /[^&]&$/.test(t) }
     function runJob(i, command, lang, retried) {
         const cid = cells.get(i).cid
-        cells.setProperty(i, "ranIn", (lang === "tessh" ? "tessh" : (shellName || "shell")) + " \u00b7 bg")
+        cells.setProperty(i, "ranIn", ((lang === "bensh" || lang === "tessh") ? "bensh" : (shellName || "shell")) + " \u00b7 bg")
         Async.call(controller, k => controller.jobCall(k, sshHost, "job.start", JSON.stringify({ command: command, lang: lang, cwd: shellDir, pid: shellPid, owner: key, cell: cid })), json => {
             const j = indexOf(cid)
             if (j < 0) return
@@ -1586,7 +1592,7 @@ FocusScope {
     // (Its output so far, after what the card had before it.)
     // A folder card (ls, cd shown as the folder): what its program prints
     // isn't shown, so only its end is kept, and none of it read while it runs.
-    function isFolderCard(c) { return !!c && (c.lang === "" || c.lang === "tessh") && builtinKind(c.source) === "files" }
+    function isFolderCard(c) { return !!c && (c.lang === "" || c.lang === "bensh" || c.lang === "tessh") && builtinKind(c.source) === "files" }
     function ttyText(t, ended) {
         const r = ttyRun
         const i = indexOf(r.cid)
@@ -1676,13 +1682,6 @@ FocusScope {
         updateOwnRun()
         touch()
         controller.jupyterInput(r.key, String(t.status))
-    }
-    // (This pane's shell is a notebook's while the notebook shows: a marker
-    // file by its pid, which the command-not-found picker checks, so it
-    // never draws a menu into a cell. Nothing is added to the commands.)
-    function markNotebook(on) {
-        if (!controller || shellPid <= 0) return
-        Async.call(controller, k => controller.notebookCell(k, shellPid, on), r => {})
     }
     function shellRun(cid, code) {
         if (!view) return
@@ -2104,7 +2103,7 @@ FocusScope {
     }
     // A tessh cell whose code is an ls (or cd) alone, its view not changed by hand.
     function tesshFiles(cid, lang, source) {
-        const tessh = lang !== "" ? lang === "tessh" : (kernelName === "tessh" || kernelName.endsWith("-tessh") || language === "tessh")
+        const tessh = lang !== "" ? (lang === "bensh" || lang === "tessh") : (kernelName === "bensh" || kernelName === "tessh" || kernelName.endsWith("-bensh") || kernelName.endsWith("-tessh") || language === "bensh" || language === "tessh")
         return tessh && (!kinds[cid] || kinds[cid] === "auto") && builtinKind(source) === "files"
     }
     function shownKind(cid, tkind, command) {
@@ -2486,7 +2485,7 @@ FocusScope {
     // ---- Jupytext: the notebook as a script (percent format) or Markdown ----
     // (Each language's file extension and line comment, as Jupytext has them.)
     readonly property var jupytextLangs: ({
-        python: ["py", "#"], tessh: ["tsh", "#"], bash: ["sh", "#"], zsh: ["zsh", "#"], fish: ["fish", "#"], sh: ["sh", "#"],
+        python: ["py", "#"], bensh: ["tsh", "#"], tessh: ["tsh", "#"], bash: ["sh", "#"], zsh: ["zsh", "#"], fish: ["fish", "#"], sh: ["sh", "#"],
         powershell: ["ps1", "#"], xonsh: ["xsh", "#"], nu: ["nu", "#"], r: ["R", "#"], ruby: ["rb", "#"], perl: ["pl", "#"],
         julia: ["jl", "#"], tcl: ["tcl", "#"], elixir: ["exs", "#"], crystal: ["cr", "#"], nim: ["nim", "#"], nix: ["nix", "#"],
         javascript: ["js", "//"], typescript: ["ts", "//"], rust: ["rs", "//"], go: ["go", "//"], c: ["c", "//"], cpp: ["cpp", "//"],
@@ -2572,7 +2571,7 @@ FocusScope {
         if (path !== "" && path === written) { written = ""; return }
         load()
     }
-    Component.onCompleted: if (controller) { load(); refreshJobs(); listKernels(); if (visible) markNotebook(true) }
+    Component.onCompleted: if (controller) { load(); refreshJobs(); listKernels() }
     onControllerChanged: if (controller) { if (!loaded) load(); listKernels() }
     // (A pane's notebook's kernels stay, in tesserad, as long as its session:
     // the window closing doesn't end them. A file's go with it.)
@@ -2763,19 +2762,19 @@ FocusScope {
     readonly property real outputPointSize: view && view.fontPointSize > 0 ? view.fontPointSize : 10
     function tight(html) { return "<div style=\"line-height:" + (outputRow > 0 ? Math.round(outputRow) + "px" : "100%") + "\">" + html + "</div>" }
     function tightText(t) { return tight("<span style=\"white-space:pre-wrap\">" + t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</span>") }
-    function palette(html) { return html.replace(/var\(--vt-palette-(\d+)\)/g, (m, n) => paletteColor(parseInt(n))) }
+    function palette(html) { return html.replace(/var\(--vt-dim\)/g, Theme.textDim).replace(/var\(--vt-palette-(\d+)\)/g, (m, n) => paletteColor(parseInt(n))) }
     function colored(text) { return controller ? tight(palette(controller.ansiHtml(text))) : "" }
     // A long output's last lines only: all of it as rich text took a layout
     // of every line (gigabytes for an ls -R of a big tree). The rest is
     // still the card's: Copy and Save have it.
-    readonly property int outTailLines: 2000
+    readonly property int outTailLines: 500
     function tailColored(text) {
         let at = text.length, n = 0
         while (n < outTailLines && at > 0) { at = text.lastIndexOf("\n", at - 1); if (at < 0) break; n++ }
         if (at <= 0) return colored(text)
         let earlier = 0
         for (let k = text.indexOf("\n"); k >= 0 && k < at; k = text.indexOf("\n", k + 1)) earlier++
-        return "<span style='color:" + Theme.textDim + "'>\u22ef " + (earlier + 1).toLocaleString() + " earlier lines not shown (Copy has them all)</span><br>"
+        return "<div style='color:" + Theme.textDim + "'>\u22ef " + (earlier + 1).toLocaleString() + " earlier lines not shown (Copy has them all)</div>"
              + colored(text.substring(at + 1))
     }
     function seconds(ms) { ms = Math.max(0, ms); return ms < 1000 ? ms + " ms" : ms < 60000 ? (ms / 1000).toFixed(1) + " s" : Math.floor(ms / 60000) + " m " + Math.round((ms % 60000) / 1000) + " s" }
@@ -2909,7 +2908,7 @@ FocusScope {
                 Layout.preferredWidth: implicitWidth
                 model: nb.kernels.length ? nb.kernels.map(k => k.display) : ["No kernels found"]
                 currentIndex: Math.max(0, nb.kernels.findIndex(k => k.name === nb.kernelName))
-                onActivated: (i) => { if (nb.kernels[i]) nb.changeKernel(nb.kernels[i].name) }
+                onActivated: (i) => { if (nb.kernels[i]) nb.changeKernel(nb.kernels[i].name); Qt.callLater(nb.focusInputRequested) }
                 onPressedChanged: if (pressed) nb.listKernels()
                 ToolTip.visible: hovered && !popup.visible
                 ToolTip.delay: 500
@@ -2918,7 +2917,7 @@ FocusScope {
             Tool {
                 visible: nb.guideLang !== ""
                 label: nb.narrow ? "?" : "Guide"
-                tip: nb.guideLang === "tessh" ? "The tessh guide, in a tab: every feature, with examples (F1)"
+                tip: (nb.guideLang === "bensh" || nb.guideLang === "tessh") ? "The bensh guide, in a tab: every feature, with examples (F1)"
                     : "The " + ((Window.window && Window.window.guides ? Window.window.guides[nb.guideLang] : "") || nb.guideLang) + ", in a tab: the language's own documentation (F1)"
                 onClicked: nb.openGuide()
             }
@@ -2981,7 +2980,25 @@ FocusScope {
     }
 
     // ---- the cards -----------------------------------------------------------------------
-    Rectangle { anchors.fill: parent; color: Theme.bg; z: -1 }
+    Rectangle {
+        id: nbBg
+        anchors.fill: parent
+        color: Theme.bg
+        z: -1
+        TapHandler {
+            onTapped: (eventPoint) => {
+                const p = list.mapFromItem(nbBg, eventPoint.position.x, eventPoint.position.y)
+                if (p.y < 0 || p.y > list.height) return
+                const cp = list.contentItem.mapFromItem(nbBg, eventPoint.position.x, eventPoint.position.y)
+                if (list.itemAt(cp.x, cp.y) !== null) return
+                if (emptyActions.visible && emptyActions.contains(emptyActions.mapFromItem(nbBg, eventPoint.position.x, eventPoint.position.y))) return
+                if (list.footerItem && list.footerItem.visible && list.footerItem.contains(list.footerItem.mapFromItem(nbBg, eventPoint.position.x, eventPoint.position.y))) return
+                if (listBar.visible && listBar.contains(listBar.mapFromItem(nbBg, eventPoint.position.x, eventPoint.position.y))) return
+                nb.clearPicks()
+                nb.focusInputRequested()
+            }
+        }
+    }
     property bool dPending: false
     Timer { id: dTimer; interval: 700; onTriggered: nb.dPending = false }
     // (Over the list, clipped to it: where the live terminal goes; it follows
@@ -3031,7 +3048,7 @@ FocusScope {
             }
             Text {
                 visible: nb.hostJobs.length === 0
-                text: "None. End a shell or tessh line with & (or \u22ef \u2192 Run in the background), or move a running card there (Ctrl+Alt+Z)."
+                text: "None. End a shell or bensh line with & (or \u22ef \u2192 Run in the background), or move a running card there (Ctrl+Alt+Z)."
                 color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; topPadding: 0.001
             }
             Repeater {
@@ -3148,7 +3165,8 @@ FocusScope {
         moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 120; easing.type: Easing.OutQuad } }
         clip: true
         focus: true
-        cacheBuffer: 1500
+        onActiveFocusChanged: if (activeFocus && cells.count === 0 && nb.visible && !nb.jobsView) Qt.callLater(nb.focusInputRequested)
+        cacheBuffer: 400
         interactive: false   // (a drag selects text; the wheel, touchpad and bar scroll)
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { id: listBar; visible: nb.expandedId === ""; onPressedChanged: if (pressed) nb.sticking = false }
@@ -3784,10 +3802,11 @@ FocusScope {
                 Loader {
                     id: loader
                     anchors.fill: parent
-                    // (Re-read while the command runs.)
+                    // (Re-read while the command runs, only when its output size changes.)
                     // (and once more when it's done)
                     // (and when the terminal's kept cells come back after a restart)
-                    property var tick: [cell.running ? nb.tick : cell.ended, nb.termRev]
+                    property int liveSize: cell.running && cell.tid > 0 && nb.view ? (nb.tick, parseInt(nb.view.cellOutput(cell.tid, "size")) || 0) : -1
+                    property var tick: [cell.running ? liveSize : cell.ended, nb.termRev]
                     property int tid: cell.tid
                     property var outs: cell.outs
                     property string cwd: cell.cwd
@@ -3886,6 +3905,7 @@ FocusScope {
         // (A new notebook: where its first cell goes, at the bottom, by the
         // input editor, as the cards fill up from there.)
         Row {
+            id: emptyActions
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 10
@@ -4028,7 +4048,7 @@ FocusScope {
             // A new line, indented like this one (more after a ":"; in tessh,
             // after a block's head, and an else goes back to its if).
             function newline() {
-                if (lang === "tessh") {
+                if (lang === "bensh" || lang === "tessh") {
                     const s0 = edit.text.lastIndexOf("\n", edit.cursorPosition - 1) + 1
                     const m = /^( +)(else|elif|except\*?|finally)\b/.exec(edit.text.slice(s0, edit.cursorPosition))
                     if (m) {
@@ -4040,7 +4060,7 @@ FocusScope {
                 const line = before.slice(before.lastIndexOf("\n") + 1)
                 let ind = indentOf(line)
                 if (lang === "python" && /:\s*$/.test(line)) ind += "    "
-                if (lang === "tessh" && nb.tesshOpens(line)) ind += "  "
+                if ((lang === "bensh" || lang === "tessh") && nb.tesshOpens(line)) ind += "  "
                 edit.remove(edit.selectionStart, edit.selectionEnd)
                 edit.insert(edit.cursorPosition, "\n" + ind)
             }
@@ -4965,7 +4985,7 @@ FocusScope {
                 width: pf.width - 12
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.RichText
-                text: { pf.src.tick; return nb.view ? nb.tightText(nb.view.cellOutput(pf.src.tid, "text")) : "" }
+                text: { pf.src.tick; return nb.view ? nb.tightText(nb.view.cellOutput(pf.src.tid, "text_tail")) : "" }
             }
         }
     }
@@ -4990,7 +5010,7 @@ FocusScope {
                 text: {
                     df.src.tick
                     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/ /g, "&nbsp;")
-                    return (nb.view ? nb.view.cellOutput(df.src.tid, "text") : "").split("\n").map(l =>
+                    return (nb.view ? nb.view.cellOutput(df.src.tid, "text_tail") : "").split("\n").map(l =>
                         l.startsWith("+") && !l.startsWith("+++") ? "<font color='" + nb.ansi(2, "#98c379") + "'>" + esc(l) + "</font>"
                         : l.startsWith("-") && !l.startsWith("---") ? "<font color='" + nb.ansi(1, "#e06c75") + "'>" + esc(l) + "</font>"
                         : l.startsWith("@@") ? "<font color='" + nb.ansi(6, "#56b6c2") + "'>" + esc(l) + "</font>" : esc(l)).join("<br>")
@@ -5313,7 +5333,7 @@ FocusScope {
                                 : d["text/latex"] !== undefined ? d["text/latex"]
                                 : d["application/vnd.jupyter.widget-view+json"] !== undefined ? "(an interactive widget: not shown here)"
                                 : "(" + Object.keys(d).join(", ") + ")"
-                        return nb.colored(t)
+                        return nb.tailColored(t)
                     }
                 }
             }

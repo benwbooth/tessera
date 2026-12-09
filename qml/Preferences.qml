@@ -692,10 +692,10 @@ Window {
                                 Item { Layout.fillWidth: true }
                             }
                             ToggleRow {
-                                label: "Type-check tessh as you type"
-                                hint: "Problems with the types in tessh code (an int where a str is wanted, a misspelt method) marked as you type, by ty, the type checker that comes with tessh. Only code with type hints is checked closely, so plain commands are left alone. Also in tessh's own editor."
-                                checked: prefs.settings.tessh_type_check === true
-                                onToggled: (on) => prefs.setG("tessh_type_check", on)
+                                label: "Type-check bensh as you type"
+                                hint: "Problems with the types in bensh code (an int where a str is wanted, a misspelt method) marked as you type, by ty, the type checker that comes with bensh. Only code with type hints is checked closely, so plain commands are left alone. Also in bensh's own editor."
+                                checked: prefs.settings.bensh_type_check === true || prefs.settings.tessh_type_check === true
+                                onToggled: (on) => prefs.setG("bensh_type_check", on)
                             }
                             ToggleRow {
                                 label: "Indent guides"
@@ -721,11 +721,11 @@ Window {
                             }
                             Row2 {
                                 label: "Notebook kernel"
-                                hint: "What a notebook runs commands and cells in until you pick another in its own list. tessh by default; any Jupyter kernel or shell, or the pane's own shell. (Or notebook_kernel in settings.json: a kernel's name or a language.)"
+                                hint: "What a notebook runs commands and cells in until you pick another in its own list. bensh by default; any Jupyter kernel or shell, or the pane's own shell. (Or notebook_kernel in settings.json: a kernel's name or a language.)"
                                 ChoiceBox {
                                     id: defaultKernelBox
                                     implicitWidth: 230
-                                    value: prefs.settings.notebook_kernel !== undefined ? prefs.settings.notebook_kernel : "tessh"
+                                    value: prefs.settings.notebook_kernel !== undefined ? prefs.settings.notebook_kernel : "bensh"
                                     // (The kernels, asked in the background when the page is made.)
                                     property var jupyterList: []
                                     Component.onCompleted: Async.call(prefs.controller, k => prefs.controller.jupyterKernels(k, ""), r => {
@@ -1780,7 +1780,7 @@ Window {
                                 }
                                 Item { Layout.fillWidth: true }
                             }
-                            ModelRow { key: "inline_model"; label: "Suggestions as you type"; hint: "A small chat model is best (e.g. ollama/qwen3.5:4b): it finishes half-typed words and knows commands, and is told how tessh lines look. Also checks commands unless the next one is set. A base coder model (\u2026-base) answers quicker but guesses worse." }
+                            ModelRow { key: "inline_model"; label: "Suggestions as you type"; hint: "A small chat model is best (e.g. ollama/qwen3.5:4b): it finishes half-typed words and knows commands, and is told how bensh lines look. Also checks commands unless the next one is set. A base coder model (\u2026-base) answers quicker but guesses worse." }
                             ModelRow { key: "chat_model"; label: "Assistant and commands"; hint: "The sidebar, # descriptions turned into commands, and fixing failed commands (e.g. ollama/qwen3.5:9b, anthropic/claude-sonnet-4-5, openai/gpt-5, claude-code/opus, codex/default, opencode/ollama/qwen3.5:9b). The sidebar can also pick its own." }
                             ModelRow { key: "check_model"; label: "Checking commands"; hint: "Empty: the suggestions model." }
 

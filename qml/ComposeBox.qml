@@ -28,7 +28,7 @@ Rectangle {
     // then complained about the line.)
     readonly property string detectedLang: {
         const d = contentLang !== "" ? contentLang : magikaLang !== "" ? magikaLang : aiLang
-        return d === "python" && shellName === "tessh" && runShell === "" ? "" : d
+        return d === "python" && (shellName === "bensh" || shellName === "tessh") && runShell === "" ? "" : d
     }
     // (Several lines its own rules can't place, at the shell: Magika's model
     // says, in the background, a moment after typing stops. Not where the
@@ -73,7 +73,7 @@ Rectangle {
     onShellNameChanged: {
         if (savedPick.startsWith("shell:") && langOverride === "bash") pickLanguage(savedPick, false)
         // (A tessh pane: its completer started now, warm by the first list.)
-        if (shellName === "tessh" && controller) Async.call(controller, k => controller.completeTessh(k, "c", 1, box.cwd), null)
+        if ((shellName === "bensh" || shellName === "tessh") && controller) Async.call(controller, k => controller.completeTessh(k, "c", 1, box.cwd), null)
     }
     function pickLanguage(id, remember) {
         if (remember !== false && controller) {
@@ -514,7 +514,7 @@ Rectangle {
         ruby: ["spaces", 2], lua: ["spaces", 2], nix: ["spaces", 2], haskell: ["spaces", 2], ocaml: ["spaces", 2], elixir: ["spaces", 2], erlang: ["spaces", 4],
         scala: ["spaces", 2], dart: ["spaces", 2], r: ["spaces", 2], nim: ["spaces", 2], sql: ["spaces", 2], clojure: ["spaces", 2], racket: ["spaces", 2],
         lisp: ["spaces", 2], scheme: ["spaces", 2], fennel: ["spaces", 2], janet: ["spaces", 2], elisp: ["spaces", 2],
-        tessh: ["spaces", 2], bash: ["spaces", 2], zsh: ["spaces", 2], fish: ["spaces", 4], powershell: ["spaces", 4], markdown: ["spaces", 2]
+        bensh: ["spaces", 2], tessh: ["spaces", 2], bash: ["spaces", 2], zsh: ["spaces", 2], fish: ["spaces", 4], powershell: ["spaces", 4], markdown: ["spaces", 2]
     })
     readonly property var indentPref: {
         const d = indentDefaults[lang] || ["spaces", 4]
@@ -731,14 +731,14 @@ Rectangle {
         ghost = ""
         lastGhostBase = ""
         let p = edit.cursorPosition
-        if (lang === "tessh") {
+        if (lang === "bensh" || lang === "tessh") {
             tesshOutdent()
             p = edit.cursorPosition
         }
         const before = edit.text.substring(lineStart(p), p).replace(/\s+$/, "")
         let ind = indentOf(p)
         const opens = lang === "python" ? /[:([{]$/.test(before)
-                    : lang === "tessh" ? tesshOpens(before)
+                    : (lang === "bensh" || lang === "tessh") ? tesshOpens(before)
                     : /(\b(do|then|else|in)|[{(\[]|\|\||&&|\||\\)$/.test(before)
         const deeper = opens ? indentFor(colsOf(ind) + tabSize) : ind
         const next = edit.text[p]
@@ -762,7 +762,7 @@ Rectangle {
     // line back out a level.
     function maybeOutdent() {
         if (lang === "python") return
-        if (lang === "tessh") {
+        if (lang === "bensh" || lang === "tessh") {
             const p = edit.cursorPosition
             if (/^ +(else|elif|except|finally)$/.test(edit.text.substring(lineStart(p), p))) tesshOutdent()
             return
@@ -915,7 +915,7 @@ Rectangle {
         // (tessh: its own names, programs and files, not the shell's. A line
         // that reads as a shell command in a pane whose shell is tessh is
         // tessh's too: its quoting, cd's folders.)
-        const tessh = (box.lang === "tessh" || (box.lang === "bash" && box.runShell === "" && box.shellName === "tessh")) && box.sshHost === ""
+        const tessh = (box.lang === "bensh" || box.lang === "tessh" || (box.lang === "bash" && box.runShell === "" && (box.shellName === "bensh" || box.shellName === "tessh"))) && box.sshHost === ""
         Async.call(controller, k => hist ? controller.historySearch(k, query, box.lang)
                                  : tessh ? controller.completeTessh(k, text, cursor, box.cwd)
                                          : controller.complete(k, text, cursor, box.cwd, box.view ? box.view.aliases : "{}", box.shellPid, box.sshHost), json => {
@@ -1060,7 +1060,7 @@ Rectangle {
         docRichCache[key] = h
         return h
     }
-    function docFetchable(i) { return !!i && (i.kind === "command" && box.lang !== "tessh" ? true : (i.doc || "") === "") && ["command", "option", "opt", "subcommand"].indexOf(i.kind) >= 0 && i.detail !== "keyword" && i.detail !== "help topic" }
+    function docFetchable(i) { return !!i && (i.kind === "command" && box.lang !== "bensh" && box.lang !== "tessh" ? true : (i.doc || "") === "") && ["command", "option", "opt", "subcommand"].indexOf(i.kind) >= 0 && i.detail !== "keyword" && i.detail !== "help topic" }
     function docKind(i) { return i.kind === "command" && (i.doc || "") !== "" ? "man" : i.kind }
     function docLine() { return edit.text.slice(0, comp.start) }
     function docKey(i) {
@@ -2027,7 +2027,7 @@ Rectangle {
     // (What a suggestion adds: when it closes what the closers close, it
     // takes their place; else they follow it.)
     function ghostTakesClosers() { return closers !== "" && ghost.indexOf(closers) >= 0 }
-    function shellLang(l) { return ["", "bash", "sh", "zsh", "fish", "tessh", "nu", "nushell", "powershell", "pwsh", "elvish", "xonsh", "dash", "ksh", "shell"].indexOf(l) >= 0 }
+    function shellLang(l) { return ["", "bash", "sh", "zsh", "fish", "bensh", "tessh", "nu", "nushell", "powershell", "pwsh", "elvish", "xonsh", "dash", "ksh", "shell"].indexOf(l) >= 0 }
     function historyGhost(t) {
         if (t.trim().length < 2 || t.indexOf("\n") >= 0 || !atSuggestEnd) return ""
         for (let i = box.history.length - 1; i >= 0; i--) {
@@ -2228,8 +2228,8 @@ Rectangle {
         // programs run in the background, never here: its answer, when it
         // comes, is kept for the text and drawn.)
         if (box.lang === "bash") r.errors = []
-        if ((box.lang === "bash" || box.lang === "tessh") && withErrors && edit.text.trim() !== "") {
-            const sh = box.lang === "tessh" ? "tessh" : box.shellName, text = edit.text, key = sh + "\n" + text
+        if ((box.lang === "bash" || box.lang === "bensh" || box.lang === "tessh") && withErrors && edit.text.trim() !== "") {
+            const sh = (box.lang === "bensh" || box.lang === "tessh") ? "bensh" : box.shellName, text = edit.text, key = sh + "\n" + text
             if (box.checkKey === key) r.errors = r.errors.concat(box.checkErrors)
             else if (box.checkAsked !== key) {
                 box.checkAsked = key

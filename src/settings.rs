@@ -61,9 +61,10 @@ pub struct Settings {
     // ("emacs", "vi", "vscode").
     pub input_editor: bool,
     pub editor_keys: String,
-    /// tessh code is type-checked as you type (ty, or pyright), in the input
-    /// editor and tessh's own: `tessh --check --types`. Off: syntax only.
-    pub tessh_type_check: bool,
+    /// bensh code is type-checked as you type (ty, or pyright), in the input
+    /// editor and bensh's own: `bensh --check --types`. Off: syntax only.
+    #[serde(alias = "tessh_type_check")]
+    pub bensh_type_check: bool,
     /// The input editor's indentation per language, as picked on its indent
     /// chip: {lang: {"mode": "spaces"|"tabs"|"mixed", "size": n}} (a
     /// language not here has its usual one).
@@ -156,7 +157,7 @@ impl Default for Settings {
             undo_close_seconds: 5,
             input_editor: true,
             editor_keys: "emacs".into(),
-            tessh_type_check: false,
+            bensh_type_check: false,
             editor_indent_langs: serde_json::json!({}),
             editor_detect_indent: true,
             editor_indent_guides: true,
@@ -165,7 +166,7 @@ impl Default for Settings {
             terminal_editor: String::new(),
             guide_contents_width: 230,
             markdown_style: "rich".into(),
-            notebook_kernel: "tessh".into(),
+            notebook_kernel: "bensh".into(),
             new_tab_view: "terminal".into(),
             editor_prompt: true,
             prompt_engine: "auto".into(),

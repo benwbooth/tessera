@@ -1052,7 +1052,7 @@ fn handle_client(mut stream: UnixStream, registry: &Registry) -> std::io::Result
     #[cfg(unix)]
     if reattach {
         if let Some(pg) = foreground_pgid(&session) {
-            if crate::procinfo::name(pg) == "tessh" {
+            if matches!(crate::procinfo::name(pg).as_str(), "bensh" | "tessh") {
                 signal_group(pg, libc::SIGWINCH);
             }
         }

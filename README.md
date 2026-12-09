@@ -144,15 +144,15 @@ and paging, streaming so a file of any size opens at once. In the card:
 A remote pane's files are read, edited and saved on that host, through its
 tesserad.
 
-## tessh
+## bensh
 
-tessh is Tessera's own shell language. You write it like a shell, and underneath
+bensh is Tessera's own shell language. You write it like a shell, and underneath
 it is Python: every line compiles to Python, so the whole language and every
 Python package work in it. Indentation gives it structure, like a Lisp whose
 lines take the place of parentheses. It has Python's infix operators, the shell
 operators (`|`, `&&`, `||`, `>`, `2>&1`, `&`), and hygienic macros.
 
-```tessh
+```bensh
 ls -la ~/src | grep tessera          # a name that isn't Python's runs a program
 name = world
 print hello $name                    # barewords are strings, $ is a variable
@@ -173,8 +173,8 @@ defmacro unless [cond:expr *body]
       ~@body
 ```
 
-- It runs in a pane (`tessh`, a REPL with auto-indent, highlighting and
-  completion), as scripts (`tessh file.tsh`, `#!/usr/bin/env tessh`), and as
+- It runs in a pane (`bensh`, a REPL with auto-indent, highlighting and
+  completion), as scripts (`bensh file.tsh`, `#!/usr/bin/env bensh`), and as
   a notebook kernel. It's what a notebook runs commands and cells in by
   default (Preferences › General › Notebook kernel, or `notebook_kernel` in
   the settings, picks another: any kernel, a shell, or the pane's own shell;
@@ -183,30 +183,30 @@ defmacro unless [cond:expr *body]
   kernels.
 - `help` shows the guide, a topic at a time (`help pipes`, `help macros`):
   Markdown in a notebook, highlighted in a terminal. `help $obj` is Python's
-  help. With tessh as a notebook's kernel, **Manual** beside the kernel list
+  help. With bensh as a notebook's kernel, **Manual** beside the kernel list
   (or F1) opens the whole guide as a page, with contents and find.
 - It takes what fits a shell from Clojure: `.method obj` calls, `->`/`->>`
   chaining, `doto`, `:key` getters, `{a b} = $d`, `fn ($% * 2)`, `#_` and
   the core sequence functions. And from Hy: `.tsh` files import as modules
   (from Python too), `require` brings in a module's macros, `let` scopes
   names to a block, and `py "…"` is Python as written.
-- The input editor highlights tessh and checks it as you type (`tessh
+- The input editor highlights bensh and checks it as you type (`bensh
   --check`). Enter indents after `def`, `if` and the like, and an `else` goes
   back to its `if`.
-- Python's tracebacks point at tessh lines. `tessh --py file.tsh` shows the
+- Python's tracebacks point at bensh lines. `bensh --py file.tsh` shows the
   Python it compiles to.
 - A `# /// script` block (PEP 723) names PyPI packages, and uv installs them.
 - `\cat` runs the program even when a Python `cat` exists.
 
-The language is described in [docs/TESSH.md](docs/TESSH.md), and the guide,
-with an example for each part of it, is [tessh/doc/guide.md](tessh/doc/guide.md)
+The language is described in [docs/BENSH.md](docs/BENSH.md), and the guide,
+with an example for each part of it, is [bensh/doc/guide.md](bensh/doc/guide.md)
 (every example there is run by the tests). The
-[Advanced tessh Scripting Guide](tessh/doc/advanced/00-introduction.md) is the
-Advanced Bash-Scripting Guide ported, every example in bash and tessh side by
-side. All of tessh's documentation, and how to install it on its own (one
-file from the releases, nothing else needed), is in [tessh/](tessh/README.md),
-and as a site at [benwbooth.github.io/tessera/tessh](https://benwbooth.github.io/tessera/tessh/).
-tessh is built with Tessera (`nix run github:benwbooth/tessera#tessh` on its
+[Advanced bensh Scripting Guide](bensh/doc/advanced/00-introduction.md) is the
+Advanced Bash-Scripting Guide ported, every example in bash and bensh side by
+side. All of bensh's documentation, and how to install it on its own (one
+file from the releases, nothing else needed), is in [bensh/](bensh/README.md),
+and as a site at [benwbooth.github.io/tessera/bensh](https://benwbooth.github.io/tessera/bensh/).
+bensh is built with Tessera (`nix run github:benwbooth/tessera#bensh` on its
 own).
 
 ## tesserad

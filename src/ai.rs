@@ -937,8 +937,8 @@ pub fn system_prompt(task: &str, ctx: &Value) -> String {
         let list: Vec<String> = a.iter().map(|(k, v)| format!("{k}='{}'", v.as_str().unwrap_or(""))).collect();
         base.push_str(&format!(" Aliases in their shell: {} (an alias runs what it stands for: judge options by that program).", list.join(", ")));
     }
-    if shell == "tessh" {
-        base.push_str(TESSH_NOTES);
+    if shell == "bensh" || shell == "tessh" {
+        base.push_str(BENSH_NOTES);
     }
     match task {
         "inline" => format!(
@@ -989,26 +989,26 @@ pub fn system_prompt(task: &str, ctx: &Value) -> String {
     }
 }
 
-/// What a model needs to know of tessh (Tessera's shell, which no model has
+/// What a model needs to know of bensh (a shell language that no model has
 /// seen): ordinary commands work as in any shell; the rest is Python.
-const TESSH_NOTES: &str = " Their shell, tessh, runs ordinary commands, pipes and redirections as any shell does, \
+const BENSH_NOTES: &str = " Their shell, bensh, runs ordinary commands, pipes and redirections as any shell does, \
     but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \
     $name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, \
     and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, \
     e.g. `for p in *.py` or `if $n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. \
     Never use bash's do/done, then/fi, $(...) or [[ ]].";
 
-/// tessh for models (tessh/doc/ai.md, a condensed guide), sent as its own
-/// first system message when the shell is tessh.
-pub fn tessh_primer() -> &'static str {
-    let doc = include_str!("../tessh/doc/ai.md");
+/// bensh for models (../../bensh/doc/ai.md, a condensed guide), sent as its own
+/// first system message when the shell is bensh.
+pub fn bensh_primer() -> &'static str {
+    let doc = include_str!("../../bensh/doc/ai.md");
     doc.split_once("-->").map(|(_, rest)| rest.trim()).unwrap_or(doc)
 }
 
-/// Whether a line being typed is tessh's own (Python-ish) rather than an
+/// Whether a line being typed is bensh's own (Python-ish) rather than an
 /// ordinary command, so a suggestion for it needs the primer (it makes a
 /// request about twice as slow, so plain commands go without).
-pub fn looks_tessh(line: &str) -> bool {
+pub fn looks_bensh(line: &str) -> bool {
     let first = line.split_whitespace().next().unwrap_or("");
     matches!(first, "for" | "if" | "elif" | "while" | "def" | "with" | "import" | "from" | "try" | "match" | "class" | "return")
         || line.contains(['$', '(', '[', '{']) || line.contains(" = ") || line.contains(" == ")
@@ -1127,8 +1127,8 @@ mod tests {
         assert_eq!(block_reply("if True\n  print hi:", "if True\n  prin", true), "if True\n  print hi");
         assert_eq!(block_reply("nothing", "if True\n  prin", true), "if True\n  prin");
         assert!(inline_block("Recent commands:\nls\n\nComplete this command line: if True\n  prin").is_some_and(|(m, _)| m.ends_with("completed: prin")));
-        assert!(looks_tessh("for [k v] in ($d.it") && looks_tessh("x = [1 2") && !looks_tessh("sudo nixos-reb"));
-        assert!(tessh_primer().starts_with("# tessh in brief"));
+        assert!(looks_bensh("for [k v] in ($d.it") && looks_bensh("x = [1 2") && !looks_bensh("sudo nixos-reb"));
+        assert!(bensh_primer().starts_with("# bensh in brief"));
     }
 
     #[test]

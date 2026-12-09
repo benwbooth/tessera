@@ -115,7 +115,7 @@ Item {
     signal editorKeysPicked(string keys)
     signal markdownStylePicked(string style)
     property string markdownStyle: "rich"  // Markdown cells: "rich" or "text"
-    property string notebookKernel: "tessh"  // what the notebook runs in until one is picked
+    property string notebookKernel: "bensh"  // what the notebook runs in until one is picked
     property bool preferEditor: true   // the keys go to the editor (not the terminal) when the pane gets them
     property bool inputEditor: false
     property string editorKeys: "emacs"
@@ -128,7 +128,7 @@ Item {
     property var historyLangs: ({})
     property var controller: null
     // REPLs the editor also serves (the shell needs its integration's prompt marks).
-    readonly property var replPrograms: ["python", "python3", "ipython", "bpython", "node", "deno", "bun", "tessh"]
+    readonly property var replPrograms: ["python", "python3", "ipython", "bpython", "node", "deno", "bun", "bensh", "tessh"]
     readonly property string replLang: {
         const j = pane.job.replace(/^.*\//, "")
         return replPrograms.some(r => j === r || j.startsWith("python")) && controller ? controller.languageFor(j) : ""
@@ -138,7 +138,7 @@ Item {
         // vim: the editor takes the keys again if it had them before; keys
         // given to the terminal (a click there, a tap of Ctrl) stay there.)
         // (Not while a notebook card has the terminal live: its program reads the keys.)
-        if (editorOn && focused && preferEditor && termSlot === null) Qt.callLater(compose.focusEditor)
+        if (editorOn && focused && (preferEditor || (notebook.visible && notebook.cellCount === 0)) && termSlot === null) Qt.callLater(compose.focusEditor)
         else if (!editorOn && compose.editing) term.forceActiveFocus()
     }
     // (A program that takes the screen: full-screen ones, or ones drawn in
@@ -164,15 +164,22 @@ Item {
     // (Put away by the user (its top edge, Ctrl+Shift+H, View ▸ Show Input
     // Box): a thin strip stays to bring it back.)
     property bool inputHidden: false
-    // (A notebook starts with the input box out: its cells are run from it.)
-    onViewModeChanged: if (viewMode === "notebook" && inputHidden) setInputHidden(false)
+    // (A notebook starts with the input box out and focused: its cells are run from it.)
+    onViewModeChanged: if (viewMode === "notebook") {
+        if (inputHidden) setInputHidden(false)
+        else {
+            preferEditor = true
+            if (focused && editorShown && termSlot === null) Qt.callLater(compose.focusEditor)
+        }
+    }
     readonly property bool stripShown: inputEditor && inputHidden && !term.exited && !takenOver
     function setInputHidden(h) {
         inputHidden = h
         if (h) term.forceActiveFocus()
         else { preferEditor = true; Qt.callLater(() => { if (pane.editorOn) compose.focusEditor() }) }
     }
-    readonly property bool editorOn: inputEditor && !inputHidden && !term.exited && !takenOver && (promptHeld || editorCalled)
+    readonly property bool editorOn: inputEditor && !inputHidden && !term.exited && !takenOver
+        && (promptHeld || editorCalled || (notebook.visible && termSlot === null && (!notebook.shellKernel || (!runningLong && notebook.cellCount === 0))))
     // (Shown while a command runs too, the keys the program's: the pane
     // doesn't come and go, and a click or a tap of left Ctrl there types
     // the next command, queued. Only a full-screen program takes it away.)
@@ -378,14 +385,16 @@ Item {
         // again (switching tabs or panes).
         onActiveFocusChanged: {
             // (Not while a notebook card has it live: its program reads the keys.)
-            if (activeFocus && pane.editorOn && pane.preferEditor && pane.termSlot === null) Qt.callLater(compose.focusEditor)
+            if (activeFocus && pane.termSlot === null && ((pane.editorOn && pane.preferEditor) || (notebook.visible && pane.editorShown && notebook.cellCount === 0 && !pane.runningLong)))
+                Qt.callLater(compose.focusEditor)
             // (A notebook over it takes the keys, when the editor doesn't.)
-            else if (activeFocus && notebook.visible && pane.termSlot === null && !pane.runningLong) Qt.callLater(() => notebook.forceActiveFocus())
+            else if (activeFocus && notebook.visible && pane.termSlot === null && !pane.runningLong)
+                Qt.callLater(() => notebook.forceActiveFocus())
         }
         // (A click anywhere in the terminal gives it the keys; a tap of Ctrl
         // gives them back to the editor.)
         editorBeside: pane.editorOn
-        onTerminalClicked: pane.preferEditor = false
+        onTerminalClicked: if (!notebook.visible || pane.termSlot !== null) pane.preferEditor = false
     }
 
     ComposeBox {
@@ -411,7 +420,7 @@ Item {
         notebookShown: notebook.visible
         // (tessh as the pane's shell, not only started from another: its
         // completions, colors and checks, and what's typed goes to it.)
-        autoLang: forNotebook ? notebook.language : pane.replLang !== "" ? pane.replLang : pane.shellName === "tessh" ? "tessh" : "bash"
+        autoLang: forNotebook ? notebook.language : pane.replLang !== "" ? pane.replLang : (pane.shellName === "bensh" || pane.shellName === "tessh") ? "bensh" : "bash"
         themeData: { try { return JSON.parse(pane.themeJson) } catch (e) { return {} } }
         cwd: pane.effectiveCwd
         showPrompt: pane.editorPrompt
@@ -482,7 +491,7 @@ Item {
             // what it starts: claude, vim. Its notebook kernel is for the
             // notebook; going there took `claude` off to a kernel cell.)
             const inTerm = pane.viewMode !== "notebook"
-            const shellLang = (l) => ["tessh", "fish", "nu", "powershell", "elvish", "xonsh"].indexOf(l) >= 0
+            const shellLang = (l) => ["bensh", "tessh", "fish", "nu", "powershell", "elvish", "xonsh"].indexOf(l) >= 0
             const asLang = () => {
                 if (inTerm && L === pane.shellName) { plain(); return }
                 if (inTerm && shellLang(L) && controller) { snippet(L, plain); return }
@@ -500,8 +509,13 @@ Item {
             }
             asLang()
         }
-        // (The terminal keeps the keys until the editor is clicked again.)
-        onHandBack: { pane.preferEditor = false; term.forceActiveFocus() }
+        // (The terminal keeps the keys until the editor is clicked again;
+        // in an empty notebook there are no cards to hand off to.)
+        onHandBack: {
+            if (notebook.visible && notebook.cellCount === 0 && pane.termSlot === null) return
+            pane.preferEditor = false
+            term.forceActiveFocus()
+        }
         onHideRequested: pane.setInputHidden(true)
         onKeysPicked: (k) => pane.editorKeysPicked(k)
         onOpenRich: pane.openRich()
@@ -779,7 +793,13 @@ Item {
         onCommandRequested: (c) => compose.runCommand(c)
         onInsertRequested: (t) => { compose.focusEditor(); compose.insert(t) }
         onViewRequested: (p) => pane.viewFile(p)
-        onVisibleChanged: if (visible && !(pane.editorOn && pane.preferEditor) && pane.focused) Qt.callLater(forceActiveFocus)
+        onFocusInputRequested: if (pane.editorShown && pane.termSlot === null) { pane.preferEditor = true; compose.focusEditor() }
+        onVisibleChanged: if (visible && pane.focused && pane.termSlot === null) {
+            if ((pane.editorOn && pane.preferEditor) || (pane.editorShown && cellCount === 0 && !pane.runningLong))
+                Qt.callLater(compose.focusEditor)
+            else if (!pane.runningLong)
+                Qt.callLater(forceActiveFocus)
+        }
     }
     // Files dropped on the pane: their paths, quoted, into the editor (or
     // typed into the terminal when the editor isn't up). The notebook's

@@ -244,7 +244,7 @@ fn kernels_report_directory_on_handoff() {
         ("tessera-sh-nu", format!("cd {q}"), "print $env.PWD".to_string()),
         ("tessera-sh-tcsh", format!("cd {shell_q}"), "pwd".to_string()),
         ("tessera-sh-elvish", format!("cd '{}'", path.replace('\'', "''")), "echo $pwd".to_string()),
-        ("tessh", format!("cd {shell_q}"), "import os\nprint (os.getcwd)".to_string()),
+        ("bensh", format!("cd {shell_q}"), "import os\nprint (os.getcwd)".to_string()),
         ("tessera-nix-python", format!("import os; os.chdir({q})"), "import os; print(os.getcwd())".to_string()),
         ("tessera-r", format!("setwd({q})"), "cat(getwd())".to_string()),
         ("tessera-ruby", format!("Dir.chdir({q})"), "puts Dir.pwd".to_string()),

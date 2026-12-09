@@ -110,6 +110,8 @@ pub struct Session {
     /// Notebook cells (one per command), the next command's line (from the
     /// shell integration), and the picture the running command printed.
     cells: crate::cells::Cells,
+    /// Single-entry cache for bounded display outputs: ((id, tag, raw_len, cols), rendered).
+    cell_cache: RefCell<Option<((u64, u8, usize, u16), String)>>,
     /// The session whose kept cells a restored screen brings back.
     cells_from: Option<String>,
     /// Kept cells being read (in the background, never on the window's
@@ -333,6 +335,7 @@ pub fn session_open(
         cmd_outer: Vec::new(),
         last_rich: (String::new(), String::new()),
         cells: Default::default(),
+        cell_cache: RefCell::new(None),
         cells_from: None,
         cells_coming: None,
         wake: {
@@ -804,7 +807,7 @@ impl Session {
                             let digits: String = after.iter().skip_while(|&&c| c == b';').take_while(|c| c.is_ascii_digit()).map(|&c| c as char).collect();
                             digits.parse().unwrap_or(0)
                         };
-                        let text = crate::cells::strip_frame(&strip_zsh_marker(crate::images::plain_text(&crate::cells::strip_prompt_sp(&raw))));
+                        let text = crate::cells::strip_frame(&strip_zsh_marker(crate::cells::render_text(&raw, self.size.get().0)));
                         // (The file's name says best what cat showed; else the text itself.)
                         let named = self.cells.list.iter().rev().find(|c| !c.done).map(|c| crate::images::kind_from_command(&c.command)).unwrap_or("");
                         let kind = if named.is_empty() { crate::images::detect_text(&text) } else { named };
@@ -882,21 +885,53 @@ impl Session {
         self.cells.summary()
     }
 
-    /// A cell's output: "html" (colors kept), "text", or "image" (base64 of
-    /// the picture it printed); "exec": what it ran with (JSON).
+    /// A cell's output: "html" (colors kept, tailed for display), "text",
+    /// "text_tail" (tailed for display), "size" (raw byte count), or "image"
+    /// (base64 of the picture it printed); "exec": what it ran with (JSON).
     pub fn cell_output(&self, id: u64, format: &str) -> String {
         if format == "exec" {
             return self.cells.exec_json(id);
         }
         let Some(c) = self.cells.get(id) else { return String::new() };
+        if format == "size" {
+            return c.raw.len().to_string();
+        }
+        let cols = self.size.get().0;
+        let cache_tag = match format {
+            "html" => Some(1u8),
+            "text_tail" => Some(2u8),
+            _ => None,
+        };
+        if let Some(tag) = cache_tag {
+            let key = (id, tag, c.raw.len(), cols);
+            if let Some((k, v)) = self.cell_cache.borrow().as_ref() {
+                if *k == key {
+                    return v.clone();
+                }
+            }
+            let rendered = match format {
+                "html" => crate::cells::to_html_tail(&c.raw, cols),
+                "text_tail" => {
+                    let (slice, omitted) = crate::cells::tail_raw(&c.raw, crate::cells::DISPLAY_TAIL_LINES, crate::cells::DISPLAY_TAIL_BYTES);
+                    let text = crate::cells::strip_frame(&strip_zsh_marker(crate::cells::render_text(slice, cols)));
+                    if omitted == 0 {
+                        text
+                    } else {
+                        format!("{}\n{text}", crate::cells::tail_notice(omitted))
+                    }
+                }
+                _ => unreachable!(),
+            };
+            *self.cell_cache.borrow_mut() = Some((key, rendered.clone()));
+            return rendered;
+        }
         match format {
             "image" => {
                 use base64::Engine;
                 c.image.as_ref().map(|i| base64::engine::general_purpose::STANDARD.encode(i)).unwrap_or_default()
             }
-            "html" => crate::cells::to_html(&c.raw, self.size.get().0),
-            "markdown" => crate::cells::markdown_html(&crate::cells::strip_frame(&strip_zsh_marker(crate::images::plain_text(&crate::cells::strip_prompt_sp(&c.raw))))),
-            _ => crate::cells::strip_frame(&strip_zsh_marker(crate::images::plain_text(&crate::cells::strip_prompt_sp(&c.raw)))),
+            "markdown" => crate::cells::markdown_html(&crate::cells::strip_frame(&strip_zsh_marker(crate::cells::render_text(&c.raw, cols)))),
+            _ => crate::cells::strip_frame(&strip_zsh_marker(crate::cells::render_text(&c.raw, cols))),
         }
     }
 

@@ -170,7 +170,7 @@ pub fn manual_html(md: &str, default_code: &str) -> String {
                 let text = text.trim_end_matches('\n');
                 let first = info.split_whitespace().next().unwrap_or("");
                 let block = match first {
-                    "tessh" => format!("<pre class='tessh'><code>{}</code></pre>", crate::syntax::highlight_html("tessh", text)),
+                    "bensh" | "tessh" => format!("<pre class='bensh'><code>{}</code></pre>", crate::syntax::highlight_html("bensh", text)),
                     "output" => format!("<pre class='output'><code>{}</code></pre>", esc(text)),
                     _ => match code_lang(if text_too && matches!(first, "text" | "txt" | "plain" | "none") { "" } else { first }, default_code) {
                         l if l.is_empty() => format!("<pre><code>{}</code></pre>", esc(text)),

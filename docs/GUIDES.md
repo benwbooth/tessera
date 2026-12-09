@@ -1,8 +1,8 @@
 # Language guides
 
 The input editor's and notebook's **Guide** chip opens the guide for the
-current language in a tab. tessh's guide is Tessera's own
-(`tessh/doc/guide.md`, built in). Every other guide is that language's own
+current language in a tab. bensh's guide is Tessera's own
+(`bensh/doc/guide.md`, built in). Every other guide is that language's own
 documentation, **not bundled**: the first time it's opened, Tessera fetches
 it from the official site, converts it to Markdown (HTML pages through
 `htmd`; Markdown sources cleaned of site-only template tags) and keeps it in

@@ -1,6 +1,6 @@
-# tessh
+# bensh
 
-tessh is Tessera's shell language. You write it like a shell: one command per
+bensh is Tessera's shell language. You write it like a shell: one command per
 line, words separated by spaces, no commas and no call parentheses. Underneath
 it is Python. Every line compiles to Python, so the whole Python language and
 every Python library work in it. Structure comes from indentation, as in a
@@ -8,7 +8,7 @@ Lisp where lines and indents take the place of most parentheses (like wisp or
 sweet-expressions). There are infix operators with Python's precedence, shell
 operators (`|`, `&&`, `||`, `>`, `>>`, `<`, `2>&1`, `&`), and hygienic macros.
 
-```tessh
+```bensh
 # Lines are commands. A name that isn't a Python function runs a program.
 ls -la ~/src
 git log --oneline -n 5 | head -3
@@ -40,10 +40,10 @@ for p in (Path .).glob "*.py"
   print $p.name ($p.stat).st_size
 ```
 
-It runs as a REPL in a terminal (`tessh`), as a script (`tessh file.tsh`), and
+It runs as a REPL in a terminal (`bensh`), as a script (`bensh file.tsh`), and
 as a Jupyter kernel in Tessera's notebook mode (the default kernel there). The
-guide, [tessh/doc/guide.md](../tessh/doc/guide.md), has an example for each
-part of the language, and `help TOPIC` shows it from inside tessh. `tessh --check` checks a file or
+guide, [bensh/doc/guide.md](../bensh/doc/guide.md), has an example for each
+part of the language, and `help TOPIC` shows it from inside bensh. `bensh --check` checks a file or
 stdin without running it.
 
 ## 1. Words and tokens
@@ -89,7 +89,7 @@ A **form** is a line, or the inside of a pair of parentheses. Lines indented
 under a line belong to it: each indented line is one more argument (each one a
 form of its own), and for `def`, `if`, `for` and the like they're the body.
 
-```tessh
+```bensh
 subprocess.run
   [ls -la]
   check=True
@@ -121,7 +121,7 @@ define) read their parts in their own way (§5).
 **Expression mode.** When the head is a Python name the compiler knows about,
 the form is an expression. "Knows about" covers local variables and parameters,
 names bound anywhere at the top level of the file or cell, names already defined
-in the REPL or kernel session, and Python's and tessh's builtins. A dotted name
+in the REPL or kernel session, and Python's and bensh's builtins. A dotted name
 like `os.path.join` counts when its first part is known. A head that is a
 `$variable`, a literal, a bracket group or an operator also makes an expression.
 In expression mode:
@@ -150,7 +150,7 @@ runs a program. Its arguments are all **words**:
   word.
 - `$x` inserts the value as one argument. A list or tuple adds one argument per
   item, as in fish. Quoted strings are never globbed; interpolating a list or
-  tuple inside `"$xs"` joins its elements with spaces using tessh quoting (use
+  tuple inside `"$xs"` joins its elements with spaces using bensh quoting (use
   `"${xs!r}"` for Python's `repr`).
 - `(form)` inserts the value of the form.
 - Only the shell operators are operators (§6). `+`, `*`, `>` and the rest are
@@ -163,7 +163,7 @@ later (an `exec`, `from x import *`) still work. Then the words are passed as
 strings. With `set -o explicit` there is no program to fall back to: a name
 that isn't a function is a `NameError`, and `\name` or a path runs a program.
 
-Some tessh builtins are **command functions**: `cd`, `pushd`, `popd`, `export`,
+Some bensh builtins are **command functions**: `cd`, `pushd`, `popd`, `export`,
 `unset`, `exit`, `source`, `which`, `jobs`. They're Python functions that read
 their arguments in command mode, so `cd ~/src/*foo*` globs. Your own functions
 become command functions with the `@command` decorator.
@@ -184,7 +184,7 @@ A command runs one of two ways, depending on where it appears:
 `.code`, `.ok` and `.lines`, and its truth is the exit status: `if (grep -q x f)`
 and `make && ./run` behave as in a shell. Every command also sets `$?`.
 
-```tessh
+```bensh
 branch = git rev-parse --abbrev-ref HEAD
 if git diff --quiet
   print clean
@@ -214,12 +214,12 @@ forms convert between the two:
 | `(expr)?` | `expr`'s value, or, if it raised, a `Failed` (false, the exception as `.error`), `$?` 1. A `NameError` still raises |
 | `a \|\|? b`, `a &&? b` | `(a)? \|\| b`, `(a)? && b` |
 | `(expr)!`, `$(cmd)!` | `expr`'s value, unless it failed: a command result with a nonzero status raises `CommandFailed`, and a `Failed` raises its exception again. Any other value, false ones too, passes through |
-| `strict` / `strict off` | strict mode: a program or pipe that fails on a line of its own raises `CommandFailed`. `set -e` / `set +e`, `set -o errexit` and `tessh -e` say the same |
+| `strict` / `strict off` | strict mode: a program or pipe that fails on a line of its own raises `CommandFailed`. `set -e` / `set +e`, `set -o errexit` and `bensh -e` say the same |
 
 `CommandFailed` is an `Exception` with `.status`, `.stderr` (what the
 command said, when it was kept: a builtin's message, not an attached
 program's) and `.command` (its line). Uncaught, it ends the script with
-`tessh: file:line: Unhandled error: false failed (status 1)` and no traceback,
+`bensh: file:line: Unhandled error: false failed (status 1)` and no traceback,
 and the script exits with the command's status.
 
 The `!` is glued to a closing parenthesis and only there. `! cmd` and `!$x`
@@ -235,7 +235,7 @@ the script in any mode. In strict mode programs and pipes do too. A failure
 that something checks never raises: `cmd || …`, `cmd && …`, `if cmd`,
 `! cmd`, `r = (cmd)`.
 
-```tessh
+```bensh
 cfg = $(cat config.toml)!          # raises if there's no config.toml
 try
   (make test)!
@@ -274,7 +274,7 @@ Everything is an expression. A `def` evaluates to the function, an `if` to its
 branch's value, a `for` to `None`. A function returns the value of its last form
 unless it `return`s earlier or is a generator.
 
-```tessh
+```bensh
 x = 5                        # assignment; also $o.attr = …, $d[k] = …
 [a b] = [1 2]                # destructuring (or: a, b = 1, 2)
 x += 1                       # augmented: += -= *= /= //= %= **= @= &= |= ^= <<= >>=
@@ -375,7 +375,7 @@ variable). `{1 2 3}` is a set, `()` an empty tuple, and `(1, 2)` a tuple.
   takes unless `...`), defaults under it as Thunks that may use the other
   names, and the names read from it when used, as a rec set's are; `**all`
   is the set given. The function is marked with its names
-  (`__tessh_args__`) for `function_args`, and `call_package` gives it a set
+  (`__bensh_args__`) for `function_args`, and `call_package` gives it a set
   of Thunks. `with x` without `as`: x is kept; a set (a Mapping that isn't a
   context manager) makes names nothing around binds look in it first,
   innermost `with` first (Nix's weak scope); as a value with lines of
@@ -385,7 +385,7 @@ variable). `{1 2 3}` is a set, `()` an empty tuple, and `(1, 2)` a tuple.
   `lib` (Nix's builtins and lib that Python lacks).
 - Currying: `def f [a] [b c] [d]` (or `fn` with several groups) is a def
   of the first group returning a `fn` of the next, and so on, wrapped in
-  `__tessh__.curried(f, [1, 2, 1])`: called with fewer arguments than its
+  `__bensh__.curried(f, [1, 2, 1])`: called with fewer arguments than its
   group it waits for the rest; with more, it goes on to the next group, and
   the final value is called with what's left. Groups are plain names; no
   keyword arguments. `curry f [n]` wraps a Python function: it waits
@@ -418,7 +418,7 @@ variable). `{1 2 3}` is a set, `()` an empty tuple, and `(1, 2)` a tuple.
   sys.path, through a meta-path finder placed before Python's path finder;
   the first folder with the name decides, and a `.py` module or package there
   is Python's. `""` (the folder you're in) is on the path, and a script's own
-  folder is put first. Python code tessh runs imports tessh modules too.
+  folder is put first. Python code bensh runs imports bensh modules too.
 - `require module [name…]` imports the module while compiling and copies its
   macros (all, or the ones named) and, with no names, its `defop` operators
   into this namespace's compiler state. It compiles to `pass`.
@@ -471,7 +471,7 @@ They're **hygienic**:
 2. Free names in a macro's template mean what they meant where the macro was
    defined, even if the user has a local variable with the same name.
 
-```tessh
+```bensh
 defmacro swap [a b]
   quasi
     tmp = $~a
@@ -503,9 +503,9 @@ unless ($x > 3)
   `Var`, `Num`, `Str`, `IStr`, `Word`, `Op`, `Group`, `Line`, `Attr`, `Index`,
   `KwArg`, `Splat` and the like. The fields are `name`, `items` (and indexing,
   `len`), `children`, `value`, `inner` (the form inside a `$`, `~` or `.attr`),
-  `op` and `bracket`. `str form` shows a form as tessh. The constructors are
+  `op` and `bracket`. `str form` shows a form as bensh. The constructors are
   `Sym`, `Var`, `Line`, `Group`, `Op`, `Attr`, `KwArg` and `Splat` in
-  `__tessh_forms__`. Plain values a macro returns (numbers, strings, lists,
+  `__bensh_forms__`. Plain values a macro returns (numbers, strings, lists,
   dicts) become literals.
 - The helper `var sym` makes `$sym`, `sym "text"` makes a symbol, and
   `capture name` makes a symbol in the *user's* context (on purpose
@@ -522,7 +522,7 @@ defined.
 
 ## 8. Custom operators
 
-```tessh
+```bensh
 def concat [a b]
   $a + $b
 print ([1] `concat` [2])         # [1, 2]
@@ -546,21 +546,21 @@ Associativity is `left`, `right` or `none`.
 - `cd dir` (`cd` goes home and `cd -` goes back), `pushd`, `popd`.
 - A trailing `&` makes a background `Job`; `jobs` lists them.
 - `$argv` holds the script's arguments.
-- `source file.tsh` runs a tessh file in the current namespace. The REPL first
-  runs `~/.config/tessh/rc.tsh`.
+- `source file.tsh` runs a bensh file in the current namespace. The REPL first
+  runs `~/.config/bensh/rc.tsh`.
 
 ## 10. Dependencies with uv (PEP 723)
 
 `need pkg "spec" …` (a command builtin) installs the packages with
 `uv pip install --target` into a cache folder keyed by the set and the
-Python version, then puts it on `sys.path`; `tessh --with PKG[,PKG…]` before
+Python version, then puts it on `sys.path`; `bensh --with PKG[,PKG…]` before
 the other arguments does the same first. Both share the cache with the
 PEP 723 block below.
 
 A script or notebook cell can name the PyPI packages it needs in an inline
 metadata block, the way `uv run` reads Python scripts:
 
-```tessh
+```bensh
 # /// script
 # dependencies = ["requests", "rich>=13"]
 # ///
@@ -568,14 +568,14 @@ import requests
 print (requests.get "https://example.com").status_code
 ```
 
-tessh installs them with uv, into a folder cached by the set of packages and
+bensh installs them with uv, into a folder cached by the set of packages and
 built for the running Python, then puts that folder on `sys.path`. uv comes
 from `PATH`, or from Nix when it isn't installed. `requires-python` is checked,
-and tessh warns when it isn't met.
+and bensh warns when it isn't met.
 
 ## 11. Running it
 
-- `tessh` starts the REPL. A line runs as soon as it's complete, and open
+- `bensh` starts the REPL. A line runs as soon as it's complete, and open
   brackets or strings run on to the next line. A line whose head takes a block
   (`def`, `if`, `for`, `x = if …`, or a macro) indents the next line and keeps
   reading until a blank line. Enter keeps the indentation. An `else`, `elif`,
@@ -586,28 +586,28 @@ and tessh warns when it isn't met.
   commands, OSC 7 for the folder, and Tessera's command line and environment
   files. Folder and exports handed over from Tessera's other kernels are
   applied before each prompt.
-- `tessh file.tsh args…` runs a script (`#!/usr/bin/env tessh` works).
-- `tessh -c 'code'` runs a string.
-- `tessh -e …` runs it in strict mode (bash's `set -e`): `#!/usr/bin/env -S tessh -e`.
-- `tessh --check [file]` checks without running anything except macro
+- `bensh file.tsh args…` runs a script (`#!/usr/bin/env bensh` works).
+- `bensh -c 'code'` runs a string.
+- `bensh -e …` runs it in strict mode (bash's `set -e`): `#!/usr/bin/env -S bensh -e`.
+- `bensh --check [file]` checks without running anything except macro
   definitions. It prints `line:col: message` per problem and exits 1 if there
   are any. `--check --json` prints `[{"line", "col", "end_col", "message"}]`.
-- `tessh --py file.tsh` prints the Python it compiles to.
-- `tessh --kernel -f conn.json` is the Jupyter kernel. In Tessera it's the
-  **tessh** kernel: a notebook's language, or a language picked in the input
+- `bensh --py file.tsh` prints the Python it compiles to.
+- `bensh --kernel -f conn.json` is the Jupyter kernel. In Tessera it's the
+  **bensh** kernel: a notebook's language, or a language picked in the input
   editor. Folders and exported variables go between it and the pane's shell
   as they do with the other kernels. Output, its own and that of the programs
   it runs, shows as it comes. Values show with their rich representations:
   `_repr_html_`, images, `_repr_mimebundle_`, and matplotlib figures as PNGs.
   `display x` shows a value partway through a cell, and `input` asks the
   notebook.
-- Errors point at tessh lines. The compiler gives every Python node its tessh
-  line and column, so Python's tracebacks show the tessh source with carets
+- Errors point at bensh lines. The compiler gives every Python node its bensh
+  line and column, so Python's tracebacks show the bensh source with carets
   under the right columns, in a script, at the REPL or in a cell.
 
 ### Formatting
 
-`tessh --fmt [--check] [FILE…]` (src/fmt.rs) works on lines, as the reader
+`bensh --fmt [--check] [FILE…]` (src/fmt.rs) works on lines, as the reader
 does: it keeps track of strings (one-quote ones may span lines too),
 brackets, heredoc bodies and continuations (`\`, and `|`, `&&`, `||` at a
 line's end). A line that starts a statement gets 2 spaces per open level
@@ -621,28 +621,28 @@ original's, or nothing is written. The language server's
 
 ### Type checking
 
-ty comes with tessh: the static file carries its static build in its bin
-(the launcher links it beside tessh), and the Nix package puts it on PATH;
-tessh looks beside itself first. `tessh --check --types[=ty|pyright] FILE`
+ty comes with bensh: the static file carries its static build in its bin
+(the launcher links it beside bensh), and the Nix package puts it on PATH;
+bensh looks beside itself first. `bensh --check --types[=ty|pyright] FILE`
 (with `--json` for JSON): the file
 compiled as a module (`ast.unparse`), written to a temporary folder with
-`__tessh__.pyi` (the runtime, typed where it matters: `Output`, `Failed`,
-`AttrSet`, `Thunk`; Any otherwise) and `__tessh_names__.pyi` (the names every
+`__bensh__.pyi` (the runtime, typed where it matters: `Output`, `Failed`,
+`AttrSet`, `Thunk`; Any otherwise) and `__bensh_names__.pyi` (the names every
 namespace gets), its .tsh imports compiled beside it, and checked by ty
-(`--python-version`, and `--extra-search-path` for tessh's search path but
+(`--python-version`, and `--extra-search-path` for bensh's search path but
 the standard library, whose types ty has) or pyright
 (`pythonPath`, `extraPaths`). Top-level await: the module checked as the body
 of an `async def`. The written Python is parsed again and walked beside the
 compiled tree, so each problem goes back to the smallest compiled node at
-its place and that node's tessh line and column. Curried defs get their
+its place and that node's bensh line and column. Curried defs get their
 wrapper as a decorator (`curried_by`), so checkers see the curried function.
 
-In `tessh --lsp` a thread does the same for open files: a check is due 0.7 s
+In `bensh --lsp` a thread does the same for open files: a check is due 0.7 s
 after the last change (at once on open and save), prepared with Python (the
 compile, quick), run without it (the read loop lets Python go while it
 waits), and published only if the file hasn't changed since; until then a
 publish of syntax problems shows the last check's type problems. Options:
-`initializationOptions.types` or `$TESSH_LSP_TYPES`: `auto` (default: ty on
+`initializationOptions.types` or `$BENSH_LSP_TYPES`: `auto` (default: ty on
 PATH, pyright, then a ty uv already has, `--offline`), `ty`, `pyright`, `off`.
 
 ## 12. Grammar summary
@@ -665,19 +665,19 @@ WORD      := (wordchar | '$' NAME | '${' expr '}' | '$(' form ')')+
 
 ## 13. Implementation
 
-tessh is a Rust program (`tessh/`) that embeds Python with PyO3:
+bensh is a Rust program (`bensh/`) that embeds Python with PyO3:
 
 - `reader.rs`: the grammar, written with chumsky (a Rust parser-combinator
   library). It reads logical lines: indentation, then items, with groups and
   strings that may span lines and `${…}` read on their own. Blocks are made
   from the lines' indentation.
 - `compiler.rs`: forms to Python's AST, built as Python `ast` objects with
-  tessh positions, then compiled and run one top-level form at a time.
+  bensh positions, then compiled and run one top-level form at a time.
 - `pyforms.rs`: forms as Python objects for macros, and quasi templates.
-- `runtime.rs`: the `__tessh__` module: commands, pipes, redirections, job
+- `runtime.rs`: the `__bensh__` module: commands, pipes, redirections, job
   control, globs, the environment and the builtins.
 - `repl.rs` (rustyline) and `kernel.rs` (the Jupyter protocol on zeromq).
 
-`tree-sitter-tessh/` is the same language made flat, for highlighting and
-syntax errors in Tessera's editors. Tessera runs `tessh --check --json` when
+`tree-sitter-bensh/` is the same language made flat, for highlighting and
+syntax errors in Tessera's editors. Tessera runs `bensh --check --json` when
 typing pauses, for what the flat grammar can't see.

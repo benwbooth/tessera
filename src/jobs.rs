@@ -71,11 +71,11 @@ fn user_name() -> String {
 /// The program that runs a job's line: tessh for a tessh notebook, else the
 /// pane's shell (what `pid` runs), else sh.
 fn runner(lang: &str, pid: u32) -> String {
-    if lang == "tessh" {
-        if let Some(p) = crate::syntax::tessh_program() {
+    if lang == "bensh" || lang == "tessh" {
+        if let Some(p) = crate::syntax::bensh_program() {
             return p.display().to_string();
         }
-        return "tessh".into();
+        return "bensh".into();
     }
     #[cfg(target_os = "linux")]
     if pid > 0 {

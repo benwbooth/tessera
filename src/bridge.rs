@@ -260,11 +260,6 @@ pub mod ffi {
         /// A notebook named on the command line (tessera x.ipynb), or "".
         #[qinvokable]
         fn open_doc(self: &Controller) -> QString;
-        /// A pane's shell (`pid`) is running notebook cells (`on`): a marker
-        /// the command-not-found picker checks, so it never draws its menu
-        /// into a cell. No command text or environment is involved.
-        #[qinvokable]
-        fn notebook_cell(self: &Controller, reply: &QString, pid: i32, on: bool);
         /// Hand memory freed since back to the system (glibc keeps it
         /// otherwise), on a thread of its own.
         #[qinvokable]
@@ -1050,7 +1045,7 @@ impl ffi::Controller {
                 return none;
             }
             let dir = if std::path::Path::new(&cwd).is_dir() { cwd } else { std::env::var("HOME").unwrap_or_else(|_| "/".into()) };
-            crate::syntax::tessh_complete(&serde_json::json!({"text": text, "cursor": cursor.max(0), "cwd": dir})).unwrap_or(none)
+            crate::syntax::bensh_complete(&serde_json::json!({"text": text, "cursor": cursor.max(0), "cwd": dir})).unwrap_or(none)
         })
     }
 
@@ -1541,7 +1536,7 @@ impl ffi::Controller {
     }
 
     fn tessh_manual_html(&self, reply: &ffi::QString) {
-        self.answer_on(reply, None, crate::cells::tessh_manual_html)
+        self.answer_on(reply, None, crate::cells::bensh_manual_html)
     }
 
     fn guide_page(&self, reply: &ffi::QString, lang: &ffi::QString, refresh: bool, head: &ffi::QString) {
@@ -1609,15 +1604,15 @@ impl ffi::Controller {
             old.store(true, Ordering::Relaxed);
         }
         msgs.insert(0, serde_json::json!({"role": "system", "content": crate::ai::system_prompt(&task, &ctx)}));
-        // (tessh is new to every model: its condensed guide goes first, the
+        // (bensh is new to every model: its condensed guide goes first, the
         // same text each time. Suggestions for plain commands go without.)
-        if ctx["shell"] == "tessh" {
+        if ctx["shell"] == "bensh" || ctx["shell"] == "tessh" {
             let typed = match &block {
                 Some((_, t)) => t.as_str(),
                 None => msgs.last().and_then(|m| m["content"].as_str()).and_then(|c| c.rsplit_once("Complete this command line: ")).map(|(_, t)| t).unwrap_or(""),
             };
-            if task != "inline" || crate::ai::looks_tessh(typed) {
-                msgs.insert(0, serde_json::json!({"role": "system", "content": crate::ai::tessh_primer()}));
+            if task != "inline" || crate::ai::looks_bensh(typed) {
+                msgs.insert(0, serde_json::json!({"role": "system", "content": crate::ai::bensh_primer()}));
             }
         }
         let opts = match task.as_str() {
@@ -2265,28 +2260,6 @@ impl ffi::Controller {
 
     fn screenshot_delay(&self) -> i32 {
         std::env::var("TESSERA_SHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(3500)
-    }
-
-    fn notebook_cell(&self, reply: &ffi::QString, pid: i32, on: bool) {
-        if pid <= 0 {
-            self.answer(reply, false, String::new);
-            return;
-        }
-        self.answer(reply, false, move || {
-            let dir = std::env::var_os("XDG_RUNTIME_DIR")
-                .filter(|p| !p.is_empty())
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
-                .join(format!("tessera-notebook-{}", unsafe { libc::getuid() }));
-            let _ = std::fs::create_dir_all(&dir);
-            let f = dir.join((pid as u32).to_string());
-            if on {
-                let _ = std::fs::write(&f, b"1");
-            } else {
-                let _ = std::fs::remove_file(&f);
-            }
-            String::new()
-        });
     }
 
     fn test_env(&self, name: &ffi::QString) -> ffi::QString {

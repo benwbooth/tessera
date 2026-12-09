@@ -441,6 +441,83 @@ impl Cells {
     }
 }
 
+/// Display cap for notebook cell views: rendering a full 4 MiB output as
+/// Qt RichText lays out tens of thousands of blocks (gigabytes of RAM on
+/// streaming logs or `ls -R`). Copy/Save still read the full cell.
+pub const DISPLAY_TAIL_LINES: usize = 500;
+pub const DISPLAY_TAIL_BYTES: usize = 256 << 10;
+
+/// The last `max_lines` lines (and at most `max_bytes` bytes) of `raw`,
+/// plus the number of earlier lines omitted (0 when nothing was cut).
+pub fn tail_raw(raw: &[u8], max_lines: usize, max_bytes: usize) -> (&[u8], usize) {
+    if raw.is_empty() {
+        return (raw, 0);
+    }
+    let floor = raw.len().saturating_sub(max_bytes);
+    let mut end = raw.len();
+    if raw.last() == Some(&b'\n') {
+        end -= 1;
+    }
+    let mut lines = 0usize;
+    let mut cut = None;
+    for i in (floor..end).rev() {
+        if raw[i] == b'\n' {
+            lines += 1;
+            if lines >= max_lines {
+                cut = Some(i + 1);
+                break;
+            }
+        }
+    }
+    let start = match cut {
+        Some(s) => s,
+        None if floor > 0 => match raw[floor..end].iter().position(|&b| b == b'\n') {
+            Some(p) => floor + p + 1,
+            None => {
+                let mut s = floor;
+                while s < raw.len() && (raw[s] & 0xC0) == 0x80 {
+                    s += 1;
+                }
+                s
+            }
+        },
+        None => return (raw, 0),
+    };
+    if start == 0 {
+        return (raw, 0);
+    }
+    let omitted = raw[..start].iter().filter(|&&b| b == b'\n').count().max(1);
+    (&raw[start..], omitted)
+}
+
+fn format_count(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+pub fn tail_notice(omitted: usize) -> String {
+    format!("\u{22ef} {} earlier lines not shown (Copy has them all)", format_count(omitted))
+}
+
+/// A cell's output as HTML with its colors and styles, tailed to the last
+/// `DISPLAY_TAIL_LINES` lines / `DISPLAY_TAIL_BYTES` bytes so huge outputs
+/// don't blow up Qt's RichText layout or scratch-terminal scrollback.
+pub fn to_html_tail(raw: &[u8], cols: u16) -> String {
+    let (slice, omitted) = tail_raw(raw, DISPLAY_TAIL_LINES, DISPLAY_TAIL_BYTES);
+    let html = to_html(slice, cols);
+    if omitted == 0 {
+        return html;
+    }
+    format!("<span style=\"color:var(--vt-dim)\">{}</span><br>{html}", tail_notice(omitted))
+}
+
 /// A cell's output as HTML with its colors and styles (the bytes replayed in
 /// a scratch terminal `cols` wide, then formatted).
 pub fn to_html(raw: &[u8], cols: u16) -> String {
@@ -456,6 +533,47 @@ pub fn to_html(raw: &[u8], cols: u16) -> String {
     let Ok(mut f) = Formatter::new(&t, opts) else { return String::new() };
     let html = f.format_alloc(None).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     for_qt(&html)
+}
+
+/// A cell's plain-text output with transient output *undone*: the bytes are
+/// replayed in a scratch terminal (like `to_html`) and the final screen is
+/// extracted, so cursor moves, clears, redraws, progress spinners and
+/// temporary menus (a picker drawn and then erased) don't pile up in the
+/// text. No styling. Falls back to nothing if a scratch terminal can't start.
+pub fn render_text(raw: &[u8], cols: u16) -> String {
+    use libghostty_vt::fmt::{Format, Formatter, FormatterOptions};
+    use libghostty_vt::{terminal::Options, Terminal};
+    let lines = raw.iter().filter(|&&b| b == b'\n').count() as u32 + 2;
+    let Ok(mut t) = Terminal::new(Options { cols: cols.max(20), rows: 4, max_scrollback: crate::snapshot::scrollback_bytes(lines.max(100)) }) else {
+        return crate::images::plain_text(raw); // (no scratch terminal: strip escapes)
+    };
+    t.vt_write(&strip_prompt_sp(raw));
+    let opts = FormatterOptions::new().with_format(Format::Plain).with_trim(true).with_unwrap(true).with_style(false);
+    let Ok(mut f) = Formatter::new(&t, opts) else { return crate::images::plain_text(raw); };
+    let out = f
+        .format_alloc(None)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_else(|_| crate::images::plain_text(raw));
+    trim_blank_lines(&out)
+}
+
+/// Blank lines trimmed: none at the start or end; a run of several in a
+/// row becomes one.
+pub fn trim_blank_lines(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !out.is_empty() && !out.last().is_some_and(|l| l.trim().is_empty()) {
+                out.push(line);
+            }
+        } else {
+            out.push(line);
+        }
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    out.join("\n")
 }
 
 /// Qt's rich text has no inline divs: styled runs become spans (the outer
@@ -539,20 +657,20 @@ pub fn markdown_html(md: &str) -> String {
     out
 }
 
-/// The tessh guide (tessh/doc/guide.md) as a manual: a contents list
-/// (`<nav>`) and the guide (`<main>`), headings with ids, tessh examples
-/// highlighted (`pre.tessh`) and their output (`pre.output`).
-pub fn tessh_manual_html() -> String {
-    const GUIDE: &str = include_str!("../tessh/doc/guide.md");
+/// The bensh guide (../../bensh/doc/guide.md) as a manual: a contents list
+/// (`<nav>`) and the guide (`<main>`), headings with ids, bensh examples
+/// highlighted (`pre.bensh`) and their output (`pre.output`).
+pub fn bensh_manual_html() -> String {
+    const GUIDE: &str = include_str!("../../bensh/doc/guide.md");
     let md: String = GUIDE.lines().filter(|l| !l.starts_with("<!-- help:")).collect::<Vec<_>>().join("\n");
     crate::manual::manual_html(&md, "")
 }
 
-/// The Advanced tessh Scripting Guide (tessh/doc/advanced, the ABS Guide
-/// ported to tessh) as a manual, as the tessh guide is.
-/// Each example's tessh and bash versions are two tabs, tessh's shown.
-pub fn tessh_advanced_manual_html() -> String {
-    const FILES: &[(&str, &str)] = include!("../tessh/doc/advanced.rs");
+/// The Advanced bensh Scripting Guide (../../bensh/doc/advanced, the ABS Guide
+/// ported to bensh) as a manual, as the bensh guide is.
+/// Each example's bensh and bash versions are two tabs, bensh's shown.
+pub fn bensh_advanced_manual_html() -> String {
+    const FILES: &[(&str, &str)] = include!("../../bensh/doc/advanced.rs");
     let md: String = FILES.iter().flat_map(|(_, t)| t.lines().chain(["", ""])).filter(|l| !l.starts_with("<!-- help:")).collect::<Vec<_>>().join("\n");
     let html = crate::manual::manual_html(&example_tabs(&md), "");
     let mut out = String::with_capacity(html.len() + 65536);
@@ -565,11 +683,11 @@ pub fn tessh_advanced_manual_html() -> String {
             "tabs" => {
                 n += 1;
                 out.push_str(&format!(
-                    "<div class='ex-tabs'><input type='radio' class='ex-r-tessh' name='ex{n}' id='ex{n}t' checked><label for='ex{n}t'>tessh</label>\
+                    "<div class='ex-tabs'><input type='radio' class='ex-r-bensh' name='ex{n}' id='ex{n}t' checked><label for='ex{n}t'>bensh</label>\
                      <input type='radio' class='ex-r-bash' name='ex{n}' id='ex{n}b'><label for='ex{n}b'>bash (original)</label><div class='ex-pane ex-bash'>"
                 ));
             }
-            "tessh" => out.push_str("</div><div class='ex-pane ex-tessh'>"),
+            "bensh" | "tessh" => out.push_str("</div><div class='ex-pane ex-bensh'>"),
             "end" => out.push_str("</div></div>"),
             _ => {}
         }
@@ -615,7 +733,7 @@ fn example_tabs(md: &str) -> String {
             j += 1;
         }
         let last = bout.map(|b| blocks[b].2).unwrap_or(blocks[k].2);
-        let ok = j < blocks.len() && lang(&blocks[j]) == "tessh" && !between(last, blocks[j].1).iter().any(|l| l.starts_with('#'));
+        let ok = j < blocks.len() && matches!(lang(&blocks[j]).as_str(), "bensh" | "tessh") && !between(last, blocks[j].1).iter().any(|l| l.starts_with('#'));
         if !ok {
             k += 1;
             continue;
@@ -637,7 +755,7 @@ fn example_tabs(md: &str) -> String {
         out.push(String::new());
         out.extend(lines[bs..=be].iter().map(|l| l.to_string()));
         out.push(String::new());
-        out.push("<!--ex-tessh-->".into());
+        out.push("<!--ex-bensh-->".into());
         out.push(String::new());
         out.extend(lines[ts..=te].iter().map(|l| l.to_string()));
         out.push(String::new());
@@ -654,30 +772,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tessh_advanced_manual() {
-        let m = tessh_advanced_manual_html();
+    fn bensh_advanced_manual() {
+        let m = bensh_advanced_manual_html();
         assert!(m.starts_with("<nav>") && m.contains("<main>") && m.contains("Sha-Bang"), "{}", &m[..200]);
-        assert!(m.contains("<pre class='tessh'><code>") && m.contains("<pre class='output'>") && !m.contains("<!-- help:"));
-        // (Examples as bash and tessh tabs, every marker replaced.)
+        assert!(m.contains("<pre class='bensh'><code>") && m.contains("<pre class='output'>") && !m.contains("<!-- help:"));
+        // (Examples as bash and bensh tabs, every marker replaced.)
         assert!(m.matches("<div class='ex-tabs'>").count() > 300 && !m.contains("<!--ex-"));
-        assert_eq!(m.matches("<div class='ex-pane ex-bash'>").count(), m.matches("<div class='ex-pane ex-tessh'>").count());
+        assert_eq!(m.matches("<div class='ex-pane ex-bash'>").count(), m.matches("<div class='ex-pane ex-bensh'>").count());
     }
 
     #[test]
     fn example_tabs_group() {
-        let md = "### Example 1\n\n```bash\necho hi\n```\n\n```output bash\nhi\n```\n\nIn tessh:\n\n```tessh\nprint hi\n```\n\n```output\nhi\n```\n\n```bash\nalone\n```\n";
+        let md = "### Example 1\n\n```bash\necho hi\n```\n\n```output bash\nhi\n```\n\nIn bensh:\n\n```bensh\nprint hi\n```\n\n```output\nhi\n```\n\n```bash\nalone\n```\n";
         let t = example_tabs(md);
-        let order: Vec<usize> = ["In tessh:", "<!--ex-tabs-->", "```bash", "```output bash", "<!--ex-tessh-->", "```tessh", "```output\n", "<!--ex-end-->", "alone"].iter().map(|x| t.find(x).unwrap()).collect();
+        let order: Vec<usize> = ["In bensh:", "<!--ex-tabs-->", "```bash", "```output bash", "<!--ex-bensh-->", "```bensh", "```output\n", "<!--ex-end-->", "alone"].iter().map(|x| t.find(x).unwrap()).collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{t}");
         assert_eq!(t.matches("<!--ex-tabs-->").count(), 1);
     }
 
     #[test]
-    fn tessh_manual() {
-        let m = tessh_manual_html();
+    fn bensh_manual() {
+        let m = bensh_manual_html();
         assert!(m.starts_with("<nav>") && m.contains("<main>"), "{}", &m[..200]);
         assert!(m.contains("href='#threading'") && m.contains("<h2 id='threading'>"), "headings have ids");
-        assert!(m.contains("<pre class='tessh'><code>") && m.contains("<span class=\"t-"), "examples are highlighted");
+        assert!(m.contains("<pre class='bensh'><code>") && m.contains("<span class=\"t-"), "examples are highlighted");
         assert!(m.contains("<pre class='output'>") && !m.contains("<!-- help:"));
     }
 
@@ -1107,4 +1225,61 @@ fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod render_text_tests {
+    #[test]
+    fn trim_blank_lines() {
+        assert_eq!(super::trim_blank_lines("\n\n a\n\n\n b\n\n"), " a\n\n b");
+        assert_eq!(super::trim_blank_lines("a\n\n\n\nb"), "a\n\nb");
+        assert_eq!(super::trim_blank_lines("   \n\na"), "a");
+        assert_eq!(super::trim_blank_lines(""), "");
+    }
+
+    #[test]
+    fn render_text_removes_cleared_transient_frames() {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"\x1b[?25l"); // hide cursor
+        // A menu is drawn...
+        raw.extend_from_slice(b"\x1b[1G\x1b[2K+----+\x1b[1G\r\n+menu+\x1b[1G\r\n+----+");
+        // ...then erased (up + clear-down), cursor shown again.
+        raw.extend_from_slice(b"\x1b[2A\x1b[1G\x1b[J\x1b[?25h");
+        raw.extend_from_slice(b" __\n(  )\n"); // ...the real output lands
+        let text = super::render_text(&raw, 80);
+        assert!(!text.contains("+menu+"), "menu scattered into output: {text:?}");
+        assert!(!text.contains("+----+"), "frame scattered into output: {text:?}");
+        assert!(text.contains("(  )"), "output lost: {text:?}");
+    }
+
+    #[test]
+    fn tail_raw_bounds_lines_and_bytes() {
+        assert_eq!(super::tail_raw(b"", 10, 1024), (&b""[..], 0));
+        assert_eq!(super::tail_raw(b"a\nb\nc\n", 10, 1024), (&b"a\nb\nc\n"[..], 0));
+        assert_eq!(super::tail_raw(b"a\nb\nc\nd\ne\n", 2, 1024), (&b"d\ne\n"[..], 3));
+        assert_eq!(super::tail_raw(b"a\nb\nc\nd\ne", 2, 1024), (&b"d\ne"[..], 3));
+        // Byte cap without hitting line cap aligns to next line boundary.
+        let big = b"line1\nline2\nline3\nline4\n";
+        let (slice, omitted) = super::tail_raw(big, 100, 14);
+        assert_eq!(slice, b"line3\nline4\n");
+        assert_eq!(omitted, 2);
+        // Single giant line with no newlines respects UTF-8 boundary.
+        let utf8 = "é".repeat(40); // 80 bytes
+        let (slice, omitted) = super::tail_raw(utf8.as_bytes(), 100, 11);
+        assert!(std::str::from_utf8(slice).is_ok());
+        assert!(slice.len() <= 11);
+        assert_eq!(omitted, 1);
+    }
+
+    #[test]
+    fn to_html_tail_prepends_notice_when_cut() {
+        let mut raw = Vec::new();
+        for i in 0..550 {
+            raw.extend_from_slice(format!("line {i}\r\n").as_bytes());
+        }
+        let html = super::to_html_tail(&raw, 80);
+        assert!(html.contains("50 earlier lines not shown"), "missing notice: {}", &html[..html.len().min(200)]);
+        assert!(html.contains("line 549"));
+        assert!(!html.contains("line 0<"));
+    }
 }

@@ -33,7 +33,8 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("html", "HTML"),
     ("css", "CSS"),
     ("markdown", "Markdown"),
-    ("tessh", "tessh"),
+    ("bensh", "bensh"),
+    ("tessh", "bensh"),
 ];
 
 fn make(name: &str) -> Option<Lang> {
@@ -60,7 +61,7 @@ fn make(name: &str) -> Option<Lang> {
         "html" => (tree_sitter_html::LANGUAGE.into(), tree_sitter_html::HIGHLIGHTS_QUERY.into()),
         "css" => (tree_sitter_css::LANGUAGE.into(), tree_sitter_css::HIGHLIGHTS_QUERY.into()),
         "markdown" => (tree_sitter_md::LANGUAGE.into(), tree_sitter_md::HIGHLIGHT_QUERY_BLOCK.into()),
-        "tessh" => (tree_sitter_tessh::LANGUAGE.into(), tree_sitter_tessh::HIGHLIGHTS_QUERY.into()),
+        "bensh" | "tessh" => (tree_sitter_bensh::LANGUAGE.into(), tree_sitter_bensh::HIGHLIGHTS_QUERY.into()),
         // Anything else: Helix's grammar for it, if there is one.
         other => (crate::grammars::load(other)?, crate::grammars::highlights(other)),
     };
@@ -171,8 +172,8 @@ pub fn language_for(program: &str) -> &'static str {
         "rust"
     } else if matches!(p, "gore" | "yaegi") {
         "go"
-    } else if p == "tessh" {
-        "tessh"
+    } else if p == "bensh" || p == "tessh" {
+        "bensh"
     } else if p == "cling" {
         "cpp"
     } else if matches!(p, "jshell") {
@@ -454,9 +455,9 @@ fn capture_spans_within(lang_name: &str, l: &'static Lang, root: Node, text: &st
     if late {
         return None;
     }
-    // (tessh's strings split as tree-sitter-tessh does it, for Grove too.)
-    if lang_name == "tessh" {
-        out = tree_sitter_tessh::highlight::split_strings(text, out);
+    // (bensh's strings split as tree-sitter-bensh does it, for Grove too.)
+    if lang_name == "bensh" || lang_name == "tessh" {
+        out = tree_sitter_bensh::highlight::split_strings(text, out);
     }
     Some(out)
 }
@@ -787,8 +788,8 @@ mod tests {
     }
 
     #[test]
-    fn tessh_interpolation_is_code() {
-        let h = super::highlight_html("tessh", r#"print "a $name b $(len $xs) ${n:.2f} ${f}.txt $self.x \n" 'raw $n'"#);
+    fn bensh_interpolation_is_code() {
+        let h = super::highlight_html("bensh", r#"print "a $name b $(len $xs) ${n:.2f} ${f}.txt $self.x \n" 'raw $n'"#);
         for want in [
             r#"<span class="t-string">"a </span><span class="t-variable">$name</span>"#,
             r#"<span class="t-embedded">$(</span><span class="t-function">len</span> <span class="t-variable">$xs</span><span class="t-embedded">)</span>"#,
@@ -862,8 +863,8 @@ pub fn has_errors(lang_name: &str, text: &str) -> bool {
 /// [[start, length, message]] in UTF-16 units; [] when it parses (or the
 /// shell isn't there).
 pub fn shell_check(shell: &str, text: &str) -> String {
-    if shell.rsplit('/').next() == Some("tessh") {
-        return tessh_check(text);
+    if matches!(shell.rsplit('/').next(), Some("bensh" | "tessh")) {
+        return bensh_check(text);
     }
     let sh = match shell.rsplit('/').next().unwrap_or(shell) {
         s @ ("zsh" | "bash" | "fish" | "sh" | "dash" | "ksh") => s.to_string(),
@@ -911,14 +912,14 @@ pub fn shell_check(shell: &str, text: &str) -> String {
     serde_json::Value::Array(found).to_string()
 }
 
-/// tessh's own check (`tessh --check --json`): the reader, the compiler and
+/// bensh's own check (`bensh --check --json`): the reader, the compiler and
 /// macros, so it finds what the flat tree-sitter grammar can't (indentation,
 /// a misplaced else, a bad parameter). [[start, length, message]] in UTF-16.
-pub fn tessh_check(text: &str) -> String {
-    let Some(prog) = tessh_program() else { return "[]".into() };
+pub fn bensh_check(text: &str) -> String {
+    let Some(prog) = bensh_program() else { return "[]".into() };
     // (Types too when the setting's on: ty, or pyright.)
     let mut args = vec!["--check", "--json"];
-    if crate::settings::load().tessh_type_check {
+    if crate::settings::load().bensh_type_check {
         args.push("--types");
     }
     let out = std::process::Command::new(prog)
@@ -955,24 +956,33 @@ pub fn tessh_check(text: &str) -> String {
     serde_json::Value::Array(found).to_string()
 }
 
-/// The tessh program: next to Tessera's own, else on PATH.
-pub fn tessh_program() -> Option<std::path::PathBuf> {
+/// The bensh program (or legacy tessh): next to Tessera's own, else on PATH.
+pub fn bensh_program() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    for p in [dir.join("tessh"), dir.join("../libexec/tessera/tessh")] {
-        if p.is_file() {
-            return Some(p);
+    for name in ["bensh", "tessh"] {
+        for p in [dir.join(name), dir.join(format!("../libexec/tessera/{name}"))] {
+            if p.is_file() {
+                return Some(p);
+            }
         }
     }
-    std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("tessh")).find(|f| f.is_file()))
+    if let Some(path) = std::env::var_os("PATH") {
+        for name in ["bensh", "tessh"] {
+            if let Some(f) = std::env::split_paths(&path).map(|d| d.join(name)).find(|f| f.is_file()) {
+                return Some(f);
+            }
+        }
+    }
+    None
 }
 
-/// tessh's completions for `ask` ({"text", "cursor", "cwd"}): from one
-/// `tessh --complete --serve` kept running (Python, bash-completion's bash and
-/// tessh's caches stay warm; a fresh tessh an ask took 0.2–0.5 s). Started
-/// again when tessh is rebuilt, or it dies or stops answering. Call off the
+/// bensh's completions for `ask` ({"text", "cursor", "cwd"}): from one
+/// `bensh --complete --serve` kept running (Python, bash-completion's bash and
+/// bensh's caches stay warm; a fresh bensh an ask took 0.2–0.5 s). Started
+/// again when bensh is rebuilt, or it dies or stops answering. Call off the
 /// UI thread.
-pub fn tessh_complete(ask: &serde_json::Value) -> Option<String> {
+pub fn bensh_complete(ask: &serde_json::Value) -> Option<String> {
     use std::io::Write;
     struct Server {
         child: std::process::Child,
@@ -981,7 +991,7 @@ pub fn tessh_complete(ask: &serde_json::Value) -> Option<String> {
         built: Option<std::time::SystemTime>,
     }
     static SERVER: std::sync::Mutex<Option<Server>> = std::sync::Mutex::new(None);
-    let prog = tessh_program()?;
+    let prog = bensh_program()?;
     let built = std::fs::metadata(&prog).and_then(|m| m.modified()).ok();
     let mut slot = SERVER.lock().unwrap_or_else(|e| e.into_inner());
     if slot.as_ref().is_some_and(|s| s.built != built) {
