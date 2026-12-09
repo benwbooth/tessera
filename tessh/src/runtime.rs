@@ -4056,6 +4056,51 @@ fn command<'py>(py: Python<'py>, args: Vec<Bound<'py, PyAny>>) -> PyResult<Bound
     Ok(v.into_bound(py))
 }
 
+/// Quote a string so it parses back as a single literal word in tessh.
+pub fn tessh_quote(s: &str) -> String {
+    if !s.is_empty()
+        && !s.starts_with('~')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | ':' | '@' | '+' | '%'))
+    {
+        return s.to_string();
+    }
+    if !s.contains('\'') && !s.chars().any(|c| c.is_control()) {
+        return format!("'{s}'");
+    }
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '$' => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Format an interpolated value inside `"..."`: lists/tuples become
+/// space-separated tessh-quoted elements; all other values pass through.
+#[pyfunction]
+fn interp_val<'py>(py: Python<'py>, v: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    if v.is_instance_of::<PyList>() || v.is_instance_of::<PyTuple>() {
+        let mut parts = Vec::new();
+        for item in v.try_iter()? {
+            let item = item?;
+            let s = item.str()?;
+            parts.push(tessh_quote(s.to_str()?));
+        }
+        return Ok(PyString::new(py, &parts.join(" ")).into_any());
+    }
+    Ok(v)
+}
+
 pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     let m = PyModule::new(py, "__tessh__")?;
     m.add_class::<Stage>()?;
@@ -4091,6 +4136,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
         wrap_pyfunction!(apply_env, &m)?,
         wrap_pyfunction!(dump_env, &m)?,
         wrap_pyfunction!(command, &m)?,
+        wrap_pyfunction!(interp_val, &m)?,
     ] {
         m.add_function(f)?;
     }

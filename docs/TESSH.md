@@ -149,7 +149,9 @@ runs a program. Its arguments are all **words**:
   names, with no match leaving the word as it is. `~` expands at the start of a
   word.
 - `$x` inserts the value as one argument. A list or tuple adds one argument per
-  item, as in fish. Quoted strings are never globbed.
+  item, as in fish. Quoted strings are never globbed; interpolating a list or
+  tuple inside `"$xs"` joins its elements with spaces using tessh quoting (use
+  `"${xs!r}"` for Python's `repr`).
 - `(form)` inserts the value of the form.
 - Only the shell operators are operators (§6). `+`, `*`, `>` and the rest are
   words, except that `>`, `>>` and `<` are redirections.

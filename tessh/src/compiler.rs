@@ -2440,6 +2440,11 @@ impl<'py, 's> Compiler<'py, 's> {
     }
 
     fn fmt(&self, e: Obj<'py>, conv: Option<char>, spec: Option<&str>) -> R<Obj<'py>> {
+        let e = if conv.is_none() && spec.is_none() {
+            self.rcall("interp_val", vec![e])?
+        } else {
+            e
+        };
         let conv = conv.map(|c| c as i64).unwrap_or(-1);
         let spec = match spec {
             Some(s) => self.joined(vec![self.c(s)?])?,

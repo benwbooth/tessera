@@ -2361,3 +2361,18 @@ fn bare_dotted_zero_arg_calls_in_expressions() {
     assert_eq!(get::<String>(&ns, "builtin_file"), "list.txt");
     assert_eq!(get::<String>(&ns, "cmd_arg").trim(), "p.is_file");
 }
+
+#[test]
+fn quoted_list_interpolation_uses_tessh_quoting() {
+    let (ns, _) = run(concat!(
+        "xs = [\"a b\" \"c\" \"it's\" '$HOME' \"\" 42]\n",
+        "s = \"$xs\"\n",
+        "t = \"$(tuple [\"x y\" \"z\"])\"\n",
+        "empty = \"$([])\"\n",
+        "r = \"${xs!r}\"\n",
+    ));
+    assert_eq!(get::<String>(&ns, "s"), "'a b' c \"it's\" '$HOME' '' 42");
+    assert_eq!(get::<String>(&ns, "t"), "'x y' z");
+    assert_eq!(get::<String>(&ns, "empty"), "");
+    assert_eq!(get::<String>(&ns, "r"), "['a b', 'c', \"it's\", '$HOME', '', 42]");
+}

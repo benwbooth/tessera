@@ -118,6 +118,8 @@ float int
 
 Double quotes interpolate `$name`, `$(form)` and `${expr}` and understand the
 usual escapes. Single quotes are raw: no escapes and no interpolation.
+Interpolating a list or tuple formats its elements space-separated and
+tessh-quoted (use `${xs!r}` for Python's `repr`).
 
 ```tessh
 name = world
@@ -2065,7 +2067,7 @@ print (what (Pt 0 0)) "/" (what (Pt 0 5)) "/" (what [1 2]) "/" (what $Color.RED)
 ```
 
 ```output
-origin / on the y axis at 5 / the list [1, 2] / red
+origin / on the y axis at 5 / the list 1 2 / red
 ```
 
 ```output
