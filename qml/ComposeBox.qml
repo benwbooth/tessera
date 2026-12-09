@@ -1005,10 +1005,9 @@ Rectangle {
     Timer { id: compRetry; interval: 250; onTriggered: if (box.compOpen) box.requestComplete() }
     Timer {
         id: compAuto
-        // (As good as at once: just long enough for a burst of keys, a
-        // paste, to ask once. The list stays up meanwhile; the answers
-        // come in the background, an old one dropped.)
-        interval: 30
+        // Pause briefly after the last edit so typing and pastes aren't
+        // interrupted by autocomplete; explicit Tab / Ctrl+Space still opens at once.
+        interval: 300
         onTriggered: {
             box.typing = false
             // Open by itself on a word being typed (not after a space, not in
@@ -1623,11 +1622,6 @@ Rectangle {
                 box.analyze(false)
                 if (!box.historyMode) box.typing = true
                 compAuto.restart()
-                // (cd's, ls's folders the moment the space after it goes in:
-                // no pause to wait for.)
-                if (!box.historyMode && !box.fromHistory && /^\s*(cd|pushd|ls|ll|la)(\s+-\S*)*\s$/.test(text) && !(box.keys === "vi" && box.viNormal)) {
-                    box.typing = false; box.compOpen = true; box.compIndex = 0; box.requestComplete()
-                }
                 // A "# request": the command it'd be, from the AI, as the
                 // suggestion (taken, it replaces the line).
                 if (/^#\s*\S/.test(text) && text.indexOf("\n") < 0) {
