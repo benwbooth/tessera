@@ -2377,13 +2377,13 @@ ApplicationWindow {
             // More tabs than fit at their narrowest: the strip scrolls (the
             // wheel, and to keep the current tab in sight), and a ⌄ after it
             // lists them all.
-            readonly property bool overflow: tabs.length * 90 > box.width - 100
+            readonly property bool overflow: tabs.length * 90 > box.width - 80
             Item {
                 id: tabView
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: box.overflow ? Math.max(90, box.width - 100 - 30) : tabRow.width
+                width: box.overflow ? Math.max(90, box.width - 80 - 30) : tabRow.width
                 clip: box.overflow
                 property real scroll: 0
                 readonly property real maxScroll: Math.max(0, tabRow.width - width)
@@ -2412,7 +2412,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: tabs.length > 0 ? (tabs.length - 1) * step + tabWidth : 0
                 readonly property real overlap: 0
-                readonly property real available: box.overflow ? tabView.width : box.width - 100
+                readonly property real available: box.overflow ? tabView.width : box.width - 80
                 readonly property real tabWidth: settings.stretch_tabs
                     ? Math.max(90, available / Math.max(1, tabs.length))
                     : Math.max(90, Math.min(200, available / Math.max(1, tabs.length)))

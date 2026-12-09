@@ -18,7 +18,7 @@ Item {
     readonly property Item menuAnchor: menuPane
 
     readonly property real r: 5
-    readonly property real paneW: 34
+    readonly property real paneW: 24
     readonly property real menuW: 16
     implicitWidth: paneW * 2 + menuW
     implicitHeight: 20
@@ -110,11 +110,10 @@ Item {
             side: "left"
             fill: termTap.pressed ? sb.down : (termHover.hovered ? sb.lit : sb.base)
         }
-        Row {
+        Glyph {
             anchors.centerIn: parent
-            spacing: 1
-            Glyph { kind: "plus"; ink: termHover.hovered ? Theme.text : Theme.textDim }
-            Glyph { kind: "terminal"; ink: termHover.hovered ? Theme.text : Theme.textDim }
+            kind: "terminal"
+            ink: termHover.hovered ? Theme.text : Theme.textDim
         }
         HoverHandler { id: termHover }
         TapHandler { id: termTap; onTapped: sb.terminalClicked() }
@@ -142,11 +141,10 @@ Item {
             side: "middle"
             fill: nbTap.pressed ? sb.down : (nbHover.hovered ? sb.lit : sb.base)
         }
-        Row {
+        Glyph {
             anchors.centerIn: parent
-            spacing: 1
-            Glyph { kind: "plus"; ink: nbHover.hovered ? Theme.text : Theme.textDim }
-            Glyph { kind: "notebook"; ink: nbHover.hovered ? Theme.text : Theme.textDim }
+            kind: "notebook"
+            ink: nbHover.hovered ? Theme.text : Theme.textDim
         }
         HoverHandler { id: nbHover }
         TapHandler { id: nbTap; onTapped: sb.notebookClicked() }
