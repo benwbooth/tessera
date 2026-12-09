@@ -25,8 +25,9 @@ Item {
     function glyphs(t) {
         const esc = String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         if (!/[\ue000-\uf8ff\udb80-\udbff]/.test(esc)) return "<span style='white-space:pre'>" + esc + "</span>"
+        const gPt = Math.max(7, Math.round(bar.fontSize * 0.82))
         return "<span style='white-space:pre'>" + esc.replace(/([\ue000-\uf8ff]|[\udb80-\udbff][\udc00-\udfff])+/g,
-            (m) => "<span style=\"font-family:'Symbols Nerd Font Mono'\">" + m + "</span>") + "</span>"
+            (m) => "<span style=\"font-family:'Symbols Nerd Font Mono';font-size:" + gPt + "pt\">" + m + "</span>") + "</span>"
     }
     property real fontSize: 11
     property int shellPid: 0
