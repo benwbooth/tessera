@@ -2485,7 +2485,7 @@ FocusScope {
     // ---- Jupytext: the notebook as a script (percent format) or Markdown ----
     // (Each language's file extension and line comment, as Jupytext has them.)
     readonly property var jupytextLangs: ({
-        python: ["py", "#"], bensh: ["tsh", "#"], tessh: ["tsh", "#"], bash: ["sh", "#"], zsh: ["zsh", "#"], fish: ["fish", "#"], sh: ["sh", "#"],
+        python: ["py", "#"], bensh: ["ben", "#"], tessh: ["ben", "#"], bash: ["sh", "#"], zsh: ["zsh", "#"], fish: ["fish", "#"], sh: ["sh", "#"],
         powershell: ["ps1", "#"], xonsh: ["xsh", "#"], nu: ["nu", "#"], r: ["R", "#"], ruby: ["rb", "#"], perl: ["pl", "#"],
         julia: ["jl", "#"], tcl: ["tcl", "#"], elixir: ["exs", "#"], crystal: ["cr", "#"], nim: ["nim", "#"], nix: ["nix", "#"],
         javascript: ["js", "//"], typescript: ["ts", "//"], rust: ["rs", "//"], go: ["go", "//"], c: ["c", "//"], cpp: ["cpp", "//"],
