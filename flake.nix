@@ -212,12 +212,12 @@
               platforms = pkgs.lib.platforms.linux;
             };
           };
-          # tessh, Tessera's shell language: a Rust program that embeds Python
+          # bensh, Tessera's shell language: a Rust program that embeds Python
           # (PyO3). Packages come from PyPI with uv (`need numpy`): ready-made,
           # where nixpkgs only prebuilds its default Python's.
           # (Static (musl): one portable file for zsh and bash. No wrapper, so
           # nix-locate and nix come from the user's PATH, as they run on the
-          # host anyway; tessh and Tessera have this built in.)
+          # host anyway; bensh and Tessera have this built in.)
           nixCommandNotFound = let static = pkgs.pkgsStatic; in static.rustPlatform.buildRustPackage {
             pname = "nix-command-not-found";
             version = (pkgs.lib.importTOML ./nix-command-not-found/Cargo.toml).package.version;
@@ -238,7 +238,7 @@
           };
           tesshPython = pkgs.python315;
           # (nix-index and nix for the command-not-found picker built into
-          # tessh and Tessera: nix-locate and nix run come from these.)
+          # bensh and Tessera: nix-locate and nix run come from these.)
           nixCnfTools = pkgs.lib.makeBinPath [ pkgs.nix-index pkgs.nix ];
           # ty, Astral's type checker, for --check --types and the language
           # server: its static release build (nixpkgs' is older than 1.0).
@@ -261,30 +261,30 @@
               --suffix PATH : ${tyBin}/bin \
               --suffix PATH : ${nixCnfTools}
           '';
-          tessh = pkgs.rustPlatform.buildRustPackage {
-            pname = "tessh";
-            version = (pkgs.lib.importTOML ./tessh/Cargo.toml).package.version;
+          bensh = pkgs.rustPlatform.buildRustPackage {
+            pname = "bensh";
+            version = (pkgs.lib.importTOML ./bensh/Cargo.toml).package.version;
             inherit src;
             cargoLock.lockFile = ./Cargo.lock;
-            cargoBuildFlags = [ "-p" "tessh" ];
+            cargoBuildFlags = [ "-p" "bensh" ];
             nativeBuildInputs = [ tesshPython pkgs.makeWrapper ];
             buildInputs = [ tesshPython ];
             doCheck = false;
             env.PYO3_PYTHON = "${tesshPython}/bin/python3";
-            postInstall = tesshWrap "$out/bin/tessh";
+            postInstall = tesshWrap "$out/bin/bensh";
             meta = {
-              description = "tessh: a shell language that compiles to Python (indentation, infix and shell operators, hygienic macros)";
+              description = "bensh: a shell language that compiles to Python (indentation, infix and shell operators, hygienic macros)";
               license = pkgs.lib.licenses.mit;
-              mainProgram = "tessh";
+              mainProgram = "bensh";
               platforms = pkgs.lib.platforms.unix;
             };
           };
-          # tessh alone, as one static file that runs on any x86-64 Linux
-          # (NixOS and bare containers too): `nix build .#tessh-static`, or
-          # scripts/tessh-static.sh for a release copy. tessh is built for
+          # bensh alone, as one static file that runs on any x86-64 Linux
+          # (NixOS and bare containers too): `nix build .#bensh-static`, or
+          # scripts/bensh-static.sh for a release copy. bensh is built for
           # musl against Python's stable ABI (the stable-ABI symbols of a
           # python-build-standalone CPython 3.12, the oldest it takes), and
-          # carried inside tessh/launcher with musl's loader; the launcher
+          # carried inside bensh/launcher with musl's loader; the launcher
           # links in the CPython uv installs (any 3.12+) when it starts.
           standalone = pkgs.lib.optionalAttrs (builtins.elem pkgs.stdenv.hostPlatform.system [ "x86_64-linux" "aarch64-linux" ]) (
             let
@@ -322,7 +322,7 @@
               };
               # (Linked as libpython3.so, the name the launcher gives
               # whichever version's library it links in.)
-              pyLink = pkgs.runCommand "tessh-python-abi3-link" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
+              pyLink = pkgs.runCommand "bensh-python-abi3-link" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
                 tar xzf ${pbs}
                 mkdir -p $out/lib
                 cp python/lib/libpython3.12.so.1.0 $out/lib/libpython3.so
@@ -392,24 +392,24 @@
                   ${cargo}
                   find "$workDir/target" -mindepth 1 -user "$(id -u)" ! -perm -o+w -exec chmod a+rwX {} + 2>/dev/null || true
                 )
-                install -Dm755 "$workDir/target/${artifact}" $out/bin/tessh
+                install -Dm755 "$workDir/target/${artifact}" $out/bin/bensh
                 runHook postBuild
               '';
               muslTarget = cross.stdenv.hostPlatform.rust.rustcTargetSpec;
               muslDeps = cross.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
               mkTesshMusl = release: cross.rustPlatform.buildRustPackage {
-                pname = "tessh-musl${if release then "-lto" else ""}";
-                version = (pkgs.lib.importTOML ./tessh/Cargo.toml).package.version;
+                pname = "bensh-musl${if release then "-lto" else ""}";
+                version = (pkgs.lib.importTOML ./bensh/Cargo.toml).package.version;
                 inherit src;
                 cargoDeps = muslDeps;
                 nativeBuildInputs = [ pkgs.rsync pkgs.mold pkgs.flock ];
                 buildPhase = persistentBuild {
-                  name = "tessh-musl";
+                  name = "bensh-musl";
                   inherit release;
                   mold = true;
                   deps = muslDeps;
-                  cargo = "cargo build --release --offline -p tessh --no-default-features --features standalone --target ${muslTarget} -j $NIX_BUILD_CORES";
-                  artifact = "${muslTarget}/release/tessh";
+                  cargo = "cargo build --release --offline -p bensh --no-default-features --features standalone --target ${muslTarget} -j $NIX_BUILD_CORES";
+                  artifact = "${muslTarget}/release/bensh";
                 };
                 installPhase = "true";
                 doCheck = false;
@@ -422,7 +422,7 @@
               # linked against glibc 2.17 by zig, so it runs on any
               # distribution of the last decade, with uv's glibc CPython.
               pbsGnu = pkgs.fetchurl { url = pbsUrl "gnu"; hash = hashes.gnu; };
-              pyLinkGnu = pkgs.runCommand "tessh-python-abi3-link-gnu" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
+              pyLinkGnu = pkgs.runCommand "bensh-python-abi3-link-gnu" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
                 tar xzf ${pbsGnu}
                 mkdir -p $out/lib
                 cp python/lib/libpython3.12.so.1.0 $out/lib/libpython3.so
@@ -441,8 +441,8 @@
               '';
               gnuDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
               mkTesshGnu = release: pkgs.rustPlatform.buildRustPackage {
-                pname = "tessh-gnu${if release then "-lto" else ""}";
-                version = (pkgs.lib.importTOML ./tessh/Cargo.toml).package.version;
+                pname = "bensh-gnu${if release then "-lto" else ""}";
+                version = (pkgs.lib.importTOML ./bensh/Cargo.toml).package.version;
                 inherit src;
                 cargoDeps = gnuDeps;
                 nativeBuildInputs = [ pkgs.cargo-zigbuild pkgs.zig_0_15 pkgs.rsync ];
@@ -453,11 +453,11 @@
                 buildPhase = ''
                   export HOME=$TMPDIR XDG_CACHE_HOME=$TMPDIR/cache ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig
                 '' + persistentBuild {
-                  name = "tessh-gnu";
+                  name = "bensh-gnu";
                   inherit release;
                   deps = gnuDeps;
-                  cargo = "cargo zigbuild --release --offline -p tessh --no-default-features --features standalone --target ${arch}-unknown-linux-gnu.2.17 -j $NIX_BUILD_CORES";
-                  artifact = "${arch}-unknown-linux-gnu/release/tessh";
+                  cargo = "cargo zigbuild --release --offline -p bensh --no-default-features --features standalone --target ${arch}-unknown-linux-gnu.2.17 -j $NIX_BUILD_CORES";
+                  artifact = "${arch}-unknown-linux-gnu/release/bensh";
                 };
                 installPhase = "true";
                 # (The system's loader, libpython beside it: leave both be.)
@@ -466,11 +466,11 @@
                 env.PYO3_CONFIG_FILE = "${pyo3ConfigGnu}";
               };
               launcher = pkgs.pkgsStatic.rustPlatform.buildRustPackage {
-                pname = "tessh-launcher";
-                version = (pkgs.lib.importTOML ./tessh/launcher/Cargo.toml).package.version;
+                pname = "bensh-launcher";
+                version = (pkgs.lib.importTOML ./bensh/launcher/Cargo.toml).package.version;
                 inherit src;
                 cargoLock.lockFile = ./Cargo.lock;
-                cargoBuildFlags = [ "-p" "tessh-launcher" ];
+                cargoBuildFlags = [ "-p" "bensh-launcher" ];
                 doCheck = false;
                 # (It's at the front of every file, uncompressed: built for size.)
                 env = {
@@ -481,18 +481,18 @@
                   CARGO_PROFILE_RELEASE_STRIP = "symbols";
                 };
               };
-              # One payload per C library: that tessh (stripped), the CPython
+              # One payload per C library: that bensh (stripped), the CPython
               # it runs with (stripped by python-build-standalone; its tests,
               # IDLE, Tk, pip and its python program left out), uv, ty, and for musl the loader and
               # libgcc_s. zstd -19 with a 128 MiB window (--long=27): -22 is
               # 1% smaller (39.5 MB, not 39.8) but takes 114 s, not 49, on
               # every rebuild. Unpacked once, at the first run.
-              payload = libc: release: pkgs.runCommand "tessh-payload-${libc}${if release then "-lto" else ""}" { nativeBuildInputs = [ pkgs.zstd pkgs.binutils pkgs.patchelf ]; } ''
+              payload = libc: release: pkgs.runCommand "bensh-payload-${libc}${if release then "-lto" else ""}" { nativeBuildInputs = [ pkgs.zstd pkgs.binutils pkgs.patchelf ]; } ''
                 mkdir -p root/bin root/lib $out
-                cp ${(if libc == "musl" then mkTesshMusl else mkTesshGnu) release}/bin/tessh root/bin/tessh
-                chmod u+w root/bin/tessh
-                strip --strip-all root/bin/tessh
-                patchelf --set-rpath '$ORIGIN/../lib' root/bin/tessh
+                cp ${(if libc == "musl" then mkTesshMusl else mkTesshGnu) release}/bin/bensh root/bin/bensh
+                chmod u+w root/bin/bensh
+                strip --strip-all root/bin/bensh
+                patchelf --set-rpath '$ORIGIN/../lib' root/bin/bensh
                 tar xzf ${uvStatic} --strip-components=1 -C root/bin uv-${arch}-unknown-linux-musl/uv
                 # (ty, for type checking: static, so one for both C libraries.)
                 cp ${tyBin}/bin/ty root/bin/ty
@@ -504,13 +504,13 @@
                   rm -rf python3.*/test python3.*/idlelib python3.*/tkinter python3.*/turtledemo python3.*/turtle.py \
                     python3.*/lib-dynload/_tkinter* python3.*/lib-dynload/*_test*.so tcl* tk* itcl* thread* libtcl* libtk* pkgconfig
                   find . -name '*.a' -delete )
-                # (tessh is its own python3, and uv installs packages: no
+                # (bensh is its own python3, and uv installs packages: no
                 # second python program, no pip.)
                 rm -rf root/python/share root/python/bin root/python/lib/python3.*/site-packages/pip*
                 ${if libc == "musl" then ''
                   cp ${cross.stdenv.cc.libc}/lib/libc.so root/lib/ld-musl-${arch}.so.1
                   # (What else it needs: libgcc_s, for unwinding.)
-                  for n in $(readelf -d root/bin/tessh | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p'); do
+                  for n in $(readelf -d root/bin/bensh | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p'); do
                     case $n in libc.so|libpython3.so) ;; *)
                       f=$(find -L ${cross.stdenv.cc.cc.lib}/ ${cross.stdenv.cc.libc}/lib -name "$n" | head -1)
                       [ -n "$f" ] || { echo "no $n"; exit 1; }
@@ -524,27 +524,27 @@
                 chmod 755 root/bin/*
                 tar --owner=0 --group=0 --numeric-owner --mtime=@0 --sort=name -C root -cf - . | zstd -19 --long=27 -T0 -q > $out/payload.tar.zst
               '';
-              single = libc: release: pkgs.runCommand "tessh-${if release then "release" else "static"}-${libc}-${(pkgs.lib.importTOML ./tessh/Cargo.toml).package.version}" { nativeBuildInputs = [ pkgs.coreutils ]; meta.mainProgram = "tessh"; } ''
+              single = libc: release: pkgs.runCommand "bensh-${if release then "release" else "static"}-${libc}-${(pkgs.lib.importTOML ./bensh/Cargo.toml).package.version}" { nativeBuildInputs = [ pkgs.coreutils ]; meta.mainProgram = "bensh"; } ''
                 mkdir -p $out/bin
                 p=${payload libc release}/payload.tar.zst
-                off=$(stat -c%s ${launcher}/bin/tessh)
-                cat ${launcher}/bin/tessh $p > $out/bin/tessh
+                off=$(stat -c%s ${launcher}/bin/bensh)
+                cat ${launcher}/bin/bensh $p > $out/bin/bensh
                 hash=$(sha256sum $p | cut -c1-16)
-                printf '%-63s\n' "TESSH-PAYLOAD $(printf %020d $off) $hash" >> $out/bin/tessh
-                chmod 755 $out/bin/tessh
+                printf '%-63s\n' "BENSH-PAYLOAD $(printf %020d $off) $hash" >> $out/bin/bensh
+                chmod 755 $out/bin/bensh
               '';
             in
             rec {
               # musl's runs on any Linux with nothing installed; glibc's takes
-              # manylinux wheels. tessh-static is musl's (the login shell's).
+              # manylinux wheels. bensh-static is musl's (the login shell's).
               # The fast builds (incremental, no LTO: the dev loop's) and the
               # release ones (fat LTO, one codegen unit: smaller, slower to
-              # build; what CI and scripts/tessh-static.sh ship).
-              tessh-static-musl = single "musl" false;
-              tessh-static-gnu = single "gnu" false;
-              tessh-static = tessh-static-musl;
-              tessh-release-musl = single "musl" true;
-              tessh-release-gnu = single "gnu" true;
+              # build; what CI and scripts/bensh-static.sh ship).
+              bensh-static-musl = single "musl" false;
+              bensh-static-gnu = single "gnu" false;
+              bensh-static = bensh-static-musl;
+              bensh-release-musl = single "musl" true;
+              bensh-release-gnu = single "gnu" true;
             });
           tessera = pkgs.rustPlatform.buildRustPackage {
             pname = "tessera";
@@ -637,7 +637,7 @@
         {
           default = pkgs.mkShell {
             packages = [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.pkg-config qtEnv pkgs.libGL pkgs.zig_0_15 pkgs.git pkgs.watchexec pkgs.python315 pkgs.uv ];
-            # (tessh's Python, pkgs.python315 as in the package: what PyO3 builds against.)
+            # (bensh's Python, pkgs.python315 as in the package: what PyO3 builds against.)
             PYO3_PYTHON = "${pkgs.python315}/bin/python3";
             QMAKE = "${qtEnv}/bin/qmake";
             TESSERA_MUSL_TARGET = muslTarget;

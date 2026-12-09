@@ -1,4 +1,4 @@
-//! The standalone handler for zsh and bash (tessh and Tessera have it
+//! The standalone handler for zsh and bash (bensh and Tessera have it
 //! built in).
 
 fn main() {

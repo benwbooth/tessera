@@ -2,7 +2,7 @@
 name = "nix-command-not-found"
 version = "0.1.0"
 edition = "2021"
-description = "Interactive nix-index command-not-found resolver, built into tessh and Tessera and a standalone binary for zsh and bash"
+description = "Interactive nix-index command-not-found resolver, built into bensh and Tessera and a standalone binary for zsh and bash"
 license = "MIT"
 
 [lib]

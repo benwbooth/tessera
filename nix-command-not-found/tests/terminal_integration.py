@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real PTY integration checks. Run: uv run python nix-command-not-found/tests/terminal_integration.py.
-Uses deterministic nix/nix-locate fixtures, but actual Bash, Zsh, Tessh and TUI.
+Uses deterministic nix/nix-locate fixtures, but actual Bash, Zsh, Bensh and TUI.
 Pass --live to additionally query the real index and execute nixpkgs#hello.
 """
 import errno
@@ -20,7 +20,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 HANDLER = ROOT / 'target/debug/nix-command-not-found'
-TESSH = ROOT / 'target/debug/tessh'
+BENSH = ROOT / 'target/debug/bensh'
 
 class Session:
     def __init__(self, argv, env):
@@ -84,8 +84,8 @@ def check_shell(shell, tmp):
     work.mkdir()
     bindir = work / 'bin'
     bindir.mkdir()
-    # (Tessh's picker is linked in: no handler program on its PATH.)
-    if shell != 'tessh':
+    # (Bensh's picker is linked in: no handler program on its PATH.)
+    if shell != 'bensh':
         (bindir / HANDLER.name).symlink_to(HANDLER)
     fixture(bindir / 'nix-locate', '''import json, os, sys
 with open(os.environ['LOOKUP_LOG'], 'a') as f: f.write(json.dumps(sys.argv[1:]) + '\\n')
@@ -103,15 +103,15 @@ sys.exit(23)
                RUN_LOG=str(work / 'runs'), LOOKUP_LOG=str(work / 'lookups'), INPUT_LOG=str(work / 'input'),
                TESSH_DIRENV='0', PS1='READY> ', PROMPT='READY> ')
     argv = {'bash': [shutil.which('bash'), '--noprofile', '--norc', '-i'],
-            'zsh': [shutil.which('zsh'), '-dfi'], 'tessh': [str(TESSH), '-i']}[shell]
+            'zsh': [shutil.which('zsh'), '-dfi'], 'bensh': [str(BENSH), '-i']}[shell]
     s = Session(argv, env)
     try:
-        if shell != 'tessh':
+        if shell != 'bensh':
             hook = ROOT / 'nix-command-not-found/shell' / ('bash.sh' if shell == 'bash' else 'zsh.zsh')
             s.send(f'source {hook}\n')
             s.until('READY> ')
         else:
-            # Tessh draws its prompt after terminal probes (~6s in a bare PTY).
+            # Bensh draws its prompt after terminal probes (~6s in a bare PTY).
             # Sending before it is ready loses the first Enter keypress.
             s.until('Type a command', timeout=20)
         # Shell expansion plus exact argv preservation, including empty strings.
@@ -139,10 +139,10 @@ sys.exit(23)
         assert_run(runs()[-1], 'a-provider', 'bin', 'rare-cmd', ['reset'])
         # The selector reads /dev/tty while command stdin/stdout are redirected.
         # Separate sends: the second line must be typed after the next prompt
-        # is ready, not pasted with the first (tessh preserves typeahead, but
+        # is ready, not pasted with the first (bensh preserves typeahead, but
         # the file completion for /tmp/... is slow pasted at once).
         s.send("export READ_INPUT=1\n")
-        if shell == 'tessh':
+        if shell == 'bensh':
             s.until('Type a command', timeout=20)
             # (A relative name: no file-completion popup mid-line.)
             s.send(f"cd {work}\n")
@@ -155,7 +155,7 @@ sys.exit(23)
         s.send('\r')
         s.until('STATUS:23')
         assert (work / 'input').read_text() == 'payload\n'
-        out_file = work / ('out' if shell == 'tessh' else 'output')
+        out_file = work / ('out' if shell == 'bensh' else 'output')
         assert out_file.read_text() == 'RAN_FIXTURE\n'
         s.send('export READ_INPUT=0\n')
         # Escape cancels without running nix; terminal canonical mode returns.
@@ -236,7 +236,7 @@ def live(tmp):
 
 with tempfile.TemporaryDirectory(prefix='nix-cnf-test-') as tmp:
     tmp = Path(tmp)
-    for shell in ['bash', 'zsh', 'tessh']:
+    for shell in ['bash', 'zsh', 'bensh']:
         check_shell(shell, tmp)
     if '--live' in sys.argv:
         live(tmp)

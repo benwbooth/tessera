@@ -224,7 +224,7 @@ fn host_info_and_missing_nix() {
 
 /// Every backend must report the directory before handing control back,
 /// without a window asking it to export. Nix fetches missing runtimes.
-/// CWD_KERNELS=tessh,tessera-sh-sh,... limits the matrix for development.
+/// CWD_KERNELS=bensh,tessera-sh-sh,... limits the matrix for development.
 #[test]
 #[ignore]
 fn kernels_report_directory_on_handoff() {

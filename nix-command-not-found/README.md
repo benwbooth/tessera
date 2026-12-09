@@ -1,6 +1,6 @@
 # nix-command-not-found
 
-A Rust command-not-found resolver. It is **built into tessh** and **into
+A Rust command-not-found resolver. It is **built into bensh** and **into
 Tessera** (for the zsh and bash panes it starts); the same code also builds a
 **standalone binary** for zsh/bash used outside Tessera.
 
@@ -32,7 +32,7 @@ for the flake lookup.
 
 | Where | How |
 |---|---|
-| **tessh** | Linked in. Nothing to install or source. `TESSH_COMMAND_NOT_FOUND=0` disables it. |
+| **bensh** | Linked in. Nothing to install or source. `TESSH_COMMAND_NOT_FOUND=0` disables it. |
 | **Tessera** (zsh, bash panes) | Built in as `tessera command-not-found`; Tessera's shell integration installs the hook for its panes automatically. Nothing to install. |
 | **zsh/bash elsewhere** | The standalone binary plus the hooks below. |
 
@@ -72,7 +72,7 @@ For the Nix package, hooks are under
 `programs.bash.initExtra` / `programs.zsh.initContent`. Disable competing
 command-not-found integration, or ensure these hooks are sourced last.
 
-Tessh scripts and background commands keep their ordinary command-not-found
+Bensh scripts and background commands keep their ordinary command-not-found
 behavior. Bash/Zsh hooks also skip noninteractive scripts. A foreground
 controlling terminal is required; the picker never opens on a background job
 or consumes pipeline input for selection.
@@ -100,7 +100,7 @@ nixpick cowsay [args]      # the menu again (last pick marked ★ last); the new
 nixpick --forget cowsay    # forget it: the menu shows next time
 ```
 
-`nixpick` is a builtin in tessh and a function in Tessera's bash and zsh;
+`nixpick` is a builtin in bensh and a function in Tessera's bash and zsh;
 elsewhere it is `nix-command-not-found --pick` / `--forget`.
 
 **Resetting.** In the picker, `Ctrl-R` forgets the current command's default
@@ -130,7 +130,7 @@ replaces itself with Nix, preserving the program's exit status and signals.
 
 ```sh
 cargo test -p nix-command-not-found
-nix develop --command cargo build -p tessh
+nix develop --command cargo build -p bensh
 cargo build -p nix-command-not-found
 # The Nix package is a static (musl) single file:
 nix build .#nix-command-not-found && file result/bin/nix-command-not-found
@@ -139,9 +139,9 @@ target/debug/tessera command-not-found --help
 uv run python nix-command-not-found/tests/terminal_integration.py --live
 ```
 
-The PTY checks use real interactive Bash, Zsh and Tessh with deterministic Nix
+The PTY checks use real interactive Bash, Zsh and Bensh with deterministic Nix
 fixtures for argument boundaries, exit status, MRU ordering, history reset,
 pipelines, output redirection and cancellation. `--live` additionally searches
 the actual nix-index database and runs `hello` and `xzcat` (a secondary
-executable from `nixpkgs#xz`) with arguments. Tessh's checks also run with the
+executable from `nixpkgs#xz`) with arguments. Bensh's checks also run with the
 standalone binary removed from `PATH`, since its picker is linked in.

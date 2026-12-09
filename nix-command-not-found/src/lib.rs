@@ -1,5 +1,5 @@
 //! The nix-index command-not-found resolver, shared by the standalone
-//! `nix-command-not-found` binary (zsh, bash) and built into tessh and
+//! `nix-command-not-found` binary (zsh, bash) and built into bensh and
 //! Tessera (`tessera command-not-found`): look a missing command up in
 //! nix-index, pick a provider in a small terminal dropdown (mouse and
 //! keyboard), remember the choice, and say how to run it with `nix run`.
@@ -545,7 +545,7 @@ pub fn resolve(command: &str, args: &[OsString]) -> io::Result<Outcome> {
     resolve_with(command, args, false)
 }
 
-/// `nixpick COMMAND [ARG …]` (tessh's builtin, bash's and zsh's function in
+/// `nixpick COMMAND [ARG …]` (bensh's builtin, bash's and zsh's function in
 /// Tessera): the menu again for COMMAND, the new pick remembered and run;
 /// `nixpick --forget COMMAND` forgets its pick. The exit status.
 pub fn nixpick(words: &[String]) -> i32 {
@@ -714,7 +714,7 @@ pub fn ask(command: &str) -> io::Result<()> {
     })
 }
 
-pub const HELP: &str = "nix-command-not-found -- COMMAND [ARG ...]\nnix-command-not-found --list [COMMAND]\nnix-command-not-found --pick COMMAND [ARG ...]\nnix-command-not-found --forget COMMAND\nnix-command-not-found --always COMMAND\nnix-command-not-found --ask COMMAND\nnix-command-not-found --reset [COMMAND]\n\nSearch nix-index, select a package, then use nix run to execute its exact COMMAND.\nThe choice is remembered per command: next time it runs without the menu, and a line says\nwhich package (--pick COMMAND [ARG ...] shows the menu again and runs the new pick; --forget COMMAND forgets it).\nMouse: click a row to highlight, click again to run; scroll moves. Keyboard: type to filter, Up/Down Tab PgUp/PgDn Home/End, Enter runs, Esc cancels, Ctrl-R resets, Ctrl-U/W clears the filter.\nIn Tessera: built in, for its shells (Ctrl+Alt+P is the notebook's kernel picker).\nElsewhere: source shell/bash.sh or shell/zsh.zsh in your interactive shell config, or put this program on PATH (tessh's is built in).";
+pub const HELP: &str = "nix-command-not-found -- COMMAND [ARG ...]\nnix-command-not-found --list [COMMAND]\nnix-command-not-found --pick COMMAND [ARG ...]\nnix-command-not-found --forget COMMAND\nnix-command-not-found --always COMMAND\nnix-command-not-found --ask COMMAND\nnix-command-not-found --reset [COMMAND]\n\nSearch nix-index, select a package, then use nix run to execute its exact COMMAND.\nThe choice is remembered per command: next time it runs without the menu, and a line says\nwhich package (--pick COMMAND [ARG ...] shows the menu again and runs the new pick; --forget COMMAND forgets it).\nMouse: click a row to highlight, click again to run; scroll moves. Keyboard: type to filter, Up/Down Tab PgUp/PgDn Home/End, Enter runs, Esc cancels, Ctrl-R resets, Ctrl-U/W clears the filter.\nIn Tessera: built in, for its shells (Ctrl+Alt+P is the notebook's kernel picker).\nElsewhere: source shell/bash.sh or shell/zsh.zsh in your interactive shell config, or put this program on PATH (bensh's is built in).";
 
 /// The command line shared by the standalone binary and
 /// `tessera command-not-found`: (exit status).

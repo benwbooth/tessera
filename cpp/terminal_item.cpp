@@ -1090,7 +1090,7 @@ void TerminalItem::keyPressEvent(QKeyEvent* e)
     if (applyKeyMapping(e)) return;
     // Shift+PgUp/PgDn scroll a page, Shift+Home/End jump to the top or
     // bottom of the scrollback (full-screen programs get these keys; a
-    // program that only tracks the mouse, as tessh's line editor, doesn't:
+    // program that only tracks the mouse, as bensh's line editor, doesn't:
     // Shift keeps the mouse, so it keeps these too).
     if (e->modifiers() == Qt::ShiftModifier && m_session->scrolls_locally(uint32_t(Qt::ShiftModifier))) {
         const int page = qMax(1, m_rows - 1);
@@ -1239,7 +1239,7 @@ void TerminalItem::mousePressEvent(QMouseEvent* e)
         }
     }
     // (A right-click on output above the prompt of a shell that reads the
-    // mouse (tessh's editor): the window's menu, not the shell's.)
+    // mouse (bensh's editor): the window's menu, not the shell's.)
     const bool rightIsApps = appWantsMouse
         && m_session->app_owns_click(uint32_t(qMax(0.0, (e->position().y() * m_dpr - m_pad) / m_ch)));
     if (e->button() == Qt::RightButton && !rightIsApps) {
