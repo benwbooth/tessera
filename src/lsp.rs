@@ -15,6 +15,7 @@ use std::time::Duration;
 /// The servers tried for a language, in order.
 fn candidates(lang: &str) -> &'static [&'static [&'static str]] {
     match lang {
+        "ben" | "benlang" => &[&["ben", "lang", "lsp"]],
         "bash" => &[&["bash-language-server", "start"]],
         "python" => &[&["basedpyright-langserver", "--stdio"], &["pyright-langserver", "--stdio"], &["pylsp"]],
         "javascript" | "typescript" => &[&["typescript-language-server", "--stdio"]],
@@ -46,6 +47,7 @@ pub fn server_for(lang: &str) -> Option<Vec<String>> {
 
 fn language_id(lang: &str) -> &str {
     match lang {
+        "ben" | "benlang" => "ben",
         "bash" => "shellscript",
         "c" => "c",
         "cpp" => "cpp",
@@ -55,6 +57,7 @@ fn language_id(lang: &str) -> &str {
 
 fn extension(lang: &str) -> &'static str {
     match lang {
+        "ben" | "benlang" => "ben",
         "python" => "py",
         "javascript" => "js",
         "typescript" => "ts",
