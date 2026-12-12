@@ -138,7 +138,7 @@ Item {
         // vim: the editor takes the keys again if it had them before; keys
         // given to the terminal (a click there, a tap of Ctrl) stay there.)
         // (Not while a notebook card has the terminal live: its program reads the keys.)
-        if (editorOn && focused && (preferEditor || (notebook.visible && notebook.cellCount === 0)) && termSlot === null) Qt.callLater(compose.focusEditor)
+        if (editorOn && focused && (preferEditor || (notebook.visible && notebook.cellCount === 0)) && termSlot === null && !(pane.idleShell && term.activeFocus && term.reportsAllKeys())) Qt.callLater(compose.focusEditor)
         else if (!editorOn && compose.editing) term.forceActiveFocus()
     }
     // (A program that takes the screen: full-screen ones, or ones drawn in
@@ -287,6 +287,7 @@ Item {
                     if (!pane.runningLong) { pane.runningLong = true; idleCheck.sawJob = true }
                 } else if (++idleCheck.tries >= need) {
                     if (idleCheck.sawJob) { pane.runningLong = false; idleCheck.sawJob = false }
+                    if (term.activeFocus && term.reportsAllKeys()) pane.preferEditor = false
                     pane.idleShell = true
                     idleCheck.tries = 0
                 }
