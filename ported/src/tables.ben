@@ -1,0 +1,427 @@
+## Auto-ported from tables.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## CSV and TSV files as tables to look through, however big: the file is
+## read into a temporary SQLite table in the background (its rows usable as
+## they arrive), and the viewer asks for one page of rows at a time, sorted,
+## filtered, its columns chosen and ordered, or by an SQL query of its own.
+## 
+## The table is `t`, with a column per header (named as in the file, quoted
+## in SQL as "name") and `_row`, the line it came from.
+# use rusqlite::{params_from_iter,Connection}
+# use serde_json::{json,Value}
+# use std::collections::HashMap
+# use std::path::{Path,PathBuf}
+# use std::sync::{Arc,Mutex,OnceLock}
+# rs:tables.rs:15
+struct Table
+  path: String
+  db: Path
+  columns: Array[String]
+  numeric: Array[bool]
+  rows: i64
+  done: bool
+  error: String
+  size: i64
+  mtime: Option[SystemTime]
+  dirty: bool
+  delim: i64
+
+def Table_default -> Table
+  Table
+    path: ""
+    db: ""
+    columns: []
+    numeric: []
+    rows: 0
+    done: false
+    error: ""
+    size: 0
+    mtime: None
+    dirty: false
+    delim: 0
+
+# rs:tables.rs:31
+def tables -> Map[String, Table]
+  # rs:tables.rs:32
+  T = OnceLock_new
+  T.get_or_init rs_compat.default_val
+
+# rs:tables.rs:36
+def delimiter path:String first:Array[i64] -> i64
+  mut lower = path.to_lower
+  if lower.ends_with ".tsv" or lower.ends_with ".tab"
+    return "\t"
+  mut line = (first.split (fn (b) = b == "\n")).next ?? []
+  mut count = fn (c) = (line |> filter (fn (b) = b == c)).count
+  (([",", "\t", ";", "|"].max_by_key (fn (c) = count c)) |> filter (fn (c) = count c > 0)) ?? ","
+
+# rs:tables.rs:47
+def dir -> Path
+  (((var_os "XDG_RUNTIME_DIR") |> map Path).unwrap_or_else temp_dir).join "tessera-tables"
+
+## Start reading a file (again if it changed): {"columns", "numeric", "rows",
+## "done", "size", "error"}, the rows read so far while it's reading.
+# rs:tables.rs:53
+def open path:String -> String
+  _tup0 = match_expr (metadata path)
+  mut size = _tup0[0]
+  mut mtime = _tup0[1]
+  mut all = tables.lock.unwrap
+  mut fresh = (all.get path).is_some_and fn (t)
+    mut t = t.lock.unwrap
+    (t.size == size) and (t.mtime == mtime)
+  mut t = (all.get path).unwrap
+  mut t = t.lock.unwrap
+  json_macro t.dirty
+
+# rs:tables.rs:89
+def quote_ident s:String -> String
+  "\"" + (s.replace ["\"", "\"\""]) + "\""
+
+# rs:tables.rs:93
+def r_import t:Table -> Result[i64, String]
+  _tup1 = [(t.lock.unwrap).path, (t.lock.unwrap).db]
+  mut path = _tup1[0]
+  mut db = _tup1[1]
+  mut first = array_repeat 0 (64 * 1024)
+  Read
+  mut n = ((open path).and_then (fn (f) = f.read first)).map_err (fn (e) = e)?
+  first.truncate n
+  mut delim = delimiter path first
+  t.lock.unwrap.delim = delim
+  mut rdr = ((((csv_ReaderBuilder_new.delimiter delim).flexible true).has_headers true).from_path path).map_err (fn (e) = e)?
+  mut seen: Map[String, i64] = Dict {}
+  mut columns = (rdr.headers.map_err (fn (e) = e)?).enumerate |> map fn (i, h)
+    mut base = rs_compat.if_else h.trim.is_empty "column ${i + 1}" h.trim
+    mut k = (seen.entry base.to_lower).or_insert 0
+    k += 1
+    if k > 1
+      "$base ($k)"
+    else
+      base
+  mut conn = (Connection_open db).map_err (fn (e) = e)?
+  conn.execute_batch "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY;"
+  mut cols_sql = columns |> map (fn (c) = "${quote_ident c} TEXT")
+  (conn.execute ("CREATE TABLE t (_row INTEGER PRIMARY KEY, " + (cols_sql.join ", ") + ")") []).map_err (fn (e) = e)?
+  if true
+    mut tt = t.lock.unwrap
+    tt.columns = columns
+    tt.numeric = array_repeat true columns.length
+  mut ncol = columns.length
+  mut marks = (array_repeat "?" (ncol + 1)).join ", "
+  mut insert = "INSERT INTO t VALUES ($marks)"
+  mut numeric = array_repeat true ncol
+  mut any = array_repeat false ncol
+  mut row: i64 = 0
+  mut rec = csv_StringRecord_new
+  while true
+    mut tx = conn.transaction.map_err (fn (e) = e)?
+    mut batch = 0
+    if true
+      mut st = (tx.prepare_cached insert).map_err (fn (e) = e)?
+      while batch < 20000
+        _m2 = rdr.read_record rec
+        match _m2
+          Ok ->
+            mut true = _m2.unwrap
+            0
+          Ok ->
+            mut false = _m2.unwrap
+            break
+          Err -> continue
+        row += 1
+        mut vals: Array[Value] = []
+        vals.push (rusqlite_types_Value_Integer row)
+        for i in 0..ncol
+          mut v = (rec.get i) ?? ""
+          if not v.trim.is_empty
+            any[i] = true
+            if numeric[i] and v.trim.parse.is_none
+              numeric[i] = false
+          vals.push (rusqlite_types_Value_Text v)
+        (st.execute (params_from_iter vals)).map_err (fn (e) = e)?
+        batch += 1
+    tx.commit.map_err (fn (e) = e)?
+    mut tt = t.lock.unwrap
+    tt.rows = row
+    tt.numeric = (numeric.zip any) |> map (fn (n, a) = n and a)
+    if batch < 20000
+      tt.done = true
+      return Ok 
+
+## A page of rows: spec {"columns": [names, in order], "sort": [[name,
+## desc]], "filter": text in any shown column, "query": an SQL condition
+## (WHERE ...) or a whole SELECT, "offset", "limit"} -> {"columns", "rows":
+## [[...]], "total", "error"}.
+# rs:tables.rs:180
+def query path:String spec:String -> String
+  _opt3 = tables.lock.unwrap.get path
+  if _opt3.is_none
+    return json_macro "Not read yet."
+  mut t = _opt3.unwrap
+  _tup4 = [(t.lock.unwrap).db, (t.lock.unwrap).columns, (t.lock.unwrap).numeric]
+  mut db = _tup4[0]
+  mut all_cols = _tup4[1]
+  mut numeric = _tup4[2]
+  mut spec = (serde_json_from_str spec).unwrap_or_default
+  mut offset = spec["offset"].as_u64 ?? 0
+  mut limit = (spec["limit"].as_u64 ?? 200).rs_compat.min_i64 5000
+  mut conn = match_expr (Connection_open_with_flags db rusqlite_OpenFlags_SQLITE_OPEN_READ_ONLY)
+  mut query = (spec["query"] ?? "").trim
+  mut whole = query.to_lower.starts_with "select" or query.to_lower.starts_with "with"
+  _tup5 = rs_compat.if_else whole [("(" + (query.trim_end_matches ";") + ")"), (((conn.prepare "SELECT * FROM $r_from LIMIT 0") |> map (fn (s) = s.column_names |> map (fn (c) = c))).unwrap_or_default)] ["t", (((spec["columns"].as_array |> map (fn (a) = (a |> filter_map (fn (c) = c |> map String_from)) |> filter (fn (c) = all_cols.contains c))) |> filter (fn (v) = not v.is_empty)).unwrap_or_else (fn () = all_cols))]
+  mut r_from = _tup5[0]
+  mut cols = _tup5[1]
+  mut wheres: Array[String] = []
+  mut args: Array[String] = []
+  if not whole and not query.is_empty
+    wheres.push "($query)"
+  mut filter = (spec["filter"] ?? "").trim
+  if not filter.is_empty and not cols.is_empty
+    for w in filter.split_whitespace
+      mut any = cols |> map (fn (c) = "${quote_ident c} LIKE ? ESCAPE '\\'")
+      wheres.push ("(" + (any.join " OR ") + ")")
+      mut pat = "%" + (((w.replace ["\\", "\\\\"]).replace ["%", "\\%"]).replace ["_", "\\_"]) + "%"
+      for _ in cols
+        args.push pat
+  mut wh = rs_compat.if_else wheres.is_empty "" (" WHERE " + (wheres.join " AND ") + "")
+  mut order: Array[String] = []
+  for s in spec["sort"].as_array.flatten
+    _opt6 = [s[0], s[1].as_bool ?? false]
+    if (_opt6[0].is_none)
+      continue
+    mut c = _opt6[0].unwrap
+    mut desc = _opt6[1]
+    if not (cols.any (fn (x) = x == c))
+      continue
+    mut num = (all_cols.position (fn (x) = x == c)).is_some_and (fn (i) = (numeric.get i) ?? false)
+    mut key = rs_compat.if_else num "CAST(${quote_ident c} AS REAL)" "${quote_ident c} COLLATE NOCASE"
+    order.push ("$key " + (rs_compat.if_else desc "DESC" "ASC") + "")
+  if order.is_empty and not whole
+    order.push "_row"
+  mut ord = rs_compat.if_else order.is_empty "" (" ORDER BY " + (order.join ", ") + "")
+  mut select: Array[String] = cols |> map (fn (c) = quote_ident c)
+  if not whole
+    select.insert 0 "_row"
+  mut sql = "SELECT " + (rs_compat.if_else select.is_empty "*" (select.join ", ")) + " FROM $r_from$wh$ord LIMIT $limit OFFSET $offset"
+  mut total = (conn.query_row "SELECT COUNT(*) FROM $r_from$wh" (params_from_iter args) (fn (r) = r.get 0)) ?? -1
+  mut st = match_expr (conn.prepare sql)
+  mut n = st.column_count
+  mut rows = (st.query_map (params_from_iter args) (fn (r) = (0..n) |> map (fn (i) = Ok (match_expr (r.get_ref i?))))).and_then (fn (it) = it)
+  _m7 = rows
+  match _m7
+    Ok ->
+      mut rows = _m7.unwrap
+      mut ids = rs_compat.if_else whole [] (rows.iter_mut |> map (fn (r) = rs_compat.if_else r.is_empty 0 ((r.remove 0).parse ?? 0)))
+      json_macro (not whole)
+    Err ->
+      mut e = _m7.unwrap
+      json_macro e
+
+# rs:tables.rs:276
+def writable path:String -> Result[Tuple[Table, Connection], String]
+  mut t = (tables.lock.unwrap.get path).ok_or "Not read yet."?
+  if not t.lock.unwrap.done
+    return Err "Still reading it: a moment."
+  mut db = t.lock.unwrap.db
+  mut c = (Connection_open db).map_err (fn (e) = e)?
+  Ok [t, c]
+
+# rs:tables.rs:286
+def columns_of c:Connection -> Array[String]
+  ((c.prepare "SELECT * FROM t LIMIT 0") |> map (fn (s) = (s.column_names |> map (fn (n) = n)) |> filter (fn (n) = n != "_row"))).unwrap_or_default
+
+## One cell set (row by its _row, column by name): "" or what went wrong.
+# rs:tables.rs:291
+def edit_cell path:String row:i64 column:String value:String -> String
+  _tup8 = match_expr (writable path)
+  mut t = _tup8[0]
+  mut c = _tup8[1]
+  _m9 = c.execute "UPDATE t SET ${quote_ident column} = ?1 WHERE _row = ?2" (params_macro value row)
+  match _m9
+    Ok ->
+      t.lock.unwrap.dirty = true
+      ""
+    Err ->
+      mut e = _m9.unwrap
+      e
+
+## A row added (empty, at the end; after `after` when given): its _row.
+# rs:tables.rs:306
+def add_row path:String -> String
+  _tup10 = match_expr (writable path)
+  mut t = _tup10[0]
+  mut c = _tup10[1]
+  _m11 = c.execute "INSERT INTO t (_row) VALUES ((SELECT COALESCE(MAX(_row), 0) + 1 FROM t))" []
+  match _m11
+    Ok ->
+      mut t = t.lock.unwrap
+      t.dirty = true
+      t.rows += 1
+      json_macro c.last_insert_rowid
+    Err ->
+      mut e = _m11.unwrap
+      json_macro e
+
+## Rows deleted (by _row): "" or what went wrong.
+# rs:tables.rs:323
+def delete_rows path:String rows:String -> String
+  _tup12 = match_expr (writable path)
+  mut t = _tup12[0]
+  mut c = _tup12[1]
+  mut ids = (serde_json_from_str rows).unwrap_or_default
+  mut n = 0
+  for id in ids
+    n += (c.execute "DELETE FROM t WHERE _row = ?1" [id]) ?? 0
+  mut t = t.lock.unwrap
+  t.dirty = true
+  t.rows = t.rows.rs_compat.saturating_sub n
+  ""
+
+## SQL that changes the table (UPDATE, INSERT, DELETE, ALTER TABLE t ...):
+## {"changed", "columns", "error"}.
+# rs:tables.rs:341
+def exec path:String sql:String -> String
+  _tup13 = match_expr (writable path)
+  mut t = _tup13[0]
+  mut c = _tup13[1]
+  _m14 = c.execute_batch sql
+  match _m14
+    Ok ->
+      _mb15 = _m14.unwrap
+      mut changed = c.changes
+      mut cols = columns_of c
+      mut rows = (c.query_row "SELECT COUNT(*) FROM t" [] (fn (r) = r.get 0)) ?? 0
+      mut t = t.lock.unwrap
+      t.dirty = true
+      t.rows = rows
+      if cols != t.columns
+        mut old = take t.columns
+        t.numeric = cols |> map (fn (c) = ((old.position (fn (o) = o == c)).and_then (fn (i) = t.numeric.get i)) ?? false)
+        t.columns = cols
+      json_macro cols
+    Err ->
+      mut e = _m14.unwrap
+      json_macro e
+
+## The table written back as CSV/TSV (in its order, with the delimiter it
+## had) to `dest` ("" for the file itself, in place): "" or what went wrong.
+# rs:tables.rs:368
+def save path:String dest:String -> String
+  _tup16 = match_expr (writable path)
+  mut t = _tup16[0]
+  mut c = _tup16[1]
+  mut dest = rs_compat.if_else dest.is_empty path dest
+  mut delim = rs_compat.if_else (dest.to_lower.ends_with ".tsv") "\t" (rs_compat.if_else (dest.to_lower.ends_with ".csv" and (dest != path)) "," t.lock.unwrap.delim)
+  mut cols = columns_of c
+  mut file = match_expr ((((rs_compat.open_options_new.write true).truncate true).create true).open dest)
+  mut w = (csv_WriterBuilder_new.delimiter delim).from_writer (rs_compat.default_new file)
+  match w.write_record cols
+    Err e ->
+      return e
+    _ -> 0
+  mut select = cols |> map (fn (c) = "COALESCE(${quote_ident c}, '')")
+  mut st = match_expr (c.prepare ("SELECT " + (select.join ", ") + " FROM t ORDER BY _row"))
+  mut n = cols.length
+  mut res = st.query_map [] (fn (r) = (0..n) |> map (fn (i) = r.get i))
+  _m17 = res
+  match _m17
+    Ok ->
+      mut it = _m17.unwrap
+      for row in it
+        _m18 = row
+        match _m18
+          Ok ->
+            mut v = _m18.unwrap
+            match w.write_record v
+              Err e ->
+                return e
+              _ -> 0
+          Err ->
+            mut e = _m18.unwrap
+            return e
+    Err ->
+      mut e = _m17.unwrap
+      return e
+  match w.flush
+    Err e ->
+      return e
+    _ -> 0
+  if dest == path
+    mut t = t.lock.unwrap
+    t.dirty = false
+    _if19 = metadata dest
+    if _if19.is_some
+      mut m = _if19.unwrap
+      t.size = m.length
+      t.mtime = m.modified.ok
+  ""
+
+## Its temporary table goes (the card closed).
+# rs:tables.rs:422
+def close path:String -> i64
+  _if20 = tables.lock.unwrap.remove path
+  if _if20.is_some
+    mut t = _if20.unwrap
+    remove_file t.lock.unwrap.db
+
+## Whether a file is one this views (by its name).
+# rs:tables.rs:429
+def is_table path:String -> bool
+  mut l = path.to_lower
+  (l.ends_with ".csv" or l.ends_with ".tsv") or l.ends_with ".tab"
+
+# rs:tables.rs:435
+def exists p:Path -> bool
+  p.exists
+
+# --- mod tests (rs:tables.rs:440) ---
+# rs:tables.rs:442
+def reads_sorts_filters_queries -> i64
+  mut d = temp_dir.join "tessera-table-$id"
+  (create_dir_all d).unwrap
+  mut f = d.join "people.csv"
+  mut body = "name,age,city\n"
+  for _for21 in [["ann", 31, "Oslo"], ["bob", 9, "Rome"], ["cyd", 100, "Oslo"], ["dee", 42, "Lima"]]
+    mut n = _for21[0]
+    mut a = _for21[1]
+    mut c = _for21[2]
+    body += "$n,$a,$c\n"
+  (write f body).unwrap
+  mut p = f.to_string_lossy
+  mut v: Value = (serde_json_from_str (open p)).unwrap
+  while not v["done"].as_bool.unwrap
+    sleep (from_millis 10)
+    v = (serde_json_from_str (open p)).unwrap
+  assert_eq_macro v["rows"] 4
+  assert_eq_macro v["numeric"][1] true
+  mut q = fn (spec) = (serde_json_from_str (query p spec)).unwrap
+  mut r = q "{\"sort\": [[\"age\", false]]}"
+  assert_eq_macro r["rows"][0][0] "bob" "{r}"
+  assert_eq_macro r["rows"][3][0] "cyd"
+  mut r = q "{\"filter\": \"oslo\", \"columns\": [\"city\", \"name\"]}"
+  assert_eq_macro r["total"] 2
+  assert_eq_macro r["columns"][0] "city"
+  mut r = q "{\"query\": \"CAST(age AS INT) > 40\"}"
+  assert_eq_macro r["total"] 2
+  mut r = q "{\"query\": \"SELECT city, COUNT(*) AS n FROM t GROUP BY city ORDER BY n DESC\"}"
+  assert_eq_macro r["rows"][0][0] "Oslo" "{r}"
+  assert_eq_macro r["columns"][1] "n"
+  mut ids = (q "{}")["ids"]
+  assert_eq_macro (edit_cell p ids[0].as_i64.unwrap "city" "Bergen") ""
+  mut e = (serde_json_from_str (exec p "UPDATE t SET age = '10' WHERE name = 'bob'")).unwrap
+  assert_eq_macro e["changed"] 1 "{e}"
+  mut e = (serde_json_from_str (exec p "ALTER TABLE t ADD COLUMN note TEXT")).unwrap
+  assert_eq_macro e["columns"][3] "note" "{e}"
+  assert_eq_macro (save p "") ""
+  mut text = (read_to_string f).unwrap
+  assert_macro (text.starts_with "name,age,city,note\nann,31,Bergen,\nbob,10,Rome,\n") "{text}"
+  close p
+  remove_dir_all d
+

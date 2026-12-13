@@ -1,0 +1,875 @@
+## Auto-ported from TerminalPane.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml_import Tessera . Native
+# qml:TerminalPane.qml:7 (Item)
+ui.Box
+  id = pane
+  mut host: Any = null
+  mut view: Any = term
+  mut notebookView: Any = notebook
+  mut attachId: Any = term.attachId
+  mut sshHost: Any = term.host
+  mut hostUp: bool = false
+  mut hostError: String = ""
+  mut restoreSnapshot: String = ""
+  mut closingWithWindow: bool = false
+  # qml:TerminalPane.qml:24
+  def connectHost -> Any
+    { hostError = ""; askInstall = ""; controller.connectHost(sshHost) }
+  mut askInstall: String = ""
+  mut rememberAnswer: bool = true
+  # qml:TerminalPane.qml:32
+  def hostChoice -> Any
+    { try { return(JSON.parse(controller.settings()).ssh_hosts or { })[sshHost] or "" } catch(e) { return "" } }
+  # qml:TerminalPane.qml:33
+  def answerInstall install:Any -> Any
+    { if(rememberAnswer) { let m = { } try { m = JSON.parse(controller.settings()).ssh_hosts or { } } catch(e) { } m[sshHost] = install ? "tesserad" : "ssh" controller.setSetting("ssh_hosts", JSON.stringify(m)) } if(install) { controller.allowTesseradInstall(sshHost); connectHost(); return } usePlainSsh() }
+  # qml:TerminalPane.qml:43
+  def usePlainSsh -> Any
+    { const h = sshHost askInstall = "" commandOverride = "ssh " + h sshHost = "" hostUp = true }
+  Component.onCompleted = { if(sshHost == = "") hostUp = true else if(controller and hostChoice() == = "ssh") usePlainSsh() else if(controller) connectHost() }
+  onControllerChanged = if(sshHost != = "" and !hostUp and controller and hostError == = "") connectHost()
+  # qml:TerminalPane.qml:56 (Connections)
+  ui.Connections
+    target = pane.controller
+    enabled = pane.sshHost != = "" and !pane.hostUp
+    # qml:TerminalPane.qml:59
+    def onHostConnected h:Any err:Any -> Any
+      { if(h != = pane.sshHost) return if(err.startsWith("tesserad-missing:")) { pane.askInstall = err.substring(17).trim() const a = pane.controller.testEnv("TESSERAD_ANSWER") if(a != = "") Qt.callLater(pane.answerInstall, a == = "install") return } if(err != = "") { pane.hostError = err; return } const up =() => { pane.hostUp = true; notebook.listKernels() } if(term.attachId == = "") { up(); return } Async.call(pane.controller, k => pane.controller.restorableSessions(k, h), r => { if(!term or h != = pane.sshHost or pane.hostUp) return let ids =[] try { ids = JSON.parse(r) } catch(e) { } if(ids.indexOf(term.attachId) < 0) { term.attachId = "" if(pane.restoreSnapshot != = "") term.preloadFile = pane.restoreSnapshot } up() }) }
+  mut cwd: Any = term.cwd
+  mut profileName: String = ""
+  mut taken: bool = false
+  mut commandOverride: String = ""
+  mut preloadFile: Any = term.preloadFile
+  mut themeJson: Any = term.themeJson
+  mut fontFamily: Any = term.fontFamily
+  mut fontPointSize: Any = term.fontPointSize
+  mut lineHeight: Any = term.lineHeight
+  mut paddingSize: Any = term.paddingSize
+  mut cursorShape: Any = term.cursorShape
+  mut scrollback: Any = term.scrollback
+  mut copyOnSelect: Any = term.copyOnSelect
+  mut dimInactive: bool = true
+  mut dimAmount: i64 = 0.22
+  mut showTitle: bool = false
+  mut broadcasting: bool = false
+  mut badge: String = ""
+  mut prefW: i64 = - 1
+  mut prefH: i64 = - 1
+  mut job: String = ""
+  mut procCwd: String = ""
+  effectiveCwd: String = notebook.shown ? notebook.directoryFor(compose.runShellUsed or compose.runLang or notebook.language) : notebook.path == = "" and notebook.kernelDir != = "" ?
+  notebook.kernelDir = term.pwd or procCwd
+  mut shellName: String = ""
+  mut zoomPercent: i64 = 100
+  focused: bool = term.activeFocus or compose.editing or notebook.activeFocus
+  # signal editorKeysPicked(string keys)
+  # signal markdownStylePicked(string style)
+  mut markdownStyle: String = "rich"
+  mut notebookKernel: String = "bensh"
+  mut preferEditor: bool = true
+  mut inputEditor: bool = false
+  mut editorKeys: String = "emacs"
+  mut editorPrompt: bool = true
+  mut aiSettings: Any = ({ }
+  mut promptEngine: String = "auto"
+  mut shellPid: i64 = 0
+  mut promptSegments: Any = ["dir", "git", "venv", "nix", "status", "duration", "|", "kube", "aws", "gcloud", "host", "time"]
+  mut commandHistory: Any = []
+  mut historyLangs: Any = ({ }
+  mut controller: Any = null
+  replPrograms: Any = ["python", "python3", "ipython", "bpython", "node", "deno", "bun", "bensh", "tessh"]
+  replLang: String = { const j = pane.job.replace(/ ^.* \ return replPrograms.some(r => j == = r or j.startsWith("python")) and controller ? controller.languageFor(j) : "" }
+  onEditorOnChanged = { if(editorOn and focused and(preferEditor or(notebook.visible and notebook.cellCount == = 0)) and termSlot == = null) Qt.callLater(compose.focusEditor) else if(!editorOn and compose.editing) term.forceActiveFocus() }
+  takenOver: bool = term.fullScreen and replLang == = "" and fsKnown
+  mut fsKnown: bool = false
+  fsNow: bool = term.fullScreen
+  onFsNowChanged = { if(!fsNow) { fsKnown = false; fsWait.stop(); return } fsWait.restart() const id = term.sessionId if(!controller or id == = "") { fsKnown = true; return } Async.call(controller, k => controller.sessionJob(k, id), job => { if(!term or term.sessionId != = id or !pane.fsNow) return if(pane.job != = job) pane.job = job pane.fsKnown = true }) }
+  # qml:TerminalPane.qml:163 (Timer)
+  ui.Timer
+    id = fsWait
+    interval = 400
+    onTriggered = pane.fsKnown = true
+  mut inputHidden: bool = false
+  onViewModeChanged = if(viewMode == = "notebook") { if(inputHidden) setInputHidden(false) else { preferEditor = true if(focused and editorShown and termSlot == = null) Qt.callLater(compose.focusEditor) } }
+  stripShown: bool = inputEditor and inputHidden and !term.exited and !takenOver
+  # qml:TerminalPane.qml:176
+  def setInputHidden h:Any -> Any
+    { inputHidden = h if(h) term.forceActiveFocus() else { preferEditor = true; Qt.callLater(() => { if(pane.editorOn) compose.focusEditor() }) } }
+  editorOn: bool = inputEditor and !inputHidden and !term.exited and !takenOver and(promptHeld or editorCalled or(notebook.visible and termSlot == = null and(!notebook.shellKernel or(!runningLong and notebook.cellCount == = 0))))
+  editorShown: bool = inputEditor and !inputHidden and !term.exited and !takenOver
+  promptish: bool = term.atPrompt or idleShell or replLang != = "" or awaitingPrompt
+  mut promptHeld: bool = promptish
+  onPromptishChanged = { if(promptish) { promptDrop.stop(); promptHeld = true; if(cmdQueue.length) queueTimer.restart() } else promptDrop.restart() }
+  mut cmdQueue: Any = []
+  # qml:TerminalPane.qml:199 (Timer)
+  ui.Timer
+    id = queueTimer
+    interval = 200
+    onTriggered = pane.runQueued()
+  mut flushing: bool = false
+  # qml:TerminalPane.qml:201
+  def runQueued -> Any
+    { if(!promptish or cmdQueue.length == = 0) return const q = cmdQueue[0] cmdQueue = cmdQueue.slice(1) const L = compose.runLang, S = compose.runShellUsed compose.runLang = q.L; compose.runShellUsed = q.S; compose.submitMode = "" flushing = true compose.submitted(q.t) flushing = false compose.runLang = L; compose.runShellUsed = S }
+  mut editorCalled: bool = false
+  # qml:TerminalPane.qml:215 (Connections)
+  ui.Connections
+    target = compose
+    # qml:TerminalPane.qml:215
+    def onEditingChanged -> Any
+      { if(!compose.editing) Qt.callLater(() => { if(!compose.editing) pane.editorCalled = false }) }
+  # qml:TerminalPane.qml:216 (Timer)
+  ui.Timer
+    id = promptDrop
+    interval = 250
+    onTriggered = pane.promptHeld = pane.promptish
+  mut awaitingPrompt: bool = term.command == = "" and term.attachId == = ""
+  # qml:TerminalPane.qml:222 (Timer)
+  ui.Timer
+    running = pane.awaitingPrompt
+    interval = 4000
+    onTriggered = pane.awaitingPrompt = false
+  # qml:TerminalPane.qml:223 (Connections)
+  ui.Connections
+    target = term
+    enabled = pane.awaitingPrompt
+    # qml:TerminalPane.qml:223
+    def onAtPromptChanged -> Any
+      { pane.awaitingPrompt = false }
+  mut idleShell: bool = false
+  # qml:TerminalPane.qml:229 (Connections)
+  ui.Connections
+    target = pane
+    # qml:TerminalPane.qml:229
+    def onEditorOnChanged -> Any
+      { console.warn("editor " +(pane.editorOn ? "on" : "off") + ": tab view=" + pane.viewMode + " inputEditor=" + pane.inputEditor + " exited=" + term.exited + " fullScreen=" + term.fullScreen + " atPrompt=" + term.atPrompt + " idleShell=" + pane.idleShell + " replLang=" + pane.replLang + " session=" + term.sessionId) }
+  # qml:TerminalPane.qml:230 (Timer)
+  ui.Timer
+    interval = 8000
+    running = true
+    onTriggered = if(!pane.editorOn) console.warn("editor off after start: tab view=" + pane.viewMode + " inputEditor=" + pane.inputEditor + " exited=" + term.exited + " fullScreen=" + term.fullScreen + " atPrompt=" + term.atPrompt + " idleShell=" + pane.idleShell + " runningLong=" + pane.runningLong + " session=" + term.sessionId)
+  mut shellCmdPending: i64 = 0
+  mut shellCmds: Any = []
+  # qml:TerminalPane.qml:237
+  def switchShell sh:Any -> Any
+    { if(!controller or term.exited or !(term.atPrompt or idleShell)) return const cur = pane.shellName != = "" ? pane.shellName : "bash" const pid = pane.shellPid, host = pane.sshHost Async.call(controller, k => controller.shellChain(k, pid, host), r => { if(!term or term.exited or pane.shellPid != = pid or pane.sshHost != = host) return let st =[] try { st = JSON.parse(r) } catch(e) { } if(st.length == = 0) st =[{ name : cur, pid : pid }] const below = st.slice(0, - 1).map(x => x.name).lastIndexOf(sh) if(below >= 0) { controller.shellHandBack(st[st.length - 1].pid, st[below].pid, host) for(let k = st.length - 1; k > below; - - k) { shellCmdPending + +; term.sendText(" exit\r") } return } Async.call(controller, k => controller.shellLaunchLine(k, sh, pid, host), line => { if(!term or term.exited or pane.shellPid != = pid or line == = "") return shellCmdPending + + term.sendText(line + "\r") }) }) }
+  # qml:TerminalPane.qml:262 (Timer)
+  ui.Timer
+    id = idleCheck
+    interval = 1500
+    repeat = true
+    running = !term.atPrompt and !pane.idleShell and term.sessionId != = "" and !term.fullScreen and !term.exited
+    mut tries: i64 = 0
+    mut sawJob: bool = false
+    mut asking: bool = false
+    onTriggered = check(2)
+    # qml:TerminalPane.qml:276
+    def check need:Any -> Any
+      { if(!pane.controller or asking) return asking = true const id = term.sessionId Async.call(pane.controller, k => pane.controller.sessionJob(k, id), job => { if(!term) return idleCheck.asking = false if(term.sessionId != = id or !idleCheck.running) return if(job != = "") { idleCheck.tries = 0 if(!pane.runningLong) { pane.runningLong = true; idleCheck.sawJob = true } } else if(+ + idleCheck.tries >= need) { if(idleCheck.sawJob) { pane.runningLong = false; idleCheck.sawJob = false } pane.idleShell = true idleCheck.tries = 0 } }) }
+  # qml:TerminalPane.qml:299 (Connections)
+  ui.Connections
+    target = term
+    # qml:TerminalPane.qml:301
+    def onSessionIdChanged -> Any
+      { if(term.attachId != = "" and term.sessionId != = "" and idleCheck.running) Qt.callLater(() => idleCheck.check(1)) }
+  # qml:TerminalPane.qml:303 (Connections)
+  ui.Connections
+    target = term
+    # qml:TerminalPane.qml:303
+    def onPromptChanged -> Any
+      { pane.idleShell = false; idleCheck.tries = 0; if(idleCheck.sawJob) { pane.runningLong = false; idleCheck.sawJob = false } }
+  # signal contextMenu(var view , real x , real y)
+  SplitView.preferredWidth = prefW
+  SplitView.preferredHeight = prefH
+  SplitView.minimumWidth = 60
+  SplitView.minimumHeight = 40
+  implicitWidth = 400
+  implicitHeight = 300
+  split: bool = pane.host != = null and(!pane.host.isRoot or pane.host.count > 1)
+  # qml:TerminalPane.qml:315 (Rectangle)
+  ui.Rect
+    id = titleBar
+    visible = pane.showTitle and pane.split
+    anchors.left = parent.left
+    anchors.right = parent.right
+    height = visible ? 22 : 0
+    color = pane.focused ? Theme.tabHover : Theme.chrome
+    # qml:TerminalPane.qml:322 (Text)
+    ui.Label
+      anchors.fill = parent
+      anchors.leftMargin = 8
+      anchors.rightMargin = 8
+      verticalAlignment = Text.AlignVCenter
+      text = pane.effectiveCwd or term.title or pane.profileName
+      color = pane.focused ? Theme.text : Theme.textDim
+      elide = Text.ElideMiddle
+      font.pixelSize = 11
+  mut termSlot: Item = notebook.liveSlot
+  # qml:TerminalPane.qml:338 (Item)
+  ui.Box
+    id = termHome
+    anchors.top = titleBar.bottom
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = pane.editorShown ? compose.top : pane.stripShown ? inputStrip.top : parent.bottom
+  # qml:TerminalPane.qml:348 (Rectangle)
+  ui.Rect
+    id = inputStrip
+    z = 22
+    visible = pane.stripShown
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    height = 7
+    color = stripHover.hovered ? Theme.mix(Theme.bg, Theme.accent, 0.3) : Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.045 : 0.035)
+    # qml:TerminalPane.qml:357 (Rectangle)
+    ui.Rect
+      width = parent.width
+      height = 1
+      color = Theme.divider
+    # qml:TerminalPane.qml:358 (Rectangle)
+    ui.Rect
+      width = 36
+      height = 3
+      radius = 1.5
+      x = Math.round((parent.width - width) / 2)
+      y = 2
+      color = Theme.textDim
+      opacity = stripHover.hovered ? 1 : 0.6
+    # qml:TerminalPane.qml:365 (HoverHandler)
+    ui.HoverHandler
+      id = stripHover
+      cursorShape = Qt.PointingHandCursor
+    # qml:TerminalPane.qml:366 (TapHandler)
+    ui.MouseArea
+      onTapped = pane.setInputHidden(false)
+    ToolTip.visible = stripHover.hovered
+    ToolTip.delay = 600
+    ToolTip.text = "Show the input box (Ctrl+Shift+H)"
+  # qml:TerminalPane.qml:371 (TerminalView)
+  ui.TerminalView
+    id = term
+    ready = pane.hostUp
+    onRemoteLinkActivated = (l) => pane.viewFile(l)
+    parent = pane.termSlot != = null ? pane.termSlot : termHome
+    anchors.fill = parent
+    focus = true
+    onContextMenuRequested = (x, y) => pane.contextMenu(term, x, y)
+    onActiveFocusChanged = { if(activeFocus and pane.termSlot == = null and((pane.editorOn and pane.preferEditor) or(notebook.visible and pane.editorShown and notebook.cellCount == = 0 and !pane.runningLong))) Qt.callLater(compose.focusEditor) else if(activeFocus and notebook.visible and pane.termSlot == = null and !pane.runningLong) Qt.callLater(() => notebook.forceActiveFocus()) }
+    editorBeside = pane.editorOn
+    onTerminalClicked = if(!notebook.visible or pane.termSlot != = null) pane.preferEditor = false
+  # qml:TerminalPane.qml:400 (ComposeBox)
+  ui.ComposeBox
+    id = compose
+    z = 22
+    visible = pane.editorShown
+    waiting = !pane.editorOn
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    height = implicitHeight
+    view = term
+    controller = pane.controller
+    keys = pane.editorKeys
+    history = pane.commandHistory
+    historyLangs = pane.historyLangs
+    forNotebook: bool = notebook.visible and !notebook.shellKernel
+    notebookShown = notebook.visible
+    autoLang = forNotebook ? notebook.language : pane.replLang != = "" ? pane.replLang :(pane.shellName == = "bensh" or pane.shellName == = "tessh") ? "bensh" : "bash"
+    themeData = { try { return JSON.parse(pane.themeJson) } catch(e) { return { } } }
+    cwd = pane.effectiveCwd
+    showPrompt = pane.editorPrompt
+    aiInline = pane.aiSettings.inline != = false
+    aiCheck = pane.aiSettings.check != = false
+    aiNL = pane.aiSettings.natural_language != = false
+    shellName = pane.shellName != = "" ? pane.shellName : "bash"
+    shellPid = pane.shellPid
+    sshHost = pane.sshHost
+    promptEngine = pane.promptEngine
+    promptSegments = pane.promptSegments
+    onRunShellChanged = if(runShell != = "" and notebook.hasKernelFor(runShell)) notebook.warmLang(runShell)
+    queued = pane.cmdQueue.length
+    onClearQueue = pane.cmdQueue =[]
+    onSubmitted = (t) => { if(compose.submitMode == = "bg" and !compose.commandRun) { notebook.submitBackground(t, compose.runShellUsed != = "" ? compose.runShellUsed : compose.runLang) const line = t.split("\n")[0] Window.window.notice("Running in the background: " +(line.length > 60 ? line.substring(0, 60) + "\u2026" : line) +(t.indexOf("\n") >= 0 ? " \u2026" : ""),[{ label : "Show in Jobs", run :() => notebook.setJobsView(true) }]) return } if(!forNotebook and !compose.commandRun and !pane.flushing and !pane.promptish) { pane.cmdQueue = pane.cmdQueue.concat([{ t : t, L : compose.runLang, S : compose.runShellUsed }]) return } if(forNotebook) { const pickL = compose.runShellUsed != = "" ? compose.runShellUsed : compose.runLang if(compose.commandRun or(compose.runShellUsed == = "" and compose.langOverride == = "bash" and pickL == = "bash")) { if(t.indexOf("\n") < 0) term.sendText(t + "\r"); else { term.pasteText(t); term.sendText("\r") } return } if(pickL != = "" and !notebook.sameLang(pickL, notebook.language)) { notebook.submitLang(t, pickL); return } notebook.submit(t) return } const L = compose.runLang const S = compose.runShellUsed const cwd = compose.cwd, shell = compose.shellName, host = pane.sshHost const plain =() => { if(t.indexOf("\n") < 0) term.sendText(t + "\r") else { term.pasteText(t); term.sendText("\r") } term.scrollToBottom() } const snippet =(lang, otherwise) => Async.call(controller, k => controller.snippetCommand(k, lang, t, cwd, shell, host), cmd => { if(!term) return if(cmd != = "") { term.pasteText(cmd); term.sendText("\r"); term.scrollToBottom(); return } otherwise() }) const inTerm = pane.viewMode != = "notebook" const shellLang =(l) =>["bensh", "tessh", "fish", "nu", "powershell", "elvish", "xonsh"].indexOf(l) >= 0 const asLang =() => { const sameShell = L == = pane.shellName or((L == = "bensh" or L == = "tessh") and(pane.shellName == = "bensh" or pane.shellName == = "tessh")) if(inTerm and sameShell) { plain(); return } if(inTerm and shellLang(L) and controller) { snippet(L, plain); return } if(!inTerm and pane.replLang == = "" and L != = "" and L != = "bash" and controller and notebook.hasKernelFor(L)) { notebook.submitLang(t, L) return } if(pane.replLang == = "" and L != = "" and L != = "bash" and controller) { snippet(L, plain); return } plain() } if(S != = "" and controller) { if(!inTerm and notebook.hasKernelFor(S)) { notebook.submitLang(t, S); return } snippet(S, asLang) return } asLang() }
+    onHandBack = { if(notebook.visible and notebook.cellCount == = 0 and pane.termSlot == = null) return pane.preferEditor = false term.forceActiveFocus() }
+    onHideRequested = pane.setInputHidden(true)
+    onKeysPicked = (k) => pane.editorKeysPicked(k)
+    onOpenRich = pane.openRich()
+    viewMode = pane.viewMode
+    jobsRunning = notebook.jobsActive
+    jobsAll = notebook.hostJobs.length
+    onJobsToggled = notebook.setJobsView(!notebook.jobsView)
+    onEditingChanged = if(editing) { pane.preferEditor = true; if(!pane.editorOn) pane.editorCalled = true }
+  # qml:TerminalPane.qml:533 (Text)
+  ui.Label
+    visible = pane.badge != = ""
+    anchors.top = termHome.top
+    anchors.right = termHome.right
+    anchors.margins = 14
+    text = pane.badge.replace("{title}", term.title).replace("{cwd}", pane.effectiveCwd).replace("{profile}", pane.profileName)
+    color = Theme.fg
+    opacity = 0.18
+    font.pixelSize = Math.max(18, Math.min(64, term.height / 6))
+    font.weight = Font.Bold
+  # qml:TerminalPane.qml:549 (Rectangle)
+  ui.Rect
+    id = sizeTip
+    z = 6
+    anchors.centerIn = termHome
+    width = sizeText.implicitWidth + 24
+    height = sizeText.implicitHeight + 12
+    radius = 8
+    color = Theme.mix(Theme.bg, Theme.fg, 0.10)
+    border.width = 1
+    border.color = Theme.mix(Theme.bg, Theme.fg, 0.2)
+    opacity = 0
+    visible = opacity > 0 Behavior on
+    opacity:
+      duration = 140
+  mut armed: bool = false
+  # qml:TerminalPane.qml:563 (Text)
+  ui.Label
+    id = sizeText
+    anchors.centerIn = parent
+    anchors.verticalCenterOffset = 0.001
+    text = term.columns + " × " + term.rows +(pane.zoomPercent != = 100 ? "   " + pane.zoomPercent + "%" : "")
+    color = Theme.text
+    font.pixelSize = 14
+    font.weight = Font.DemiBold
+    font.features = { "tnum" : 1 }
+  # qml:TerminalPane.qml:573 (Timer)
+  ui.Timer
+    id = sizeHide
+    interval = 1100
+    onTriggered = sizeTip.opacity = 0
+  # qml:TerminalPane.qml:574 (Timer)
+  ui.Timer
+    interval = 1500
+    running = true
+    onTriggered = sizeTip.armed = true
+  # qml:TerminalPane.qml:575
+  def flash -> Any
+    { if(!armed or !pane.visible or term.columns <= 0) return opacity = 0.96 sizeHide.restart() }
+  # qml:TerminalPane.qml:580 (Connections)
+  ui.Connections
+    target = term
+    # qml:TerminalPane.qml:582
+    def onGridChanged -> Any
+      { sizeTip.flash() }
+# qml:TerminalPane.qml:585 (onZoomPercentChanged)
+ui.onZoomPercentChanged
+# qml:TerminalPane.qml:585 (:)
+ui.:
+# qml:TerminalPane.qml:585 (sizeTip.flash)
+ui.sizeTip.flash
+# qml:TerminalPane.qml:585 (()
+ui.(
+# qml:TerminalPane.qml:585 ())
+ui.)
+# qml:TerminalPane.qml:588 (Item)
+ui.Box
+  id = sbar
+  z = 4
+  anchors.top = termHome.top
+  anchors.bottom = termHome.bottom
+  anchors.right = termHome.right
+  anchors.topMargin = 2
+  anchors.bottomMargin = 2
+  width = 14
+  total: i64 = term.scrollTotal
+  len: i64 = term.scrollLength
+  scrollable: bool = total > len + 0.5
+  hot: bool = barHover.hovered or thumbDrag.active
+  mut recent: bool = false
+  visible = scrollable
+  opacity = hot or recent ? 1 : 0 Behavior on
+  opacity:
+    duration = 220
+# qml:TerminalPane.qml:606 (Connections)
+ui.Connections
+  target = term
+  # qml:TerminalPane.qml:608
+  def onScrollChanged -> Any
+    { sbar.recent = true; hideTimer.restart() }
+# qml:TerminalPane.qml:610 (Timer)
+ui.Timer
+  id = hideTimer
+  interval = 1100
+  onTriggered = sbar.recent = false
+# qml:TerminalPane.qml:611 (HoverHandler)
+ui.HoverHandler
+  id = barHover
+# qml:TerminalPane.qml:614 (Rectangle)
+ui.Rect
+  anchors.fill = parent
+  anchors.margins = 2
+  radius = width / 2
+  color = Theme.fg
+  opacity = sbar.hot ? 0.06 : 0 Behavior on
+  opacity:
+    duration = 150
+# qml:TerminalPane.qml:621 (TapHandler)
+ui.MouseArea
+  onTapped = (pt) => { const page = Math.max(1, sbar.len - 1) const up = pt.position.y < thumb.y term.scrollToRow(Math.max(0, term.scrollOffset +(up ? - page : page))) }
+# qml:TerminalPane.qml:628 (})
+ui.}
+# qml:TerminalPane.qml:629 (Rectangle)
+ui.Rect
+  id = thumb
+  span: i64 = sbar.height - height
+  width = sbar.hot ? 8 : 5
+  anchors.right = parent.right
+  anchors.rightMargin = 3
+  radius = width / 2
+  height = Math.max(28, sbar.height * sbar.len / Math.max(1, sbar.total))
+  y = sbar.total > sbar.len ? span * term.scrollOffset /(sbar.total - sbar.len) : 0
+  color = Theme.fg
+  opacity = thumbDrag.active ? 0.6 :(sbar.hot ? 0.45 : 0.32) Behavior on
+  width:
+    duration = 120
+# qml:TerminalPane.qml:641 (property)
+ui.property
+# qml:TerminalPane.qml:641 (real)
+ui.real
+# qml:TerminalPane.qml:641 (startOffset)
+ui.startOffset
+# qml:TerminalPane.qml:641 (:)
+ui.:
+# qml:TerminalPane.qml:641 (0)
+ui.0
+# qml:TerminalPane.qml:642 (DragHandler)
+ui.DragHandler
+  id = thumbDrag
+  target = null
+  yAxis.enabled = true
+  xAxis.enabled = false
+  onActiveChanged = if(active) thumb.startOffset = term.scrollOffset
+  onTranslationChanged = if(active and thumb.span > 0) { const rows = activeTranslation.y / thumb.span *(sbar.total - sbar.len) term.scrollToRow(Math.round(Math.max(0, Math.min(sbar.total - sbar.len, thumb.startOffset + rows)))) }
+# qml:TerminalPane.qml:653 (})
+ui.}
+# qml:TerminalPane.qml:654 (})
+ui.}
+# qml:TerminalPane.qml:656 (property)
+ui.property
+# qml:TerminalPane.qml:656 (alias)
+ui.alias
+# qml:TerminalPane.qml:656 (findBar)
+ui.findBar
+# qml:TerminalPane.qml:656 (:)
+ui.:
+# qml:TerminalPane.qml:656 (findBar)
+ui.findBar
+# qml:TerminalPane.qml:657 (property)
+ui.property
+# qml:TerminalPane.qml:657 (alias)
+ui.alias
+# qml:TerminalPane.qml:657 (compose)
+ui.compose
+# qml:TerminalPane.qml:657 (:)
+ui.:
+# qml:TerminalPane.qml:657 (compose)
+ui.compose
+# qml:TerminalPane.qml:664 (property)
+ui.property
+# qml:TerminalPane.qml:664 (string)
+ui.string
+# qml:TerminalPane.qml:664 (docPath)
+ui.docPath
+# qml:TerminalPane.qml:664 (:)
+ui.:
+# qml:TerminalPane.qml:664 ()
+ui.
+# qml:TerminalPane.qml:665 (readonly)
+ui.readonly
+# qml:TerminalPane.qml:665 (property)
+ui.property
+# qml:TerminalPane.qml:665 (bool)
+ui.bool
+# qml:TerminalPane.qml:665 (docDirty)
+ui.docDirty
+# qml:TerminalPane.qml:665 (:)
+ui.:
+# qml:TerminalPane.qml:665 (docPath)
+ui.docPath
+# qml:TerminalPane.qml:665 (!=)
+ui.!=
+# qml:TerminalPane.qml:665 (=)
+ui.=
+# qml:TerminalPane.qml:665 ()
+ui.
+# qml:TerminalPane.qml:665 (&&)
+ui.&&
+# qml:TerminalPane.qml:665 (notebook.dirty)
+ui.notebook.dirty
+# qml:TerminalPane.qml:666 (function)
+ui.function
+# qml:TerminalPane.qml:666 (saveDoc)
+ui.saveDoc
+# qml:TerminalPane.qml:666 (()
+ui.(
+# qml:TerminalPane.qml:666 ())
+ui.)
+# qml:TerminalPane.qml:667 (property)
+ui.property
+# qml:TerminalPane.qml:667 (string)
+ui.string
+# qml:TerminalPane.qml:667 (viewMode)
+ui.viewMode
+# qml:TerminalPane.qml:667 (:)
+ui.:
+# qml:TerminalPane.qml:667 (terminal)
+ui.terminal
+# qml:TerminalPane.qml:668 (property)
+ui.property
+# qml:TerminalPane.qml:668 (bool)
+ui.bool
+# qml:TerminalPane.qml:668 (runningLong)
+ui.runningLong
+# qml:TerminalPane.qml:668 (:)
+ui.:
+# qml:TerminalPane.qml:668 (false)
+ui.false
+# qml:TerminalPane.qml:669 (Timer)
+ui.Timer
+  id = longTimer
+  interval = 700
+  onTriggered = pane.runningLong = true
+# qml:TerminalPane.qml:673 (onRunningLongChanged)
+ui.onRunningLongChanged
+# qml:TerminalPane.qml:673 (:)
+ui.:
+# qml:TerminalPane.qml:673 (if)
+ui.if
+# qml:TerminalPane.qml:673 (()
+ui.(
+# qml:TerminalPane.qml:673 (runningLong)
+ui.runningLong
+# qml:TerminalPane.qml:673 (&&)
+ui.&&
+# qml:TerminalPane.qml:673 (notebook.visible)
+ui.notebook.visible
+# qml:TerminalPane.qml:673 (&&)
+ui.&&
+# qml:TerminalPane.qml:673 (!)
+ui.!
+# qml:TerminalPane.qml:673 (notebook.ownRun)
+ui.notebook.ownRun
+# qml:TerminalPane.qml:673 ())
+ui.)
+# qml:TerminalPane.qml:673 (term.forceActiveFocus)
+ui.term.forceActiveFocus
+# qml:TerminalPane.qml:673 (()
+ui.(
+# qml:TerminalPane.qml:673 ())
+ui.)
+# qml:TerminalPane.qml:676 (onTermSlotChanged)
+ui.onTermSlotChanged
+# qml:TerminalPane.qml:676 (:)
+ui.:
+  ):
+  =>:
+    activeFocusItem = null if(f and f != = term and f != = notebook and f != = w.contentItem) return if(pane.editorShown) compose.focusEditor()
+# qml:TerminalPane.qml:685 (Connections)
+ui.Connections
+  target = term
+  # qml:TerminalPane.qml:687
+  def onCellsChanged id:Any done:Any -> Any
+    { if(!done and pane.shellCmdPending > 0) { pane.shellCmdPending - - pane.shellCmds = pane.shellCmds.concat([id]) notebook.hideTerm(id) } if(pane.shellCmds.indexOf(id) >= 0) { longTimer.stop(); pane.runningLong = false; return } if(done) { longTimer.stop(); pane.runningLong = false } else longTimer.restart() }
+# qml:TerminalPane.qml:702 (Rectangle)
+ui.Rect
+  z = 20
+  anchors.fill = termHome
+  visible = !pane.hostUp
+  color = Theme.dark ? "#1e1f22" : "#f4f4f5"
+  # qml:TerminalPane.qml:707 (Column)
+  ui.Column
+    anchors.centerIn = parent
+    width = Math.min(parent.width - 48, 640)
+    spacing = 12
+    # qml:TerminalPane.qml:711 (Text)
+    ui.Label
+      width = parent.width
+      horizontalAlignment = Text.AlignHCenter
+      wrapMode = Text.Wrap
+      renderType = Text.NativeRendering
+      color = Theme.dark ? "#e6e6e6" : "#222"
+      font.pointSize = 11
+      text = pane.askInstall != = "" ? "Install tesserad on " + pane.sshHost + "?" : pane.hostError == = "" ? "Connecting to " + pane.sshHost +
+      \u2026 = "Couldn't connect to " + pane.sshHost
+    # qml:TerminalPane.qml:721 (Text)
+    ui.Label
+      width = parent.width
+      height = visible ? contentHeight : 0
+      visible = pane.askInstall != = ""
+      horizontalAlignment = Text.AlignHCenter
+      wrapMode = Text.Wrap
+      renderType = Text.NativeRendering
+      color = Theme.dark ? "#c8c8c8" : "#444"
+      text = pane.sshHost + " (" + pane.askInstall + ") doesn't have tesserad, Tessera's backend. Installed there " +(pane.askInstall.startsWith("Windows") ? "(in %LOCALAPPDATA%\\Tessera\\bin)" : "(in ~/.local/bin)") + ", its shells, notebook kernels and files run there, and keep running when this window closes or the connection drops." + " Without it, this pane is an ordinary ssh session from here."
+    # qml:TerminalPane.qml:734 (Row)
+    ui.Row
+      anchors.horizontalCenter = parent.horizontalCenter
+      visible = pane.askInstall != = ""
+      spacing = 10
+      # qml:TerminalPane.qml:738 (Button)
+      ui.Button
+        text = "Install tesserad"
+        onClicked = pane.answerInstall(true)
+      # qml:TerminalPane.qml:739 (Button)
+      ui.Button
+        text = "Use Plain SSH"
+        onClicked = pane.answerInstall(false)
+    # qml:TerminalPane.qml:741 (CheckBox)
+    ui.CheckBox
+      anchors.horizontalCenter = parent.horizontalCenter
+      visible = pane.askInstall != = ""
+      text = "Remember for " + pane.sshHost
+      checked = pane.rememberAnswer
+      onToggled = pane.rememberAnswer = checked
+    # qml:TerminalPane.qml:748 (TextEdit)
+    ui.TextEdit
+      width = parent.width
+      visible = pane.hostError != = "" and pane.askInstall == = ""
+      readOnly = true
+      selectByMouse = true
+      wrapMode = Text.Wrap
+      renderType = Text.NativeRendering
+      color = Theme.dark ? "#c8c8c8" : "#444"
+      text = pane.hostError
+    # qml:TerminalPane.qml:758 (Button)
+    ui.Button
+      anchors.horizontalCenter = parent.horizontalCenter
+      visible = pane.hostError != = ""
+      text = "Try Again"
+      onClicked = pane.connectHost()
+# qml:TerminalPane.qml:766 (NotebookView)
+ui.NotebookView
+  id = notebook
+  z = 15
+  editorKeys = pane.editorKeys
+  onEditorKeysPicked = (k) => pane.editorKeysPicked(k)
+  shellName = pane.shellName
+  anchors.fill = termHome
+  shown = pane.viewMode == = "notebook" or jobsView
+  jobsOnly = pane.viewMode != = "notebook"
+  visible = shown and !(term.fullScreen and notebook.liveIndex < 0)
+  enabled = visible
+  view = term
+  controller = pane.controller
+  path = pane.docPath
+  storeKey = term.sessionId
+  sshHost = pane.sshHost
+  keepKernels = pane.closingWithWindow
+  shellPid = pane.shellPid
+  fontFamily = term.fontFamily
+  markdownStyle = pane.markdownStyle
+  onMarkdownStylePicked = (m) => pane.markdownStylePicked(m)
+  defaultKernel = pane.notebookKernel
+  themeData = { try { return JSON.parse(pane.themeJson) } catch(e) { return { } } }
+  onPathPicked = (p) => pane.docPath = p
+  onCommandRequested = (c) => compose.runCommand(c)
+  onInsertRequested = (t) => { compose.focusEditor(); compose.insert(t) }
+  onViewRequested = (p) => pane.viewFile(p)
+  onFocusInputRequested = if(pane.editorShown and pane.termSlot == = null) { pane.preferEditor = true; compose.focusEditor() }
+  onVisibleChanged = if(visible and pane.focused and pane.termSlot == = null) { if((pane.editorOn and pane.preferEditor) or(pane.editorShown and cellCount == = 0 and !pane.runningLong)) Qt.callLater(compose.focusEditor) else if(!pane.runningLong) Qt.callLater(forceActiveFocus) }
+# qml:TerminalPane.qml:808 (DropArea)
+ui.DropArea
+  anchors.fill = parent
+  keys = ["text/uri-list"]
+  z = - 1
+  onDropped = (drop) => { if(!drop.hasUrls) return const local = drop.urls.map(u => { let p = u.toString().replace(/ ^ file : \ / \ /[^ /] * /, ""); try { p = decodeURIComponent(p) } catch(e) { } return p }) drop.accept(Qt.CopyAction) if(pane.sshHost != = "") { const dir = pane.effectiveCwd.replace(/ ^ file : \ / \ /[^ /] * /, "") pane.controller.uploadFiles("drop-" + term.sessionId, pane.sshHost, dir, JSON.stringify(local)) return } pane.typePaths(local) }
+# qml:TerminalPane.qml:826 (function)
+ui.function
+# qml:TerminalPane.qml:826 (typePaths)
+ui.typePaths
+# qml:TerminalPane.qml:826 (()
+ui.(
+# qml:TerminalPane.qml:826 (list)
+ui.list
+# qml:TerminalPane.qml:826 ())
+ui.)
+  + = @ -] + $ /.test(s) ? s : "'" + s.replace(/ ' / g, "'\\''") + "'" const paths = list.map(q).join(" ") + " " if(pane.editorOn) { compose.focusEditor(); compose.insert(paths) }
+# qml:TerminalPane.qml:832 (Connections)
+ui.Connections
+  target = pane.controller
+  enabled = pane.sshHost != = ""
+  # qml:TerminalPane.qml:835
+  def onFilesUploaded key:Any paths:Any error:Any -> Any
+    { if(key != = "drop-" + term.sessionId) return let list =[] try { list = JSON.parse(paths) } catch(e) { } if(list.length > 0) pane.typePaths(list) if(error != = "") term.showMessage("\r\n\u001b[31m[tessera: " + error + "]\u001b[0m\r\n") }
+# qml:TerminalPane.qml:844 (function)
+ui.function
+# qml:TerminalPane.qml:844 (openRich)
+ui.openRich
+# qml:TerminalPane.qml:844 (()
+ui.(
+# qml:TerminalPane.qml:844 ())
+ui.)
+  =:
+  try:
+  ):
+# qml:TerminalPane.qml:853 (RichViewer)
+ui.RichViewer
+  id = rich
+  visible = false
+  z = 20
+  anchors.fill = termHome
+  fontFamily = term.fontFamily
+  themeData = { try { return JSON.parse(pane.themeJson) } catch(e) { return { } } }
+  onClosed = { visible = false; if(pane.editorOn) compose.focusEditor(); else term.forceActiveFocus() }
+# qml:TerminalPane.qml:863 (function)
+ui.function
+# qml:TerminalPane.qml:863 (viewFile)
+ui.viewFile
+# qml:TerminalPane.qml:863 (()
+ui.(
+# qml:TerminalPane.qml:863 (p)
+ui.p
+# qml:TerminalPane.qml:863 ())
+ui.)
+# qml:TerminalPane.qml:867 (function)
+ui.function
+# qml:TerminalPane.qml:867 (fullPath)
+ui.fullPath
+# qml:TerminalPane.qml:867 (()
+ui.(
+# qml:TerminalPane.qml:867 (p)
+ui.p
+# qml:TerminalPane.qml:867 ())
+ui.)
+  + = /.test(p)) return p if((p == = "~" or p.startsWith("~/")) and controller) return controller.homeDir() + p.substring(1) let dir = compose.cwd if(dir.startsWith("file://")
+  ):
+    file = \ / \ /[^ /] * /, ""); try { dir = decodeURIComponent(dir) }
+# qml:TerminalPane.qml:872 (return)
+ui.return
+# qml:TerminalPane.qml:872 (dir)
+ui.dir
+# qml:TerminalPane.qml:872 (==)
+ui.==
+# qml:TerminalPane.qml:872 (=)
+ui.=
+# qml:TerminalPane.qml:872 ()
+ui.
+# qml:TerminalPane.qml:872 (?)
+ui.?
+# qml:TerminalPane.qml:872 (p)
+ui.p
+# qml:TerminalPane.qml:872 (:)
+ui.:
+# qml:TerminalPane.qml:872 (dir.replace)
+ui.dir.replace
+# qml:TerminalPane.qml:872 (()
+ui.(
+# qml:TerminalPane.qml:872 (/)
+ui./
+# qml:TerminalPane.qml:872 (\)
+ui.\
+# qml:TerminalPane.qml:872 (/)
+ui./
+# qml:TerminalPane.qml:872 (+)
+ui.+
+# qml:TerminalPane.qml:872 ($)
+ui.$
+# qml:TerminalPane.qml:872 (/)
+ui./
+# qml:TerminalPane.qml:872 (,)
+ui.,
+# qml:TerminalPane.qml:872 ()
+ui.
+# qml:TerminalPane.qml:872 ())
+ui.)
+# qml:TerminalPane.qml:872 (+)
+ui.+
+# qml:TerminalPane.qml:872 (/)
+ui./
+# qml:TerminalPane.qml:872 (+)
+ui.+
+# qml:TerminalPane.qml:872 (p.replace)
+ui.p.replace
+# qml:TerminalPane.qml:872 (()
+ui.(
+# qml:TerminalPane.qml:872 (/)
+ui./
+# qml:TerminalPane.qml:872 (^)
+ui.^
+# qml:TerminalPane.qml:872 (\.\)
+ui.\.\
+# qml:TerminalPane.qml:873 (})
+ui.}
+# qml:TerminalPane.qml:874 (FilePreview)
+ui.FilePreview
+  id = preview
+  visible = false
+  z = 21
+  anchors.fill = termHome
+  controller = pane.controller
+  fontFamily = term.fontFamily
+  pointSize = term.fontPointSize
+  themeData = { try { return JSON.parse(pane.themeJson) } catch(e) { return { } } }
+  onClosed = { visible = false; path = ""; if(pane.editorOn) compose.focusEditor(); else notebook.forceActiveFocus() }
+  onInsertRequested = (t) => { visible = false; compose.focusEditor(); compose.insert(t) }
+# qml:TerminalPane.qml:886 (FindBar)
+ui.FindBar
+  id = findBar
+  view = term
+  z = 5
+  anchors.top = termHome.top
+  anchors.right = termHome.right
+  anchors.topMargin = 8
+  anchors.rightMargin = 14
+# qml:TerminalPane.qml:897 (Rectangle)
+ui.Rect
+  anchors.fill = termHome
+  visible = pane.broadcasting
+  color = "transparent"
+  border.width = 2
+  border.color = "#e04848"
+  opacity = 0.8
+# qml:TerminalPane.qml:907 (Rectangle)
+ui.Rect
+  visible = term.recording
+  z = 30
+  anchors.top = parent.top
+  anchors.right = parent.right
+  anchors.margins = 8
+  width = 12
+  height = 12
+  radius = 6
+  color = "#e04848" SequentialAnimation on
+  opacity:
+    running = term.recording
+    loops = Animation.Infinite
+    to = 0.35
+    duration = 800
+  # qml:TerminalPane.qml:915 (NumberAnimation)
+  ui.NumberAnimation
+    to = 1
+    duration = 800
+# qml:TerminalPane.qml:916 (HoverHandler)
+ui.HoverHandler
+  id = recHover
+# qml:TerminalPane.qml:917 (ToolTip.visible)
+ui.ToolTip.visible
+# qml:TerminalPane.qml:917 (:)
+ui.:
+# qml:TerminalPane.qml:917 (recHover.hovered)
+ui.recHover.hovered
+# qml:TerminalPane.qml:918 (ToolTip.text)
+ui.ToolTip.text
+# qml:TerminalPane.qml:918 (:)
+ui.:
+# qml:TerminalPane.qml:918 (Recording this pane (Session › Stop Recording))
+ui.Recording this pane (Session › Stop Recording)
+# qml:TerminalPane.qml:919 (})
+ui.}
+# qml:TerminalPane.qml:922 (Rectangle)
+ui.Rect
+  anchors.fill = parent
+  color = Theme.dark ? "black" : "white"
+  opacity = Theme.dark ? pane.dimAmount : pane.dimAmount * 1.5
+  visible = pane.dimInactive and !pane.focused and pane.split
+# qml:TerminalPane.qml:928 (})
+ui.}

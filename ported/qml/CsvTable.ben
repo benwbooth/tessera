@@ -1,0 +1,479 @@
+## Auto-ported from CsvTable.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml:CsvTable.qml:12 (Item)
+ui.Box
+  id = tv
+  mut controller: Any = null
+  mut path: String = ""
+  mut fontFamily: String = "monospace"
+  mut pointSize: i64 = 10
+  mut themeData: Any = ({ }
+  mut maxHeight: i64 = 460
+  pageSize: i64 = 200
+  rowH: i64 = Math.ceil(fm.height) + 6
+  implicitHeight = Math.min(maxHeight, bar.height + head.height + Math.max(1, total) * rowH + 12)
+  mut columns: Any = []
+  mut numeric: Any = []
+  mut rows: i64 = 0
+  mut done: bool = false
+  mut error: String = ""
+  mut order: Any = []
+  mut sort: Any = []
+  mut filter: String = ""
+  mut query: String = ""
+  mut pages: Any = ({ }
+  mut lastPages: Any = ({ }
+  mut asking: Any = ({ }
+  mut afterFirstPage: Any = null
+  mut total: i64 = 0
+  mut shownCols: Any = []
+  mut idPages: Any = ({ }
+  mut editable: bool = true
+  mut dirty: bool = false
+  mut selRow: i64 = - 1
+  mut editRow: i64 = - 1
+  mut editCol: i64 = - 1
+  mut note: String = ""
+  # signal saveAsRequested()
+  mut widths: Any = ({ }
+  mut gen: i64 = 0
+  wholeQuery: bool = / ^ \ s *(select | with) \ b / i.test(query)
+  # qml:CsvTable.qml:54 (FontMetrics)
+  ui.FontMetrics
+    id = fm
+    font.family = tv.fontFamily
+    font.pointSize = tv.pointSize
+  # qml:CsvTable.qml:55
+  def ansi n:Any d:Any -> Any
+    { const a = themeData.ansi or[]; return a[n] or d }
+  onPathChanged = start()
+  onControllerChanged = start()
+  Component.onDestruction = if(controller and path != = "") controller.tableClose(path)
+  # qml:CsvTable.qml:60
+  def start -> Any
+    { columns =[]; order =[]; sort =[]; pages =({ }); lastPages =({ }); total = 0; rows = 0; done = false; error = ""; widths =({ }) gen + + openSeq + + polling = false if(!controller or path == = "") return poll() }
+  mut openSeq: i64 = 0
+  mut polling: bool = false
+  # qml:CsvTable.qml:71
+  def poll then:Any -> Any
+    { if(!controller or path == = "" or(polling and !then)) return polling = true const pth = path, n = openSeq Async.call(controller, k => controller.tableOpen(k, pth), res => { if(n != = openSeq or pth != = path) return polling = false let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { error = r.error; done = true; return } const fresh = columns.length == = 0 and(r.columns or[]).length > 0 columns = r.columns or[] numeric = r.numeric or[] rows = r.rows or 0 done = !!r.done dirty = !!r.dirty if(fresh) order = columns.slice() refresh() if(then) then() }) }
+  # qml:CsvTable.qml:92 (Timer)
+  ui.Timer
+    interval = 400
+    repeat = true
+    running = !tv.done and tv.path != = ""
+    onTriggered = tv.poll()
+  # qml:CsvTable.qml:95
+  def refresh -> Any
+    { if(Object.keys(pages).length) lastPages = pages; pages =({ }); idPages =({ }); gen + +; fetch(0) }
+  # qml:CsvTable.qml:96
+  def fetch page:Any -> Any
+    { if(!controller or pages[page] != = undefined or asking[page] == = gen) return const g = gen, pth = path asking[page] = g const spec = { columns : order, sort : sort, filter : filter, query : query, offset : page * pageSize, limit : pageSize } Async.call(controller, k => controller.tableQuery(k, pth, JSON.stringify(spec)), res => { if(asking[page] == = g) delete asking[page] if(g != = gen or pth != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } fill(page, r) }) }
+  # qml:CsvTable.qml:109
+  def fill page:Any r:Any -> Any
+    { const p = Object.assign({ }, pages) p[page] = r.rows or[] pages = p const ip = Object.assign({ }, idPages) ip[page] = r.ids or[] idPages = ip editable = r.editable != = false total = r.total >= 0 ? r.total : total error = r.error or "" if(r.columns and JSON.stringify(r.columns) != = JSON.stringify(shownCols)) shownCols = r.columns const w = Object.assign({ }, widths) let changed = false for(let i = 0; i < shownCols.length; + + i) { const c = shownCols[i] if(w[c] != = undefined) continue let n = c.length for(const row of p[page].slice(0, 100)) n = Math.max(n, String(row[i] or "").length) w[c] = Math.min(40, Math.max(4, n)) * fm.advanceWidth("0") + 18 changed = true } if(changed) widths = w if(page == = 0 and afterFirstPage) { const f = afterFirstPage; afterFirstPage = null; Qt.callLater(f) } }
+  # qml:CsvTable.qml:134
+  def cell row:Any col:Any -> Any
+    { const pg = Math.floor(row / pageSize) let p = pages[pg] if(p == = undefined) { Qt.callLater(fetch, pg); p = lastPages[pg]; if(p == = undefined) return "" } const r = p[row - pg * pageSize] return r ?(r[col] == = undefined ? "" : r[col]) : "" }
+  # qml:CsvTable.qml:142
+  def idOf row:Any -> Any
+    { const pg = Math.floor(row / pageSize); const ids = idPages[pg]; return ids ? ids[row - pg * pageSize] : undefined }
+  # qml:CsvTable.qml:143
+  def beginEdit row:Any col:Any -> Any
+    { if(!editable or idOf(row) == = undefined) return; editRow = row; editCol = col }
+  # qml:CsvTable.qml:144
+  def commitEdit text:Any -> Any
+    { const row = editRow, col = editCol editRow = - 1; editCol = - 1 if(row < 0 or col < 0 or text == = cell(row, col)) return const pg = Math.floor(row / pageSize) if(pages[pg] == = undefined) return Async.call(controller, k => controller.tableEditCell(k, path, idOf(row), shownCols[col], text), err => { if(err != = "") { error = err; refresh(); return } dirty = true }) const p = Object.assign({ }, pages) const rows2 = p[pg].slice() const r = rows2[row - pg * pageSize].slice() r[col] = text rows2[row - pg * pageSize] = r p[pg] = rows2 pages = p }
+  # qml:CsvTable.qml:164
+  def addRow -> Any
+    { const pth = path Async.call(controller, k => controller.tableAddRow(k, pth), res => { if(pth != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { error = r.error; return } dirty = true rows + + afterFirstPage =() => { list.positionViewAtEnd(); if(sort.length == = 0) beginEdit(total - 1, 0) } refresh() }) }
+  # qml:CsvTable.qml:178
+  def deleteSelected -> Any
+    { const id = idOf(selRow) if(id == = undefined) return const pth = path Async.call(controller, k => controller.tableDeleteRows(k, pth, JSON.stringify([id])), err => { if(pth != = path) return if(err != = "") { error = err; return } if(idOf(selRow) == = id) selRow = - 1 dirty = true refresh() }) }
+  changingSql: bool = / ^ \ s *(update | insert | delete | alter | replace | create | drop) \ b / i.test(queryField.text)
+  # qml:CsvTable.qml:191
+  def runSql text:Any -> Any
+    { if(/ ^ \ s *(update | insert | delete | alter | replace | create | drop) \ b / i.test(text)) { const pth = path Async.call(controller, k => controller.tableExec(k, pth, text), res => { if(pth != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { error = r.error; return } error = "" note = r.changed + " row" +(r.changed == = 1 ? "" : "s") + " changed" dirty = true const before = columns poll(() => { for(const c of columns) if(before.indexOf(c) < 0 and order.indexOf(c) < 0) { const o = order.slice(); o.push(c); order = o } query = "" widths =({ }) refresh() }) }) return } note = "" query = text refresh() }
+  # qml:CsvTable.qml:217
+  def saveAs p:Any -> Any
+    { saveTo(p) }
+  # qml:CsvTable.qml:218
+  def saveTo dest:Any -> Any
+    { const pth = path Async.call(controller, k => controller.tableSave(k, pth, dest or ""), err => { if(pth != = path) return error = err if(err == = "" and !dest) dirty = false if(err == = "") note = dest ? "Saved as " + dest : "Saved" }) }
+  # qml:CsvTable.qml:227
+  def sortBy c:Any add:Any -> Any
+    { const at = sort.findIndex(s => s[0] == = c) let s = add ? sort.slice() :[] if(at >= 0 and sort[at][1]) s = s.filter(x => x[0] != = c) else if(at >= 0) { s = add ? s.map(x => x[0] == = c ?[c, true] : x) :[[c, true]] } else s.push([c, false]) sort = s refresh() }
+  # qml:CsvTable.qml:236
+  def hide c:Any -> Any
+    { order = order.filter(x => x != = c); refresh() }
+  # qml:CsvTable.qml:237
+  def show c:Any -> Any
+    { if(order.indexOf(c) < 0) { const o = order.slice(); o.push(c); order = o; refresh() } }
+  # qml:CsvTable.qml:238
+  def move c:Any to:Any -> Any
+    { const o = order.filter(x => x != = c) o.splice(Math.max(0, Math.min(o.length, to)), 0, c) order = o refresh() }
+  tableWidth: i64 = { let w = 0; for(const c of shownCols) w += widths[c] or 80; return w + 50 }
+  # qml:CsvTable.qml:248 (Flow)
+  ui.Flow
+    id = bar
+    width = parent.width
+    spacing = 6
+    # qml:CsvTable.qml:252 (TextField)
+    ui.TextField
+      id = filterField
+      width = Math.min(220, tv.width * 0.28)
+      height = 24
+      placeholderText = "Filter"
+      font.pixelSize = 12
+      color = Theme.text
+      background:
+        # qml:CsvTable.qml:259 (Rectangle)
+        ui.Rect
+          radius = 5
+          color = Theme.bg
+          border.color = filterField.activeFocus ? Theme.accent : Theme.divider
+      onTextChanged = filterTimer.restart()
+      # qml:CsvTable.qml:261 (Timer)
+      ui.Timer
+        id = filterTimer
+        interval = 250
+        onTriggered = { tv.filter = filterField.text; tv.refresh() }
+    # qml:CsvTable.qml:263 (TextField)
+    ui.TextField
+      id = queryField
+      width = Math.min(420, tv.width * 0.45)
+      height = 24
+      placeholderText = "SQL: age > 30, SELECT … FROM t, UPDATE t SET …"
+      font.family = tv.fontFamily
+      font.pixelSize = 12
+      color = Theme.text
+      background:
+        # qml:CsvTable.qml:271 (Rectangle)
+        ui.Rect
+          radius = 5
+          color = Theme.bg
+          border.color = tv.error != = "" ? tv.ansi(1, "#e06c75") : queryField.activeFocus ? Theme.accent : Theme.divider
+      onAccepted = tv.runSql(text)
+      ToolTip.visible = hovered and tv.error != = ""
+      ToolTip.text = tv.error
+    # qml:CsvTable.qml:276 (Chip)
+    ui.Chip
+      id = colsChip
+      base = Theme.bg
+      label = "Columns ▾"
+      tip = "Show, hide and order the columns"
+      onClicked = { colsPop.x = colsChip.x; colsPop.y = bar.height; colsPop.open() }
+    # qml:CsvTable.qml:283 (Chip)
+    ui.Chip
+      base = Theme.bg
+      label = "+ Row"
+      tip = "Add a row"
+      visible = tv.editable
+      onClicked = tv.addRow()
+    # qml:CsvTable.qml:284 (Chip)
+    ui.Chip
+      base = Theme.bg
+      label = "− Row"
+      tip = "Delete the row picked (click its number)"
+      visible = tv.editable and tv.selRow >= 0
+      onClicked = tv.deleteSelected()
+    # qml:CsvTable.qml:285 (Chip)
+    ui.Chip
+      base = Theme.bg
+      label = (tv.dirty ? "● " : "") + "Save"
+      tip = "Write it back to the file"
+      onClicked = tv.saveTo("")
+    # qml:CsvTable.qml:286 (Chip)
+    ui.Chip
+      base = Theme.bg
+      label = "Save as…"
+      onClicked = tv.saveAsRequested()
+    # qml:CsvTable.qml:287 (Text)
+    ui.Label
+      text = tv.error != = "" ? tv.error : tv.note != = "" ? tv.note :(tv.total.toLocaleString(Qt.locale(), "f", 0) +(tv.filter != = "" or(tv.query != = "" and !tv.wholeQuery) ? " of " + tv.rows.toLocaleString(Qt.locale(), "f", 0) : "") + " rows") +(tv.done ? "" : " (reading…)")
+      topPadding = 5.001
+      color = tv.error != = "" ? tv.ansi(1, "#e06c75") : Theme.textDim
+      font.pixelSize = 11
+      elide = tv.error != = "" ? Text.ElideNone : Text.ElideRight
+      wrapMode = tv.error != = "" ? Text.Wrap : Text.NoWrap
+      width = Math.max(60, tv.width - x - 4)
+      renderType = Text.NativeRendering
+  # qml:CsvTable.qml:303 (Item)
+  ui.Box
+    id = head
+    anchors.top = bar.bottom
+    anchors.topMargin = 2
+    width = parent.width
+    height = tv.rowH + 2
+    clip = true
+    # qml:CsvTable.qml:310 (Rectangle)
+    ui.Rect
+      anchors.fill = parent
+      color = Theme.mix(Theme.bg, Theme.fg, 0.06)
+    # qml:CsvTable.qml:311 (Row)
+    ui.Row
+      x = - list.contentX + 50
+      # qml:CsvTable.qml:313 (Repeater)
+      ui.List
+        model = tv.shownCols
+        delegate:
+          # qml:CsvTable.qml:315 (Rectangle)
+          ui.Rect
+            id = hc
+            mut modelData: Any = None
+            mut index: i64 = None
+            s: Any = tv.sort.find(x => x[0] == = modelData)
+            width = tv.widths[modelData] or 80
+            height = head.height
+            color = hh.hovered ? Theme.tabHover : "transparent"
+            # qml:CsvTable.qml:323 (Rectangle)
+            ui.Rect
+              anchors.right = parent.right
+              width = 1
+              height = parent.height
+              color = Theme.divider
+            # qml:CsvTable.qml:324 (Text)
+            ui.Label
+              x = 8.001
+              anchors.verticalCenter = parent.verticalCenter
+              anchors.verticalCenterOffset = 0.001
+              width = parent.width - 14
+              elide = Text.ElideRight
+              text = hc.modelData +(hc.s ?(hc.s[1] ? " ▼" : " ▲") : "")
+              color = Theme.text
+              font.family = tv.fontFamily
+              font.pointSize = tv.pointSize
+              font.bold = true
+              font.underline = hh.hovered
+              renderType = Text.NativeRendering
+            # qml:CsvTable.qml:338 (HoverHandler)
+            ui.HoverHandler
+              id = hh
+              cursorShape = tv.wholeQuery ? Qt.ArrowCursor : Qt.PointingHandCursor
+            # qml:CsvTable.qml:339 (TapHandler)
+            ui.MouseArea
+              enabled = !tv.wholeQuery
+              onTapped = (ep, b) => tv.sortBy(hc.modelData, ep.modifiers & Qt.ShiftModifier)
+            # qml:CsvTable.qml:340 (TapHandler)
+            ui.MouseArea
+              enabled = !tv.wholeQuery
+              acceptedButtons = Qt.RightButton
+              onTapped = { colMenu.col = hc.modelData; colMenu.popup() }
+            # qml:CsvTable.qml:342 (DragHandler)
+            ui.DragHandler
+              enabled = !tv.wholeQuery
+              target = null
+              xAxis.enabled = true
+              yAxis.enabled = false
+              onActiveChanged = if(!active) { const to = hc.x + hc.width / 2 + centroid.position.x - centroid.pressPosition.x let acc = 0, at = 0 for(const c of tv.order) { if(acc +(tv.widths[c] or 80) / 2 > to) break; acc += tv.widths[c] or 80; at + + } if(at != = hc.index) tv.move(hc.modelData, at > hc.index ? at - 1 : at) }
+            # qml:CsvTable.qml:355 (Rectangle)
+            ui.Rect
+              anchors.right = parent.right
+              width = 6
+              height = parent.height
+              color = "transparent"
+              # qml:CsvTable.qml:360 (HoverHandler)
+              ui.HoverHandler
+                cursorShape = Qt.SplitHCursor
+              # qml:CsvTable.qml:361 (DragHandler)
+              ui.DragHandler
+                target = null
+                yAxis.enabled = false
+                mut start: i64 = 0
+                onActiveChanged = if(active) start = tv.widths[hc.modelData] or 80
+                onTranslationChanged = if(active) { const w = Object.assign({ }, tv.widths); w[hc.modelData] = Math.max(30, start + translation.x); tv.widths = w }
+  # qml:CsvTable.qml:375 (ListView)
+  ui.List
+    id = list
+    anchors.top = head.bottom
+    anchors.bottom = parent.bottom
+    width = parent.width
+    clip = true
+    model = tv.total
+    cacheBuffer = 400
+    boundsBehavior = Flickable.StopAtBounds
+    flickableDirection = Flickable.HorizontalAndVerticalFlick
+    contentWidth = tv.tableWidth
+    ScrollBar.vertical:
+      # qml:CsvTable.qml:386 (ScrollBar)
+      ui.ScrollBar
+    ScrollBar.horizontal:
+      # qml:CsvTable.qml:387 (ScrollBar)
+      ui.ScrollBar
+    # qml:CsvTable.qml:388 (MomentumWheel)
+    ui.MomentumWheel
+      flick = list
+    delegate:
+      # qml:CsvTable.qml:389 (Rectangle)
+      ui.Rect
+        id = rowItem
+        mut index: i64 = None
+        width = tv.tableWidth
+        height = tv.rowH
+        color = tv.selRow == = index ? Theme.mix(Theme.bg, Theme.accent, 0.22) : index % 2 ? Theme.mix(Theme.bg, Theme.fg, 0.025) : "transparent"
+        # qml:CsvTable.qml:395 (Text)
+        ui.Label
+          width = 44
+          # qml:CsvTable.qml:397 (TapHandler)
+          ui.MouseArea
+            onTapped = tv.selRow = tv.selRow == = rowItem.index ? - 1 : rowItem.index
+          # qml:CsvTable.qml:398 (HoverHandler)
+          ui.HoverHandler
+            cursorShape = Qt.PointingHandCursor
+          horizontalAlignment = Text.AlignRight
+          anchors.verticalCenter = parent.verticalCenter
+          anchors.verticalCenterOffset = 0.001
+          text = rowItem.index + 1
+          color = Theme.textDim
+          font.family = tv.fontFamily
+          font.pointSize = tv.pointSize - 1
+          renderType = Text.NativeRendering
+        # qml:CsvTable.qml:408 (Row)
+        ui.Row
+          x = 50
+          height = parent.height
+          # qml:CsvTable.qml:411 (Repeater)
+          ui.List
+            model = tv.shownCols
+            delegate:
+              # qml:CsvTable.qml:413 (Item)
+              ui.Box
+                mut modelData: Any = None
+                mut index: i64 = None
+                width = tv.widths[modelData] or 80
+                height = parent.height
+                id = cellItem
+                num: bool = !tv.wholeQuery and tv.numeric[tv.columns.indexOf(modelData)] == = true
+                editingIt: bool = tv.editRow == = rowItem.index and tv.editCol == = index
+                # qml:CsvTable.qml:421 (TapHandler)
+                ui.MouseArea
+                  onDoubleTapped = tv.beginEdit(rowItem.index, cellItem.index)
+                # qml:CsvTable.qml:423 (Loader)
+                ui.Loader
+                  active = cellItem.editingIt
+                  anchors.fill = parent
+                  z = 2
+                  sourceComponent:
+                    # qml:CsvTable.qml:427 (TextField)
+                    ui.TextField
+                      text = tv.cell(rowItem.index, cellItem.index)
+                      font.family = tv.fontFamily
+                      font.pointSize = tv.pointSize
+                      color = Theme.text
+                      padding = 2
+                      leftPadding = 6
+                      background:
+                        # qml:CsvTable.qml:434 (Rectangle)
+                        ui.Rect
+                          color = Theme.bg
+                          border.color = Theme.accent
+                      Component.onCompleted = { forceActiveFocus(); selectAll() }
+                      onAccepted = tv.commitEdit(text)
+                      Keys.onEscapePressed = { tv.editRow = - 1; tv.editCol = - 1 }
+                      Keys.onTabPressed = { const r = rowItem.index, c = cellItem.index; tv.commitEdit(text); if(c + 1 < tv.shownCols.length) tv.beginEdit(r, c + 1); else tv.beginEdit(r + 1, 0) }
+                      onActiveFocusChanged = if(!activeFocus and cellItem.editingIt) tv.commitEdit(text)
+                # qml:CsvTable.qml:442 (Text)
+                ui.Label
+                  visible = !cellItem.editingIt
+                  x = 8.001
+                  width = parent.width - 14
+                  anchors.verticalCenter = parent.verticalCenter
+                  anchors.verticalCenterOffset = 0.001
+                  horizontalAlignment = parent.num ? Text.AlignRight : Text.AlignLeft
+                  elide = Text.ElideRight
+                  text = { tv.gen; tv.pages; return tv.cell(rowItem.index, index) }
+                  color = parent.num ? tv.ansi(3, "#d19a66") : Theme.text
+                  font.family = tv.fontFamily
+                  font.pointSize = tv.pointSize
+                  renderType = Text.NativeRendering
+  # qml:CsvTable.qml:463 (Popup)
+  ui.Dialog
+    id = colsPop
+    width = 260
+    height = Math.min(380, colsList.contentHeight + 16)
+    padding = 6
+    topPadding = 6.001
+    background:
+      # qml:CsvTable.qml:469 (Rectangle)
+      ui.Rect
+        radius = 8
+        color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.04)
+        border.color = Theme.divider
+    # qml:CsvTable.qml:470 (ListView)
+    ui.List
+      id = colsList
+      anchors.fill = parent
+      clip = true
+      model = tv.order.concat(tv.columns.filter(c => tv.order.indexOf(c) < 0))
+      boundsBehavior = Flickable.StopAtBounds
+      # qml:CsvTable.qml:477 (MomentumWheel)
+      ui.MomentumWheel
+        flick = colsList
+      delegate:
+        # qml:CsvTable.qml:478 (Row)
+        ui.Row
+          mut modelData: Any = None
+          on: bool = tv.order.indexOf(modelData) >= 0
+          height = 24
+          spacing = 4
+          # qml:CsvTable.qml:483 (CheckBox)
+          ui.CheckBox
+            checked = parent.on
+            onToggled = checked ? tv.show(parent.modelData) : tv.hide(parent.modelData)
+            height = 22
+          # qml:CsvTable.qml:488 (Text)
+          ui.Label
+            anchors.verticalCenter = parent.verticalCenter
+            anchors.verticalCenterOffset = 0.001
+            width = 150
+            elide = Text.ElideRight
+            text = parent.modelData
+            color = parent.on ? Theme.text : Theme.textDim
+            font.pixelSize = 12
+            renderType = Text.NativeRendering
+          # qml:CsvTable.qml:498 (Chip)
+          ui.Chip
+            visible = parent.on
+            base = Theme.panel
+            label = "↑"
+            tip = "Earlier"
+            onClicked = tv.move(parent.modelData, tv.order.indexOf(parent.modelData) - 1)
+          # qml:CsvTable.qml:499 (Chip)
+          ui.Chip
+            visible = parent.on
+            base = Theme.panel
+            label = "↓"
+            tip = "Later"
+            onClicked = tv.move(parent.modelData, tv.order.indexOf(parent.modelData) + 1)
+  # qml:CsvTable.qml:503 (SlimMenu)
+  ui.SlimMenu
+    id = colMenu
+    mut col: String = ""
+    # qml:CsvTable.qml:506 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Sort ascending"
+      onTriggered = { tv.sort =[[colMenu.col, false]]; tv.refresh() }
+    # qml:CsvTable.qml:507 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Sort descending"
+      onTriggered = { tv.sort =[[colMenu.col, true]]; tv.refresh() }
+    # qml:CsvTable.qml:508 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Hide this column"
+      onTriggered = tv.hide(colMenu.col)
+    # qml:CsvTable.qml:509 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Move left"
+      onTriggered = tv.move(colMenu.col, tv.order.indexOf(colMenu.col) - 1)
+    # qml:CsvTable.qml:510 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Move right"
+      onTriggered = tv.move(colMenu.col, tv.order.indexOf(colMenu.col) + 1)
+    # qml:CsvTable.qml:511 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Show all columns"
+      onTriggered = { tv.order = tv.columns.slice(); tv.refresh() }

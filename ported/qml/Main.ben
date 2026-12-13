@@ -1,0 +1,646 @@
+## Auto-ported from Main.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Dialogs
+# qml_import QtQuick . Layouts
+# qml_import QtQuick . Window
+# qml_import Qt . labs . platform as P
+# qml_import Tessera
+# qml_import Tessera . Native
+# qml_import GlobalMenu
+# qml:Main.qml:11 (ApplicationWindow)
+ui.Window
+  id = win
+  # signal reexposed()
+  savedSize: Any = { if(!controller.restoreAllowed()) return null let l = null try { l = JSON.parse(controller.windowGeometry()) } catch(e) { } if(!l or !(l.width > 200) or !(l.height > 100)) try { l = JSON.parse(controller.lastLayout()) } catch(e) { l = null } if(!l or !(l.width > 200) or !(l.height > 100)) return null const availW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 1e9 const availH = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 1e9 const w = Math.min(l.width, availW), h = Math.min(l.height, availH) const placeable = Qt.platform.pluginName != = "wayland" and Qt.platform.pluginName != = "offscreen" const onScreen = typeof l.x == = "number" and typeof l.y == = "number" and l.x + w > 100 and l.y + 40 > 0 and l.x < availW - 100 and l.y < availH - 40 return { w : w, h : h, max : !!l.maximized, x : placeable and onScreen ? l.x : undefined, y : placeable and onScreen ? l.y : undefined } }
+  width = savedSize ? savedSize.w : 1100
+  height = savedSize ? savedSize.h : 700
+  mut startMaximized: bool = !!(savedSize and savedSize.max)
+  # qml:Main.qml:43 (QtObject)
+  ui.QtObject
+    Component.onCompleted = if(win.savedSize and win.savedSize.x != = undefined) { win.x = win.savedSize.x; win.y = win.savedSize.y }
+  visible = false
+  objectName = "tessera-main"
+  mut showAtStart: bool = true
+  color = useTransparency and activeProfile.transparency > 0 ? "transparent" : Theme.bg
+  palette.toolTipBase = Theme.panel
+  palette.toolTipText = Theme.text
+  palette.highlight = Theme.mix(Theme.panel, Theme.accent, 0.35)
+  palette.highlightedText = Theme.text
+  palette.light = Theme.mix(Theme.panel, Theme.accent, 0.22)
+  palette.midlight = Theme.mix(Theme.panel, Theme.accent, 0.35)
+  flags = Qt.Window | Qt.FramelessWindowHint
+  title = (controller.isAdmin() ? "Administrator: " : "") +(customTitle != = "" ? customTitle :(activeView and activeView.title ? activeView.title : "Tessera"))
+  mut tabs: Any = []
+  mut currentTab: i64 = 0
+  mut activeView: Any = null
+  mut fontSize: i64 = 0
+  mut assistantOpen: bool = false
+  mut assistantWidth: i64 = 400
+  # qml:Main.qml:71
+  def toggleAssistant -> Any
+    { assistantOpen = !assistantOpen if(assistantOpen) Qt.callLater(assistant.focusInput) else if(activeView) activeView.forceActiveFocus() }
+  mut commandHistory: Any = []
+  mut historyLangs: Any = ({ }
+  mut zoomBase: i64 = 11
+  zoomPercent: i64 = fontSize > 0 ? Math.round(100 * fontSize / zoomBase) : 100
+  mut contextView: Any = null
+  mut customTitle: String = ""
+  mut broadcastMode: String = "off"
+  mut maximizedPane: Any = null
+  mut useTransparency: bool = true
+  mut cursorGuide: bool = false
+  mut treeRev: i64 = 0
+  mut allowClose: bool = false
+  # qml:Main.qml:89 (Controller)
+  ui.Controller
+    id = controller
+  rev: i64 = controller.revision
+  settings: Any = { rev; return JSON.parse(controller.settings()) }
+  profilesByName: Any = { const m = { } for(const p of settings.profiles) m[p.name] = p return m }
+  # qml:Main.qml:100
+  def profileFor name:Any -> Any
+    { return profilesByName[name] or profilesByName[settings.default_profile] or settings.profiles[0] }
+  systemDark: bool = Qt.styleHints.colorScheme != = Qt.ColorScheme.Light
+  themeCache: Any = { rev; systemDark; return({ }) }
+  # qml:Main.qml:105
+  def themeNameFor p:Any -> Any
+    { return p.theme_mode == = "system" ?(systemDark ? p.theme_dark : p.theme_light) : p.theme }
+  # qml:Main.qml:108
+  def themeFor p:Any -> Any
+    { const n = themeNameFor(p) if(!themeCache[n]) themeCache[n] = JSON.parse(controller.theme(n)) return themeCache[n] }
+  activePane: Any = activeView ? paneOf(activeView) : null
+  activeProfile: Any = profileFor(activePane ? activePane.profileName : settings.default_profile)
+  # qml:Main.qml:115 (Binding)
+  ui.Binding
+    target = Theme
+    mut term: : = None
+    value = win.themeFor(win.activeProfile)
+  # qml:Main.qml:117
+  def setSetting key:Any value:Any -> Any
+    { controller.setSetting(key, JSON.stringify(value)) }
+  # qml:Main.qml:124
+  def ctrlTapped right:Any -> Any
+    { const p = activePane if(p and !right and !p.editorOn and p.inputEditor and !p.view.exited and !p.view.fullScreen and p.view.sessionId != = "" and p.job == = "" and p.shellName != = "" and p.view.reportsAllKeys()) p.idleShell = true if(p and p.view.activeFocus and p.view.reportsAllKeys() and(right or !p.editorOn)) return if(right) { if(p and p.editorOn and p.compose.editing and p.compose.text.trim() != = "") p.compose.submitBackground(); return } toggleEditor() }
+  # qml:Main.qml:142
+  def toggleEditor -> Any
+    { const p = activePane if(!p) return if(!p.editorOn and p.inputEditor and !p.view.exited and !p.takenOver) { p.editorCalled = true; Qt.callLater(backToEditor); return } if(!p.editorOn) return if(p.compose.editing) { p.compose.handBack(); return } backToEditor() }
+  # qml:Main.qml:152
+  def backToEditor -> Any
+    { const p = activePane if(!p or !p.editorOn) return false p.preferEditor = true p.compose.focusEditor() return true }
+  # qml:Main.qml:159
+  def setProfile name:Any key:Any value:Any -> Any
+    { return controller.setProfile(name, key, JSON.stringify(value)) }
+  # qml:Main.qml:161
+  def optionsFor p:Any -> Any
+    { return JSON.stringify({ mouse_reporting : p.mouse_reporting, alternate_scroll : p.alternate_scroll, allow_title : p.allow_title, bracketed_paste : p.bracketed_paste, alt_mode : p.alt_mode, word_chars : settings.word_chars, triple_click_wrapped : settings.triple_click_wrapped, clipboard_access : settings.clipboard_access, copy_trailing_newline : settings.copy_trailing_newline, minimum_contrast : p.minimum_contrast, triggers : p.triggers or[] }) }
+  # qml:Main.qml:171 (Component)
+  ui.Component
+    id = paneComp
+    # qml:Main.qml:173 (TerminalPane)
+    ui.TerminalPane
+      id = tp
+      onInputHiddenChanged = if(win.startupDone) layoutSaver.restart()
+      prof: Any = win.profileFor(profileName)
+      themeJson = JSON.stringify(win.themeFor(prof))
+      fontFamily = prof.font_family
+      fontPointSize = win.fontSize > 0 ? win.fontSize : prof.font_size
+      lineHeight = prof.line_height
+      paddingSize = prof.padding
+      cursorShape = ({ block : 0, bar : 1, underline : 2 }
+      scrollback = prof.unlimited_scrollback ? 10000000 : prof.scrollback
+      copyOnSelect = win.settings.copy_on_select
+      zoomPercent = win.zoomPercent
+      inputEditor = win.settings.input_editor != = false
+      editorKeys = win.settings.editor_keys or "emacs"
+      editorPrompt = win.settings.editor_prompt != = false
+      aiSettings = win.settings.ai or({ }
+      promptEngine = win.settings.prompt_engine or "auto"
+      promptSegments = win.settings.prompt_segments or["dir", "git", "venv", "nix", "status", "duration", "|", "kube", "aws", "gcloud", "host", "time"]
+      commandHistory = win.commandHistory
+      historyLangs = win.historyLangs
+      controller = controller
+      onEditorKeysPicked = (k) => win.setSetting("editor_keys", k)
+      markdownStyle = win.settings.markdown_style or "rich"
+      notebookKernel = win.settings.notebook_kernel != = undefined ? win.settings.notebook_kernel : "bensh"
+      onMarkdownStylePicked = (m) => win.setSetting("markdown_style", m)
+      dimInactive = win.settings.dim_inactive
+      dimAmount = win.settings.dim_amount
+      showTitle = win.settings.pane_titles
+      badge = prof.badge
+      broadcasting = win.broadcastMode != = "off" and win.broadcastTargets(tp).length > 1
+      onContextMenu = (v, x, y) => { win.contextView = v win.contextLink = v.linkAt(x, y) win.contextSelection = v.hasSelection ? v.selectedText() : "" win.openMenuAt(termMenu, v, x, y) }
+      # qml:Main.qml:211 (Binding)
+      ui.Binding
+        target = tp.view
+        mut command: : = None
+        value = tp.commandOverride != = "" ? tp.commandOverride :(tp.prof.command_mode == = "custom" ? tp.prof.command : "")
+      # qml:Main.qml:212 (Binding)
+      ui.Binding
+        target = tp.view
+        mut termName: : = None
+        value = tp.prof.term
+      # qml:Main.qml:213 (Binding)
+      ui.Binding
+        target = tp.view
+        mut startupInput: : = None
+        value = tp.prof.send_text
+      # qml:Main.qml:214 (Binding)
+      ui.Binding
+        target = tp.view
+        mut optionsJson: : = None
+        value = win.optionsFor(tp.prof)
+      # qml:Main.qml:215 (Binding)
+      ui.Binding
+        target = tp.view
+        mut faintOpacity: : = None
+        value = tp.prof.faint_opacity
+      # qml:Main.qml:216 (Binding)
+      ui.Binding
+        target = tp.view
+        mut charSpacing: : = None
+        value = tp.prof.char_spacing
+      # qml:Main.qml:217 (Binding)
+      ui.Binding
+        target = tp.view
+        mut cursorBlink: : = None
+        value = tp.prof.cursor_blink
+      # qml:Main.qml:218 (Binding)
+      ui.Binding
+        target = tp.view
+        mut cursorGuide: : = None
+        value = tp.prof.cursor_guide or win.cursorGuide
+      # qml:Main.qml:219 (Binding)
+      ui.Binding
+        target = tp.view
+        mut boldFont: : = None
+        value = tp.prof.bold_font
+      # qml:Main.qml:220 (Binding)
+      ui.Binding
+        target = tp.view
+        mut italicText: : = None
+        value = tp.prof.italic
+      # qml:Main.qml:221 (Binding)
+      ui.Binding
+        target = tp.view
+        mut transparency: : = None
+        value = win.useTransparency ? tp.prof.transparency : 0
+      # qml:Main.qml:222 (Binding)
+      ui.Binding
+        target = tp.view
+        mut keepBackgroundsOpaque: : = None
+        value = tp.prof.keep_backgrounds_opaque
+      # qml:Main.qml:223 (Binding)
+      ui.Binding
+        target = tp.view
+        mut visualBell: : = None
+        value = tp.prof.visual_bell
+      # qml:Main.qml:224 (Binding)
+      ui.Binding
+        target = tp.view
+        mut silenceBell: : = None
+        value = tp.prof.silence_bell
+      # qml:Main.qml:225 (Binding)
+      ui.Binding
+        target = tp.view
+        mut middleClickPastes: : = None
+        value = win.settings.middle_click_pastes
+      # qml:Main.qml:226 (Binding)
+      ui.Binding
+        target = tp.view
+        mut rightClickPastes: : = None
+        value = win.settings.right_click == = "paste"
+      # qml:Main.qml:227 (Binding)
+      ui.Binding
+        target = tp.view
+        mut focusFollowsMouse: : = None
+        value = win.settings.focus_follows_mouse
+      # qml:Main.qml:228 (Binding)
+      ui.Binding
+        target = tp.view
+        mut broadcastTo: : = None
+        value = win.broadcastTargets(tp)
+      # qml:Main.qml:229 (Binding)
+      ui.Binding
+        target = tp.view
+        mut showMarks: : = None
+        value = tp.prof.show_marks
+      # qml:Main.qml:230 (Binding)
+      ui.Binding
+        target = tp.view
+        mut markColor: : = None
+        value = Theme.accent
+      # qml:Main.qml:231 (Binding)
+      ui.Binding
+        target = tp.view
+        mut ctrlClickOpens: : = None
+        value = win.settings.ctrl_click_opens
+      # qml:Main.qml:232 (Binding)
+      ui.Binding
+        target = tp.view
+        mut keyMappingsJson: : = None
+        value = JSON.stringify(tp.prof.key_mappings or[])
+  # qml:Main.qml:235 (Component)
+  ui.Component
+    id = splitComp
+    # qml:Main.qml:235 (PaneSplit)
+    ui.PaneSplit
+  # qml:Main.qml:236 (Component)
+  ui.Component
+    id = tabComp
+    # qml:Main.qml:238 (Item)
+    ui.Box
+      id = tabItem
+      anchors.fill = parent
+      visible = win.tabs[win.currentTab] == = tabItem
+      mut root: Any = rootSplit
+      mut customTitle: String = ""
+      mut launchTitle: String = ""
+      mut profile: String = ""
+      mut tabColor: String = "transparent"
+      mut activity: bool = false
+      mut bell: bool = false
+      mut lastView: Any = null
+      mut page: String = ""
+      pageItem: Any = pageLoader.item
+      titleView: Any = { win.treeRev; if(lastView) return lastView; const ps = win.panesIn(rootSplit,[]); return ps.length ? ps[0].view : null }
+      lastPane: Any = titleView ? win.paneOf(titleView) : null
+      prof: Any = win.profileFor(profile)
+      tabTitle: String = customTitle != = "" ? customTitle : prof.tab_title != = "" ?
+      prof.tab_title = lastPane and lastPane.docPath ? lastPane.docPath.replace(/ ^.* \ : lastPane and lastPane.job != = "" ? lastPane.job :(win.settings.tab_titles_per_tab and titleView and titleView.title and !(lastPane and lastPane.editorOn) ? titleView.title : launchTitle != = "" ? launchTitle : win.folderName(lastPane ?(lastPane.effectiveCwd or lastPane.cwd) :(titleView ? titleView.pwd : "")) or(lastPane and lastPane.shellName) or prof.name) PaneSplit { id : rootSplit anchors.fill : parent isRoot : true tab : tabItem visible : tabItem.page == = "" }
+      onWidthChanged = if(!visible or restoring) hiddenFit.restart()
+      onHeightChanged = if(!visible or restoring) hiddenFit.restart()
+      mut restoring: bool = false
+      # qml:Main.qml:286 (Timer)
+      ui.Timer
+        id = hiddenFit
+        interval = 150
+        onTriggered = if(!tabItem.visible or tabItem.restoring) win.fitTree(rootSplit, tabItem.width, tabItem.height)
+      # qml:Main.qml:287 (Timer)
+      ui.Timer
+        id = restored
+        interval = 3000
+        onTriggered = tabItem.restoring = false
+      # qml:Main.qml:288
+      def fitSoon -> Any
+        { restoring = true; restored.restart(); hiddenFit.restart() }
+      # qml:Main.qml:289 (Loader)
+      ui.Loader
+        id = pageLoader
+        anchors.fill = parent
+        active = tabItem.page == = "bensh-guide" or tabItem.page == = "tessh-guide" or tabItem.page.startsWith("guide:")
+        sourceComponent:
+          # qml:Main.qml:293 (GuidePage)
+          ui.GuidePage
+            backend = controller
+            lang = tabItem.page.startsWith("guide:") ? tabItem.page.slice(6).split("/")[0] : "bensh"
+            guideId = tabItem.page.startsWith("guide:") ?(tabItem.page.slice(6).split("/")[1] or "") : ""
+            fallbackTitle = win.guides[lang] or(lang + " guide")
+            onChose = (id, title) => { tabItem.page = "guide:" + lang + "/" + id; tabItem.customTitle = title }
+            onOpenOther = (target, query) => win.openGuide(target, query)
+            ansi = win.themeFor(tabItem.prof).ansi or[]
+            fontFamily = tabItem.prof.font_family or "monospace"
+  guides: Any = JSON.parse(controller.guideList() or "{}")
+  # qml:Main.qml:313
+  def guideFor lang:Any shell:Any -> Any
+    { if(lang == = "bash" and shell and guides[shell]) return shell return guides[lang] ? lang : "" }
+  # qml:Main.qml:319
+  def openGuide lang:Any query:Any -> Any
+    { lang = lang or "bensh" const own = lang.indexOf("/") > 0 ? JSON.parse(controller.guideChoices(lang.split("/")[0]) or "[]").find(c => c[0] == = lang.split("/")[1]) : null const page = "guide:" + lang for(let i = 0; i < tabs.length; + + i) if(tabs[i].page == = page or tabs[i].page.startsWith(page + "/") or((lang == = "bensh" or lang == = "tessh") and(tabs[i].page == = "bensh-guide" or tabs[i].page == = "tessh-guide"))) { currentTab = i if(query and tabs[i].pageItem) tabs[i].pageItem.find(query) return } const t = tabComp.createObject(stack, { profile : profileFor(settings.default_profile).name, page : page, customTitle : own ? own[1] : guides[lang] or(lang + " guide") }) tabs.splice(tabs.length, 0, t) tabs = tabs.slice() currentTab = tabs.length - 1 treeRev + + Qt.callLater(() => { if(t.pageItem) { if(query) t.pageItem.find(query); else t.pageItem.focusFind() } }) }
+  # qml:Main.qml:339
+  def indexIn split:Any item:Any -> Any
+    { for(let i = 0; i < split.count; + + i) if(split.itemAt(i) == = item) return i return - 1 }
+  # qml:Main.qml:345
+  def tabOf item:Any -> Any
+    { let node = item while(node and !node.isRoot) node = node.host return node ? node.tab : null }
+  # qml:Main.qml:351
+  def makePane host:Any props:Any -> Any
+    { if(props.profileName == = undefined) props.profileName = settings.default_profile const p = paneComp.createObject(null, props) p.host = host p.viewModeChanged.connect(function() { if(startupDone) layoutSaver.restart() }) p.view.activeFocusChanged.connect(function() { if(p.view.activeFocus) { activeView = p.view const t = tabOf(p) if(t) t.lastView = p.view } }) p.view.takenOver.connect(function() { p.taken = true Qt.callLater(closePane, p, false) }) p.view.exitedChanged.connect(function() { if(!p.view.exited or p.taken) return const exitProf = profileFor(p.profileName) if(exitProf.notify_exit and(!win.active or tabOf(p) != = tabs[currentTab])) controller.notify("Session ended",(tabOf(p) ? tabOf(p).tabTitle : exitProf.name)) const action = exitProf.on_exit if(action == = "restart") Qt.callLater(function() { p.view.restart() }) else if(action == = "keep") p.view.showMessage("\n\u001b[2m[Process completed]\u001b[0m\n") else Qt.callLater(closePane, p, false) }) p.view.activity.connect(function() { const t = tabOf(p) if(t and t != = tabs[currentTab] and settings.show_activity) t.activity = true }) p.view.bell.connect(function() { const t = tabOf(p) const prof = profileFor(p.profileName) const away = t != = tabs[currentTab] or !win.active if(t and prof.bell_icon and away) t.bell = true if(prof.notify_bell and away) controller.notify("Bell in \u201c" +(t ? t.tabTitle : "Tessera") + "\u201d", p.view.title or "") }) p.view.copied.connect(function(text) { addPasteHistory(text) }) p.view.keyAction.connect(function(name) { runAction(name) }) p.view.sessionIdChanged.connect(function() { const prof = profileFor(p.profileName) if(prof.auto_log and p.view.sessionId != = "" and !p.view.logging) { const stamp = new Date().toISOString().replace(/[: T] / g, "-").slice(0, 19) const folder =(prof.log_folder or "~/tessera-logs").replace(/ \ / $ /, "") p.view.startLogging(folder + "/" + prof.name.replace(/[^ A - Za - z0 - 9 -] / g, "_") + "-" + stamp + ".log") } }) p.view.sessionEvent.connect(function(ev) { onSessionEvent(p.view, ev) }) p.view.openFailed.connect(function(msg) { console.warn("tessera: " + msg) }) treeRev + + return p }
+  # qml:Main.qml:406
+  def equalize split:Any -> Any
+    { const n = split.count for(let i = 0; i < n; + + i) { const it = split.itemAt(i) if(split.orientation == = Qt.Horizontal) it.prefW = split.width / n else it.prefH = split.height / n } }
+  # qml:Main.qml:415
+  def focusPane p:Any -> Any
+    { if(p and p.view) Qt.callLater(function() { p.view.forceActiveFocus() }) }
+  # qml:Main.qml:422 (Item)
+  ui.Box
+    id = menuSpot
+    width = 1
+    height = 1
+    parent = win.contentItem
+    z = - 1
+  # qml:Main.qml:423
+  def openMenuAt menu:Any item:Any x:Any y:Any -> Any
+    { showMenu(menu, item, x, y) }
+  # qml:Main.qml:428
+  def folderName path:Any -> Any
+    { path =(path or "").replace(/ ^ file : \ / \ /[^ /] * /, "") if(path == = "") return "" const home = controller.homeDir ? controller.homeDir() : "" path = path.replace(/(.) \ / $ /, "$1") if(home != = "" and(path == = home or path.startsWith(home + "/"))) return "~" + path.substring(home.length) return path }
+  # qml:Main.qml:438
+  def paneOf view:Any -> Any
+    { let it = view while(it and !(it.view == = view and it.compose != = undefined)) it = it.parent return it }
+  # qml:Main.qml:447
+  def cwdFor prof:Any sourceView:Any -> Any
+    { if(prof.initial_dir_mode == = "custom" and prof.directory != = "") return prof.directory const source = sourceView ? paneOf(sourceView) : null const dir = source ? source.effectiveCwd : sourceView ? sourceView.pwd : "" if(prof.initial_dir_mode == = "recycle" and dir != = "") return dir return "" }
+  # qml:Main.qml:455
+  def splitPane p:Any orientation:Any profileName:Any -> Any
+    { if(!p) return if(maximizedPane) toggleMaximize() const prof = profileFor(profileName != = undefined ? profileName : p.profileName) const props = { profileName : prof.name, cwd : cwdFor(prof, p.view), sshHost : p.sshHost, viewMode : p.viewMode, inputHidden : p.inputHidden and p.viewMode != = "notebook" } const h = p.host if(h.count == = 1) h.orientation = orientation let np if(h.orientation == = orientation) { np = makePane(h, props) h.insertItem(indexIn(h, p) + 1, np) equalize(h) } else { const idx = indexIn(h, p) const w = p.width, ht = p.height h.takeItem(idx) const s = splitComp.createObject(null, { orientation : orientation }) s.host = h s.prefW = w; s.prefH = ht h.insertItem(idx, s) p.host = s s.addItem(p) np = makePane(s, props) s.addItem(np) Qt.callLater(equalize, s) } focusPane(np) }
+  # qml:Main.qml:486
+  def closePane p:Any kill:Any -> Any
+    { if(!p or !p.host) return if(maximizedPane) toggleMaximize() if(kill) { if(!p.view.exited and settings.undo_close_seconds > 0 and p.view.sessionId != = "") retire({ title : "", color : "", profile : p.profileName, root : serializeNode(p, true) }) else p.view.killSession() } if(p.docPath != = "" and p.docDirty) p.saveDoc() const h = p.host const idx = indexIn(h, p) if(idx >= 0) h.takeItem(idx) p.host = null if(activeView == = p.view) activeView = null p.destroy() treeRev + + collapse(h) }
+  # qml:Main.qml:505
+  def collapse h:Any -> Any
+    { if(h.count == = 0) { if(h.isRoot) removeTab(h.tab) else { const hh = h.host hh.takeItem(indexIn(hh, h)) h.destroy() collapse(hh) } return } if(h.count == = 1 and !h.isRoot) { const child = h.takeItem(0) const hh = h.host const idx = indexIn(hh, h) hh.takeItem(idx) hh.insertItem(idx, child) child.host = hh h.destroy() focusPane(firstPane(child)) return } focusPane(firstPane(h)) }
+  # qml:Main.qml:530
+  def panesIn node:Any out:Any -> Any
+    { if(!node) return out if(node.view != = undefined) { out.push(node); return out } for(let i = 0; i < node.count; + + i) panesIn(node.itemAt(i), out) return out }
+  # qml:Main.qml:537
+  def allPanes -> Any
+    { let out =[] for(const t of tabs) panesIn(t.root, out) return out }
+  # qml:Main.qml:543
+  def firstPane node:Any -> Any
+    { const all = panesIn(node,[]) return all.length ? all[0] : null }
+  # qml:Main.qml:549
+  def moveFocus dx:Any dy:Any -> Any
+    { const t = tabs[currentTab] if(!t or !activeView) return const cur = paneOf(activeView) const c = cur.mapToItem(win.contentItem, cur.width / 2, cur.height / 2) let best = null, bestD = 1e9 for(const p of panesIn(t.root,[])) { if(p == = cur or !p.visible) continue const q = p.mapToItem(win.contentItem, p.width / 2, p.height / 2) const vx = q.x - c.x, vy = q.y - c.y if(vx * dx + vy * dy <= 0) continue const d = Math.abs(vx) + Math.abs(vy) + 2 * Math.abs(dx != = 0 ? vy : vx) if(d < bestD) { bestD = d; best = p } } focusPane(best) }
+  # qml:Main.qml:566
+  def cyclePane step:Any -> Any
+    { const t = tabs[currentTab] if(!t) return const all = panesIn(t.root,[]) const i = all.indexOf(activePane) if(all.length > 1) focusPane(all[(i + step + all.length) % all.length]) }
+  # qml:Main.qml:575
+  def toggleMaximize -> Any
+    { if(maximizedPane) { const t = tabOf(maximizedPane) function showAll(n) { n.visible = true; if(n.view == = undefined) for(let i = 0; i < n.count; + + i) showAll(n.itemAt(i)) } if(t) showAll(t.root) maximizedPane = null return } const p = activePane if(!p or !p.split) return const t = tabOf(p) function contains(n) { if(n == = p) return true if(n.view != = undefined) return false for(let i = 0; i < n.count; + + i) if(contains(n.itemAt(i))) return true return false } function hideOthers(n) { if(n.view != = undefined) { n.visible = n == = p; return } for(let i = 0; i < n.count; + + i) { const c = n.itemAt(i) if(contains(c)) hideOthers(c) else c.visible = false } } hideOthers(t.root) maximizedPane = p focusPane(p) }
+  # qml:Main.qml:606
+  def broadcastTargets pane:Any -> Any
+    { treeRev if(broadcastMode == = "off") return[] const panes = broadcastMode == = "all" ? allPanes() : panesIn(tabOf(pane) ? tabOf(pane).root : null,[]) return panes.map(p => p.view) }
+  newKind: String = settings.new_tab_view == = "notebook" ? "notebook" : "terminal"
+  # qml:Main.qml:618
+  def newKindTab kind:Any -> Any
+    { if(settings.new_tab_view != = kind) controller.setSetting("new_tab_view", JSON.stringify(kind)) return newTab({ view : kind }) }
+  # qml:Main.qml:622
+  def newTab opts:Any -> Any
+    { opts = opts or { } const active = activeView const prof = profileFor(opts.profile != = undefined ? opts.profile : settings.default_profile) const t = tabComp.createObject(stack, { profile : prof.name }) if(opts.layout and opts.layout.page) { t.page = opts.layout.page t.customTitle = opts.layout.title or "" } else if(opts.layout) { buildSavedTree(t, opts.layout.root, opts.alive, !!opts.recreate) t.fitSoon() if(opts.layout.title) t.customTitle = opts.layout.title if(opts.layout.color) t.tabColor = opts.layout.color if(t.root.count == = 0) { t.destroy(); return null } } else { const props = { profileName : prof.name, width : stack.width, height : stack.height } if(opts.command) props.commandOverride = opts.command if(opts.title) t.launchTitle = opts.title if(opts.attachId) props.attachId = opts.attachId if(opts.host) props.sshHost = opts.host if(opts.doc) { props.docPath = opts.doc; props.viewMode = "notebook" } else { const from = active ? paneOf(active) : null const v = opts.view or(from ? from.viewMode : "") if(v == = "notebook" or v == = "terminal") props.viewMode = v } const cwd = opts.cwd != = undefined ? opts.cwd : cwdFor(prof, active) if(cwd) props.cwd = cwd const src = active ? paneOf(active) : null if(src and src.inputHidden and props.viewMode != = "notebook") props.inputHidden = true const p = makePane(t.root, props) t.root.addItem(p) focusPane(p) } const at = tabs.length const cur = tabs[currentTab] tabs.splice(at, 0, t) tabs = tabs.slice() currentTab = opts.background and cur ? tabs.indexOf(cur) : at treeRev + + if(!opts.background) focusTab(currentTab) return t }
+  # qml:Main.qml:671
+  def removeTab t:Any -> Any
+    { const i = tabs.indexOf(t) if(i < 0) return if(maximizedPane and tabOf(maximizedPane) == = t) maximizedPane = null tabs.splice(i, 1) tabs = tabs.slice() t.destroy() treeRev + + if(tabs.length == = 0) { allowClose = true; win.close(); return } currentTab = Math.min(currentTab, tabs.length - 1) focusTab(currentTab) }
+  # qml:Main.qml:684
+  def closeTab t:Any -> Any
+    { const panes = panesIn(t.root,[]) const doIt = function() { if(settings.undo_close_seconds > 0) retire(serializeTab(t, true)) else for(const p of panes) p.view.killSession() removeTab(t) } if(panes.length > 1 and settings.confirm_close_multiple) confirm("Close Tab", "Close this tab and its " + panes.length + " sessions?", doIt) else confirmJobs(panes, doIt) }
+  # qml:Main.qml:696
+  def focusTab i:Any -> Any
+    { if(i < 0 or i >= tabs.length) return currentTab = i const t = tabs[i] t.activity = false t.bell = false const p = t.lastView ? paneOf(t.lastView) : firstPane(t.root) focusPane(p) }
+  # qml:Main.qml:706
+  def moveTab step:Any -> Any
+    { const i = currentTab, j = i + step if(j < 0 or j >= tabs.length) return const t = tabs[i] tabs.splice(i, 1) tabs.splice(j, 0, t) tabs = tabs.slice() currentTab = j }
+  # qml:Main.qml:716
+  def zoomBy d:Any -> Any
+    { if(fontSize <= 0) zoomBase = activeView ? activeView.fontPointSize : 11 const base = fontSize > 0 ? fontSize : zoomBase fontSize = Math.max(6, Math.min(48, base + d)) if(Math.abs(fontSize - zoomBase) < 0.01) fontSize = 0 }
+  # qml:Main.qml:727
+  def confirmJobs panes:Any doIt:Any -> Any
+    { const busy =[], asks =[] let always = false for(const p of panes) { if(p.view.exited) continue const prof = profileFor(p.profileName) if(prof.confirm_close == = "always") { always = true; continue } if(prof.confirm_close != = "jobs") continue asks.push({ id : p.view.sessionId, ignored : prof.ignored_jobs.split(",").map(s => s.trim()).filter(s => s) }) } const decide =() => { if(busy.length > 0) confirm("Close", "“" + busy.join("”, “") + "” " +(busy.length > 1 ? "are" : "is") + " still running. Close anyway?", doIt) else if(always) confirm("Close", "Close this session?", doIt) else doIt() } if(asks.length == = 0) { decide(); return } let left = asks.length for(const a of asks) Async.call(controller, k => controller.sessionJob(k, a.id), job => { if(job != = "" and a.ignored.indexOf(job) < 0) busy.push(job) if(- - left == = 0) decide() }) }
+  # qml:Main.qml:753
+  def requestClosePane p:Any -> Any
+    { if(!p) return confirmJobs([p], function() { closePane(p, true) }) }
+  # qml:Main.qml:758
+  def closeActivePane -> Any
+    { if(activePane) requestClosePane(activePane) }
+  # qml:Main.qml:761
+  def confirm title:Any text:Any yes:Any okText:Any -> Any
+    { sheet.ask({ title : title, message : text, okText : okText or title.split(" ")[0], destructive : / ^(Close | Quit | Restart | Delete) /.test(title), onAccept : function() { yes() } }) }
+  # qml:Main.qml:765
+  def askText title:Any label:Any initial:Any done:Any -> Any
+    { sheet.ask({ title : title, message : label, input : true, value : initial, okText : "OK", onAccept : done }) }
+  # qml:Main.qml:768 (Sheet)
+  ui.Sheet
+    id = sheet
+  mut promptCache: Any = ({ }
+  # qml:Main.qml:775
+  def nixHelp what:Any host:Any -> Any
+    { if(!nixHelpBox.opened) nixHelpBox.show(what, host) }
+  # qml:Main.qml:777
+  def noNixText what:Any -> Any
+    { return(what ? what + " needs Nix" : "This needs Nix") + ", which isn't installed here. Nix fetches the programs Tessera uses that you don't have yet, " + "kept apart from the system's own packages. To install it, run:\n\n  " + nixHelpBox.installCmd + "\n\nthen open a new tab. More: https://nixos.org/download/" }
+  mut closeTabFrames: i64 = - 1
+  # qml:Main.qml:784 (Timer)
+  ui.Timer
+    interval = 3000
+    running = controller.testEnv("CLOSETAB") != = ""
+    onTriggered = { const v = controller.testEnv("CLOSETAB_VIEW"); newTab({ view : v }); win.later(1000,() => newTab({ view : v })); win.later(2000,() => focusTab(1)) }
+  # qml:Main.qml:785 (Timer)
+  ui.Timer
+    interval = 7000
+    running = controller.testEnv("CLOSETAB") != = ""
+    onTriggered = { win.closeTabFrames = 0; rootLayout.grabToImage(r => r.saveToFile(controller.testEnv("CLOSETAB") + "/f-before.png")); console.log("closing at " + Date.now()); win.removeTab(win.tabs[1]) }
+  # qml:Main.qml:787 (Timer)
+  ui.Timer
+    interval = 6000
+    running = controller.testEnv("NEWTAB") != = ""
+    onTriggered = { win.closeTabFrames = 0; newTab({ view : controller.testEnv("CLOSETAB_VIEW") }) }
+  # qml:Main.qml:788 (Connections)
+  ui.Connections
+    target = win
+    # qml:Main.qml:788
+    def onFrameSwapped -> Any
+      { if(win.closeTabFrames >= 0 and win.closeTabFrames < 20) { const n = win.closeTabFrames + +; rootLayout.grabToImage(r => r.saveToFile((controller.testEnv("CLOSETAB") or controller.testEnv("NEWTAB")) + "/f-" + n + ".png")) } }
+  # qml:Main.qml:790 (Timer)
+  ui.Timer
+    interval = 5000
+    running = controller.testEnv("HISTORY") != = ""
+    onTriggered = if(activePane) { activePane.compose.setText(controller.testEnv("HISTORY")); activePane.compose.openHistory() }
+  # qml:Main.qml:792 (Timer)
+  ui.Timer
+    interval = 3000
+    running = controller.testEnv("NIXHELP") != = ""
+    onTriggered = win.nixHelp(controller.testEnv("NIXHELP"), "")
+  # qml:Main.qml:793 (NixHelp)
+  ui.NixHelp
+    id = nixHelpBox
+    onInstallRequested = (cmd, host) => newTab({ command : cmd + "; exec \"${SHELL:-sh}\" -l", host : host, view : "terminal", title : "Installing Nix" }
+  # qml:Main.qml:802
+  def fileStamp -> Any
+    { const d = new Date(), z = n =>(n < 10 ? "0" : "") + n return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + "." + z(d.getMinutes()) + "." + z(d.getSeconds()) }
+  # qml:Main.qml:806
+  def screenshot item:Any -> Any
+    { if(!item) return const dir = controller.homeDir() + "/Pictures/Screenshots" const path = dir + "/Tessera " + fileStamp() + ".png" Async.call(controller, k => controller.fileAction(k, "mkdirs", dir, ""),() => { if(!item) return item.grabToImage(r => { if(!r.saveToFile(path)) { notice("Couldn't save the screenshot to " + dir,[]); return } if(activeView) activeView.copyImageFile(path) notice("Screenshot saved and copied: " + path.replace(controller.homeDir(), "~"),[{ label : "Open", run :() => Async.call(controller, k => controller.fileAction(k, "open", path, ""), null) }, { label : "Show in folder", run :() => Async.call(controller, k => controller.fileAction(k, "reveal", path, ""), null) }]) }) }) }
+  # qml:Main.qml:822
+  def toggleRecording view:Any -> Any
+    { if(!view) return if(view.recording) { const path = view.stopRecording() if(path == = "") return notice("Recording saved: " + path.replace(controller.homeDir(), "~"),[{ label : "Make a GIF", run :() => { Async.call(controller, k => controller.fileAction(k, "gif", path, ""), e => { if(e.startsWith("needs-nix:")) nixHelp("agg", "") }); notice("Making the GIF (agg)… it opens when it's done.",[]) } }, { label : "Show in folder", run :() => Async.call(controller, k => controller.fileAction(k, "reveal", path, ""), null) }]) } else { const dir = controller.homeDir() + "/Videos/Tessera" const file = dir + "/Tessera " + fileStamp() + ".cast" Async.call(controller, k => controller.fileAction(k, "mkdirs", dir, ""),() => { if(!view or view.recording) return const path = view.startRecording(file) notice(path != = "" ? "Recording this pane (the red dot); Session › Stop Recording ends it." : "Couldn't start recording in " + dir,[]) }) } }
+  # qml:Main.qml:843 (Timer)
+  ui.Timer
+    interval = 5000
+    running = controller.testEnv("RECORD") != = ""
+    mut on: bool = false
+    onTriggered = { if(!on) { win.toggleRecording(activeView); win.screenshot(rootLayout); on = true; interval = Number(controller.testEnv("RECORD")); start() } else win.toggleRecording(activeView) }
+  # qml:Main.qml:853 (Timer)
+  ui.Timer
+    interval = Number(controller.testEnv("SWITCH").split(",")[1] or 0)
+    running = controller.testEnv("SWITCH") != = ""
+    onTriggered = if(activePane) activePane.switchShell(controller.testEnv("SWITCH").split(",")[0])
+  # qml:Main.qml:855 (Timer)
+  ui.Timer
+    interval = Number(controller.testEnv("HOVER").split(",")[2] or 6000)
+    running = controller.testEnv("HOVER") != = ""
+    onTriggered = { const p = controller.testEnv("HOVER").split(",").map(Number); controller.testMouse(3, p[0] - 1, p[1], 0, 0); controller.testMouse(3, p[0], p[1], 0, 0) }
+  # qml:Main.qml:858
+  def notice text:Any actions:Any ms:Any -> Any
+    { noticeBox.text = text; noticeBox.actions = actions; noticeBox.shown = true; noticeBox.sticky =(ms or 0) < 0; noticeTimer.interval = ms > 0 ? ms : 7000; if(noticeBox.sticky) noticeTimer.stop(); else noticeTimer.restart() }
+  # qml:Main.qml:859 (Timer)
+  ui.Timer
+    id = noticeTimer
+    interval = 7000
+    onTriggered = noticeBox.shown = false
+  # qml:Main.qml:860 (Rectangle)
+  ui.Rect
+    id = noticeBox
+    mut text: String = ""
+    mut actions: Any = []
+    mut shown: bool = false
+    mut sticky: bool = false
+    parent = win.contentItem
+    z = 1000
+    visible = shown
+    anchors.horizontalCenter = parent.horizontalCenter
+    anchors.bottom = parent.bottom
+    anchors.bottomMargin = 70
+    width = Math.min(parent.width - 40, noticeRow.implicitWidth + 24)
+    height = 34
+    radius = 6
+    color = Theme.panel
+    border.color = Theme.divider
+    # qml:Main.qml:877 (HoverHandler)
+    ui.HoverHandler
+      onHoveredChanged = if(hovered) noticeTimer.stop()
+    # qml:Main.qml:878 (Row)
+    ui.Row
+      id = noticeRow
+      anchors.centerIn = parent
+      spacing = 10
+      # qml:Main.qml:882 (Text)
+      ui.Label
+        text = noticeBox.text
+        color = Theme.text
+        font.pixelSize = 12
+        elide = Text.ElideMiddle
+        width = Math.min(implicitWidth, noticeBox.parent.width - 300)
+        anchors.verticalCenter = parent.verticalCenter
+        anchors.verticalCenterOffset = 0.001
+        renderType = Text.NativeRendering
+      # qml:Main.qml:883 (Repeater)
+      ui.List
+        model = noticeBox.actions
+        # qml:Main.qml:885 (Chip)
+        ui.Chip
+          mut modelData: Any = None
+          base = Theme.panel
+          label = modelData.label
+          anchors.verticalCenter = parent.verticalCenter
+          onClicked = { noticeBox.shown = false; modelData.run() }
+      # qml:Main.qml:887 (Chip)
+      ui.Chip
+        base = Theme.panel
+        label = "×"
+        anchors.verticalCenter = parent.verticalCenter
+        onClicked = noticeBox.shown = false
+  onClosing = (close) => { if(allowClose) { finishClose(); return } const panes = allPanes() const ending = !settings.restore_sessions if(settings.confirm_quit or(ending and settings.confirm_close_multiple and panes.length > 1)) { close.accepted = false confirm("Quit Tessera", ending ? "Close the window and end its " + panes.length + " sessions?" : "Close the window? Its sessions keep running and come back next time.", function() { allowClose = true; win.close() }) return } finishClose() }
+  mut closedStack: Any = []
+  # qml:Main.qml:909
+  def retire layout:Any -> Any
+    { const ids = Object.keys(sessionIds(layout.root, { })) const entry = { layout : layout, ids : ids, timer : null } entry.timer = later(settings.undo_close_seconds * 1000, function() { const i = closedStack.indexOf(entry) if(i >= 0) { closedStack.splice(i, 1); closedStack = closedStack.slice() } for(const id of ids) controller.killSession(id) }) closedStack.push(entry) closedStack = closedStack.slice() }
+  # qml:Main.qml:920
+  def undoClose -> Any
+    { const entry = closedStack.pop() if(!entry) return closedStack = closedStack.slice() if(entry.timer) entry.timer.stop() newTab({ layout : entry.layout, alive : sessionIds(entry.layout.root, { }), profile : entry.layout.profile }) }
+  mut pasteHistory: Any = []
+  # qml:Main.qml:931
+  def addPasteHistory text:Any -> Any
+    { if(!text or text.trim() == = "") return const h = pasteHistory.filter(x => x != = text) h.unshift(text) pasteHistory = h.slice(0, 20) }
+  # qml:Main.qml:937
+  def unescapeText s:Any -> Any
+    { return s.replace(/ \ \(n | r | t | e | \ \) / g,(m, c) =>({ n : "\n", r : "\r", t : "\t", e : "\u001b", "\\" : "\\" })[c]) }
+  # qml:Main.qml:940
+  def shortLabel s:Any -> Any
+    { const first = s.split("\n").filter(l => l.trim() != = "")[0] or s return(first.length > 60 ? first.slice(0, 57) + "\u2026" : first) +(s.indexOf("\n") >= 0 ? "  \u21b5" : "") }
+  # qml:Main.qml:946
+  def runAction name:Any -> Any
+    { const v = activeView switch(name) { case "new_tab" : newTab({ }); break case "new_window" : controller.newWindow(); break case "close" : closeActivePane(); break case "split_right" : splitPane(activePane, Qt.Horizontal); break case "split_down" : splitPane(activePane, Qt.Vertical); break case "next_tab" : focusTab((currentTab + 1) % tabs.length); break case "previous_tab" : focusTab((currentTab + tabs.length - 1) % tabs.length); break case "next_pane" : cyclePane(1); break case "previous_pane" : cyclePane(- 1); break case "maximize_pane" : toggleMaximize(); break case "find" : openFind(false); break case "copy" : if(v) v.copy(); break case "paste" : pasteClipboard(v); break case "clear_buffer" : if(v) v.clearScrollback(); break case "previous_prompt" : if(v) v.jumpToPrompt(- 1); break case "next_prompt" : if(v) v.jumpToPrompt(1); break case "select_last_output" : if(v) v.selectLastOutput(); break case "undo_close" : undoClose(); break case "fullscreen" : toggleFullScreen(); break case "preferences" : prefs.showPage(""); break } }
+  # qml:Main.qml:972
+  def finishClose -> Any
+    { for(const p of allPanes()) p.closingWithWindow = true saveGeometryNow() for(const p of allPanes()) if(p.docPath != = "" and p.docDirty) p.saveDoc() for(const e of closedStack) { if(e.timer) e.timer.stop(); for(const id of e.ids) controller.killSession(id) } closedStack =[] if(settings.restore_sessions and tabs.length > 0) { saveLayoutNow() saveSnapshots() } else { controller.saveLastLayout("") for(const p of allPanes()) p.view.killSession() } }
+  # qml:Main.qml:990
+  def serializeNode n:Any withIds:Any -> Any
+    { if(n.view != = undefined) return { t : "pane", profile : n.profileName, cwd : n.effectiveCwd or n.view.cwd, cmd : n.commandOverride, mode : n.viewMode, doc : n.docPath, id : withIds ?(n.view.sessionId or n.attachId) : "", host : n.sshHost, noInput : n.inputHidden ? true : undefined, w : n.width, h : n.height } const c =[] for(let i = 0; i < n.count; + + i) c.push(serializeNode(n.itemAt(i), withIds)) return { t : n.orientation == = Qt.Horizontal ? "h" : "v", c : c, w : n.width, h : n.height } }
+  # qml:Main.qml:1001
+  def serializeTab t:Any withIds:Any -> Any
+    { return { title : t.customTitle, color : t.tabColor.a > 0 ? t.tabColor.toString() : "", profile : t.profile, root : serializeNode(t.root, withIds), page : t.page } }
+  # qml:Main.qml:1006
+  def serializeWindow withIds:Any -> Any
+    { return { width : win.width, height : win.height, x : win.x, y : win.y, maximized : win.visibility == = Window.Maximized, current : currentTab, tabs : tabs.map(t => serializeTab(t, withIds)) } }
+  # qml:Main.qml:1015
+  def buildSavedTree t:Any node:Any alive:Any recreate:Any -> Any
+    { function shares(kids, horiz, room) { const want = kids.map(c => Math.max(1,(horiz ? c.w : c.h) or 1)) const total = want.reduce((a, b) => a + b, 0) const free = room -(kids.length - 1) return want.map(x => Math.max(1, Math.round(free * x / total))) } function build(n, host, W, H) { if(n.t == = "pane") { const props = { profileName : profileFor(n.profile).name, cwd : n.cwd or "", commandOverride : n.cmd or "", viewMode : n.mode == = "notebook" ? "notebook" : "terminal", docPath : n.doc or "", sshHost : n.host or "", inputHidden : !!n.noInput and n.mode != = "notebook" } if(alive and n.host) { if(n.id) { props.attachId = n.id; props.restoreSnapshot = snapshotPath(n.id) } } else if(alive) { if(n.id and alive[n.id]) { props.attachId = n.id alive[n.id] = false } else if(recreate) { if(n.id) props.preloadFile = snapshotPath(n.id) } else { return null } } const p = makePane(host, props) p.prefW = W; p.prefH = H return p } const s = splitComp.createObject(null, { orientation : n.t == = "h" ? Qt.Horizontal : Qt.Vertical }) s.host = host s.prefW = W; s.prefH = H const horiz = n.t == = "h" const sh = shares(n.c, horiz, horiz ? W : H) n.c.forEach((c, i) => { const it = build(c, s, horiz ? sh[i] : W, horiz ? H : sh[i]) if(it) s.addItem(it) }) if(s.count == = 0) { s.destroy(); return null } if(s.count == = 1) { const only = s.takeItem(0); only.host = host; s.destroy(); return only } return s } const W = node.w or t.width or 800, H = node.h or t.height or 600 if(node.t == = "pane") { const it = build(node, t.root, W, H) if(it) t.root.addItem(it) } else { t.root.orientation = node.t == = "h" ? Qt.Horizontal : Qt.Vertical const horiz = node.t == = "h" const sh = shares(node.c, horiz, horiz ? W : H) node.c.forEach((c, i) => { const it = build(c, t.root, horiz ? sh[i] : W, horiz ? H : sh[i]) if(it) { it.host = t.root; t.root.addItem(it) } }) } }
+  # qml:Main.qml:1078
+  def fitTree it:Any w:Any h:Any -> Any
+    { if(!it or w <= 0 or h <= 0) return if(!it.isRoot) { it.width = w; it.height = h } if(it.orientation == = undefined or it.itemAt == = undefined) return const n = it.count if(n == = 0) return const horiz = it.orientation == = Qt.Horizontal const kids =[] for(let i = 0; i < n; + + i) kids.push(it.itemAt(i)) const want = kids.map(c => horiz ?(c.prefW > 0 ? c.prefW : c.width) :(c.prefH > 0 ? c.prefH : c.height)) const total = want.reduce((a, b) => a + Math.max(1, b), 0) const room =(horiz ? w : h) -(n - 1) let used = 0 for(let i = 0; i < n; + + i) { const share = i == = n - 1 ? room - used : Math.round(room * Math.max(1, want[i]) / total) used += share if(horiz) { if(n > 1) kids[i].prefW = share; fitTree(kids[i], share, h) } else { if(n > 1) kids[i].prefH = share; fitTree(kids[i], w, share) } } }
+  # qml:Main.qml:1099
+  def restoreArrangement layout:Any alive:Any recreate:Any -> Any
+    { for(const tl of layout.tabs) newTab({ layout : tl, alive : alive, profile : tl.profile, background : true, recreate : !!recreate }) }
+  stateFolder: String = controller.stateFolder()
+  # qml:Main.qml:1105
+  def snapshotPath id:Any -> Any
+    { return stateFolder + "/snapshots/" + id + ".vt" }
+  # qml:Main.qml:1106
+  def saveSnapshots -> Any
+    { if(!settings.restore_sessions) return const keep =[] for(const p of allPanes()) { if(p.view.sessionId == = "") continue if(p.view.saveSnapshot(snapshotPath(p.view.sessionId))) keep.push(p.view.sessionId) } controller.pruneSnapshots(JSON.stringify(keep)) }
+  # qml:Main.qml:1115 (Timer)
+  ui.Timer
+    interval = 120000
+    repeat = true
+    running = startupDone
+    onTriggered = win.saveSnapshots()
+  # qml:Main.qml:1117 (Timer)
+  ui.Timer
+    interval = 4000
+    running = startupDone
+    onTriggered = controller.saveWindowSession()
+  # qml:Main.qml:1119
+  def saveLayoutNow -> Any
+    { if(settings.restore_sessions and tabs.length > 0) controller.saveLastLayout(JSON.stringify(serializeWindow(true))) }
+  # qml:Main.qml:1124 (Timer)
+  ui.Timer
+    id = layoutSaver
+    interval = 1500
+    onTriggered = win.saveLayoutNow()
+  onTreeRevChanged = if(startupDone) layoutSaver.restart()
+  # qml:Main.qml:1129
+  def saveGeometryNow -> Any
+    { if(!controller.restoreAllowed()) return const max = win.visibility == = Window.Maximized let g = { width : win.width, height : win.height, x : win.x, y : win.y, maximized : max } if(max or win.visibility == = Window.FullScreen) { let old = null try { old = JSON.parse(controller.windowGeometry()) } catch(e) { } if(old and old.width > 200 and old.height > 100) g = { width : old.width, height : old.height, x : old.x, y : old.y, maximized : max } else if(win.visibility == = Window.FullScreen) return } controller.saveWindowGeometry(JSON.stringify(g)) }
+  # qml:Main.qml:1141 (Timer)
+  ui.Timer
+    id = geometrySaver
+    interval = 800
+    onTriggered = win.saveGeometryNow()
+  onWidthChanged = if(startupDone) geometrySaver.restart()
+  onHeightChanged = if(startupDone) geometrySaver.restart()
+  onXChanged = if(startupDone) geometrySaver.restart()
+  onYChanged = if(startupDone) geometrySaver.restart()
+  onVisibilityChanged = if(startupDone and visibility != = Window.Hidden and visibility != = Window.Minimized) geometrySaver.restart()
+  onCurrentTabChanged = if(startupDone) layoutSaver.restart()
+  mut startupDone: bool = false
+  # qml:Main.qml:1150
+  def saveContentsTo text:Any title:Any -> Any
+    { saveDialog.pendingText = text saveDialog.title = title saveDialog.open() }
+  # qml:Main.qml:1155 (FileDialog)
+  ui.FileDialog
+    id = saveDialog
+    mut pendingText: String = ""
+    fileMode = FileDialog.SaveFile
+    nameFilters = ["Text files (*.txt)", "All files (*)"]
+    onAccepted = controller.writeFile(selectedFile.toString(), pendingText)
+  # qml:Main.qml:1163
+  def openNotebook path:Any -> Any
+    { if(!path) return for(let i = 0; i < tabs.length; + + i) for(const p of panesIn(tabs[i].root,[])) if(p.docPath == = path) { currentTab = i; focusPane(p); return } newTab({ doc : path, cwd : path.replace(/ \ /[^ /] * $ /, "") or undefined }) }
+  # qml:Main.qml:1170
+  def newNotebook -> Any
+    { const dir =(activePane and activePane.effectiveCwd) or controller.homeDir() const tryName =(n) => { const path = n == = 1 ? dir + "/Untitled.ipynb" : dir + "/Untitled-" + n + ".ipynb" if(allPanes().some(x => x.docPath == = path)) { tryName(n + 1); return } Async.call(controller, k => controller.readTextFile(k, path), r => { let taken = false try { taken = JSON.parse(r).error == = undefined } catch(e) { } if(taken) tryName(n + 1) else openNotebook(path) }) } tryName(1) }
+  # qml:Main.qml:1185
+  def localPath u:Any -> Any
+    { return decodeURIComponent(String(u).replace(/ ^ file : \ / \ FileDialog { id : notebookDialog title : "Open Jupyter Notebook" fileMode : FileDialog.OpenFile nameFilters :["Jupyter notebooks (*.ipynb)", "All files (*)"] onAccepted : win.openNotebook(win.localPath(selectedFile)) } Shortcut { sequence : "Ctrl+O"; autoRepeat : false; onActivated : notebookDialog.open() } FileDialog { id : logDialog title : "Log Session Output to File" fileMode : FileDialog.SaveFile nameFilters :["Log files (*.log)", "All files (*)"] onAccepted : if(activeView) activeView.startLogging(selectedFile.toString()) } function pasteInto(view, text) { if(!view or text == = "") return addPasteHistory(text) const lines = text.replace(/ \ n $ /, "").split("\n").length if(settings.warn_multiline_paste and lines > 1) confirm("Paste", "Paste " + lines + " lines?", function() { view.pasteText(text) }) else view.pasteText(text) } function pasteClipboard(view) { clipHelper.text = ""; clipHelper.paste(); pasteInto(view, clipHelper.text) } TextEdit { id : clipHelper; visible : false } function later(ms, fn) { const t = Qt.createQmlObject('import QtQuick; Timer { } ', win) t.interval = ms t.triggered.connect(function() { fn(); t.destroy() }) t.start() return t } function tabPayload(t) { return JSON.stringify(serializeTab(t, true)) } function onTabDragFinished(t, action) { if(action == = Qt.MoveAction) { later(30, function() { removeTab(t) }) } else if(action == = Qt.IgnoreAction and tabs.length > 1) { const json = tabPayload(t) later(30, function() { removeTab(t) controller.newWindowWithTab(json) }) } } function sessionIds(node, out) { if(node.t == = "pane") { if(node.id) out[node.id] = true } else for(const c of node.c) sessionIds(c, out) return out } function receiveTab(json, index) { let tl = null try { tl = JSON.parse(json) } catch(e) { return } if(!tl or !tl.root) return later(300, function() { const t = newTab({ layout : tl, alive : sessionIds(tl.root, { }), profile : tl.profile }) if(t and index >= 0 and index < tabs.length - 1) moveTabTo(t, index) }) } function moveTabToIndex(t, j) { const i = tabs.indexOf(t) if(i < 0 or j == = i) return const cur = tabs[currentTab] tabs.splice(i, 1) tabs.splice(Math.max(0, Math.min(tabs.length, j)), 0, t) tabs = tabs.slice() currentTab = tabs.indexOf(cur) treeRev + + } function moveTabTo(t, index) { const i = tabs.indexOf(t) if(i < 0) return let j = Math.max(0, Math.min(tabs.length - 1, index > i ? index - 1 : index)) if(j == = i) return const cur = tabs[currentTab] tabs.splice(i, 1) tabs.splice(j, 0, t) tabs = tabs.slice() currentTab = tabs.indexOf(cur) treeRev + + } function openFind(urls) { const p = activePane if(!p) return if(urls) p.findBar.findUrls() else p.findBar.open() } function findStep(dir) { const p = activePane if(p and p.findBar.visible) p.findBar.step(dir) else openFind(false) } function toggleMaximized() { win.visibility == = Window.Maximized ? win.showNormal() : win.showMaximized() } function onSessionEvent(view, ev) { if(ev.type == = "notify") controller.notify(ev.title, ev.body) } Shortcut { sequence : "Ctrl+Shift+T"; onActivated : newKindTab("terminal") } Shortcut { sequence : "Ctrl+Shift+N"; autoRepeat : false; onActivated : controller.newWindow() } Shortcut { sequence : "Ctrl+Alt+W"; autoRepeat : false; onActivated : closeActivePane() } Shortcut { sequence : "Ctrl+Shift+I"; onActivated : win.toggleAssistant() } Shortcut { sequence : "Ctrl+Shift+H"; onActivated : win.toggleInputBox() } function toggleInputBox() { const p = activePane; if(p and p.inputEditor) p.setInputHidden(!p.inputHidden) } Shortcut { sequence : "Ctrl+Shift+W" autoRepeat : false onActivated : if(currentTab >= 0 and currentTab < tabs.length) closeTab(tabs[currentTab]) } Shortcut { sequence : "Ctrl+Shift+D"; autoRepeat : false; onActivated : splitPane(activePane, Qt.Horizontal) } Shortcut { sequence : "Ctrl+Shift+E"; autoRepeat : false; onActivated : splitPane(activePane, Qt.Vertical) } Shortcut { sequence : "Ctrl+Alt+P" context : Qt.WindowShortcut enabled : activePane != = null and activePane.viewMode == = "notebook" and activePane.notebookView != = null and activePane.notebookView.visible onActivated : activePane.notebookView.openKernelPicker() } function focusedField() { const f = win.activeFocusItem return f and f.cursorPosition != = undefined and typeof f.paste == = "function" and typeof f.copy == = "function" ? f : null } Shortcut { sequence : "Ctrl+Shift+C"; onActivated : { const f = focusedField(); if(f) { if(f.selectedText != = "") f.copy() } else if(activeView) activeView.copy() } } Shortcut { sequence : "Ctrl+Shift+V"; onActivated : { const f = focusedField(); if(f) { if(!f.readOnly) f.paste() } else pasteClipboard(activeView) } } Shortcut { sequence : "Shift+Insert"; onActivated : if(activeView) activeView.pasteSelection() } Shortcut { sequence : "Ctrl+Shift+A"; onActivated : if(activeView) activeView.selectAll() } Shortcut { sequence : "Ctrl+Shift+K"; autoRepeat : false; onActivated : if(activeView) activeView.clearScrollback() } Shortcut { sequence : "Ctrl+PgDown"; onActivated : focusTab((currentTab + 1) % tabs.length) } Shortcut { sequence : "Ctrl+PgUp"; onActivated : focusTab((currentTab + tabs.length - 1) % tabs.length) } Shortcut { sequence : "Ctrl+Tab"; onActivated : focusTab((currentTab + 1) % tabs.length) } Shortcut { sequence : "Ctrl+Shift+Tab"; onActivated : focusTab((currentTab + tabs.length - 1) % tabs.length) } Shortcut { sequence : "Ctrl+Shift+PgDown"; onActivated : moveTab(1) } Shortcut { sequence : "Ctrl+Shift+PgUp"; onActivated : moveTab(- 1) } Shortcut { sequence : "Ctrl+Alt+Left"; onActivated : moveFocus(- 1, 0) } Shortcut { sequence : "Ctrl+Alt+Right"; onActivated : moveFocus(1, 0) } Shortcut { sequence : "Ctrl+Alt+Up"; onActivated : moveFocus(0, - 1) } Shortcut { sequence : "Ctrl+Alt+Down"; onActivated : moveFocus(0, 1) } Shortcut { sequence : "Ctrl+Shift+]"; onActivated : cyclePane(1) } Shortcut { sequence : "Ctrl+Shift+["; onActivated : cyclePane(- 1) } Shortcut { sequence : "Ctrl+Shift+Return"; autoRepeat : false; onActivated : toggleMaximize() } Shortcut { sequence : "Ctrl+Shift+J"; autoRepeat : false; onActivated : newKindTab("notebook") } Shortcut { sequence : "F11"; autoRepeat : false; onActivated : toggleFullScreen() } Shortcut { sequence : "Ctrl+Shift+/"; onActivated : if(activeView) activeView.findCursor() } Shortcut { sequences :["Ctrl+=", "Ctrl++"]; onActivated : zoomBy(1) } Shortcut { sequence : "Ctrl+-"; onActivated : zoomBy(- 1) } Shortcut { sequence : "Ctrl+0"; onActivated : fontSize = 0 } Shortcut { sequence : "Ctrl+,"; onActivated : prefs.showPage("") } Shortcut { sequence : "Ctrl+Shift+Q"; autoRepeat : false; onActivated : win.close() } Shortcut { sequence : "Ctrl+Shift+F"; onActivated : openFind(false) } Shortcut { sequence : "Ctrl+Shift+Up"; onActivated : if(activeView) activeView.jumpToPrompt(- 1) } Shortcut { sequence : "Ctrl+Shift+Down"; onActivated : if(activeView) activeView.jumpToPrompt(1) } Shortcut { sequence : "Ctrl+Shift+L"; onActivated : if(activeView) activeView.selectLastOutput() } Shortcut { sequence : "Ctrl+Shift+Z"; autoRepeat : false; onActivated : undoClose() } Shortcut { sequence : "F3"; onActivated : findStep(- 1) } Shortcut { sequence : "Shift+F3"; onActivated : findStep(1) } Repeater { model : 9 delegate : Item { Shortcut { sequence : "Alt+" +(index + 1); onActivated : focusTab(index) } } } function toggleFullScreen() { win.visibility = win.visibility == = Window.FullScreen ? Window.Windowed : Window.FullScreen } readonly property var profileList : settings.profiles readonly property var arrangementMap : { rev; return JSON.parse(controller.arrangements()) } readonly property var arrangementNames : Object.keys(arrangementMap) readonly property bool hasSelection : activeView != = null and activeView.hasSelection readonly property var tabColors :[["Red", "#e5534b", "folder-red"],["Orange", "#e8853d", "folder-orange"],["Yellow", "#d9b43b", "folder-yellow"],["Green", "#57ab5a", "folder-green"],["Blue", "#4a90e2", "folder-blue"],["Purple", "#986ee2", "folder-violet"],["Gray", "#8b949e", "folder-grey"]] readonly property var menuModel :[{ title : "Tessera", icon : "utilities-terminal", items :[{ id : "about", icon : "help-about", text : "About Tessera", inWindow : false }, { separator : true }, { id : "prefs", icon : "configure", text : "Preferences…", shortcut : "Ctrl+," }, { id : "restart-daemon", icon : "view-refresh", text : "Restart tesserad…" }, { separator : true }, { id : "quit", icon : "application-exit", text : "Quit Tessera", shortcut : "Ctrl+Shift+Q" }] }, { title : "Shell", icon : "utilities-terminal", items :[{ id : "new-tab", icon : "utilities-terminal", text : "New Terminal Tab", shortcut : "Ctrl+Shift+T" }, { id : "new-notebook-tab", icon : "view-list-details", text : "New Notebook Tab", shortcut : "Ctrl+Shift+J" }, { id : "new-notebook", icon : "document-new", text : "New Jupyter Notebook" }, { id : "open-notebook", icon : "document-open", text : "Open Jupyter Notebook…", shortcut : "Ctrl+O" }, { id : "new-tab-profile", icon : "tab-new", text : "New Tab with Current Profile" }, { id : "new-window", icon : "window-new", text : "New Window", shortcut : "Ctrl+Shift+N" }].concat(Qt.platform.os == = "windows" and !controller.isAdmin() ?[{ id : "new-admin-window", icon : "security-high", text : "New Administrator Window" }] :[]).concat([{ id : "duplicate-tab", icon : "tab-duplicate", text : "Duplicate Tab", enabled : tabs.length > 0 }, { separator : true }, { id : "split-right-current", icon : "view-split-left-right", text : "Split Right with Current Profile", shortcut : "Ctrl+Shift+D" }, { id : "split-down-current", icon : "view-split-top-bottom", text : "Split Down with Current Profile", shortcut : "Ctrl+Shift+E" }, { id : "split-right", icon : "view-split-left-right", text : "Split Right" }, { id : "split-down", icon : "view-split-top-bottom", text : "Split Down" }, { separator : true }, { id : "save-contents", icon : "document-save", text : "Save Contents…", enabled : activeView != = null }, { id : "save-selection", icon : "document-save-as", text : "Save Selected Text…", enabled : win.hasSelection }, { separator : true }, { id : "undo-close", icon : "edit-undo", text : "Undo Close", shortcut : "Ctrl+Shift+Z", enabled : closedStack.length > 0 }, { id : "close-tab", icon : "tab-close", text : "Close Tab", shortcut : "Ctrl+Shift+W", enabled : tabs.length > 0 }, { id : "close-pane", icon : "view-close", text : "Close Pane", shortcut : "Ctrl+Alt+W", enabled : activePane != = null }, { id : "close-all-panes", icon : "tab-close-other", text : "Close All Panes in Tab", enabled : tabs.length > 0 }, { id : "close-window", icon : "window-close", text : "Close Window", shortcut : "Ctrl+Shift+Q" }, { separator : true }, { id : "broadcast", icon : "network-wireless-hotspot", text : "Broadcast Input", items :[{ id : "broadcast-off", icon : "network-disconnect", text : "Send Input to Current Session Only", checkable : true, checked : broadcastMode == = "off" }, { id : "broadcast-all", icon : "view-grid", text : "Broadcast Input to All Panes in All Tabs", checkable : true, checked : broadcastMode == = "all" }, { id : "broadcast-tab", icon : "object-columns", text : "Broadcast Input to All Panes in Current Tab", checkable : true, checked : broadcastMode == = "tab" }] }]) }, { title : "Edit", icon : "edit-entry", items :[{ id : "copy", icon : "edit-copy", text : "Copy", shortcut : "Ctrl+Shift+C", enabled : win.hasSelection }, { id : "copy-styles", icon : "format-text-color", text : "Copy with Styles", enabled : win.hasSelection }, { id : "copy-control", icon : "format-text-code", text : "Copy with Control Sequences", enabled : win.hasSelection }, { id : "paste", icon : "edit-paste", text : "Paste", shortcut : "Ctrl+Shift+V", enabled : activeView != = null }, { id : "paste-special", icon : "edit-paste-style", text : "Paste Special", enabled : activeView != = null, items :[{ id : "paste-selection", icon : "edit-paste-in-place", text : "Paste Selection", shortcut : "Shift+Ins" }, { id : "paste-slowly", icon : "chronometer", text : "Paste Slowly" }, { separator : true }, { id : "warn-multiline", icon : "dialog-warning", text : "Warn Before Multi-Line Paste", checkable : true, checked : !!settings.warn_multiline_paste }] }, { id : "paste-history", icon : "view-history", text : "Paste History", enabled : pasteHistory.length > 0 and activeView != = null, items : pasteHistory.length > 0 ? pasteHistory.map((s, i) =>({ id : "paste-history-" + i, icon : "text-plain", text : win.shortLabel(s) })) :[{ id : "paste-history-none", icon : "edit-none", text : "Nothing Pasted Yet", enabled : false }] }, { id : "snippets", icon : "insert-text", text : "Snippets", items :(settings.snippets or[]).map((s, i) =>({ id : "snippet-" + i, icon : "text-x-script", text : s.title, enabled : activeView != = null })).concat([{ separator : true }, { id : "edit-snippets", icon : "configure", text : "Edit Snippets…" }]) }, { separator : true }, { id : "select-all", icon : "edit-select-all", text : "Select All", shortcut : "Ctrl+Shift+A", enabled : activeView != = null }, { id : "marks", icon : "bookmarks", text : "Marks", enabled : activeView != = null, items :[{ id : "prev-prompt", icon : "go-up", text : "Previous Prompt", shortcut : "Ctrl+Shift+Up" }, { id : "next-prompt", icon : "go-down", text : "Next Prompt", shortcut : "Ctrl+Shift+Down" }, { separator : true }, { id : "select-last-output", icon : "edit-select", text : "Select Output of Last Command", shortcut : "Ctrl+Shift+L" }] }, { separator : true }, { id : "find-menu", icon : "edit-find", text : "Find", items :[{ id : "find", icon : "edit-find", text : "Find…", shortcut : "Ctrl+Shift+F" }, { id : "find-next", icon : "go-up", text : "Find Next", shortcut : "F3" }, { id : "find-prev", icon : "go-down", text : "Find Previous", shortcut : "Shift+F3" }, { separator : true }, { id : "find-urls", icon : "link", text : "Find URLs" }] }, { separator : true }, { id : "clear-buffer", icon : "edit-clear-history", text : "Clear Buffer", shortcut : "Ctrl+Shift+K", enabled : activeView != = null }, { id : "clear-scrollback", icon : "edit-clear-history", text : "Clear Scrollback Buffer", enabled : activeView != = null }] }, { title : "View", icon : "view-visible", items :[{ id : "fullscreen", icon : "view-fullscreen", text : "Full Screen", shortcut : "F11", checkable : true, checked : win.visibility == = Window.FullScreen }, { id : "assistant", icon : "help-hint", text : "Show Assistant", shortcut : "Ctrl+Shift+I", checkable : true, checked : win.assistantOpen }, { id : "input-box", icon : "edit-entry", text : "Show Input Box", shortcut : "Ctrl+Shift+H", checkable : true, checked : activePane != = null and !activePane.inputHidden, enabled : activePane != = null and activePane.inputEditor }, { separator : true }, { id : "zoom-in", icon : "zoom-in", text : "Make Text Bigger", shortcut : "Ctrl+=" }, { id : "zoom-out", icon : "zoom-out", text : "Make Text Smaller", shortcut : "Ctrl+-" }, { id : "zoom-reset", icon : "zoom-original", text : "Make Text Normal Size", shortcut : "Ctrl+0", enabled : fontSize > 0 }, { separator : true }, { id : "maximize-pane", icon : "zoom-fit-best", text : "Maximize Active Pane", shortcut : "Ctrl+Shift+Return", checkable : true, checked : maximizedPane != = null, enabled : maximizedPane != = null or(activePane != = null and activePane.split) }, { id : "transparency", icon : "edit-opacity", text : "Use Transparency", checkable : true, checked : useTransparency, enabled : activeProfile.transparency > 0 }, { separator : true }, { id : "find-cursor", icon : "crosshairs", text : "Find Cursor", shortcut : "Ctrl+Shift+/", enabled : activeView != = null }, { id : "cursor-guide", icon : "draw-line", text : "Show Cursor Guide", checkable : true, checked : cursorGuide }, { separator : true }, { id : "tab-color", icon : "color-management", text : "Tab Color", enabled : tabs.length > 0, items :[{ id : "tab-color-none", icon : "edit-clear", text : "No Color" }, { separator : true }].concat(win.tabColors.map((c, i) =>({ id : "tab-color-" + i, icon : c[2], text : c[0] }))) }] }, { title : "Session", icon : "system-run", items :[{ id : "edit-session", icon : "document-edit", text : "Edit Session…" }, { id : "restart-session", icon : "view-refresh", text : "Restart Session", enabled : activeView != = null }, { id : "duplicate-session", icon : "tab-duplicate", text : "Duplicate Session", enabled : activeView != = null }, { id : "reset", icon : "edit-clear", text : "Reset", enabled : activeView != = null }, { separator : true }, { id : "log", icon : "text-x-log", text : "Log", enabled : activeView != = null, items :[{ id : "log-start", icon : "media-record", text : "Log to File…", enabled : activeView != = null and !activeView.logging }, { id : "log-stop", icon : "media-playback-stop", text : "Stop Logging", enabled : activeView != = null and activeView.logging }] }, { id : "record", icon : activeView and activeView.recording ? "media-playback-stop" : "media-record", text : activeView and activeView.recording ? "Stop Recording" : "Record Pane (asciicast)", enabled : activeView != = null }, { id : "shot-pane", icon : "camera-photo", text : "Screenshot of Pane", enabled : activeView != = null }, { id : "shot-window", icon : "preferences-system-windows-effect-screenshot", text : "Screenshot of Window" }] }, { title : "Profiles", icon : "bookmarks", items : profileList.map((p, i) =>({ id : "profile-" + i, icon : p.name == = settings.default_profile ? "favorite" : "utilities-terminal", text : p.name +(p.name == = settings.default_profile ? "  (default)" : "") })).concat([{ separator : true }, { id : "open-all-profiles", icon : "tab-new", text : "Open All" }, { id : "edit-profiles", icon : "configure", text : "Edit Profiles…" }]) }, { title : "Window", icon : "window", items :[{ id : "minimize", icon : "window-minimize", text : "Minimize" }, { id : "zoom-window", icon : "window-maximize", text : "Zoom", checkable : true, checked : win.visibility == = Window.Maximized }, { separator : true }, { id : "window-title", icon : "edit-rename", text : "Edit Window Title…" }, { id : "tab-title", icon : "edit-rename", text : "Edit Tab Title…", enabled : tabs.length > 0 }, { separator : true }, { id : "next-tab", icon : "go-next", text : "Select Next Tab", shortcut : "Ctrl+PgDown", enabled : tabs.length > 1 }, { id : "prev-tab", icon : "go-previous", text : "Select Previous Tab", shortcut : "Ctrl+PgUp", enabled : tabs.length > 1 }, { id : "move-tab-left", icon : "arrow-left", text : "Move Tab Left", shortcut : "Ctrl+Shift+PgUp", enabled : currentTab > 0 }, { id : "move-tab-right", icon : "arrow-right", text : "Move Tab Right", shortcut : "Ctrl+Shift+PgDown", enabled : currentTab < tabs.length - 1 }, { id : "select-pane", icon : "view-split-left-right", text : "Select Split Pane", items :[{ id : "pane-up", icon : "go-up", text : "Select Pane Above", shortcut : "Ctrl+Alt+Up" }, { id : "pane-down", icon : "go-down", text : "Select Pane Below", shortcut : "Ctrl+Alt+Down" }, { id : "pane-left", icon : "go-previous", text : "Select Pane Left", shortcut : "Ctrl+Alt+Left" }, { id : "pane-right", icon : "go-next", text : "Select Pane Right", shortcut : "Ctrl+Alt+Right" }, { separator : true }, { id : "pane-next", icon : "go-next-view", text : "Next Pane", shortcut : "Ctrl+Shift+]" }, { id : "pane-prev", icon : "go-previous-view", text : "Previous Pane", shortcut : "Ctrl+Shift+[" }] }, { separator : true }, { id : "arrangements", icon : "view-group", text : "Arrangements", items :[{ id : "save-arrangement", icon : "document-save", text : "Save Window Arrangement…" }, { separator : true }].concat(arrangementNames.map((n, i) =>({ id : "arrangement-" + i, icon : "document-open", text : "Restore “" + n + "”" }))).concat([{ separator : true }, { id : "manage-arrangements", icon : "configure", text : "Manage Arrangements…" }]) }] }, { title : "Help", icon : "help-contents", items :[{ id : "help", icon : "help-contents", text : "Tessera Help" }, { id : "about-help", icon : "help-about", text : "About Tessera" }] }] function menuAction(id) { const v = activeView const num =(prefix) => Number(id.slice(prefix.length)) if(id.startsWith("paste-history-")) { const s = pasteHistory[num("paste-history-")]; if(s != = undefined) pasteInto(v, s); return } if(id.startsWith("snippet-")) { const s =(settings.snippets or[])[num("snippet-")]; if(s and v) v.sendText(win.unescapeText(s.text)); return } if(id.startsWith("tab-color-") and id != = "tab-color-none") { const c = tabColors[num("tab-color-")]; if(c and tabs[currentTab]) tabs[currentTab].tabColor = c[1]; return } if(id.startsWith("profile-")) { const p = profileList[num("profile-")]; if(p) newTab({ profile : p.name }); return } if(id.startsWith("arrangement-")) { const n = arrangementNames[num("arrangement-")]; if(n != = undefined) restoreArrangement(arrangementMap[n], null); return } switch(id) { case "about" : case "about-help" : prefs.showPage("about"); break case "prefs" : prefs.showPage(""); break case "restart-daemon" : win.askRestartDaemon(); break case "quit" : case "close-window" : win.close(); break case "new-tab" : newKindTab("terminal"); break case "new-notebook-tab" : newKindTab("notebook"); break case "new-notebook" : newNotebook(); break case "open-notebook" : notebookDialog.open(); break case "new-tab-profile" : newTab({ profile : activeProfile.name }); break case "new-window" : controller.newWindow(); break case "new-admin-window" : controller.newAdminWindow(); break case "duplicate-tab" : if(tabs.length > 0) newTab({ layout : serializeTab(tabs[currentTab], false), profile : tabs[currentTab].profile }); break case "split-right-current" : splitPane(activePane, Qt.Horizontal); break case "split-down-current" : splitPane(activePane, Qt.Vertical); break case "split-right" : splitPane(activePane, Qt.Horizontal, settings.default_profile); break case "split-down" : splitPane(activePane, Qt.Vertical, settings.default_profile); break case "save-contents" : if(v) saveContentsTo(v.contentsText(), "Save Contents"); break case "save-selection" : if(v and v.hasSelection) saveContentsTo(v.selectedText(), "Save Selected Text"); break case "undo-close" : undoClose(); break case "close-tab" : case "close-all-panes" : if(tabs.length > 0) closeTab(tabs[currentTab]); break case "close-pane" : closeActivePane(); break case "broadcast-off" : broadcastMode = "off"; break case "broadcast-all" : broadcastMode = "all"; break case "broadcast-tab" : broadcastMode = "tab"; break case "copy" : if(v) v.copy(); break case "copy-styles" : if(v) v.copyWithStyles(); break case "copy-control" : if(v) v.copyWithControlSequences(); break case "paste" : pasteClipboard(v); break case "paste-selection" : if(v) v.pasteSelection(); break case "paste-slowly" : if(v) v.pasteSlowly(); break case "warn-multiline" : setSetting("warn_multiline_paste", !settings.warn_multiline_paste); break case "edit-snippets" : prefs.showPage("snippets"); break case "select-all" : if(v) v.selectAll(); break case "prev-prompt" : if(v) v.jumpToPrompt(- 1); break case "next-prompt" : if(v) v.jumpToPrompt(1); break case "select-last-output" : if(v) v.selectLastOutput(); break case "find" : openFind(false); break case "find-next" : findStep(- 1); break case "find-prev" : findStep(1); break case "find-urls" : openFind(true); break case "clear-buffer" : if(v) v.clearScrollback(); break case "clear-scrollback" : if(v) v.showMessage("\u001b[3J"); break case "fullscreen" : toggleFullScreen(); break case "assistant" : win.toggleAssistant(); break case "zoom-in" : zoomBy(1); break case "zoom-out" : zoomBy(- 1); break case "zoom-reset" : fontSize = 0; break case "maximize-pane" : toggleMaximize(); break case "transparency" : useTransparency = !useTransparency; break case "find-cursor" : if(v) v.findCursor(); break case "cursor-guide" : cursorGuide = !cursorGuide; break case "input-box" : toggleInputBox(); break case "tab-color-none" : if(tabs[currentTab]) tabs[currentTab].tabColor = "transparent"; break case "edit-session" : case "edit-profiles" : prefs.showProfile(activeProfile.name); break case "restart-session" : if(v) confirmJobs([paneOf(v)], function() { v.restart() }); break case "duplicate-session" : if(v) newTab({ profile : activeProfile.name, cwd : paneOf(v) ? paneOf(v).effectiveCwd : v.pwd }); break case "reset" : if(v) v.resetTerminal(); break case "log-start" : if(v and !v.logging) logDialog.open(); break case "log-stop" : if(v and v.logging) v.stopLogging(); break case "record" : if(v) win.toggleRecording(v); break case "shot-pane" : if(v) win.screenshot(paneOf(v)); break case "shot-window" : win.screenshot(rootLayout); break case "open-all-profiles" : for(const p of profileList) newTab({ profile : p.name }); break case "minimize" : win.showMinimized(); break case "zoom-window" : win.visibility == = Window.Maximized ? win.showNormal() : win.showMaximized(); break case "window-title" : askText("Window Title", "Title (empty: the program's title)", customTitle,(t) => customTitle = t); break case "tab-title" : if(tabs.length > 0) { const t = tabs[currentTab]; askText("Tab Title", "Title (empty: automatic)", t.customTitle,(s) => { t.customTitle = s; treeRev + + }) } break case "next-tab" : focusTab((currentTab + 1) % tabs.length); break case "prev-tab" : focusTab((currentTab + tabs.length - 1) % tabs.length); break case "move-tab-left" : moveTab(- 1); break case "move-tab-right" : moveTab(1); break case "pane-up" : moveFocus(0, - 1); break case "pane-down" : moveFocus(0, 1); break case "pane-left" : moveFocus(- 1, 0); break case "pane-right" : moveFocus(1, 0); break case "pane-next" : cyclePane(1); break case "pane-prev" : cyclePane(- 1); break case "save-arrangement" : askText("Save Window Arrangement", "Name", "",(n) => { if(n.trim() != = "") controller.saveArrangement(n.trim(), JSON.stringify(serializeWindow(false))) }); break case "manage-arrangements" : prefs.showPage("arrangements"); break case "help" : Qt.openUrlExternally("https://github.com/benwbooth/tessera#readme"); break } } GlobalMenuBar { id : globalMenu window : win model : win.menuModel onTriggered : id => win.menuAction(id) } onVisibleChanged : if(visible) Qt.callLater(globalMenu.attach) onActiveChanged : { if(!active) appMenu.close(); else controller.guiLinkTouch() } function runExec(r) { if(!r) return const opts = { cwd : r.cwd or undefined } if(r.cmd) { opts.command = r.cmd; opts.title = r.cmd.length > 40 ? r.cmd.substring(0, 40) + "…" : r.cmd } newTab(opts) win.raise() if(r.token) controller.setActivationToken(r.token) win.requestActivate() if(r.token) controller.setActivationToken("") } Connections { target : controller function onExecRequested(json) { let r = null; try { r = JSON.parse(json) } catch(e) { } win.runExec(r) } } property real appMenuClosedAt : 0 AppMenu { id : appMenu iconUrl :(n, px) => win.menuIconUrl(n, px) model : win.menuModel appMenuAtEnd : true accent : Theme.accent dark : Theme.dark popupType : Popup.Item onTriggered : id => win.menuAction(id) onAboutToShow : win.appMenuOpen = true onAboutToHide : win.appMenuOpen = false onClosed : win.appMenuClosedAt = Date.now() } IconTheme { id : iconTheme; Component.onCompleted : win.applyIcons() } Connections { target : Theme; function onDarkChanged() { win.applyIcons() } } property int iconRev : 0 function menuIconUrl(n, px) { return "image://icon/" + encodeURIComponent(n) + "?px=" + px + "&mono=" +(Theme.dark ? "f5f5f7" : "1d1d1f") + "&r=" + iconRev } function applyIcons() { if(iconTheme.setDark(Theme.dark)) iconRev + + } Component { id : bridgeComp AppMenu { iconUrl :(n, px) => win.menuIconUrl(n, px) flat : true accent : Theme.accent dark : Theme.dark popupType : Popup.Item property var src : null property string kind : "" property var acts :[] onTriggered : id => { const it = acts[parseInt(id)]; if(it) it.triggered() } onClosed : if(src) src.aboutToHide() } } property var bridges :[] function bridgeFor(menu, kind) { for(const b of bridges) if(b.src == = menu and b.kind == = kind) return b const b = bridgeComp.createObject(win, { src : menu, kind : kind }) bridges.push(b) return b } function bridgeModel(menu, acts, shape) { const out =[] for(let i = 0; i < menu.items.length; i + +) { const it = menu.items[i] const on = !!it and it.visible and(!it.subMenu or it.subMenu.enabled) shape.push(on ? "1" : "0") if(!on) continue if(it.separator) { out.push({ separator : true }); continue } const sub = it.subMenu if(sub) { shape.push("(") out.push({ id : "sub-" + i, text : sub.title, icon : sub.icon.name, items : bridgeModel(sub, acts, shape) }) shape.push(")") continue } const parts = it.text.split("\t") acts.push(it) out.push({ id : String(acts.length - 1), text : parts[0], shortcut : parts[1] or "", icon : it.icon.name, enabled : it.enabled, checkable : it.checkable, checked : it.checked }) } return out } function showMenu(menu, item, x, y) { for(const o of bridges) if(o.visible) o.close() menu.aboutToShow() const acts =[], shape =[] const model =[{ title : "", items : bridgeModel(menu, acts, shape) }] const b = bridgeFor(menu, shape.join("")) b.model = model b.acts = acts b.openAt(item, x, y) } property var launchData :({ shells :[], ssh_hosts :[] }) property bool launchOpen : false property bool appMenuOpen : false P.Menu { id : launchMenu onAboutToShow : { win.launchData = JSON.parse(controller.launchers()); win.launchOpen = true } onAboutToHide : win.launchOpen = false P.MenuItem { icon.name : "utilities-terminal"; text : "New Terminal Tab\tCtrl+Shift+T"; onTriggered : newKindTab("terminal") } P.MenuItem { icon.name : "view-list-details"; text : "New Notebook Tab\tCtrl+Shift+J"; onTriggered : newKindTab("notebook") } P.MenuSeparator { } Instantiator { model : win.profileList delegate : P.MenuItem { icon.name : "utilities-terminal" text : modelData.name +(index < 9 ? "\tCtrl+Shift+" +(index + 1) : "") onTriggered : newTab({ profile : modelData.name }) } onObjectAdded :(i, o) => launchMenu.insertItem(i + 3, o) onObjectRemoved :(i, o) => launchMenu.removeItem(o) } P.MenuSeparator { } P.Menu { id : shellsMenu title : "Shells" icon.name : "utilities-terminal" enabled : win.launchData.shells.length > 0 Instantiator { model : win.launchData.shells delegate : P.MenuItem { text : modelData.name + "\t" + modelData.path onTriggered : newTab({ command : modelData.path, title : modelData.name }) } onObjectAdded :(i, o) => shellsMenu.insertItem(i, o) onObjectRemoved :(i, o) => shellsMenu.removeItem(o) } } P.Menu { id : sshMenu title : "SSH" icon.name : "network-server" Instantiator { model : win.launchData.ssh_hosts delegate : P.MenuItem { icon.name : "network-server" text : modelData onTriggered : newTab({ host : modelData, title : modelData }) } onObjectAdded :(i, o) => sshMenu.insertItem(i, o) onObjectRemoved :(i, o) => sshMenu.removeItem(o) } P.MenuSeparator { visible : win.launchData.ssh_hosts.length > 0 } P.MenuItem { icon.name : "network-connect" text : "New Connection\u2026" onTriggered : askText("New SSH Connection", "user@host, and any ssh options", "", function(t) { t = t.trim() if(t != = "") newTab({ host : t, title : t.split(/ \ s + /).pop() }) }) } } P.MenuSeparator { } P.MenuItem { icon.name : "configure"; text : "Edit Profiles\u2026"; onTriggered : prefs.showProfile(activeProfile.name) } } Repeater { model : 9 delegate : Item { Shortcut { sequence : "Ctrl+Shift+" +(index + 1) onActivated : if(index < win.profileList.length) newTab({ profile : win.profileList[index].name }) } } } property var menuTab : null function renameTab(t) { askText("Tab Title", "Title (empty: automatic)", t.customTitle, function(s) { t.customTitle = s; treeRev + + }) } function closeTabs(list) { list = list.filter(t => t) if(list.length == = 0) return const count = list.reduce((n, t) => n + panesIn(t.root,[]).length, 0) const doIt = function() { for(const t of list) { if(settings.undo_close_seconds > 0) retire(serializeTab(t, true)) else for(const p of panesIn(t.root,[])) p.view.killSession() removeTab(t) } } if(settings.confirm_close_multiple and count > 1) confirm("Close Tabs", "Close " + list.length +(list.length == = 1 ? " tab" : " tabs") + " and " + count + " sessions?", doIt) else doIt() } function moveToNewWindow(t) { if(!t or tabs.length < 2) return const json = tabPayload(t) removeTab(t) controller.newWindowWithTab(json) } P.Menu { id : tabMenu readonly property var t : win.menuTab readonly property int at : tabs.indexOf(t) P.MenuItem { icon.name : "tab-new"; text : win.newKind == = "notebook" ? "New Notebook Tab\tCtrl+Shift+J" : "New Terminal Tab\tCtrl+Shift+T"; onTriggered : newTab({ view : win.newKind }) } P.MenuItem { icon.name : "tab-duplicate"; text : "Duplicate Tab"; enabled : tabMenu.t != = null onTriggered : newTab({ layout : serializeTab(tabMenu.t, false), profile : tabMenu.t.profile }) } P.MenuSeparator { } P.MenuItem { icon.name : "edit-rename"; text : "Rename Tab\u2026"; onTriggered : renameTab(tabMenu.t) } P.Menu { id : tabMenuColor title : "Tab Color" icon.name : "color-management" P.MenuItem { text : "No Color"; onTriggered : tabMenu.t.tabColor = "transparent" } P.MenuSeparator { } Instantiator { model :[["Red", "#e5534b"],["Orange", "#e8853d"],["Yellow", "#d9b43b"],["Green", "#57ab5a"],["Blue", "#4a90e2"],["Purple", "#986ee2"],["Gray", "#8b949e"]] delegate : P.MenuItem { text : modelData[0]; onTriggered : { tabMenu.t.tabColor = modelData[1]; treeRev + + } } onObjectAdded :(i, o) => tabMenuColor.insertItem(i + 2, o) onObjectRemoved :(i, o) => tabMenuColor.removeItem(o) } } P.MenuSeparator { } P.MenuItem { icon.name : "arrow-left"; text : "Move Tab Left"; enabled : tabMenu.at > 0; onTriggered : moveTabToIndex(tabMenu.t, tabMenu.at - 1) } P.MenuItem { icon.name : "arrow-right"; text : "Move Tab Right"; enabled : tabMenu.at >= 0 and tabMenu.at < tabs.length - 1; onTriggered : moveTabToIndex(tabMenu.t, tabMenu.at + 1) } P.MenuItem { icon.name : "window-new"; text : "Move Tab to New Window"; enabled : tabMenu.t != = null and tabs.length > 1 onTriggered : moveToNewWindow(tabMenu.t) } P.MenuSeparator { } P.MenuItem { icon.name : "tab-close"; text : "Close Tab\tCtrl+Shift+W"; onTriggered : closeTab(tabMenu.t) } P.MenuItem { icon.name : "tab-close-other"; text : "Close Other Tabs"; enabled : tabs.length > 1 onTriggered : closeTabs(tabs.filter(x => x != = tabMenu.t)) } P.MenuItem { icon.name : "tab-close"; text : "Close Tabs to the Right"; enabled : tabMenu.at >= 0 and tabMenu.at < tabs.length - 1 onTriggered : closeTabs(tabs.slice(tabMenu.at + 1)) } } property string contextLink : "" property string contextSelection : "" readonly property string contextSelShort : { const t = contextSelection.replace(/ \ s + / g, " ").trim(); return t.length > 30 ? t.slice(0, 28).trim() + "…" : t } function movePaneToNewTab(p, window) { if(!p) return const layout = { title : "", color : "", profile : p.profileName, root : serializeNode(p, true) } const json = JSON.stringify(layout) closePane(p, false) if(window) controller.newWindowWithTab(json) else later(150, function() { newTab({ layout : layout, alive : sessionIds(layout.root, { }), profile : layout.profile }) }) } property bool zoomMenuOpen : false function zoomTo(pct) { if(fontSize <= 0) zoomBase = activeView ? activeView.fontPointSize : 11 fontSize = pct == = 100 ? 0 : Math.max(6, Math.min(48, Math.round(zoomBase * pct / 10) / 10)) } Timer { interval : 1000 running : true repeat : true property var infoAsking :({ }) onTriggered : { for(const p of allPanes()) { const v = p.view if(!v) continue const apply =(info) => { if(p.job != = info.job) p.job = info.job if(p.procCwd != = info.cwd) p.procCwd = info.cwd if(p.shellName != = info.shell) p.shellName = info.shell if(info.pid and p.shellPid != = info.pid) p.shellPid = info.pid } if(v.exited or v.sessionId == = "") { apply({ job : "", cwd : "", shell : "" }); continue } const id = v.sessionId if(infoAsking[id]) continue infoAsking[id] = true Async.call(controller, k => controller.sessionInfo(k, id), r => { delete infoAsking[id] let info = { job : "", cwd : "", shell : "" } try { info = JSON.parse(r) } catch(e) { } try { if(p and p.view and p.view.sessionId == = id) apply(info) } catch(e) { } }) } } } Connections { target : controller function onJupyterEvent(key, json) { if(key != = "tesserad" and !key.endsWith("//tesserad")) return let e try { e = JSON.parse(json) } catch(x) { return } if(e.type != = "daemon.old") return const host = key == = "tesserad" ? "" : key.slice(0, - "//tesserad".length) sheet.ask({ title : "Update tesserad?", message : "Tessera's background process (tesserad" +(host ? " on " + host : "") + ") is an older build, from before " +(e.feature or "this") + ". " + "It updates itself to this build in place, keeping your shells, but only once no kernel or background job runs in it.\n\n" + "Updating now stops them (kernels start again after, without their variables; background jobs end), then " +(e.retry or "carries on") + ".", okText : "Stop and Update", destructive : true, onAccept :() => Async.call(controller, k => controller.updateDaemon(k, host), json => { let r = { } try { r = JSON.parse(json) } catch(x) { } controller.jupyterEvent(key, JSON.stringify({ type : "daemon.updated", ok : !!r.ok, error : r.error or "" })) }) }) if(controller.testEnv("UPDATE_ACCEPT") != = "") Qt.callLater(sheet.accept) } } Timer { id : daemonTimer interval : 1500 onTriggered : sheet.ask({ title : "Restart the shells' background process?", message : "Your shells run in Tessera's background process from an older version, which can't update itself. " + "Restarting it gives them this version's features (prompt marks, the input editor, clean zoom). " + "Every tab comes back in its folder with its screen; programs running in them (and in other Tessera windows) end.\n\n" + "From now on it updates itself in place, keeping your shells.", okText : "Restart Shells", destructive : true, onAccept : win.restartDaemon }) } Timer { id : waitingTimer interval : 2500 onTriggered : win.notice("A newer tesserad is waiting for the notebook kernels to stop",[{ label : "Update now\u2026", run : win.askUpdateWaiting }, { label : "Later", run :() => { } }], - 1) onRunningChanged : if(!running and controller.testEnv("UPDATE_ACCEPT") != = "") { win.askUpdateWaiting(); Qt.callLater(sheet.accept) } } function askUpdateWaiting() { sheet.ask({ title : "Update tesserad now?", message : "Tessera's background process (tesserad) is an older build. It updates itself to this one in place, keeping your shells " + "and what runs in them, but only once no notebook kernel or background job runs in it.\n\n" + "Updating now stops them: notebooks' kernels start again after, without their variables, and background jobs end.", okText : "Stop and Update", destructive : true, onAccept :() => Async.call(controller, k => controller.updateDaemon(k, ""), json => { let r = { } try { r = JSON.parse(json) } catch(x) { } controller.jupyterEvent("tesserad", JSON.stringify({ type : "daemon.updated", ok : !!r.ok, error : r.error or "" })) win.notice(r.ok ? "tesserad is up to date" : "tesserad didn't update: " +(r.error or "no answer"),[]) }) }) } function restartDaemon() { win.saveSnapshots() const layout = win.serializeWindow(true) const old = win.tabs.slice(), cur = win.currentTab const panes = win.allPanes() for(const p of panes) p.taken = true Async.call(controller, k => controller.stopDaemon(k), stopped => { if(stopped != = "true") { for(const p of panes) p.taken = false sheet.ask({ title : "Couldn't restart it", message : "The background process didn't stop. Logging out and back in restarts it.", infoOnly : true, okText : "OK" }) return } win.restoreArrangement(layout, { }, true) for(const t of old) win.removeTab(t) win.focusTab(Math.min(cur, win.tabs.length - 1)) win.saveLayoutNow() }) } function askRestartDaemon() { sheet.ask({ title : "Restart tesserad?", message : "tesserad is the background process your shells and notebook kernels run in. Restarting it starts this version's. " + "Every tab comes back in its folder with its screen; programs running in them (and in other Tessera windows) end, " + "and notebooks' kernels start again (their variables are lost).", okText : "Restart", destructive : true, onAccept : win.restartDaemon }) } Timer { interval : 3000; running : controller.testEnv("GUIDE") != = "" onTriggered : { win.openGuide(controller.testEnv("GUIDE_LANG")); guideFind.start() } } Timer { id : guideFind; interval : controller.testEnv("GUIDE_LANG") != = "" ? 20000 : 2500 onTriggered : { const t = win.tabs[win.currentTab] if(!t or !t.pageItem) return if(controller.testEnv("GUIDE_WHEEL") != = "") t.pageItem.testWheel() else if(controller.testEnv("GUIDE_SEARCH") != = "") { t.pageItem.find(controller.testEnv("GUIDE")); t.pageItem.searchAll() } else if(controller.testEnv("GUIDE_RESTYLE") != = "") { t.pageItem.ansi = Array(16).fill("#ff3030"); t.pageItem.find(controller.testEnv("GUIDE")) } else if(controller.testEnv("GUIDE_SWITCH") != = "") t.pageItem.chose(controller.testEnv("GUIDE_SWITCH"), controller.testEnv("GUIDE_SWITCH")) else t.pageItem.find(controller.testEnv("GUIDE")) } } Timer { interval : 6000; running : controller.testEnv("RESTART_DAEMON") != = ""; onTriggered : win.restartDaemon() } Timer { id : keysTestTimer interval : 4500 property var keys :[] onTriggered : { const spec = controller.testEnv("KEYS") const target = spec.slice(0, spec.indexOf(":")), list = spec.slice(spec.indexOf(":") + 1) if(target == = "away") rootLayout.forceActiveFocus() else if(target == = "keep") { } else if(activePane) { if(target == = "term") { activePane.preferEditor = false; activePane.view.forceActiveFocus() } else activePane.compose.focusEditor() } keys = list.split(",") keyStep.start() } } Timer { id : keyStep interval : 150; repeat : true onTriggered : { if(keysTestTimer.keys.length == = 0) { stop(); return } const k = keysTestTimer.keys.shift() if(k == = "wait") { if(activePane) console.log("key test: wait ghost=" + JSON.stringify(activePane.compose.ghost) + " ready=" + activePane.compose.inlineReady + " editor=" + JSON.stringify(activePane.compose.text) + " first=" + JSON.stringify(activePane.compose.compOpen and activePane.compose.comp.items.length ? activePane.compose.comp.items[0].label + " | " + activePane.compose.comp.items[0].detail : "")); return } const named = { space :[Qt.Key_Space, 0, " ", 65], tab :[Qt.Key_Tab, 0, "\t", 23], bs :[Qt.Key_Backspace, 0, "\b", 22], enter :[Qt.Key_Return, 0, "\r", 36], lshift :[Qt.Key_Shift, 0, "", 50], rshift :[Qt.Key_Shift, 0, "", 62], esc :[Qt.Key_Escape, 0, "\x1b", 9], ctrl :[Qt.Key_Control, 0, "", 37], rctrl :[Qt.Key_Control, 0, "", 105], stab :[Qt.Key_Backtab, Qt.ShiftModifier, "", 23], up :[Qt.Key_Up, 0, "", 111], down :[Qt.Key_Down, 0, "", 116], pgup :[Qt.Key_PageUp, 0, "", 112], pgdn :[Qt.Key_PageDown, 0, "", 117] } const ca = k.startsWith("ca:"), al = k.startsWith("al:"), ct = k.startsWith("ct:"), cs = k.startsWith("cs:"), sh = k.startsWith("sh:") const kk = ca or al or ct or cs or sh ? k.slice(3) : k const d0 = named[kk] or[kk.toUpperCase().charCodeAt(0), 0, kk, 0] const d = ca ?[d0[0], Qt.ControlModifier | Qt.AltModifier, "", d0[3]] : al ?[d0[0], Qt.AltModifier, "", d0[3]] : ct ?[d0[0], Qt.ControlModifier, "", d0[3]] : cs ?[d0[0], Qt.ControlModifier | Qt.ShiftModifier, "", d0[3]] : sh ?[d0[0], Qt.ShiftModifier, "", d0[3]] : d0 controller.testKey(d[0], d[1], d[2], d[3]) if(activePane) console.log("key test: after " + k + " termFocus=" + activePane.view.activeFocus + " editorFocus=" + activePane.compose.editing + " focusItem=" + win.activeFocusItem + " editor=" + JSON.stringify(activePane.compose.text) + " ghost=" + JSON.stringify(activePane.compose.ghost) + " dropdown=" + activePane.compose.compOpen + " scroll=" + activePane.view.scrollOffset + "/" + activePane.view.scrollTotal) } } property int flickFrames : - 1 property string flickTag : "" Timer { id : flickerTestTimer interval : 9000 property int step : 0 onTriggered : { const nbk = controller.testEnv("NOTEBOOK") != = "" if(step == = 0) { if(nbk and activePane) activePane.viewMode = "notebook"; win.flickTag = "new"; win.flickFrames = 0; newTab({ }); interval = 3000; step = 1; start() } else if(step == = 1) { if(nbk and activePane) activePane.viewMode = "notebook"; win.flickTag = "back"; win.flickFrames = 0; currentTab = 0; interval = 3000; step = 2; start() } else if(step == = 2) { win.flickTag = "fwd"; win.flickFrames = 0; currentTab = 1 } } } onFrameSwapped : { if(flickFrames < 0 or flickFrames >= 12) return const n = flickFrames + +, tag = flickTag rootLayout.grabToImage(r => r.saveToFile(controller.testEnv("FLICKER") + "/" + tag + "-" +(n < 10 ? "0" : "") + n + ".png")) } Timer { interval : 15000; repeat : true; running : true onTriggered : { interval = 60000; controller.trimMemory() } } Timer { interval : 750; repeat : true running : controller.testEnv("CLICKS") != = "" property var pts : controller.testEnv("CLICKS").split(";").map(q => q.split(",").map(Number)) property int n : - 16 onTriggered : { if(+ + n < 0) return const q = pts[n >> 1] if(!q) { stop(); return } if(n % 2 == = 0) { controller.testMouse(3, q[0] - 1, q[1], 0, 0); controller.testMouse(3, q[0], q[1], 0, 0) } else { controller.testMouse(0, q[0], q[1], 1, 0); controller.testMouse(2, q[0], q[1], 1, 0) } } } Timer { id : dragTestTimer interval : 12000 property var p : controller.testEnv("DRAG").split(",").map(Number) property int step : 0 repeat : true onTriggered : { const[x1, y1, x2, y2, m, right] = p if(right) { controller.testMouse(0, x2, y2, 2, m); controller.testMouse(2, x2, y2, 2, m); stop(); return } if(step == = 0) { controller.testMouse(0, x1, y1, 1, m); interval = 30 } else if(step <= 10) controller.testMouse(1, x1 +(x2 - x1) * step / 10, y1 +(y2 - y1) * step / 10, 1, m) else { controller.testMouse(2, x2, y2, 1, m); stop() } step + + } } Timer { interval : 3000; running : controller.testEnv("TABS") != = ""; onTriggered : { for(let i = 0; i < Number(controller.testEnv("TABS")); + + i) newTab({ }) } } property double switchAt : 0 Connections { target : win; function onFrameSwapped() { if(win.switchAt > 0) { console.log("tab switch: " +(Date.now() - win.switchAt) + " ms"); win.switchAt = 0 } } } Timer { id : switchTest; interval : 1500; repeat : true; property int left : 8 running : false onTriggered : { if(- - left < 0) { stop(); return } const n = Math.min(win.tabs.length, Number(controller.testEnv("TAB_SWITCH")) or win.tabs.length); win.switchAt = Date.now(); win.focusTab((win.currentTab + 1) % n) } } Timer { interval : 9000; running : controller.testEnv("TAB_SWITCH") != = ""; onTriggered : switchTest.start() } Timer { interval : 8000; running : controller.testEnv("TAB_MENU") != = "" onTriggered : tabMenuTest.go() } QtObject { id : tabMenuTest function go() { const find =(it) => { if(!it) return null; if(it.objectName == = "tabOverflow") return it; for(let i = 0; i < it.children.length; + + i) { const r = find(it.children[i]); if(r) return r } return null } const b = find(rootLayout) if(b) b.openMenu(); else console.log("tab menu test: no overflow button") } } Timer { id : notebookTestTimer; interval : 9000; onTriggered : if(activePane) activePane.viewMode = "notebook" } Timer { id : tabTestTimer; interval : 5000; onTriggered : { currentTab = parseInt(controller.testEnv("TAB")); if(activePane) focusPane(activePane) } } Timer { id : richTestTimer; interval : 6000; onTriggered : if(activePane) activePane.openRich() } Timer { property int left : parseInt(controller.testEnv("TOGGLE_ASSISTANT")) or 0 running : left > 0 interval : left == =(parseInt(controller.testEnv("TOGGLE_ASSISTANT")) or 0) ? 3000 : 1000 repeat : true onTriggered : { win.toggleAssistant(); left - - } } Timer { id : assistantTestTimer; interval : controller.testEnv("NOTEBOOK") != = "" ? 12000 : 3000; onTriggered : { win.toggleAssistant(); assistant.send(controller.testEnv("ASSISTANT")) } } Timer { id : composeTestTimer; interval : Number(controller.testEnv("COMPOSE_DELAY") or 4000); onTriggered : if(activePane) { activePane.compose.focusEditor(); if(controller.testEnv("COMPOSE_LANG") != = "") activePane.compose.pickLanguage(controller.testEnv("COMPOSE_LANG")); activePane.compose.insert(controller.testEnv("COMPOSE").replace(/ \ \ n / g, "\n")); if(controller.testEnv("COMPOSE_TAB") != = "") activePane.compose.openComp(); if(controller.testEnv("COMPOSE_RUN") != = "") activePane.compose.submit(); if(controller.testEnv("COMPOSE_HISTORY") != = "") activePane.compose.openHistory(); if(controller.testEnv("COMPOSE_GUIDE") != = "") activePane.compose.openGuideAtWord() } } Timer { id : contextTestTimer; interval : 2500; onTriggered : { const c = controller.testEnv("CONTEXT"); if(c == = "app") appMenu.openAt(menuButton, 0, menuButton.height + 4); else if(c == = "launch") showMenu(launchMenu, win.contentItem, 300, 40); else if(c == = "tab") { win.menuTab = tabs[0]; win.openMenuAt(tabMenu, win.contentItem, 120, 40) } else if(c == = "zoom") showMenu(zoomMenu, win.contentItem, 300, 200); else if(c == = "hideinput") toggleInputBox(); else if(c == = "termtwice" and activePane) { activePane.contextMenu(activeView, 200, 150); later(1200,() => { for(const b of bridges) b.close(); later(1500,() => { activeView.selectAll(); activePane.contextMenu(activeView, 200, 150) }) }) } else if(activePane) activePane.contextMenu(activeView, 200, 150) } } Timer { id : zoomTestTimer; interval : 2500; onTriggered : win.zoomTo(parseInt(controller.testEnv("ZOOM"))) } P.Menu { id : zoomMenu onAboutToShow : win.zoomMenuOpen = true onAboutToHide : win.zoomMenuOpen = false Instantiator { model :[75, 90, 100, 110, 125, 150, 175, 200] delegate : P.MenuItem { text : modelData + "%" checkable : true checked : win.zoomPercent == = modelData onTriggered : win.zoomTo(modelData) } onObjectAdded :(i, o) => zoomMenu.insertItem(i, o) onObjectRemoved :(i, o) => zoomMenu.removeItem(o) } P.MenuSeparator { } P.MenuItem { icon.name : "zoom-in"; text : "Bigger\tCtrl+="; onTriggered : zoomBy(1) } P.MenuItem { icon.name : "zoom-out"; text : "Smaller\tCtrl+-"; onTriggered : zoomBy(- 1) } } P.Menu { id : termMenu readonly property string contextPath : contextLink.startsWith("ssh://") ? contextLink.replace(/ ^ ssh : \ / \ /[^ /] * /, "") : contextLink.replace(/ ^ file : \ / \ P.MenuItem { icon.name : "document-preview"; text : "View “" + win.shortLabel(termMenu.contextPath) + "”" visible : contextLink.startsWith("file://") or contextLink.startsWith("ssh://") onTriggered : { const p = paneOf(contextView); let f = contextLink.startsWith("ssh://") ? contextLink : contextLink.replace(/ ^ file : \ / \ /[^ /] * /, ""); try { if(!f.startsWith("ssh://")) f = decodeURIComponent(f) } catch(e) { } if(p) p.viewFile(f) } } P.MenuItem { icon.name : "internet-services"; text : "Open “" + win.shortLabel(termMenu.contextPath) + "”" visible : contextLink != = ""; onTriggered : { if(contextLink.startsWith("ssh://")) { Async.call(controller, k => controller.fileAction(k, "open", contextLink, ""), e => { if(e != = "") notice(e,[]) }) } else Qt.openUrlExternally(contextLink) } } P.MenuItem { icon.name : "edit-copy"; text : "Copy Link Address"; visible : contextLink != = "" onTriggered : { clipHelper.text = termMenu.contextPath; clipHelper.selectAll(); clipHelper.copy() } } P.MenuSeparator { visible : contextLink != = "" } P.MenuItem { icon.name : "search"; text : "Search the Web for “" + contextSelShort + "”"; visible : contextSelection != = "" onTriggered : Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(contextSelection.trim())) } P.MenuItem { icon.name : "edit-find"; text : "Find “" + contextSelShort + "”"; visible : contextSelection != = "" onTriggered : { const p = paneOf(contextView); if(p) p.findBar.open(contextSelection.split("\n")[0]) } } P.MenuItem { icon.name : "go-jump"; text : "Send Selection"; visible : contextSelection != = "" onTriggered : contextView.pasteText(contextSelection) } P.MenuItem { icon.name : "insert-text"; text : "Save Selection as Snippet…"; visible : contextSelection != = "" onTriggered : { const sel = contextSelection, brief = contextSelShort askText("Save as Snippet", "Title", brief, function(t) { setSetting("snippets",(settings.snippets or[]).concat([{ title : t or brief, text : sel }])) }) } } P.MenuSeparator { visible : contextSelection != = "" } P.MenuItem { icon.name : "edit-copy"; text : "Copy\tCtrl+Shift+C"; enabled : contextSelection != = ""; onTriggered : contextView.copy() } P.MenuItem { icon.name : "edit-copy"; text : "Copy with Styles"; enabled : contextSelection != = ""; onTriggered : contextView.copyWithStyles() } P.MenuItem { icon.name : "edit-copy"; text : "Copy with Control Sequences"; enabled : contextSelection != = ""; onTriggered : contextView.copyWithControlSequences() } P.MenuItem { icon.name : "edit-paste"; text : "Paste\tCtrl+Shift+V"; onTriggered : pasteClipboard(contextView) } P.Menu { id : ctxPasteSpecial title : "Paste Special" icon.name : "edit-paste" P.MenuItem { text : "Paste Selection\tShift+Insert"; onTriggered : contextView.pasteSelection() } P.MenuItem { text : "Paste Slowly"; onTriggered : contextView.pasteSlowly() } P.MenuSeparator { visible : pasteHistory.length > 0 } Instantiator { model : 20 delegate : P.MenuItem { visible : index < win.pasteHistory.length text : visible ? win.shortLabel(win.pasteHistory[index]) : "" onTriggered : { const s = win.pasteHistory[index]; if(s != = undefined) pasteInto(contextView, s) } } onObjectAdded :(i, o) => ctxPasteSpecial.insertItem(3 + i, o) onObjectRemoved :(i, o) => ctxPasteSpecial.removeItem(o) } } P.MenuItem { icon.name : "edit-select-all"; text : "Select All\tCtrl+Shift+A"; onTriggered : contextView.selectAll() } P.MenuItem { icon.name : "edit-select"; text : "Select Output of Last Command\tCtrl+Shift+L"; onTriggered : contextView.selectLastOutput() } P.MenuSeparator { } P.MenuItem { icon.name : "view-split-left-right"; text : "Split Right\tCtrl+Shift+D"; onTriggered : splitPane(paneOf(contextView), Qt.Horizontal) } P.MenuItem { icon.name : "view-split-top-bottom"; text : "Split Down\tCtrl+Shift+E"; onTriggered : splitPane(paneOf(contextView), Qt.Vertical) } P.MenuItem { icon.name : "zoom-fit-best"; text : "Maximize Pane\tCtrl+Shift+Enter"; checkable : true; checked : maximizedPane != = null enabled : maximizedPane != = null or(contextView != = null and paneOf(contextView) != = null and paneOf(contextView).split); onTriggered : toggleMaximize() } P.MenuItem { icon.name : "tab-new"; text : "Move Pane to New Tab" enabled : contextView != = null and paneOf(contextView) != = null and paneOf(contextView).split onTriggered : movePaneToNewTab(paneOf(contextView), false) } P.MenuItem { icon.name : "window-new"; text : "Move Pane to New Window" enabled : contextView != = null and(tabs.length > 1 or(paneOf(contextView) != = null and paneOf(contextView).split)) onTriggered : movePaneToNewTab(paneOf(contextView), true) } P.MenuSeparator { } P.Menu { title : "Broadcast Input" icon.name : "network-wireless-hotspot" P.MenuItemGroup { id : ctxBroadcastGroup } P.MenuItem { text : "Send Input to Current Session Only"; checkable : true; group : ctxBroadcastGroup; checked : broadcastMode == = "off"; onTriggered : broadcastMode = "off" } P.MenuItem { text : "Broadcast to All Panes in Current Tab"; checkable : true; group : ctxBroadcastGroup; checked : broadcastMode == = "tab"; onTriggered : broadcastMode = "tab" } P.MenuItem { text : "Broadcast to All Panes in All Tabs"; checkable : true; group : ctxBroadcastGroup; checked : broadcastMode == = "all"; onTriggered : broadcastMode = "all" } } P.MenuItem { icon.name : "edit-find"; text : "Find…\tCtrl+Shift+F"; onTriggered : { const p = paneOf(contextView); if(p) p.findBar.open() } } P.MenuItem { icon.name : "link"; text : "Find URLs"; onTriggered : { const p = paneOf(contextView); if(p) p.findBar.findUrls() } } P.MenuItem { icon.name : "media-record"; text : contextView and contextView.logging ? "Stop Logging" : "Log to File…" onTriggered : contextView.logging ? contextView.stopLogging() : logDialog.open() } P.MenuItem { icon.name : contextView and contextView.recording ? "media-playback-stop" : "media-record"; text : contextView and contextView.recording ? "Stop Recording" : "Record Pane" onTriggered : win.toggleRecording(contextView) } P.MenuItem { icon.name : "camera-photo"; text : "Screenshot of Pane"; onTriggered : win.screenshot(paneOf(contextView)) } P.MenuItem { icon.name : "edit-clear-history"; text : "Clear Buffer\tCtrl+Shift+K"; onTriggered : contextView.clearScrollback() } P.MenuItem { icon.name : "edit-clear-history"; text : "Clear Scrollback Buffer"; onTriggered : contextView.showMessage("\u001b[3J") } P.MenuItem { icon.name : "edit-clear"; text : "Reset"; onTriggered : contextView.resetTerminal() } P.MenuItem { icon.name : "view-refresh"; text : "Restart Session"; enabled : contextView != = null onTriggered : { const v = contextView; confirmJobs([paneOf(v)], function() { v.restart() }) } } P.MenuSeparator { } P.Menu { icon.name : "zoom-original" title : "Text Size (" + win.zoomPercent + "%)" P.MenuItem { icon.name : "zoom-in"; text : "Bigger\tCtrl+="; onTriggered : zoomBy(1) } P.MenuItem { icon.name : "zoom-out"; text : "Smaller\tCtrl+-"; onTriggered : zoomBy(- 1) } P.MenuItem { icon.name : "zoom-original"; text : "100%\tCtrl+0"; enabled : win.fontSize > 0; onTriggered : win.fontSize = 0 } } P.MenuItem { icon.name : "document-edit"; text : "Edit Session…"; onTriggered : prefs.showProfile(paneOf(contextView).profileName) } P.MenuItem { icon.name : "configure"; text : "Preferences…\tCtrl+,"; onTriggered : prefs.showPage("") } P.MenuSeparator { } P.MenuItem { icon.name : "view-close"; text : "Close Pane\tCtrl+Alt+W"; onTriggered : requestClosePane(paneOf(contextView)) } P.MenuItem { icon.name : "tab-close"; text : "Close Tab\tCtrl+Shift+W"; onTriggered : { const t = tabOf(paneOf(contextView)); if(t) closeTab(t) } } } Preferences { id : prefs controller : controller settings : win.settings systemDark : win.systemDark activeProfileName : win.activeProfile.name transientParent : win onChangeSetting :(k, v) => win.setSetting(k, v) onChangeProfile :(n, k, v) => win.setProfile(n, k, v) onRestoreArrangement :(name) => win.restoreArrangement(win.arrangementMap[name], null) onSaveArrangement :(name) => controller.saveArrangement(name, JSON.stringify(win.serializeWindow(false))) } readonly property bool tabsAtBottom : settings.tab_position == = "bottom" readonly property bool showTabs : settings.always_show_tabs or tabs.length > 1 readonly property real barHeight : 34 Component { id : tabRowComp Item { id : box property bool flipped : false property real dropX : - 1 readonly property bool overflow : tabs.length * 90 > box.width - 80 Item { id : tabView anchors.left : parent.left anchors.top : parent.top anchors.bottom : parent.bottom width : box.overflow ? Math.max(90, box.width - 80 - 30) : tabRow.width clip : box.overflow property real scroll : 0 readonly property real maxScroll : Math.max(0, tabRow.width - width) function scrollTo(v) { scroll = Math.max(0, Math.min(maxScroll, v)) } function showCurrent() { const a = currentTab * tabRow.step, b = a + tabRow.tabWidth if(a < scroll) scrollTo(a) else if(b > scroll + width) scrollTo(b - width) } onMaxScrollChanged : scrollTo(scroll) onWidthChanged : Qt.callLater(showCurrent) Connections { target : win; function onCurrentTabChanged() { Qt.callLater(tabView.showCurrent) } } Behavior on scroll { NumberAnimation { duration : 140; easing.type : Easing.OutCubic } } WheelHandler { enabled : box.overflow acceptedDevices : PointerDevice.Mouse | PointerDevice.TouchPad onWheel :(ev) => tabView.scrollTo(tabView.scroll -(ev.angleDelta.y != = 0 ? ev.angleDelta.y : ev.angleDelta.x) * 0.8) } Item { id : tabRow x : - tabView.scroll anchors.top : parent.top anchors.bottom : parent.bottom width : tabs.length > 0 ?(tabs.length - 1) * step + tabWidth : 0 readonly property real overlap : 0 readonly property real available : box.overflow ? tabView.width : box.width - 80 readonly property real tabWidth : settings.stretch_tabs ? Math.max(90, available / Math.max(1, tabs.length)) : Math.max(90, Math.min(200, available / Math.max(1, tabs.length))) readonly property real step : tabWidth - overlap property int dragFrom : - 1 property int dragTo : - 1 property real dragX : 0 property bool settling : false Behavior on dragX { enabled : tabRow.settling; NumberAnimation { duration : 120; easing.type : Easing.OutCubic } } function finishDrag() { const from = dragFrom, to = dragTo if(from < 0) return const t = tabs[from] settling = true dragX = to * step win.later(130, function() { tabRow.dragFrom = - 1 tabRow.settling = false if(to != = from) win.moveTabToIndex(t, to) }) } Repeater { model : tabs delegate : TabButtonX { id : tb width : tabRow.tabWidth height : tabRow.height y : 0 readonly property bool isDragged : index == = tabRow.dragFrom readonly property int slot : { const f = tabRow.dragFrom, t = tabRow.dragTo if(f < 0 or isDragged) return index if(f < t and index > f and index <= t) return index - 1 if(f > t and index >= t and index < f) return index + 1 return index } x : isDragged ? tabRow.dragX : slot * tabRow.step Behavior on x { enabled : !tb.isDragged; NumberAnimation { duration : 140; easing.type : Easing.OutCubic } } z : isDragged ? 10 :(index == = currentTab ? 2 :(hovered ? 1 : 0)) lifted : isDragged text : modelData.tabTitle number : settings.show_tab_numbers and index < 9 ? index + 1 : 0 current : index == = currentTab nextIsCurrent : index + 1 == = currentTab view : modelData.lastPane ? modelData.lastPane.viewMode : "" activity : modelData.activity bell : modelData.bell tabColor : modelData.tabColor closeAlways : settings.tab_close_buttons flipped : box.flipped surface : Theme.bg tabItem : modelData payload : function() { return win.tabPayload(modelData) } onClicked : focusTab(index) onCloseClicked : closeTab(modelData) onMenuRequested :(x, y) => { win.menuTab = modelData; win.openMenuAt(tabMenu, tb, x, y) } onDragMoved :(dx, dy) => { if(tabRow.settling) return if(tabRow.dragFrom < 0) { tabRow.dragFrom = index tabRow.dragTo = index focusTab(index) } const maxX =(tabs.length - 1) * tabRow.step tabRow.dragX = Math.max(0, Math.min(maxX, index * tabRow.step + dx)) tabRow.dragTo = Math.max(0, Math.min(tabs.length - 1, Math.round(tabRow.dragX / tabRow.step))) if(Math.abs(dy) > 34 and tb.canTearOff) { tabRow.dragFrom = - 1 tb.startExternalDrag() } } onDragReleased : if(tb.isDragged) tabRow.finishDrag() onDragFinished :(action) => win.onTabDragFinished(modelData, action) } } } } Rectangle { id : overflowButton objectName : "tabOverflow" function openMenu() { overflowMenu.popup(overflowButton, 0, overflowButton.height + 2) } visible : box.overflow anchors.left : tabView.right anchors.leftMargin : 4 anchors.verticalCenter : parent.verticalCenter width : visible ? 24 : 0 height : 22 radius : 5 color : ovHover.hovered or overflowMenu.opened ? Theme.mix(Theme.chrome, Theme.fg, 0.12) : "transparent" Text { anchors.centerIn : parent anchors.verticalCenterOffset : 0.001 text : "\u2304" color : ovHover.hovered ? Theme.text : Theme.textDim font.pixelSize : 14 font.bold : true renderType : Text.NativeRendering } HoverHandler { id : ovHover; cursorShape : Qt.PointingHandCursor } TapHandler { onTapped : overflowMenu.popup(overflowButton, 0, overflowButton.height + 2) } ToolTip.visible : ovHover.hovered and !overflowMenu.opened ToolTip.delay : 500 ToolTip.text : "All " + tabs.length + " tabs" } SlimMenu { id : overflowMenu Repeater { model : tabs delegate : SlimMenuItem { required property var modelData required property int index text :(index + 1) + "   " +((modelData.lastPane and modelData.lastPane.viewMode == = "notebook") ? "\u25a4  " : ">_  ") + modelData.tabTitle checkable : true checked : index == = currentTab onTriggered : focusTab(index) } } } SplitButton { id : plus anchors.left : box.overflow ? overflowButton.right : tabView.right anchors.leftMargin : 8 anchors.verticalCenter : parent.verticalCenter terminalTip : "New Terminal Tab (Ctrl+Shift+T)" notebookTip : "New Notebook Tab (Ctrl+Shift+J)" menuTip : "Terminal or notebook, profiles, shells and SSH" menuOpen : win.launchOpen onTerminalClicked : newKindTab("terminal") onNotebookClicked : newKindTab("notebook") onMenuClicked : win.showMenu(launchMenu, plus.menuAnchor, 0, plus.menuAnchor.height + 4) } Rectangle { visible : box.dropX >= 0 x : box.dropX - 1 y : 6 width : 2 height : parent.height - 12 radius : 1 color : Theme.accent } DropArea { anchors.fill : parent keys :["application/x-tessera-tab"] function slot(x) { return Math.max(0, Math.min(tabs.length, Math.round((x - tabView.x - tabRow.x) / tabRow.step))) } onEntered :(drag) => drag.accept(drag.source ? Qt.CopyAction : Qt.MoveAction) onPositionChanged :(drag) => { box.dropX = tabView.x + tabRow.x + slot(drag.x) * tabRow.step + 3 } onExited : box.dropX = - 1 onDropped :(drop) => { box.dropX = - 1 const at = slot(drop.x) if(drop.source and drop.source.tabItem) { const t = drop.source.tabItem drop.accept(Qt.CopyAction) win.later(30, function() { win.moveTabTo(t, at) }) return } const json = drop.getDataAsString("application/x-tessera-tab") if(!json) return drop.accept(Qt.MoveAction) win.receiveTab(json, at) } } } } GridLayout { id : rootLayout anchors.fill : parent anchors.topMargin : 0.001 anchors.leftMargin : 0.001 columns : 1 rowSpacing : 0 Rectangle { id : topBar Layout.row : 0 Layout.fillWidth : true Layout.preferredHeight : win.visibility == = Window.FullScreen and !showTabs ? 0 : barHeight color : Theme.chrome clip : true Rectangle { visible : showTabs and !tabsAtBottom anchors.left : parent.left anchors.right : parent.right anchors.bottom : parent.bottom height : 1 color : Theme.divider opacity : 0.8 } ChromeTitleArea { anchors.fill : parent; window : win; menuDark : Theme.dark; menuAccent : Theme.accent } MacMenuButton { id : menuButton anchors.left : parent.left anchors.leftMargin : 6 anchors.verticalCenter : parent.verticalCenter dark : Theme.dark fg : Theme.fg menu : appMenu } Loader { active : showTabs and !tabsAtBottom anchors.left : menuButton.right anchors.leftMargin : 2 anchors.right : zoomChip.visible ? zoomChip.left : aiButton.left anchors.rightMargin : 6 anchors.top : parent.top anchors.bottom : parent.bottom sourceComponent : tabRowComp } BarButton { id : aiButton anchors.right : controls.left anchors.rightMargin : 8 anchors.verticalCenter : parent.verticalCenter icon : "spark" tip : "Assistant (Ctrl+Shift+I)" open : win.assistantOpen onClicked : win.toggleAssistant() } Rectangle { id : zoomChip visible : win.fontSize > 0 anchors.right : aiButton.left anchors.rightMargin : 6 anchors.verticalCenter : parent.verticalCenter width : zoomText.implicitWidth + 14 height : 20 radius : 5 color : zoomHover.hovered ? Theme.mix(Theme.chrome, Theme.fg, 0.12) : Theme.mix(Theme.chrome, Theme.fg, 0.05) border.width : 1 border.color : Theme.mix(Theme.chrome, Theme.fg, 0.14) Text { id : zoomText anchors.centerIn : parent anchors.verticalCenterOffset : 0.001 text : win.zoomPercent + "%" color : zoomHover.hovered ? Theme.text : Theme.textDim font.pixelSize : 11 font.weight : Font.DemiBold font.features : { "tnum" : 1 } } HoverHandler { id : zoomHover } TapHandler { onTapped : win.fontSize = 0 } TapHandler { acceptedButtons : Qt.RightButton; onTapped : showMenu(zoomMenu, zoomChip, 0, zoomChip.height + 4) } ToolTip.visible : zoomHover.hovered and !win.zoomMenuOpen ToolTip.text : "Text size " + win.zoomPercent + "% — click for 100% (Ctrl+0)" ToolTip.delay : 500 } Text { visible : !(showTabs and !tabsAtBottom) anchors.centerIn : parent anchors.verticalCenterOffset : 0.001 anchors.horizontalCenterOffset : 0.001 width : Math.min(implicitWidth, parent.width - 2 *(controls.width + 60)) horizontalAlignment : Text.AlignHCenter renderType : Text.NativeRendering text : win.title color : win.active ? Theme.text : Theme.textDim font.pixelSize : 13 font.weight : Font.DemiBold elide : Text.ElideMiddle } WindowControls { id : controls anchors.right : parent.right anchors.top : parent.top anchors.bottom : parent.bottom window : win } } RowLayout { Layout.row : 1 Layout.fillWidth : true Layout.fillHeight : true spacing : 0 Item { id : stack Layout.fillWidth : true Layout.fillHeight : true } Item { visible : win.assistantOpen Layout.fillHeight : true Layout.preferredWidth : 4 MouseArea { anchors.fill : parent cursorShape : Qt.SplitHCursor property real startX : 0 property real startW : 0 onPressed :(m) => { startX = mapToItem(null, m.x, 0).x; startW = win.assistantWidth } onPositionChanged :(m) => { if(pressed) win.assistantWidth = Math.max(280, Math.min(win.width * 0.7, startW -(mapToItem(null, m.x, 0).x - startX))) } } } AssistantPanel { id : assistant visible : win.assistantOpen Layout.fillHeight : true Layout.preferredWidth : win.assistantWidth controller : controller pane : win.activePane onCloseRequested : win.toggleAssistant() onConfirmRequested :(title, text, yes) => win.confirm(title, text, yes) } } Rectangle { Layout.row : 2 Layout.fillWidth : true Layout.preferredHeight : showTabs and tabsAtBottom ? 34 : 0 visible : showTabs and tabsAtBottom color : Theme.chrome Loader { active : parent.visible anchors.fill : parent anchors.leftMargin : 8 anchors.rightMargin : 8 sourceComponent : tabRowComp onLoaded : item.flipped = true } } } ChromeResizeEdges { id : edges; anchors.fill : parent; z : 10000; window : win } Rectangle { anchors.fill : parent visible : settings.dim_background_windows and !win.active color : Theme.dark ? "black" : "white" opacity : settings.dim_amount } Component.onCompleted : { Async.call(controller, k => controller.historyAll(k, 5000), r => { try { win.commandHistory = JSON.parse(r) } catch(e) { } }) Async.call(controller, k => controller.historyLangs(k, 5000), r => { try { win.historyLangs = JSON.parse(r) } catch(e) { } }) const torn = controller.initialTab() if(torn != = "") { let restored = false try { const tl = JSON.parse(torn) newTab({ layout : tl, alive : sessionIds(tl.root, { }), profile : tl.profile }) restored = tabs.length > 0 } catch(e) { } startupRest(restored) } else if(controller.restoreAllowed() and settings.restore_sessions) { Async.call(controller, k => controller.restorableSessions(k, ""), r => { let alive = { }, ids =[] try { ids = JSON.parse(r) } catch(e) { } for(const id of ids) alive[id] = true let layout = null try { layout = JSON.parse(controller.lastLayout()) } catch(e) { } if(layout and layout.tabs) { restoreArrangement(layout, alive, true) if(layout.width > 200) { const availW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : Screen.width const availH = Screen.desktopAvailableHeight > 0 and Screen.desktopAvailableHeight < Screen.height ? Screen.desktopAvailableHeight : Screen.height - 56 win.width = Math.min(layout.width, availW) win.height = Math.min(layout.height, availH) } if(Qt.platform.pluginName == = "xcb" and layout.x != = undefined) { win.x = layout.x; win.y = layout.y } if(layout.maximized) Qt.callLater(win.showMaximized) if(tabs.length > 0) focusTab(Math.min(layout.current or 0, tabs.length - 1)) } for(const id of ids) if(alive[id]) newTab({ attachId : id }) startupRest(tabs.length > 0) }) } else startupRest(false) } function startupRest(restored) { const startEx = controller.execRequest() if(!restored) { if(startEx == = "") newTab({ }) if(!savedSize) sizeTimer.start() else if(startMaximized and win.visibility != = Window.Maximized) win.showMaximized() } startupDone = true layoutSaver.restart() const cmd = controller.startupCommand() if(cmd != = "") runTimer.start() if(startEx != = "") { let r = null; try { r = JSON.parse(startEx) } catch(e) { } runExec(r) } controller.startGuiLink() if(controller.thenCommand() != = "") thenTimer.start() if(controller.prefsPage() != = "") prefs.showPage(controller.prefsPage()) if(controller.findQuery() != = "") findTimer.start() if(controller.testEnv("ZOOM") != = "") zoomTestTimer.start() if(controller.testEnv("CONTEXT") != = "") contextTestTimer.start() if(controller.testEnv("COMPOSE") != = "") composeTestTimer.start() if(controller.testEnv("ASSISTANT") != = "") assistantTestTimer.start() if(controller.testEnv("MODELS") != = "" and controller.testEnv("ASSISTANT") == = "") Qt.callLater(win.toggleAssistant) if(controller.testEnv("CHAT_HISTORY") != = "" or controller.testEnv("CHAT_SEARCH") != = "") win.toggleAssistant() if(controller.testEnv("RICH") != = "") richTestTimer.start() if(controller.testEnv("NOTEBOOK") != = "") notebookTestTimer.start() if(controller.testEnv("TAB") != = "") tabTestTimer.start() if(controller.testEnv("DRAG") != = "") dragTestTimer.start() if(controller.testEnv("FLICKER") != = "") flickerTestTimer.start() if(controller.openDoc() != = "") Qt.callLater(openNotebook, controller.openDoc()) if(controller.testEnv("KEYS") != = "") keysTestTimer.start() if(controller.testEnv("HOST") != = "") newTab({ host : controller.testEnv("HOST"), title : controller.testEnv("HOST") }) if(controller.daemonState() == = "outdated") daemonTimer.start() else if(controller.daemonState() == = "waiting") waitingTimer.start() controller.aiAutodetect() if(controller.screenshotPath() != = "") shotTimer.start() } Timer { id : sizeTimer interval : 50 onTriggered : { const v = activeView if(!v or v.cellWidth <= 0) return const p = activeProfile win.width = Math.round(p.columns * v.cellWidth + 2 * v.padding) win.height = Math.round(p.rows * v.cellHeight + 2 * v.padding + barHeight) } } Timer { id : runTimer interval : 600 onTriggered : if(activeView) activeView.sendText(controller.startupCommand() + "\n") } Timer { id : findTimer interval : 2200 onTriggered : if(activePane) activePane.findBar.open(controller.findQuery()) } Timer { id : thenTimer interval : 3000 onTriggered : if(activeView) activeView.sendText(controller.thenCommand() + "\n") } Timer { id : shotTimer interval : controller.screenshotDelay() onTriggered : { win.saveLayoutNow() win.saveSnapshots() const target = controller.prefsPage() != = "" ? prefs.contentItem : controller.testEnv("SHOT_ALL") != = "" ? win.Overlay.overlay.parent : rootLayout const ok = target.grabToImage(function(r) { r.saveToFile(controller.screenshotPath()) Qt.quit() }) if(!ok) Qt.quit() } } }

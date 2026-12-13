@@ -1,0 +1,170 @@
+## Auto-ported from ExCommands.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:ExCommands.qml:25 (QtObject)
+ui.QtObject
+  id = ex
+  mut edit: Any = null
+  mut indentUnit: String = "    "
+  mut ignoreCase: bool = true
+  mut smartCase: bool = true
+  mut tabstop: i64 = 8
+  mut killRing: String = ""
+  mut registers: Any = ({ }
+  mut marks: Any = ({ }
+  mut history: Any = []
+  mut lastSearch: String = ""
+  mut lastSub: Any = null
+  mut fileName: String = ""
+  mut folder: String = ""
+  mut readFile: Any = null
+  mut keyHandler: Any = null
+  mut viKeys: Any = null
+  # signal write(string path , bool force)
+  # signal quit(bool force)
+  # signal editFile(string path , bool force)
+  # signal setOption(string name , var value)
+  mut ln: Any = []
+  mut endsWithNewline: bool = false
+  # qml:ExCommands.qml:58
+  def load -> Any
+    { let t = edit.text endsWithNewline = t.endsWith("\n") if(endsWithNewline) t = t.substring(0, t.length - 1) ln = t.split("\n").map(s =>({ s : s })) }
+  # qml:ExCommands.qml:64
+  def store cursorLine:Any col:Any -> Any
+    { const t = ln.map(o => o.s).join("\n") +(endsWithNewline ? "\n" : "") if(t != = edit.text) { const o = edit.text let a = 0 while(a < o.length and a < t.length and o[a] == = t[a]) a + + let b = 0 while(b < o.length - a and b < t.length - a and o[o.length - 1 - b] == = t[t.length - 1 - b]) b + + const gone = o.length - a - b, put = t.substring(a, t.length - b) storing = true if(gone > 0) edit.remove(a, a + gone) if(put != = "") edit.insert(a, put) storing = false undoSteps = undoSteps.concat([gone > 0 and put != = "" ? 2 : 1]) redoSteps =[] } if(cursorLine != = undefined) { const n = Math.max(0, Math.min(ln.length - 1, cursorLine)) let p = 0 for(let i = 0; i < n; + + i) p += ln[i].s.length + 1 const line = ln[n] ? ln[n].s : "" if(col == = undefined) { col = 0; while(col < line.length and(line[col] == = " " or line[col] == = "\t")) col + + } edit.cursorPosition = Math.min(edit.length, p + Math.min(col, line.length)) } }
+  mut storing: bool = false
+  mut undoSteps: Any = []
+  mut redoSteps: Any = []
+  mut watch: Any = Connections { target : ex.edit function onTextChanged() { if(!ex.storing and !ex.undoing) { ex.undoSteps =[]; ex.redoSteps =[] } } }
+  mut undoing: bool = false
+  # qml:ExCommands.qml:102
+  def undo -> Any
+    { undoing = true if(undoSteps.length) { const n = undoSteps[undoSteps.length - 1] undoSteps = undoSteps.slice(0, - 1) for(let i = 0; i < n; + + i) edit.undo() redoSteps = redoSteps.concat([n]) } else { edit.undo(); redoSteps =[] } undoing = false }
+  # qml:ExCommands.qml:112
+  def redo -> Any
+    { undoing = true if(redoSteps.length) { const n = redoSteps[redoSteps.length - 1] redoSteps = redoSteps.slice(0, - 1) for(let i = 0; i < n; + + i) edit.redo() undoSteps = undoSteps.concat([n]) } else edit.redo() undoing = false }
+  # qml:ExCommands.qml:122
+  def cursorLine -> Any
+    { return edit.text.substring(0, edit.cursorPosition).split("\n").length - 1 }
+  # qml:ExCommands.qml:123
+  def lineOfPos p:Any -> Any
+    { return edit.text.substring(0, p).split("\n").length - 1 }
+  # qml:ExCommands.qml:127
+  def regex pat:Any flags:Any -> Any
+    { let ic = ignoreCase if(pat.indexOf("\\c") >= 0) { ic = true; pat = pat.replace(/ \ \ c / g, "") } else if(pat.indexOf("\\C") >= 0) { ic = false; pat = pat.replace(/ \ \ C / g, "") } else if(ic and smartCase and /[A - Z] /.test(pat.replace(/ \ \./ g, ""))) ic = false if(flags and flags.indexOf("i") >= 0) ic = true if(flags and flags.indexOf("I") >= 0) ic = false let js = "" if(pat.startsWith("\\v")) js = pat.substring(2).replace(/ < / g, "\\b").replace(/ > / g, "\\b").replace(/= / g, "?") else { for(let i = 0; i < pat.length; + + i) { const c = pat[i] if(c == = "\\" and i + 1 < pat.length) { const d = pat[+ + i] if("(){}|+?".indexOf(d) >= 0) js += d else if(d == = "=") js += "?" else if(d == = "<" or d == = ">") js += "\\b" else if(d == = "n") js += "\\n" else if(d == = "t") js += "\\t" else js += "\\" + d } else if("(){}|+?".indexOf(c) >= 0) js += "\\" + c else if(c == = "~") js += "\\~" else js += c } } return new RegExp(js, ic ? "i" : "") }
+  # qml:ExCommands.qml:156
+  def groups args:Any -> Any
+    { const named = typeof args[args.length - 1] == = "object" and args[args.length - 1] != = null return args.slice(0, args.length -(named ? 3 : 2)) }
+  # qml:ExCommands.qml:161
+  def replacement rep:Any m:Any -> Any
+    { let out = "", mode = "", once = "" const put =(s) => { for(const ch of s) { let c = ch if(once == = "u") { c = c.toUpperCase(); once = "" } else if(once == = "l") { c = c.toLowerCase(); once = "" } else if(mode == = "U") c = c.toUpperCase() else if(mode == = "L") c = c.toLowerCase() out += c } } for(let i = 0; i < rep.length; + + i) { const c = rep[i] if(c == = "&") put(m[0]) else if(c == = "\\" and i + 1 < rep.length) { const d = rep[+ + i] if(d >= "0" and d <= "9") put(String(m[Number(d)] == = undefined ? "" : m[Number(d)])) else if(d == = "n" or d == = "r") out += "\n" else if(d == = "t") out += "\t" else if(d == = "u" or d == = "l") once = d else if(d == = "U" or d == = "L") mode = d else if(d == = "E" or d == = "e") mode = "" else put(d) } else put(c) } return out }
+  # qml:ExCommands.qml:190
+  def delimited s:Any i:Any d:Any -> Any
+    { let out = "" for(; i < s.length; + + i) { if(s[i] == = "\\" and s[i + 1] == = d) { out += d == = "/" or d == = "?" ? "\\" + d : d; i + +; continue } if(s[i] == = "\\" and i + 1 < s.length) { out += s[i] + s[i + 1]; i + +; continue } if(s[i] == = d) return[out, i + 1] out += s[i] } return[out, i] }
+  # qml:ExCommands.qml:203
+  def address s:Any i:Any cur:Any -> Any
+    { let line = null const c = s[i] if(c == = ".") { line = cur; i + + } else if(c == = "$") { line = ln.length - 1; i + + } else if(c >= "0" and c <= "9") { let n = ""; while(s[i] >= "0" and s[i] <= "9") n += s[i + +]; line = Number(n) - 1 } else if(c == = "'" and i + 1 < s.length) { const k = s[i + 1]; i += 2 line = markLine(k) if(line < 0) throw "E20: Mark not set" } else if(c == = "/" or c == = "?") { const[p, j] = delimited(s, i + 1, c) i = j const re = regex(p != = "" ? p : lastSearch) if(p != = "") lastSearch = p line = - 1 for(let k = 1; k <= ln.length; + + k) { const n = c == = "/" ?(cur + k) % ln.length :(cur - k + ln.length * 2) % ln.length if(re.test(ln[n].s)) { line = n; break } } if(line < 0) throw "E486: Pattern not found: " + p } while(i < s.length and(s[i] == = "+" or s[i] == = "-")) { const sign = s[i] == = "+" ? 1 : - 1; i + + let n = ""; while(s[i] >= "0" and s[i] <= "9") n += s[i + +] line =(line == = null ? cur : line) + sign *(n == = "" ? 1 : Number(n)) } return[line, i] }
+  # qml:ExCommands.qml:233
+  def markLine k:Any -> Any
+    { if(k == = "<" or k == = ">") { if(edit.selectionStart == = edit.selectionEnd) return - 1 return lineOfPos(k == = "<" ? edit.selectionStart : Math.max(edit.selectionStart, edit.selectionEnd - 1)) } const m = marks[k] if(m == = undefined or m >= ln.length) return - 1 return m }
+  # qml:ExCommands.qml:243
+  def range s:Any cur:Any -> Any
+    { s = s.replace(/ ^[\ s :] + /, "") if(s.startsWith("%")) return { a : 0, b : ln.length - 1, given : true, rest : s.substring(1) } if(s.startsWith("*")) { const a = markLine("<"), b = markLine(">"); if(a < 0) throw "E20: Mark not set"; return { a : a, b : b, given : true, rest : s.substring(1) } } let[a, i] = address(s, 0, cur) let b = a while(s[i] == = "," or s[i] == = ";") { const semi = s[i] == = ";" if(semi and a != = null) cur = a const r = address(s, i + 1, cur) if(a == = null) a = cur b = r[0] == = null ? cur : r[0] i = r[1] } const given = a != = null if(a == = null) a = b = cur if(b < a) { const x = a; a = b; b = x } return { a : a, b : b, given : given, rest : s.substring(i) } }
+  # qml:ExCommands.qml:262
+  def checkRange r:Any -> Any
+    { if(r.a < 0 or r.b >= ln.length) throw "E16: Invalid range" }
+  mut searchBack: bool = false
+  # qml:ExCommands.qml:268
+  def search pat:Any back:Any -> Any
+    { if(pat == = "") pat = lastSearch if(pat == = "") return "E35: No previous regular expression" lastSearch = pat searchBack = back return searchNext(false) }
+  # qml:ExCommands.qml:275
+  def searchNext reverse:Any -> Any
+    { if(lastSearch == = "") return "E35: No previous regular expression" let re try { re = regex(lastSearch) } catch(x) { return "E383: Invalid search string" } const g = new RegExp(re.source, re.flags + "g") const t = edit.text, p = edit.cursorPosition const all =[] let m while((m = g.exec(t)) != = null and all.length < 200000) { all.push(m.index); if(m[0] == = "") g.lastIndex + + } if(all.length == = 0) return "E486: Pattern not found: " + lastSearch const back = searchBack != = reverse let i = back ? all.length - 1 - all.slice().reverse().findIndex(x => x < p) : all.findIndex(x => x > p) let wrapped = false if(i < 0 or i >= all.length) { i = back ? all.length - 1 : 0; wrapped = true } edit.cursorPosition = all[i] return wrapped ?(back ? "search hit TOP, continuing at BOTTOM" : "search hit BOTTOM, continuing at TOP") : "" }
+  mut error: bool = false
+  # qml:ExCommands.qml:295
+  def lines n:Any -> Any
+    { return n +(n == = 1 ? " line" : " lines") }
+  # qml:ExCommands.qml:296
+  def show a:Any b:Any nums:Any list:Any -> Any
+    { let out =[] for(let i = a; i <= b and out.length < 200; + + i) { let s = list ? ln[i].s.replace(/ \ t / g, "^I") + "$" : ln[i].s out.push(nums ? String(i + 1).padStart(3) + " " + s : s) } return out.join("\n") }
+  # qml:ExCommands.qml:306
+  def run line:Any -> Any
+    { error = false if(!edit) return "" line = line.replace(/ ^ \ s * : * /, "") if(line.trim() == = "") return "" if(history[history.length - 1] != = line) history = history.concat([line]).slice(- 100) load() try { const r = command(line, cursorLine(), false) return r == = undefined ? "" : r } catch(e) { error = true if(e instanceof Error) console.warn("ex: " + e + "\n" + e.stack) return String(e) } }
+  # qml:ExCommands.qml:323
+  def command line:Any cur:Any inG:Any -> Any
+    { const r = range(line, cur) let rest = r.rest.replace(/ ^ \ s + /, "") if(rest == = "") { if(!r.given) return "" const n = Math.max(0, Math.min(ln.length - 1, r.b)) if(!inG) store(n) return "" } let m = rest.match(/ ^([a - zA - Z] + |[& < >= # !~] +) /) let name = m ? m[1] : "" let after = rest.substring(name.length) if(/ ^(s | su | sub | subs | subst | substi | substit | substitu | substitut | substitute) $ /.test(name) or name.match(/ ^ s[gciIn &] * $ /) and after.match(/ ^[^ \ w \ s] /)) { if(name.match(/ ^ s[gciIn &] + $ /)) { after = "//~/" + name.substring(1) + after; name = "s" } return substitute(r, after.replace(/ ^ \ s + /, ""), inG) } if(name == = "&" or name == = "&&") return substitute(r, "&" +(name == = "&&" ? "&" : "") + after.trim(), inG) if(name == = "~") return substitute(r, "//~/" + after.trim(), inG) if(/ ^(g | gl | glo | glob | globa | global | v | vg | vgl | vglo | vglob | vgloba | vglobal) $ /.test(name)) { let invert = name.startsWith("v") if(after.startsWith("!")) { invert = true; after = after.substring(1) } return global(r, after.replace(/ ^ \ s + /, ""), invert, inG) } const bang = after.startsWith("!") if(bang) after = after.substring(1) const arg = after.trim() const is =(abbrev, full) => name.length >= abbrev.length and full.startsWith(name) and name.startsWith(abbrev) const cl = r.b const need =() => checkRange(r) if(name == = ">" or name.startsWith(">") and / ^ > + $ /.test(name) or name == = "<" or / ^ < + $ /.test(name)) { need() const dir = name[0] == = ">" ? 1 : - 1, times = name.length let[a, b] =[r.a, r.b] if(/ ^ \ d + $ /.test(arg)) { a = r.b; b = Math.min(ln.length - 1, r.b + Number(arg) - 1) } for(let i = a; i <= b; + + i) for(let k = 0; k < times; + + k) ln[i].s = dir > 0 ?(ln[i].s == = "" ? "" : indentUnit + ln[i].s) : ln[i].s.replace(new RegExp("^( {1," + indentUnit.length + "}|\\t)"), "") if(!inG) store(b) return "" } if(name == = "=") return String((r.given ? r.b : ln.length - 1) + 1) if(name == = "#" or is("nu", "number")) { need(); return show(r.a, r.b, true, false) } if(is("p", "print") or is("P", "Print")) { need(); return show(r.a, r.b, false, false) } if(is("l", "list")) { need(); return show(r.a, r.b, false, true) } if(is("d", "delete")) { need() let[a, b] =[r.a, r.b], reg = "" const am = arg.match(/ ^([a - zA - Z "])?\s*(\d+)?$/)
+            if (am) { reg = am[1] || " "; if (am[2]) { a = r.b; b = Math.min(ln.length - 1, r.b + Number(am[2]) - 1) } }
+            const cut = ln.slice(a, b + 1).map(o => o.s).join(" \ n ") + " \ n "
+            putRegister(reg, cut)
+            ln.splice(a, b - a + 1)
+            if (ln.length === 0) ln = [{ s: " " }]
+            if (!inG) store(Math.min(a, ln.length - 1))
+            return b - a + 1 > 2 && !inG ? lines(b - a + 1) + " fewer " : " "
+        }
+        if (is(" y ", " yank ")) {
+            need()
+            let [a, b] = [r.a, r.b], reg = " "
+            const am = arg.match(/^([a-zA-Z"]) ? \ s *(\ d +) ? $ /) if(am) { reg = am[1] or ""; if(am[2]) { a = r.b; b = Math.min(ln.length - 1, r.b + Number(am[2]) - 1) } } putRegister(reg, ln.slice(a, b + 1).map(o => o.s).join("\n") + "\n") return b - a + 1 > 2 ? lines(b - a + 1) + " yanked" : "" } if(is("pu", "put")) { const reg = arg.match(/ ^[a - zA - Z "]$/) ? arg : " "
+            let text = reg && reg !== " \ "" ?(registers[reg.toLowerCase()] or "") : killRing const add = text.replace(/ \ n $ /, "").split("\n").map(s =>({ s : s })) const at = bang ? r.b : r.b + 1 ln.splice(at, 0, ... add) if(!inG) store(at + add.length - 1) return "" } if(is("m", "move") or is("t", "t") or is("co", "copy")) { need() const copy = name != = "m" and !"move".startsWith(name) or name == = "t" const dest = arg == = "0" ? - 1 : range(arg, cur).b if(dest >= ln.length) throw "E16: Invalid range" const block = ln.slice(r.a, r.b + 1) if(copy) { const add = block.map(o =>({ s : o.s })) ln.splice(dest + 1, 0, ... add) if(!inG) store(dest + add.length) } else { if(dest >= r.a and dest < r.b) throw "E134: Cannot move a range of lines into itself" ln.splice(r.a, block.length) const at = dest >= r.b ? dest - block.length + 1 : dest + 1 ln.splice(at, 0, ... block) if(!inG) store(at + block.length - 1) } return "" } if(is("j", "join")) { need() let[a, b] =[r.a, r.given and r.a != = r.b ? r.b : r.b + 1] if(/ ^ \ d + $ /.test(arg)) b = r.b + Number(arg) - 1 b = Math.min(ln.length - 1, b) if(b <= a) return "" let s = ln[a].s for(let i = a + 1; i <= b; + + i) { const next = bang ? ln[i].s : ln[i].s.replace(/ ^ \ s + /, "") if(bang or s == = "" or next == = "" or / \ s $ /.test(s)) s += next else s +=(next.startsWith(")") ? "" : /[.!?] $ /.test(s) ? " " : " ") + next } ln[a].s = s ln.splice(a + 1, b - a) if(!inG) store(a, s.length) return "" } if(is("norm", "normal")) { need() if(!keyHandler) throw "Not here: :normal" if(arg == = "") throw "E471: Argument required" normal(r.a, r.b, after.replace(/ ^ /, "")) return "" } if(is("sor", "sort")) { const[a, b] = r.given ?[r.a, r.b] :[0, ln.length - 1] let opts = arg, pat = null const pm = opts.match(/ \ /((? : \ \.|[^ \ /]) *) \ if(pm) { pat = regex(pm[1] != = "" ? pm[1] : lastSearch); opts = opts.replace(pm[0], "") } const ic = opts.indexOf("i") >= 0, num = /[nfxob] /.test(opts), uniq = opts.indexOf("u") >= 0, useMatch = opts.indexOf("r") >= 0 const key =(s) => { if(pat) { const mm = s.match(pat); if(mm) s = useMatch ? mm[0] : s.substring(mm.index + mm[0].length); else s = useMatch ? "" : s } return ic ? s.toLowerCase() : s } const numOf =(s) => { const mm = opts.indexOf("x") >= 0 ? s.match(/ - ?(0[xX]) ?[0 - 9 a - fA - F] + /) : s.match(/ - ? \ d +(\.\ d +) ? /) return mm ?(opts.indexOf("x") >= 0 ? parseInt(mm[0], 16) : Number(mm[0])) : - Infinity } let part = ln.slice(a, b + 1) part.sort((x, y) => { const kx = key(x.s), ky = key(y.s) if(num) return numOf(kx) - numOf(ky) return kx < ky ? - 1 : kx > ky ? 1 : 0 }) if(bang) part.reverse() if(uniq) part = part.filter((o, i) => i == = 0 or key(o.s) != = key(part[i - 1].s)) ln.splice(a, b - a + 1, ... part) if(!inG) store(a) return "" } if(is("ret", "retab")) { const[a, b] = r.given ?[r.a, r.b] :[0, ln.length - 1] const ts = / ^ \ d + $ /.test(arg) ? Number(arg) : tabstop for(let i = a; i <= b; + + i) { let out = "", col = 0 for(const c of ln[i].s) { if(c == = "\t") { const n = ts -(col % ts); out += " ".repeat(n); col += n } else { out += c; col + + } } ln[i].s = out } if(arg != = "" and / ^ \ d + $ /.test(arg)) tabstop = ts if(!inG) store(cl) return "" } if(is("le", "left") or is("ri", "right") or is("ce", "center")) { need() const which = name.startsWith("l") ? "l" : name.startsWith("r") ? "r" : "c" const w = / ^ \ d + $ /.test(arg) ? Number(arg) : which == = "l" ? 0 : 80 for(let i = r.a; i <= r.b; + + i) { const s = ln[i].s.trim() ln[i].s = which == = "l" ? " ".repeat(w) + s : which == = "r" ? " ".repeat(Math.max(0, w - s.length)) + s : " ".repeat(Math.max(0, Math.floor((w - s.length) / 2))) + s } if(!inG) store(r.b) return "" } if(is("ma", "mark") or name == = "k" or name.match(/ ^ k[a - z] $ /)) { const k = name.length == = 2 and name[0] == = "k" ? name[1] : arg if(!/ ^[a - zA - Z ' `] $ /.test(k)) throw "E191: Argument must be a letter" const mm = Object.assign({ }, marks); mm[k] = r.b; marks = mm return "" } if(is("delm", "delmarks")) { if(bang) { marks =({ }); return "" } const mm = Object.assign({ }, marks) for(const part of arg.split(/ \ s + /)) { const rg = part.match(/ ^([a - z]) -([a - z]) $ /) if(rg) for(let c = rg[1].charCodeAt(0); c <= rg[2].charCodeAt(0); + + c) delete mm[String.fromCharCode(c)] else for(const c of part) delete mm[c] } marks = mm return "" } if(name == = "marks") { const out =["mark line  col text"] for(const k of Object.keys(marks).sort()) { const n = markLine(k) if(n >= 0) out.push(" " + k + "  " + String(n + 1).padStart(5) + "    0 " + ln[n].s.trim()) } return out.join("\n") } if(is("reg", "registers") or is("di", "display")) { const out =["Type Name Content"] const fmt =(s) => s.replace(/ \ n / g, "^J").substring(0, 70) if(killRing != = "") out.push("  l  \"\"   " + fmt(killRing)) for(const k of Object.keys(registers).sort()) if(arg == = "" or arg.indexOf(k) >= 0) out.push("  l  \"" + k + "   " + fmt(registers[k])) return out.join("\n") } if(is("f", "file")) { const n = cursorLine() return "\"" +(fileName or "[No Name]") + "\"" +(edit.text != = "" ? " " + lines(ln.length) : "") + " --" + Math.round((n + 1) * 100 / Math.max(1, ln.length)) + "%--" } if(is("pw", "pwd")) return folder if(is("ec", "echo")) return arg.replace(/ ^(["'])(.*)\1$/, " $ 2 ")
+        if (is(" u ", " undo ")) { undo(); return " " }
+        if (is(" red ", " redo ")) { redo(); return " " }
+        if (is(" noh ", " nohlsearch ")) { setOption(" hlsearch - off ", true); return " " }
+        if (is(" se ", " set ")) return setOptions(arg)
+        if (is(" sav ", " saveas ")) { if (arg === " ") throw " E471 : Argument required "; write(path(arg), bang); return " " }
+        if (is(" w ", " write ") || is(" up ", " update ")) {
+            if (arg.startsWith(" !")) throw " Not here : : w !{ cmd } "
+            write(arg === " " ? " " : path(arg), bang)
+            return " "
+        }
+        if (name === " wq " || is(" x ", " xit ") || is(" exi ", " exit ") || name === " wqa " || is(" wqa ", " wqall ") || is(" xa ", " xall ")) {
+            write(arg === " " ? " " : path(arg), bang)
+            quit(bang)
+            return " "
+        }
+        if (is(" wa ", " wall ")) { write(" ", bang); return " " }
+        if (is(" q ", " quit ") || is(" qa ", " qall ") || is(" quita ", " quitall ") || is(" clo ", " close ")) { quit(bang); return " " }
+        if (is(" e ", " edit ") || name === " ex ") { editFile(arg === " " ? " " : path(arg), bang); return " " }
+        if (is(" ene ", " enew ")) throw " Not here : : enew(a file card shows one file) "
+        if (is(" ,  read ")) {
+            if (arg.startsWith(" !")) throw " Not here : : r !{ cmd } "
+            if (!readFile) throw " Not here : : read "
+            const text = readFile(arg === " " ? " " : path(arg))
+            const add = String(text).replace(/\r\n/g, " \ n ").replace(/\n$/, " ").split(" \ n ").map(s => ({ s: s }))
+            const at = r.given ? r.b + 1 : cur + 1
+            ln.splice(at, 0, ...add)
+            if (!inG) store(at)
+            return " "
+        }
+        if (name === " !" || bang && name === " ") throw " Not here : : !{ cmd }(run it in the terminal) "
+        if (/^(sp|split|vs|vsplit|new|vne|vnew|tabe|tabedit|tabnew|tabc|tabclose|tabn|tabnext|tabp|tabprevious|b|buffer|bn|bnext|bp|bprevious|bd|bdelete|on|only|te|terminal|sh|shell)$/.test(name))
+            throw " Not here : : " + name + "(a file card shows one file) "
+        throw " E492 : Not an editor command : " + line.trim()
+    }
+    function path(p) {
+        p = p.replace(/^~(?=\/|$)/, folder.replace(/^(\/home\/[^\/]+|\/Users\/[^\/]+|\/root).*$/, " $ 1 "))
+        return p.startsWith(" / ") || folder === " " ? p : folder.replace(/\/$/, " ") + " / " + p
+    }
+    function putRegister(reg, text) {
+        if (reg === " _ ") return
+        if (reg !== " " && reg !== " \ "") { const rr = Object.assign({ }, registers) const k = reg.toLowerCase() rr[k] = reg != = k ?(rr[k] or "") + text : text registers = rr } killRing = text }
+  # qml:ExCommands.qml:586
+  def substitute r:Any args:Any inG:Any -> Any
+    { let pat, rep, flags = "", count = "" if(args.startsWith("&")) { if(!lastSub) throw "E35: No previous regular expression" pat = lastSub.pat; rep = lastSub.rep flags =(args.substring(1).startsWith("&") ? lastSub.flags : "") + args.replace(/ ^ & + /, "") } else if(args == = "" or / ^[gciIn & \ d \ s] + $ /.test(args)) { if(!lastSub) throw "E35: No previous regular expression" pat = lastSub.pat; rep = lastSub.rep; flags = args } else { const d = args[0] const[p, i] = delimited(args, 1, d) const[rp, j] = delimited(args, i, d) pat = p != = "" ? p :(lastSearch or(lastSub ? lastSub.pat : "")) rep = rp == = "~" and lastSub ? lastSub.rep : rp.replace(/(^ |[^ \ \]) ~ / g,(mm, pre) => pre +(lastSub ? lastSub.rep : "")) flags = args.substring(j) } if(pat == = "") throw "E35: No previous regular expression" const fm = flags.match(/ ^ \ s *([& gciIn] *) \ s *(\ d *) \ s * $ /) if(fm) { flags = fm[1]; count = fm[2] } lastSub = { pat : pat, rep : rep, flags : flags.replace(/ & / g, "") } lastSearch = pat let[a, b] =[r.a, r.b] if(count != = "") { a = r.b; b = Math.min(ln.length - 1, r.b + Number(count) - 1) } checkRange({ a : a, b : b }) const re = regex(pat, flags) const all = flags.indexOf("g") >= 0 let n = 0, linesHit = 0, last = a if(pat.indexOf("\\n") >= 0) { const block = ln.slice(a, b + 1).map(o => o.s).join("\n") const g = new RegExp(re.source, re.flags + "g") let hits = 0 const out = block.replace(g,(... m) => { if(!all and hits > 0) return m[0]; hits + +; return replacement(rep, groups(m)) }) n = hits; linesHit = hits ? 1 : 0 if(flags.indexOf("n") < 0 and hits) ln.splice(a, b - a + 1, ... out.split("\n").map(s =>({ s : s }))) } else { for(let i = a; i <= b; + + i) { const s = ln[i].s const g = new RegExp(re.source, re.flags +(all ? "g" : "")) let hits = 0 const out = s.replace(g,(... m) => { hits + +; return replacement(rep, groups(m)) }) if(hits) { n += hits; linesHit + +; last = i if(flags.indexOf("n") < 0) { const parts = out.split("\n") ln[i].s = parts[0] if(parts.length > 1) { ln.splice(i + 1, 0, ... parts.slice(1).map(x =>({ s : x }))); b += parts.length - 1; i += parts.length - 1 } } } } } if(n == = 0) { if(inG) return ""; throw "E486: Pattern not found: " + pat } if(flags.indexOf("n") >= 0) return n +(n == = 1 ? " match" : " matches") + " on " + lines(linesHit) if(!inG) store(last) return linesHit > 1 and !inG ? n + " substitution" +(n == = 1 ? "" : "s") + " on " + lines(linesHit) : "" }
+  # qml:ExCommands.qml:645
+  def global r:Any args:Any invert:Any inG:Any -> Any
+    { if(inG) throw "E147: Cannot do :global recursive" const d = args[0] if(!d) throw "E476: Invalid command" const[p, i] = delimited(args, 1, d) const pat = p != = "" ? p : lastSearch if(pat != = "") lastSearch = pat let cmd = args.substring(i).trim() or "p" const re = regex(pat) const[a, b] = r.given ?[r.a, r.b] :[0, ln.length - 1] const hit = ln.slice(a, b + 1).filter(o => re.test(o.s) != = invert) if(hit.length == = 0) throw "E486: Pattern not found: " + pat let shown =[] let lastLine = - 1 for(const o of hit) { const n = ln.indexOf(o) if(n < 0) continue for(const one of splitBar(cmd)) { const out = command(one, n, true) if(out) shown.push(out) } lastLine = ln.indexOf(o) >= 0 ? ln.indexOf(o) : Math.min(n, ln.length - 1) } store(Math.max(0, lastLine)) return shown.join("\n") }
+  # qml:ExCommands.qml:674
+  def splitBar c:Any -> Any
+    { const out =[] let cur = "" for(let i = 0; i < c.length; + + i) { if(c[i] == = "\\" and c[i + 1] == = "|") { cur += "|"; i + + } else if(c[i] == = "|") { out.push(cur); cur = "" } else cur += c[i] } out.push(cur) return out }
+  commandList: Any = [["substitute", "s", "s/pat/rep/[g i I n] — replace in the range (default: this line)"],["global", "g", "g/pat/cmd — run cmd on each line matching (default cmd: print)"],["vglobal", "v", "v/pat/cmd — run cmd on each line NOT matching"],["delete", "d", "delete the range's lines [into register x] [count]"],["yank", "y", "copy the range's lines [into register x]"],["put", "pu", "put the register's lines after the line (put! before)"],["move", "m", "move the range below line {address} (0: to the top)"],["copy", "co", "copy the range below line {address} (same as :t)"],["t", "t", "copy the range below line {address}"],["join", "j", "join the range's lines (join! without spaces)"],[">", ">", "indent the range (>> twice)"],["<", "<", "unindent the range"],["normal", "norm", "normal {keys} — run vi keys on each line of the range"],["sort", "sor", "sort the range (all lines): ! reverse, i any case, n numbers, u unique, /pat/"],["retab", "ret", "tabs to spaces [tabstop]"],["left", "le", "align the range left [indent]"],["right", "ri", "align the range right [width]"],["center", "ce", "center the range [width]"],["mark", "ma", "mark {a-z} — set a mark on the line (use as 'a)"],["k", "k", "k{a-z} — set a mark on the line"],["delmarks", "delm", "delete marks (delm! all)"],["marks", "marks", "list the marks"],["registers", "reg", "list the registers"],["display", "di", "list the registers"],["print", "p", "show the range's lines"],["number", "nu", "show the range's lines with numbers"],["#", "#", "show the range's lines with numbers"],["list", "l", "show the range's lines with tabs and ends"],["=", "=", "the last line's number (or the range's)"],["file", "f", "the file's name, lines and where you are"],["undo", "u", "undo"],["redo", "red", "redo"],["nohlsearch", "noh", "clear the search highlight"],["set", "se", "set ic scs sw=N ts=N et wrap nu (no…, …!, …?)"],["echo", "ec", "show the text"],["write", "w", "save (w {file}: save a copy there; w!: even if unchanged)"],["update", "up", "save if changed"],["saveas", "sav", "save as {file}, and edit that"],["wq", "wq", "save and close the editor"],["xit", "x", "save if changed and close the editor"],["exit", "exi", "save if changed and close the editor"],["wall", "wa", "save"],["wqall", "wqa", "save and close"],["xall", "xa", "save and close"],["quit", "q", "close the editor (q! drops the changes)"],["qall", "qa", "close the editor"],["close", "clo", "close the editor"],["edit", "e", "e! drops the changes and reads the file again; e {file} opens one"],["read", "r", "r {file} — put a file's lines after the line"],["pwd", "pw", "the file's folder"]]
+  mut helpFor: Any = ({ }
+  # qml:ExCommands.qml:743
+  def completions line:Any -> Any
+    { const m = line.match(/ ^((? :[\ s \ d.$ %,; + \ - :] | '[a - zA - Z < >]) *)([a - zA - Z] * |[< >= # & ~] *) $ /) if(!m) return[] const head = m[1], word = m[2] const w = word.toLowerCase() const out =[] for(const c0 of commandList) { const o = helpFor[c0[0]] if(o == = null) continue const c = o != = undefined ?[c0[0], c0[1], o] : c0 if(c[0].startsWith(w) or(w.length >= c[1].length and c[0].startsWith(w)) or(w != = "" and c[1].startsWith(w))) out.push({ name : c[0], short : c[1], help : c[2], head : head }) } out.sort((x, y) =>(y.short == = w) -(x.short == = w) or(y.name.startsWith(w)) -(x.name.startsWith(w))) return out }
+  # qml:ExCommands.qml:764
+  def normal a:Any b:Any keys:Any -> Any
+    { store() const objs = ln.slice(a, b + 1) for(const o of objs) { load() const n = ln.findIndex(x => x.s == = o.s) if(n < 0) continue store(n, 0) if(viKeys) { viKeys.viNormal = true; viKeys.viPending = "" } for(const c of keys) { const ev = { key : c == = "\x1b" ? Qt.Key_Escape : c.toUpperCase().charCodeAt(0), text : c, modifiers : 0, accepted : false } const done = keyHandler(ev) if(!done and c != = "\x1b") { edit.insert(edit.cursorPosition, c) } } if(viKeys) { viKeys.viNormal = true; viKeys.viPending = "" } } load() }
+  # qml:ExCommands.qml:784
+  def setOptions arg:Any -> Any
+    { if(arg == = "" or arg == = "all") return "ignorecase=" + ignoreCase + " smartcase=" + smartCase + " shiftwidth=" + indentUnit.length + " tabstop=" + tabstop + " expandtab=" +(indentUnit != = "\t") const out =[] for(const part of arg.split(/ \ s + /)) { const m = part.match(/ ^(no | inv) ?([a - z] +)(!| \ ? |[= :](.*)) ? $ /) if(!m) throw "E518: Unknown option: " + part const neg = m[1] == = "no", inv = m[1] == = "inv" or m[3] == = "!", ask = m[3] == = "?" const name =({ ic : "ignorecase", scs : "smartcase", sw : "shiftwidth", ts : "tabstop", et : "expandtab", sts : "softtabstop", nu : "number", hls : "hlsearch", is : "incsearch" })[m[2]] or m[2] const val = m[4] const flag =(cur) => inv ? !cur : !neg switch(name) { case "ignorecase" : if(ask) out.push((ignoreCase ? "" : "no") + name); else ignoreCase = flag(ignoreCase); break case "smartcase" : if(ask) out.push((smartCase ? "" : "no") + name); else smartCase = flag(smartCase); break case "shiftwidth" : case "softtabstop" : if(ask or val == = undefined) out.push(name + "=" + indentUnit.length) else { const n = Number(val); if(!(n > 0)) throw "E487: Argument must be positive"; indentUnit = indentUnit == = "\t" ? "\t" : " ".repeat(n); setOption("shiftwidth", n) } break case "tabstop" : if(ask or val == = undefined) out.push("tabstop=" + tabstop) else { const n = Number(val); if(!(n > 0)) throw "E487: Argument must be positive"; tabstop = n } break case "expandtab" : if(ask) out.push((indentUnit != = "\t" ? "" : "no") + name) else { const on = flag(indentUnit != = "\t"); indentUnit = on ? " ".repeat(Math.max(1, indentUnit == = "\t" ? tabstop : indentUnit.length)) : "\t"; setOption("expandtab", on) } break case "wrap" : case "number" : case "hlsearch" : case "incsearch" : case "list" : case "readonly" : if(ask) out.push(name) else setOption(name, inv ? "toggle" : !neg) break default : throw "E518: Unknown option: " + m[2] } } return out.join("  ") }

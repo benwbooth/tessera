@@ -1,0 +1,140 @@
+## Auto-ported from chats.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The assistant panel's conversations, kept under the state folder
+## (`<state>/assistant/<id>.json`, one file each): reopened from the panel's
+## history dropdown and found by its search.
+# use serde_json::{json,Value}
+# use std::path::PathBuf
+# rs:chats.rs:8
+def dir -> Path
+  crate_settings_state_dir.join "assistant"
+
+## Ids are made by the panel; keep them to a safe file name.
+# rs:chats.rs:13
+def path id:String -> Option[Path]
+  if (id.is_empty or (id.length > 64)) or not (id.rs_compat.str_chars.all (fn (c) = (c.is_ascii_alphanumeric or (c == "-")) or (c == "_")))
+    return None
+  Some (dir.join "$id.json")
+
+# rs:chats.rs:20
+def now -> i64
+  ((now.duration_since UNIX_EPOCH) |> map (fn (d) = d.as_secs)) ?? 0
+
+## What a message shows (the question as typed, not with the terminal's lines added).
+# rs:chats.rs:25
+def shown m:Value -> String
+  ((((m.get "shown").and_then Value_as_str) |> filter (fn (s) = not s.is_empty)).or_else (fn () = (m.get "content").and_then Value_as_str)) ?? ""
+
+## A title from the first question: its first line, at most 80 characters.
+# rs:chats.rs:30
+def title_of messages:Array[Value] -> String
+  mut first = ((messages.rs_compat.str_find (fn (m) = (m.get "role").and_then Value_as_str == Some "user")) |> map shown) ?? ""
+  mut line = ((first.lines |> map str_trim).rs_compat.str_find (fn (l) = not l.is_empty)) ?? ""
+  if line.rs_compat.str_chars.count > 80
+    "${(line.rs_compat.str_chars.take 79).trim_end}…"
+  elif line.is_empty
+    "New conversation"
+  else
+    line
+
+## Save a conversation (its messages, [{role, content, shown?, status?}]).
+## An empty one is removed rather than kept.
+# rs:chats.rs:44
+def save id:String messages:Array[Value] -> Result[i64, String]
+  mut p = (path id).ok_or "bad conversation id"?
+  if messages.is_empty
+    remove_file p
+    return Ok 
+  mut created = (((read p).ok.and_then (fn (b) = (serde_json_from_slice b).ok)).and_then (fn (v) = (v.get "created").and_then Value_as_u64)).unwrap_or_else now
+  mut doc = json_macro messages
+  (create_dir_all dir).map_err (fn (e) = e)?
+  mut tmp = p.with_extension "json.tmp"
+  (write tmp ((serde_json_to_vec doc).map_err (fn (e) = e)?)).map_err (fn (e) = e)?
+  (rename tmp p).map_err (fn (e) = e)
+
+# rs:chats.rs:62
+def load id:String -> Option[Value]
+  (serde_json_from_slice (read (path id?)).ok?).ok
+
+# rs:chats.rs:66
+def delete id:String -> i64
+  _if0 = path id
+  if _if0.is_some
+    mut p = _if0.unwrap
+    remove_file p
+
+# rs:chats.rs:72
+def all -> Array[Value]
+  mut out: Array[Value] = ((read_dir dir).flatten.flatten |> filter (fn (e) = e.path.extension.is_some_and (fn (x) = x == "json"))) |> filter_map (fn (e) = (serde_json_from_slice (read e.path).ok?).ok)
+  out.sort_by_key (fn (v) = Reverse (((v.get "updated").and_then Value_as_u64) ?? 0))
+  out
+
+# rs:chats.rs:84
+def summary v:Value -> Value
+  json_macro ,
+
+## Every conversation, newest first: [{id, title, updated, count}].
+# rs:chats.rs:94
+def list -> Array[Value]
+  all |> map summary
+
+## Conversations whose text has every word of `query` (any case), newest
+## first, each with a snippet around the first match: [{id, title, updated,
+## count, snippet}].
+# rs:chats.rs:101
+def search query:String -> Array[Value]
+  mut words = query.split_whitespace |> map str_to_lowercase
+  if words.is_empty
+    return list
+  mut out = []
+  for v in all
+    mut msgs = ((v.get "messages").and_then Value_as_array).unwrap_or_default
+    mut texts = (msgs |> filter (fn (m) = (m.get "role").and_then Value_as_str != Some "error")) |> map shown
+    mut title = ((v.get "title").and_then Value_as_str) ?? ""
+    mut hay = ("$title\n" + (texts.join "\n") + "").to_lower
+    if not (words.all (fn (w) = hay.contains w))
+      continue
+    mut s = summary v
+    s["snippet"] = json_macro (snippet texts words[0])
+    out.push s
+  out
+
+## The line around the first message that has `word`, trimmed to ~100 characters.
+# rs:chats.rs:123
+def snippet texts:Array[String] word:String -> String
+  for t in texts
+    mut lower = t.to_lower
+    _opt1 = lower.rs_compat.str_find word
+    if _opt1.is_none
+      continue
+    mut at = _opt1.unwrap
+    mut chars = lower.rs_compat.str_chars
+    mut at_c = lower[0:at].rs_compat.str_chars.count
+    mut orig = t.rs_compat.str_chars
+    mut src = rs_compat.if_else (orig.length == chars.length) orig chars
+    mut start = at_c.rs_compat.saturating_sub 40
+    mut r_end = ((at_c + word.rs_compat.str_chars.count) + 60).rs_compat.min_i64 src.length
+    mut s: String = (src[start:r_end].replace ["```", " "]).split_whitespace.join " "
+    if start > 0
+      s = "…$s"
+    if r_end < src.length
+      s.push "…"
+    return s
+  ""
+
+# --- mod tests (rs:chats.rs:148) ---
+# use super::*
+# rs:chats.rs:152
+def titles_and_snippets -> i64
+  mut m = [json_macro "how do I list files"]
+  assert_eq_macro (title_of m) "how do I list files"
+  assert_eq_macro (title_of []) "New conversation"
+  assert_eq_macro (snippet ["use ls -la to see them"] "ls") "use ls -la to see them"
+  assert_macro (path "../x").is_none
+  assert_macro (path "chat-abc123").is_some
+

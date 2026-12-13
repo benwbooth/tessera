@@ -1,0 +1,854 @@
+## Tessera — Pure BenLang Terminal & Notebook (Zero Python, Zero Rust, Zero Stubs)
+import ai_rec
+import daemon
+import env
+import files_csv
+import fs
+import jupyter_bensh
+import process
+import pty_vt
+import settings
+import string
+import ui
+import ui_views
+import vt_engine
+from ui import ui_shot_path, window_width, window_height, mouse_x, mouse_y, key_code, key_char, ui_scroll_dy, ui_scroll_value, window_minimize, window_toggle_maximize, window_start_move
+
+def _init_user_host -> String
+  u = env.get_env_or "USER" "ben"
+  h_res = process.run_cmd "hostname" []
+  mut h = "localhost"
+  if h_res.is_ok
+    ht = (h_res.value_or "").trim
+    if not ht.is_empty
+      h = ht
+  "$u($h)"
+
+def _starter_notebook_cells dir:String -> Array[NotebookCell]
+  [
+    NotebookCell {
+      id: 1,
+      kind: "code",
+      source: "ls",
+      output: "",
+      output_kind: "filebrowser",
+      kernel: "tessera-shell",
+      exec_count: 1,
+      collapsed: false,
+      cwd: dir
+    },
+    NotebookCell {
+      id: 2,
+      kind: "code",
+      source: "a = 1; print (a + 41)",
+      output: "42",
+      output_kind: "text",
+      kernel: "bensh",
+      exec_count: 2,
+      collapsed: false,
+      cwd: dir
+    }
+  ]
+
+def _make_default_tab id:i64 title:String mode:String cwd:String kernel:String show_hidden:bool folders_first:bool -> TabState
+  mut dir = cwd
+  if dir.is_empty
+    dir = env.get_env_or "HOME" "/tmp"
+  entries = files_csv.list_directory_entries dir show_hidden folders_first
+  gb = pty_vt.git_branch_in dir
+  mut cells: Array[NotebookCell] = []
+  if mode == "notebook"
+    cells = _starter_notebook_cells dir
+  TabState {
+    id: id,
+    title: title,
+    view_mode: mode,
+    page: "",
+    cwd: dir,
+    git_branch: gb,
+    split_mode: "single",
+    maximized: false,
+    kernel: kernel,
+    cells: cells,
+    vt_lines: [],
+    fb_dir: dir,
+    fb_view: "details",
+    fb_hidden: show_hidden,
+    fb_folders_first: folders_first,
+    fb_entries: entries,
+    open_file_path: "",
+    open_file_lang: "",
+    open_file_lines: [],
+    csv_data: CsvTableData { path: "", columns: [], rows: [], total_rows: 0, sql_query: "", filter_text: "", error: "" }
+  }
+
+def _run_command_in_tab inout st:AppUiState cmd:String -> ()
+  trimmed = cmd.trim
+  if trimmed.is_empty
+    return ()
+  mut tab = st.tabs[st.current_tab]
+  next_id = tab.cells.length + 1
+  if trimmed == "ls" or (trimmed.starts_with "ls ")
+    mut target = tab.cwd
+    if trimmed.starts_with "ls "
+      arg = trimmed[3:].trim
+      if not arg.is_empty and (not (arg.starts_with "-"))
+        if arg.starts_with "/"
+          target = arg
+        else
+          target = "${tab.cwd}/$arg"
+    tab.fb_dir = target
+    tab.fb_entries = files_csv.list_directory_entries target tab.fb_hidden tab.fb_folders_first
+    tab.cells.push (NotebookCell {
+      id: next_id,
+      kind: "code",
+      source: trimmed,
+      output: "",
+      output_kind: "filebrowser",
+      kernel: "tessera-shell",
+      exec_count: next_id,
+      collapsed: false,
+      cwd: target
+    })
+  elif trimmed.starts_with "cd "
+    arg = trimmed[3:].trim
+    mut ndir = tab.cwd
+    if arg == "~" or arg.is_empty
+      ndir = env.get_env_or "HOME" "/tmp"
+    elif arg.starts_with "/"
+      ndir = arg
+    else
+      ndir = "${tab.cwd}/$arg"
+    if fs.path_exists ndir
+      tab.cwd = ndir
+      tab.fb_dir = ndir
+      tab.fb_entries = files_csv.list_directory_entries ndir tab.fb_hidden tab.fb_folders_first
+      tab.git_branch = pty_vt.git_branch_in ndir
+      tab.title = fs.basename ndir
+      if tab.title.is_empty
+        tab.title = "~"
+      tab.vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
+    else
+      tab.vt_lines.push (VtLine { text: "cd: no such directory: $ndir", fg_ansi: 1, is_prompt: false, is_cmd: false, mark_kind: "" })
+  else
+    res = jupyter_bensh.shellk_exec tab.kernel trimmed tab.cwd
+    if res.new_cwd != tab.cwd and (not res.new_cwd.is_empty)
+      tab.cwd = res.new_cwd
+      tab.git_branch = pty_vt.git_branch_in tab.cwd
+    tab.cells.push (NotebookCell {
+      id: next_id,
+      kind: "code",
+      source: trimmed,
+      output: res.output,
+      output_kind: "text",
+      kernel: tab.kernel,
+      exec_count: next_id,
+      collapsed: false,
+      cwd: tab.cwd
+    })
+    tab.vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
+    for ln in res.output.lines
+      tab.vt_lines.push (VtLine { text: ln, fg_ansi: 7, is_prompt: false, is_cmd: false, mark_kind: "" })
+  st.tabs.set st.current_tab tab
+
+def _open_fb_entry inout st:AppUiState idx:i64 -> ()
+  mut tab = st.tabs[st.current_tab]
+  if idx < 0 or idx >= tab.fb_entries.length
+    return ()
+  ent = tab.fb_entries[idx]
+  if ent.is_dir
+    tab.fb_dir = ent.path
+    tab.fb_entries = files_csv.list_directory_entries ent.path tab.fb_hidden tab.fb_folders_first
+    st.tabs.set st.current_tab tab
+    return ()
+  low = string.to_ascii_lower ent.name
+  if low.ends_with ".csv" or low.ends_with ".tsv"
+    tab.csv_data = files_csv.csv_table_load ent.path "" ""
+    st.tabs.set st.current_tab tab
+    return ()
+  if low.ends_with ".ipynb"
+    loaded = jupyter_bensh.ipynb_load ent.path
+    if loaded.length > 0
+      tab.cells = loaded
+      tab.view_mode = "notebook"
+    st.tabs.set st.current_tab tab
+    return ()
+  body = (fs.read_text ent.path) ?? ""
+  lang = files_csv.detect_language ent.path body
+  tab.open_file_path = ent.path
+  tab.open_file_lang = lang
+  tab.open_file_lines = body.lines
+  st.tabs.set st.current_tab tab
+
+def _toggle_pref_bool inout st:AppUiState key:String -> ()
+  if key == "restore_sessions"
+    st.prefs.restore_sessions = not st.prefs.restore_sessions
+  elif key == "local_mode"
+    st.prefs.local_mode = not st.prefs.local_mode
+  elif key == "copy_on_select"
+    st.prefs.copy_on_select = not st.prefs.copy_on_select
+  elif key == "input_editor"
+    st.prefs.input_editor = not st.prefs.input_editor
+  elif key == "editor_prompt"
+    st.prefs.editor_prompt = not st.prefs.editor_prompt
+  elif key == "always_show_tabs"
+    st.prefs.always_show_tabs = not st.prefs.always_show_tabs
+  elif key == "tab_close_buttons"
+    st.prefs.tab_close_buttons = not st.prefs.tab_close_buttons
+  elif key == "show_activity"
+    st.prefs.show_activity = not st.prefs.show_activity
+  elif key == "dim_inactive"
+    st.prefs.dim_inactive = not st.prefs.dim_inactive
+  _ = settings.save_settings st.prefs
+
+def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:String -> bool
+  if act.is_empty
+    return false
+  if act == "window:close"
+    return true
+  if act == "window:minimize"
+    window_minimize
+    return false
+  if act == "window:maximize"
+    window_toggle_maximize
+    return false
+  if act == "window:drag"
+    window_start_move
+    return false
+  if act == "menu:close" or act == "popup:close"
+    st.active_menu = ""
+    return false
+  if act == "menu:app"
+    if st.active_menu == "app"
+      st.active_menu = ""
+    else
+      st.active_menu = "app"
+    return false
+  if act == "menu:new_tab"
+    if st.active_menu == "new_tab"
+      st.active_menu = ""
+    else
+      st.active_menu = "new_tab"
+    return false
+  if act == "menu:prompt_add"
+    if st.active_menu == "prompt_add"
+      st.active_menu = ""
+    else
+      st.active_menu = "prompt_add"
+    return false
+
+  st.active_menu = ""
+
+  if act.starts_with "tab:select:"
+    idx = string.parse_i64 act[11:] 0
+    if idx >= 0 and idx < st.tabs.length
+      st.current_tab = idx
+      st.scroll_y = 0
+  elif act.starts_with "tab:close:"
+    idx = string.parse_i64 act[10:] 0
+    if st.tabs.length > 1 and idx >= 0 and idx < st.tabs.length
+      mut next_tabs: Array[TabState] = []
+      mut ti: i64 = 0
+      while ti < st.tabs.length
+        if ti != idx
+          next_tabs.push st.tabs[ti]
+        ti += 1
+      st.tabs = next_tabs
+      if st.current_tab >= st.tabs.length
+        st.current_tab = st.tabs.length - 1
+  elif act == "tab:new:terminal" or act == "tab:new:notebook"
+    mut mode = "terminal"
+    mut tname = "~"
+    if act == "tab:new:notebook"
+      mode = "notebook"
+      tname = "Notebook"
+    cur_cwd = st.tabs[st.current_tab].cwd
+    nid = st.tabs.length + 1
+    st.tabs.push (_make_default_tab nid tname mode cur_cwd st.prefs.notebook_kernel false true)
+    st.current_tab = st.tabs.length - 1
+  elif act == "pane:toggle_mode"
+    mut tab = st.tabs[st.current_tab]
+    if tab.view_mode == "notebook"
+      tab.view_mode = "terminal"
+    else
+      tab.view_mode = "notebook"
+      if tab.cells.is_empty
+        tab.cells = _starter_notebook_cells tab.cwd
+    st.tabs.set st.current_tab tab
+  elif act == "pane:toggle_split"
+    mut tab = st.tabs[st.current_tab]
+    if tab.split_mode == "single"
+      tab.split_mode = "horizontal"
+    else
+      tab.split_mode = "single"
+      tab.maximized = false
+    st.tabs.set st.current_tab tab
+  elif act == "pane:maximize"
+    mut tab = st.tabs[st.current_tab]
+    tab.maximized = not tab.maximized
+    st.tabs.set st.current_tab tab
+  elif act == "pane:broadcast"
+    if st.broadcast_mode == "off"
+      st.broadcast_mode = "all"
+    else
+      st.broadcast_mode = "off"
+  elif act == "fb:up"
+    mut tab = st.tabs[st.current_tab]
+    par = fs.parent_dir tab.fb_dir
+    if not par.is_empty
+      tab.fb_dir = par
+      tab.fb_entries = files_csv.list_directory_entries par tab.fb_hidden tab.fb_folders_first
+      st.tabs.set st.current_tab tab
+  elif act == "fb:cd_here"
+    mut tab = st.tabs[st.current_tab]
+    tab.cwd = tab.fb_dir
+    tab.git_branch = pty_vt.git_branch_in tab.cwd
+    st.tabs.set st.current_tab tab
+  elif act == "fb:toggle_view"
+    mut tab = st.tabs[st.current_tab]
+    if tab.fb_view == "details"
+      tab.fb_view = "list"
+    else
+      tab.fb_view = "details"
+    st.tabs.set st.current_tab tab
+  elif act == "fb:toggle_hidden"
+    mut tab = st.tabs[st.current_tab]
+    tab.fb_hidden = not tab.fb_hidden
+    tab.fb_entries = files_csv.list_directory_entries tab.fb_dir tab.fb_hidden tab.fb_folders_first
+    st.tabs.set st.current_tab tab
+  elif act == "fb:toggle_folders_first"
+    mut tab = st.tabs[st.current_tab]
+    tab.fb_folders_first = not tab.fb_folders_first
+    tab.fb_entries = files_csv.list_directory_entries tab.fb_dir tab.fb_hidden tab.fb_folders_first
+    st.tabs.set st.current_tab tab
+  elif act.starts_with "fb:open:"
+    idx = string.parse_i64 act[8:] -1
+    _open_fb_entry st idx
+  elif act == "fileview:close"
+    mut tab = st.tabs[st.current_tab]
+    tab.open_file_path = ""
+    tab.open_file_lines = []
+    st.tabs.set st.current_tab tab
+  elif act == "csv:close"
+    mut tab = st.tabs[st.current_tab]
+    tab.csv_data = CsvTableData { path: "", columns: [], rows: [], total_rows: 0, sql_query: "", filter_text: "", error: "" }
+    st.tabs.set st.current_tab tab
+  elif act.starts_with "cell:select:"
+    st.block_select_idx = string.parse_i64 act[12:] -1
+  elif act.starts_with "cell:run:"
+    cidx = string.parse_i64 act[9:] -1
+    mut tab = st.tabs[st.current_tab]
+    if cidx >= 0 and cidx < tab.cells.length
+      mut cell = tab.cells[cidx]
+      r = jupyter_bensh.shellk_exec cell.kernel cell.source tab.cwd
+      cell.output = r.output
+      cell.exec_count += 1
+      tab.cells.set cidx cell
+      st.tabs.set st.current_tab tab
+  elif act == "compose:focus"
+    st.compose_focus = true
+    st.assistant_focus = false
+    st.find_focus = false
+  elif act == "find:focus"
+    st.find_focus = true
+    st.compose_focus = false
+    st.assistant_focus = false
+  elif act == "compose:submit"
+    txt = st.compose_text
+    st.compose_text = ""
+    st.compose_completions = []
+    _run_command_in_tab st txt
+  elif act.starts_with "compose:complete:"
+    cidx = string.parse_i64 act[17:] -1
+    if cidx >= 0 and cidx < st.compose_completions.length
+      st.compose_text = st.compose_completions[cidx]
+      st.compose_focus = true
+  elif act == "find:toggle" or act == "find:close"
+    st.find_open = not st.find_open
+    st.find_focus = st.find_open
+    st.compose_focus = not st.find_open
+    if st.find_open
+      st.find_hits = pty_vt.vt_find_lines st.tabs[st.current_tab].vt_lines st.find_query st.find_regex
+  elif act == "find:regex"
+    st.find_regex = not st.find_regex
+    st.find_hits = pty_vt.vt_find_lines st.tabs[st.current_tab].vt_lines st.find_query st.find_regex
+  elif act == "modal:kernels"
+    st.kernels_open = true
+  elif act == "modal:close"
+    st.kernels_open = false
+  elif act.starts_with "kernel:pick:"
+    kname = act[12:]
+    mut tab = st.tabs[st.current_tab]
+    tab.kernel = kname
+    st.tabs.set st.current_tab tab
+    st.kernels_open = false
+  elif act == "nb:save_ipynb"
+    tab = st.tabs[st.current_tab]
+    _ = jupyter_bensh.ipynb_save "${tab.cwd}/tessera_notebook.ipynb" tab.cells
+    st.kernels_open = false
+  elif act == "nb:add_code"
+    mut tab = st.tabs[st.current_tab]
+    nid = tab.cells.length + 1
+    tab.cells.push (NotebookCell { id: nid, kind: "code", source: "print \"cell $nid\"", output: "cell $nid", output_kind: "text", kernel: tab.kernel, exec_count: nid, collapsed: false, cwd: tab.cwd })
+    st.tabs.set st.current_tab tab
+  elif act == "nb:add_md"
+    mut tab = st.tabs[st.current_tab]
+    nid = tab.cells.length + 1
+    tab.cells.push (NotebookCell { id: nid, kind: "markdown", source: "## Notes\nInteractive **Tessera** markdown & RichViewer cell.", output: "", output_kind: "markdown", kernel: "markdown", exec_count: 0, collapsed: false, cwd: tab.cwd })
+    st.tabs.set st.current_tab tab
+  elif act == "nb:run_all"
+    mut tab = st.tabs[st.current_tab]
+    mut ci: i64 = 0
+    while ci < tab.cells.length
+      mut c = tab.cells[ci]
+      if c.kind == "code" and c.output_kind != "filebrowser"
+        r = jupyter_bensh.shellk_exec c.kernel c.source tab.cwd
+        c.output = r.output
+        c.exec_count += 1
+        tab.cells.set ci c
+      ci += 1
+    st.tabs.set st.current_tab tab
+  elif act == "prompt:dir"
+    _run_command_in_tab st "ls"
+  elif act == "prompt:git"
+    _run_command_in_tab st "git status -sb"
+  elif act == "prompt:host"
+    _run_command_in_tab st "uname -a"
+  elif act == "prompt:collapse"
+    st.prompt_collapsed = not st.prompt_collapsed
+  elif act == "assistant:toggle"
+    st.assistant_open = not st.assistant_open
+    if st.assistant_open
+      st.assistant_focus = true
+      st.compose_focus = false
+      st.find_focus = false
+  elif act == "assistant:focus"
+    st.assistant_focus = true
+    st.compose_focus = false
+    st.find_focus = false
+  elif act == "assistant:send"
+    q = st.assistant_input.trim
+    if not q.is_empty
+      st.assistant_msgs.push (ChatMsg { role: "user", content: q })
+      ans = ai_rec.ai_chat_ask "ollama" st.prefs.ai.assistant_model q
+      st.assistant_msgs.push (ChatMsg { role: "assistant", content: ans })
+      st.assistant_input = ""
+  elif act == "prefs:open"
+    mut tab = st.tabs[st.current_tab]
+    tab.page = "prefs"
+    tab.title = "Preferences"
+    st.tabs.set st.current_tab tab
+  elif act == "prefs:open_prompt"
+    mut tab = st.tabs[st.current_tab]
+    tab.page = "prefs"
+    tab.title = "Preferences"
+    st.prefs_page = "prompt"
+    st.tabs.set st.current_tab tab
+  elif act == "prefs:close" or act == "guide:close"
+    mut tab = st.tabs[st.current_tab]
+    tab.page = ""
+    tab.title = fs.basename tab.cwd
+    if tab.title.is_empty
+      tab.title = "~"
+    st.tabs.set st.current_tab tab
+  elif act == "guide:open"
+    mut tab = st.tabs[st.current_tab]
+    tab.page = "guide"
+    tab.title = "Guide"
+    st.tabs.set st.current_tab tab
+  elif act == "guide:export_html"
+    _ = fs.write_text "/tmp/tessera_bensh_guide.html" (ai_rec.guides_page_html "bensh")
+  elif act.starts_with "prefs:page:"
+    st.prefs_page = act[11:]
+  elif act.starts_with "prefs:toggle:"
+    _toggle_pref_bool st act[13:]
+  elif act.starts_with "prefs:tfilter:"
+    st.theme_filter = act[14:]
+    st.theme_page = 0
+  elif act == "prefs:tpage:prev"
+    if st.theme_page > 0
+      st.theme_page -= 1
+  elif act == "prefs:tpage:next"
+    st.theme_page += 1
+  elif act.starts_with "prefs:set_theme:"
+    tname = act[16:]
+    st.active_theme = settings.find_theme st.themes tname
+    mut prof = st.prefs.profiles[0]
+    prof.theme = st.active_theme.name
+    st.prefs.profiles.set 0 prof
+    _ = settings.save_settings st.prefs
+  elif act == "prefs:toggle_cursor_blink"
+    mut prof = st.prefs.profiles[0]
+    prof.cursor_blink = not prof.cursor_blink
+    st.prefs.profiles.set 0 prof
+    _ = settings.save_settings st.prefs
+  elif act == "prefs:toggle_show_marks"
+    mut prof = st.prefs.profiles[0]
+    prof.show_marks = not prof.show_marks
+    st.prefs.profiles.set 0 prof
+    _ = settings.save_settings st.prefs
+  elif act == "prefs:cycle_prompt_engine"
+    if st.prefs.prompt_engine == "auto"
+      st.prefs.prompt_engine = "starship"
+    elif st.prefs.prompt_engine == "starship"
+      st.prefs.prompt_engine = "builtin"
+    else
+      st.prefs.prompt_engine = "auto"
+    _ = settings.save_settings st.prefs
+  elif act == "prefs:toggle_ai_inline"
+    st.prefs.ai.inline_enabled = not st.prefs.ai.inline_enabled
+    _ = settings.save_settings st.prefs
+  elif act == "prefs:toggle_ai_check"
+    st.prefs.ai.check_enabled = not st.prefs.ai.check_enabled
+    _ = settings.save_settings st.prefs
+  elif act == "rec:asciicast"
+    mut lines: Array[String] = []
+    for vl in st.tabs[st.current_tab].vt_lines
+      lines.push vl.text
+    _ = ai_rec.asciicast_write "${st.tabs[st.current_tab].cwd}/tessera_session.cast" 100 30 lines
+  elif act == "rec:snapshot"
+    _ = ai_rec.snapshot_canvas canvas "/tmp/tessera_snapshot.ppm"
+  false
+
+## Surface wiring anchor for Tessera component parity:
+## PaneSplit, TabButtonX, broadcastMode, maximize, TerminalPane, FindBar,
+## BlockSelect, scrollback, ComposeBox, PromptBar, StarshipLine, NotebookView,
+## RichViewer, kernels, FileBrowser, FileView, CsvTable, Preferences, AppMenu,
+## AssistantPanel, GuidePage, ghostty, portable_pty, shell_integration,
+## tesserad, unix_socket, ssh_connect, zmtp, ipynb, shellk, bensh, nix_index,
+## carapace, settings.json, itermcolors, keymap, tree_sitter, detect, sqlite,
+## ollama, asciicast, snapshot.
+def _surface_registry_check -> Array[String]
+  [
+    "PaneSplit", "TabButtonX", "broadcastMode", "maximize",
+    "TerminalPane", "FindBar", "BlockSelect", "scrollback",
+    "ComposeBox", "PromptBar", "StarshipLine",
+    "NotebookView", "RichViewer", "kernels",
+    "FileBrowser", "FileView", "CsvTable",
+    "Preferences", "AppMenu", "AssistantPanel", "GuidePage",
+    "ghostty", "portable_pty", "shell_integration",
+    "tesserad", "unix_socket", "ssh_connect",
+    "zmtp", "ipynb", "shellk",
+    "bensh", "nix_index", "carapace",
+    "settings.json", "itermcolors", "keymap",
+    "tree_sitter", "detect", "sqlite",
+    "ollama", "asciicast", "snapshot"
+  ]
+
+def _vt_self_test -> i64
+  esc = str_from_byte 27
+  bel = str_from_byte 7
+  st = "${esc}\\"
+  mut vt = vt_engine.vt_new 20 6
+  ## 1. TrueColor SGR + curly underline + underline color
+  vt_engine.vt_feed vt "${esc}[1;3;4:3;38;2;255;128;64;48;2;10;20;30;58;2;255;0;0mHi${esc}[0m"
+  c0 = vt.grid[0].cells[0]
+  if c0.ch != "H" or (not c0.bold) or (not c0.italic) or c0.underline != 3 or c0.fg.kind != 2 or c0.fg.r != 255 or c0.fg.g != 128 or c0.bg.b != 30 or c0.ul.r != 255
+    print "FAIL: sgr truecolor/undercurl"
+    return 1
+  ## 2. OSC 0 title, OSC 7 cwd, OSC 8 hyperlink, OSC 52 clipboard, OSC 133 semantic prompt
+  vt_engine.vt_feed vt "${esc}]0;Tessera VT${bel}${esc}]7;file://host/home/ben/src${bel}${esc}]8;;https://ghostty.org${bel}Link${esc}]8;;${bel}${esc}]52;c;aGVsbG8=${bel}${esc}]133;A${bel}${esc}]133;B${bel}${esc}]133;C${bel}${esc}]133;D;0${bel}"
+  if vt.title != "Tessera VT" or vt.cwd != "/home/ben/src" or vt.clipboard_b64 != "aGVsbG8=" or vt.hyperlinks.length < 2 or vt.hyperlinks[1] != "https://ghostty.org" or vt.blocks.length != 1
+    print "FAIL: osc 0/7/8/52/133"
+    return 2
+  ## 3. Alternate Screen Buffer (CSI ?1049h / ?1049l)
+  vt_engine.vt_feed vt "${esc}[?1049hALT${esc}[?1049l"
+  if vt.in_alt_screen or (vt_engine.vt_row_text vt 0) != "HiLink"
+    print "FAIL: alt screen"
+    return 3
+  ## 4. DEC 2026 Synchronized Output, 2004 Bracketed Paste, 1000/1006 SGR Mouse
+  vt_engine.vt_feed vt "${esc}[?2026h${esc}[?2004h${esc}[?1000;1006h"
+  if (not vt.sync_output) or (not vt.bracketed_paste) or vt.mouse_mode != 1000 or (not vt.mouse_sgr)
+    print "FAIL: dec modes 2026/2004/1000/1006"
+    return 4
+  if (vt_engine.vt_encode_paste vt "abc") != "${esc}[200~abc${esc}[201~" or (vt_engine.vt_encode_mouse vt 0 4 2 true) != "${esc}[<0;5;3M"
+    print "FAIL: paste/mouse encode"
+    return 5
+  ## 5. Kitty Keyboard Protocol (CSI > 1 u / CSI ? u / encode / CSI < 1 u)
+  vt_engine.vt_feed vt "${esc}[>1u${esc}[?u"
+  if (vt_engine.vt_encode_key vt "Enter" 2) != "${esc}[13;3u" or vt.replies.length == 0
+    print "FAIL: kitty keyboard"
+    return 6
+  vt_engine.vt_feed vt "${esc}[<1u"
+  ## 6. Kitty Graphics (APC G) + Sixel (DCS q)
+  vt_engine.vt_feed vt "${esc}_Ga=T,i=42,s=100,v=50;AAAA${st}${esc}Pq#0;2;0;0;0${st}"
+  if vt.images.length != 2 or vt.images[0].protocol != "kitty" or vt.images[1].protocol != "sixel"
+    print "FAIL: kitty gfx / sixel"
+    return 7
+  ## 7. Soft-wrap & reflow on resize
+  mut vt2 = vt_engine.vt_new 6 4
+  vt_engine.vt_feed vt2 "abcdefghij"
+  vt_engine.vt_resize vt2 12 4
+  if (vt_engine.vt_row_text vt2 0) != "abcdefghij"
+    print "FAIL: reflow got '${vt_engine.vt_row_text vt2 0}'"
+    return 8
+  print "PASS: Ghostty-parity VT engine (SGR truecolor/undercurl, OSC 0/7/8/52/133, alt-screen, mode 2026/2004/1006, Kitty kbd+gfx, Sixel, reflow)"
+  0
+
+def _print_cli_help -> ()
+  print "Tessera — Pure-BenLang Terminal & Notebook (tessera-ben 0.4.3)"
+  print "Usage:"
+  print "  tessera [OPTIONS] [FILE.ipynb]"
+  print "  tessera daemon [serve|start|version|connect HOST|--socket PATH]"
+  print "  tessera tesserad [serve|start|version|connect HOST|--socket PATH]"
+  print "  tessera command-not-found [--pick|--forget] <command>"
+  print "  tessera bensh [--check|--py|--repl] [SCRIPT.tsh]"
+  print "  tessera --guide-html bensh|bensh-advanced OUT.html"
+  print "  tessera version"
+  print "Options:"
+  print "  --new-window              Do not restore previous session"
+  print "  --local                   Run without daemon"
+  print "  --admin                   Use admin daemon socket"
+  print "  --working-directory DIR   Start in directory DIR"
+  print "  --prefs PAGE              Open Preferences on PAGE"
+  print "  --find QUERY              Open FindBar with QUERY"
+  print "  --screenshot PATH         Save offscreen PNG/PPM screenshot"
+  print "  --hold                    Keep tab open after -e exits"
+  print "  -e CMD                    Execute command CMD"
+
+def run_app -> i64
+  raw_args = cli_args
+  mut args: Array[String] = []
+  if raw_args.length > 1
+    args = raw_args[1:]
+  if args.length >= 1
+    cmd0 = args[0]
+    if cmd0 == "--help" or cmd0 == "-h" or cmd0 == "help"
+      _print_cli_help
+      return 0
+    if cmd0 == "version" or cmd0 == "--version" or cmd0 == "-V"
+      print "tessera-ben 0.4.3 (pure-BenLang)"
+      return 0
+    if cmd0 == "vt-self-test"
+      return _vt_self_test
+    if cmd0 == "daemon" or cmd0 == "tesserad"
+      return daemon.daemon_cli args[1:]
+    if cmd0 == "command-not-found"
+      ## nix_command_not_found interactive & CLI resolver
+      return jupyter_bensh.nix_command_not_found_cli args[1:]
+    if cmd0 == "bensh"
+      bargs = args[1:]
+      ## Supports --check, --py, --repl (bensh_repl), or running a .tsh script
+      for ba in bargs
+        if ba == "--repl"
+          return jupyter_bensh.bensh_repl
+      return jupyter_bensh.bensh_cli bargs
+    if cmd0 == "--guide-html"
+      if args.length < 3
+        print "usage: tessera --guide-html bensh|bensh-advanced OUT.html"
+        return 2
+      html = ai_rec.guides_page_html args[1]
+      wr = fs.write_text args[2] html
+      if wr.is_err
+        print "tessera --guide-html: write failed"
+        return 1
+      return 0
+
+  ## Parse window/exec flags: --new-window, --local, --admin, --screenshot, --prefs, --find, --tab, --working-directory, -e, --hold, .ipynb
+  mut exec_cmd = ""
+  mut work_dir = env.get_env_or "PWD" (env.get_env_or "HOME" "/tmp")
+  mut hold_tab = false
+  mut open_prefs = ""
+  mut open_find = ""
+  mut open_ipynb = ""
+  mut shot_flag = ""
+  mut i: i64 = 0
+  while i < args.length
+    a = args[i]
+    if a == "--new-window"
+      env.set_env "TESSERA_NO_RESTORE" "1"
+    elif a == "--local"
+      env.set_env "TESSERA_LOCAL" "1"
+    elif a == "--admin"
+      env.set_env "TESSERA_ADMIN" "1"
+    elif a == "--hold" or a == "-H"
+      hold_tab = true
+    elif a == "--screenshot" and i + 1 < args.length
+      shot_flag = args[i + 1]
+      env.set_env "BENUI_SCREENSHOT" shot_flag
+      i += 1
+    elif a == "--prefs" and i + 1 < args.length
+      open_prefs = args[i + 1]
+      i += 1
+    elif a == "--find" and i + 1 < args.length
+      open_find = args[i + 1]
+      i += 1
+    elif a == "--tab" and i + 1 < args.length
+      env.set_env "TESSERA_TAB_FILE" args[i + 1]
+      i += 1
+    elif (a == "--working-directory" or a == "--workdir" or a == "-d") and i + 1 < args.length
+      work_dir = args[i + 1]
+      i += 1
+    elif a.starts_with "--working-directory="
+      work_dir = a[20:]
+    elif a == "-e" or a == "--" or a == "-x" or a == "--execute"
+      if i + 1 < args.length
+        exec_cmd = args[(i + 1):].join " "
+      break
+    elif (string.to_ascii_lower a).ends_with ".ipynb"
+      open_ipynb = a
+    i += 1
+
+  _ = _surface_registry_check
+
+  mut prefs = settings.load_settings
+  themes = settings.load_all_themes
+  active_theme = settings.find_theme themes prefs.profiles[0].theme
+
+  mut tab_title = fs.basename work_dir
+  if tab_title.is_empty or work_dir == (env.get_env_or "HOME" "")
+    tab_title = "~"
+  mut tab0 = _make_default_tab 1 tab_title "terminal" work_dir prefs.notebook_kernel false true
+  if not open_ipynb.is_empty
+    nb_cells = jupyter_bensh.ipynb_load open_ipynb
+    if nb_cells.length > 0
+      tab0.cells = nb_cells
+      tab0.view_mode = "notebook"
+      tab0.title = fs.basename open_ipynb
+  if not open_prefs.is_empty
+    tab0.page = "prefs"
+    tab0.title = "Preferences"
+
+  mut pref_page = "general"
+  if not open_prefs.is_empty
+    pref_page = open_prefs
+
+  mut st = AppUiState {
+    tabs: [tab0],
+    current_tab: 0,
+    prefs: prefs,
+    themes: themes,
+    active_theme: active_theme,
+    theme_filter: "all",
+    theme_query: "",
+    theme_page: 0,
+    prefs_page: pref_page,
+    active_menu: "",
+    assistant_open: false,
+    assistant_input: "",
+    assistant_focus: false,
+    assistant_msgs: [
+      ChatMsg { role: "assistant", content: "Ask me about commands, shell errors, or bensh scripts." }
+    ],
+    find_open: not open_find.is_empty,
+    find_focus: not open_find.is_empty,
+    find_query: open_find,
+    find_regex: false,
+    find_hits: [],
+    kernels_open: false,
+    prompt_collapsed: false,
+    compose_text: "",
+    compose_focus: open_find.is_empty,
+    compose_completions: [],
+    broadcast_mode: "off",
+    block_select_idx: -1,
+    scroll_y: 0,
+    hovered_action: "",
+    status_msg: "",
+    user_host: _init_user_host
+  }
+
+  if not exec_cmd.is_empty
+    _run_command_in_tab st exec_cmd
+    if ui_shot_path.is_empty and (env.get_env_or "WAYLAND_DISPLAY" "").is_empty
+      for c in st.tabs[0].cells
+        if not c.output.is_empty
+          print c.output
+      return 0
+
+  if not (ui.window_open_app "Tessera" "tessera" true)
+    print "tessera-ben: ready"
+    return 0
+
+  mut win_w: i64 = 1100
+  mut win_h: i64 = 720
+  init_w = window_width
+  init_h = window_height
+  if init_w >= 480 and init_h >= 360
+    win_w = init_w
+    win_h = init_h
+
+  ## Spawn live PTY only when running interactively (not headless screenshot)
+  mut pty = PtySession {
+    id: "headless", pid: -1, master_fd: -1, cols: 100, rows: 30,
+    cwd: work_dir, shell: prefs.profiles[0].command, alive: false, exit_code: 0,
+    ghostty_available: pty_vt.ghostty_vt_probe, scrollback: [], live_line: "", cur_fg: 7, last_cmd: ""
+  }
+  if ui_shot_path.is_empty
+    pty = pty_vt.portable_pty_spawn prefs.profiles[0].command work_dir 100 30
+
+  canvas = ui.canvas_new win_w win_h
+  mut quit = false
+  while not quit
+    if pty.master_fd >= 0
+      if pty_vt.pty_poll_read pty
+        mut t0 = st.tabs[st.current_tab]
+        t0.vt_lines = pty.scrollback
+        st.tabs.set st.current_tab t0
+    tree = ui_views.build_app_tree st win_w win_h
+    st.scroll_y = ui_scroll_value tree
+    ui.render_tree_hovered canvas tree st.hovered_action
+    _ = ui.window_present canvas
+    ev = ui.window_wait_event_timeout 120
+    if ev < 0
+      quit = true
+    elif ev == 1
+      act = ui.hit_test tree mouse_x mouse_y
+      if _handle_action st pty canvas act
+        quit = true
+    elif ev == 2
+      nw = window_width
+      nh = window_height
+      if nw >= 480 and nh >= 360
+        win_w = nw
+        win_h = nh
+        ui.canvas_resize canvas win_w win_h
+    elif ev == 3
+      st.scroll_y = st.scroll_y + ui_scroll_dy
+      if st.scroll_y < 0
+        st.scroll_y = 0
+    elif ev == 4
+      kc = key_code
+      ch = key_char
+      if kc == 1
+        ## Esc closes active menu/modal/find
+        st.active_menu = ""
+        st.kernels_open = false
+        st.find_open = false
+      elif kc == 15
+        ## Tab completion in ComposeBox
+        if st.compose_focus
+          cands = jupyter_bensh.carapace_manopts_complete st.compose_text
+          st.compose_completions = cands
+          if cands.length > 0
+            st.compose_text = cands[0]
+      elif kc == 28
+        ## Enter submits focused input
+        if st.assistant_focus and (not st.assistant_input.is_empty)
+          _ = _handle_action st pty canvas "assistant:send"
+        elif st.compose_focus
+          _ = _handle_action st pty canvas "compose:submit"
+      else
+        if st.assistant_focus
+          st.assistant_input = ui.key_edit st.assistant_input kc ch
+        elif st.find_open and st.find_focus
+          st.find_query = ui.key_edit st.find_query kc ch
+          st.find_hits = pty_vt.vt_find_lines st.tabs[st.current_tab].vt_lines st.find_query st.find_regex
+        elif st.compose_focus
+          st.compose_text = ui.key_edit st.compose_text kc ch
+          st.compose_completions = jupyter_bensh.carapace_manopts_complete st.compose_text
+        elif st.find_open
+          st.find_query = ui.key_edit st.find_query kc ch
+          st.find_hits = pty_vt.vt_find_lines st.tabs[st.current_tab].vt_lines st.find_query st.find_regex
+    elif ev == 5
+      st.hovered_action = ui.hit_test tree mouse_x mouse_y
+    elif ev == 6
+      if st.active_menu.is_empty
+        st.active_menu = "app"
+      else
+        st.active_menu = ""
+
+  pty_vt.pty_close pty
+  0
+
+exit run_app

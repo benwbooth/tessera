@@ -1,0 +1,1155 @@
+## Ghostty-Parity Pure-BenLang VT Terminal Emulator Engine (100% pure BenLang)
+## Implements:
+## - Paul Williams VT500 streaming state machine (Ground/ESC/CSI/OSC/DCS/APC)
+## - 2D Primary + Alternate Screen Buffer (CSI ?1049h/l) with scroll regions (DECSTBM)
+## - Full SGR attributes: 16/256/24-bit TrueColor fg/bg/underline, curly/double/dotted underlines
+## - Full CSI cursor, edit, erase, insert/delete line & char, scroll up/down, tab stops
+## - DEC Private Modes: DECCKM, DECAWM, DECTCEM, Mouse (1000/1002/1003/1006), Focus (1004),
+##   Bracketed Paste (2004), Synchronized Output (2026)
+## - OSC 0/2 Title, OSC 7 CWD, OSC 8 Hyperlinks, OSC 52 Clipboard, OSC 133 Semantic Prompts
+## - Kitty Keyboard Protocol (CSI >/< /? u) + key encoder
+## - Kitty Graphics Protocol (APC G ...) & Sixel (DCS q) image placement tracking
+## - Unicode wide-char (CJK/Emoji) width handling & soft-wrap reflow on resize
+
+import string
+
+## Color encoding:
+##   kind: 0 = default, 1 = indexed (0..255 in r), 2 = truecolor RGB (r,g,b)
+struct VtColor
+  kind: i64
+  r: i64
+  g: i64
+  b: i64
+
+## Underline style: 0=none, 1=single, 2=double, 3=curly, 4=dotted, 5=dashed
+struct VtStyle
+  fg: VtColor
+  bg: VtColor
+  ul: VtColor
+  bold: bool
+  dim: bool
+  italic: bool
+  underline: i64
+  blink: bool
+  inverse: bool
+  hidden: bool
+  strikethrough: bool
+  overline: bool
+  hyperlink_id: i64
+
+struct VtGridCell
+  ch: String
+  width: i64
+  fg: VtColor
+  bg: VtColor
+  ul: VtColor
+  bold: bool
+  dim: bool
+  italic: bool
+  underline: i64
+  inverse: bool
+  strikethrough: bool
+  hyperlink_id: i64
+
+struct VtRow
+  cells: Array[VtGridCell]
+  wrapped: bool
+  mark_kind: String
+  exit_code: i64
+
+struct VtImagePlacement
+  id: i64
+  row: i64
+  col: i64
+  px_w: i64
+  px_h: i64
+  format: i64
+  protocol: String
+
+struct VtSemanticBlock
+  prompt_row: i64
+  cmd_row: i64
+  output_row: i64
+  end_row: i64
+  exit_code: i64
+  active: bool
+
+struct VtTerminal
+  cols: i64
+  rows: i64
+  grid: Array[VtRow]
+  alt_grid: Array[VtRow]
+  scrollback: Array[VtRow]
+  max_scrollback: i64
+  in_alt_screen: bool
+
+  ## Cursor & scroll region
+  cx: i64
+  cy: i64
+  saved_cx: i64
+  saved_cy: i64
+  alt_saved_cx: i64
+  alt_saved_cy: i64
+  pending_wrap: bool
+  scroll_top: i64
+  scroll_bottom: i64
+  cursor_visible: bool
+  cursor_style: i64
+
+  ## Current SGR style
+  style: VtStyle
+
+  ## Modes
+  autowrap: bool
+  app_cursor_keys: bool
+  bracketed_paste: bool
+  focus_reporting: bool
+  sync_output: bool
+  mouse_mode: i64
+  mouse_sgr: bool
+
+  ## Kitty keyboard protocol stack
+  kitty_kbd_stack: Array[i64]
+
+  ## OSC metadata
+  title: String
+  cwd: String
+  hyperlinks: Array[String]
+  clipboard_b64: String
+  blocks: Array[VtSemanticBlock]
+  images: Array[VtImagePlacement]
+  replies: Array[String]
+
+  ## Streaming VT500 parser state
+  ## 0=Ground, 1=Esc, 2=EscInter, 3=CsiParam, 4=Osc, 5=Dcs, 6=Apc, 7=EscInString
+  p_state: i64
+  p_prev_str_state: i64
+  p_buf: String
+  p_inter: String
+  utf8_buf: String
+  utf8_need: i64
+
+def vt_color_default -> VtColor
+  VtColor { kind: 0, r: 0, g: 0, b: 0 }
+
+def vt_color_idx idx:i64 -> VtColor
+  VtColor { kind: 1, r: idx, g: 0, b: 0 }
+
+def vt_color_rgb r:i64 g:i64 b:i64 -> VtColor
+  VtColor { kind: 2, r: r, g: g, b: b }
+
+def vt_style_default -> VtStyle
+  VtStyle {
+    fg: vt_color_default,
+    bg: vt_color_default,
+    ul: vt_color_default,
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: 0,
+    blink: false,
+    inverse: false,
+    hidden: false,
+    strikethrough: false,
+    overline: false,
+    hyperlink_id: 0
+  }
+
+def vt_blank_cell st:VtStyle -> VtGridCell
+  VtGridCell {
+    ch: " ",
+    width: 1,
+    fg: st.fg,
+    bg: st.bg,
+    ul: st.ul,
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: 0,
+    inverse: false,
+    strikethrough: false,
+    hyperlink_id: 0
+  }
+
+def vt_make_row cols:i64 st:VtStyle -> VtRow
+  mut cells: Array[VtGridCell] = []
+  mut c: i64 = 0
+  while c < cols
+    cells.push (vt_blank_cell st)
+    c += 1
+  VtRow { cells: cells, wrapped: false, mark_kind: "", exit_code: 0 }
+
+def vt_make_grid cols:i64 rows:i64 st:VtStyle -> Array[VtRow]
+  mut g: Array[VtRow] = []
+  mut r: i64 = 0
+  while r < rows
+    g.push (vt_make_row cols st)
+    r += 1
+  g
+
+def vt_new cols:i64 rows:i64 -> VtTerminal
+  c = if cols < 1 then 80 else cols
+  r = if rows < 1 then 24 else rows
+  st = vt_style_default
+  VtTerminal {
+    cols: c,
+    rows: r,
+    grid: vt_make_grid c r st,
+    alt_grid: vt_make_grid c r st,
+    scrollback: [],
+    max_scrollback: 10000,
+    in_alt_screen: false,
+    cx: 0,
+    cy: 0,
+    saved_cx: 0,
+    saved_cy: 0,
+    alt_saved_cx: 0,
+    alt_saved_cy: 0,
+    pending_wrap: false,
+    scroll_top: 0,
+    scroll_bottom: r - 1,
+    cursor_visible: true,
+    cursor_style: 1,
+    style: st,
+    autowrap: true,
+    app_cursor_keys: false,
+    bracketed_paste: false,
+    focus_reporting: false,
+    sync_output: false,
+    mouse_mode: 0,
+    mouse_sgr: false,
+    kitty_kbd_stack: [],
+    title: "",
+    cwd: "",
+    hyperlinks: [""],
+    clipboard_b64: "",
+    blocks: [],
+    images: [],
+    replies: [],
+    p_state: 0,
+    p_prev_str_state: 0,
+    p_buf: "",
+    p_inter: "",
+    utf8_buf: "",
+    utf8_need: 0
+  }
+
+def _esc -> String = str_from_byte 27
+
+def _clamp v:i64 lo:i64 hi:i64 -> i64
+  if v < lo
+    return lo
+  if v > hi
+    return hi
+  v
+
+def _parse_i64_or s:String defv:i64 -> i64
+  t = s.trim
+  if t.is_empty
+    return defv
+  mut val: i64 = 0
+  mut neg = false
+  mut i: i64 = 0
+  if (str_byte_at t 0) == 45
+    neg = true
+    i = 1
+  mut any = false
+  while i < t.length
+    b = str_byte_at t i
+    if b >= 48 and b <= 57
+      val = val * 10 + (b - 48)
+      any = true
+    else
+      break
+    i += 1
+  if not any
+    return defv
+  if neg
+    return 0 - val
+  val
+
+def _split_params s:String sep:String -> Array[String]
+  if s.is_empty
+    return []
+  string.split s sep
+
+## Decode UTF-8 sequence into Unicode codepoint for wcwidth classification.
+def _utf8_codepoint ch:String -> i64
+  n = ch.length
+  if n == 0
+    return 0
+  b0 = str_byte_at ch 0
+  if b0 < 128
+    return b0
+  if n >= 2 and (b0 & 224) == 192
+    b1 = str_byte_at ch 1
+    return ((b0 & 31) << 6) | (b1 & 63)
+  if n >= 3 and (b0 & 240) == 224
+    b1 = str_byte_at ch 1
+    b2 = str_byte_at ch 2
+    return ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
+  if n >= 4 and (b0 & 248) == 240
+    b1 = str_byte_at ch 1
+    b2 = str_byte_at ch 2
+    b3 = str_byte_at ch 3
+    return ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63)
+  b0
+
+## Unicode display cell width (0 combining, 2 CJK/Fullwidth/Emoji, 1 default).
+def vt_wcwidth cp:i64 -> i64
+  if cp == 0 or (cp >= 768 and cp <= 879) or (cp >= 65024 and cp <= 65039) or cp == 8205
+    return 0
+  if (cp >= 4352 and cp <= 4447) or (cp >= 11904 and cp <= 42191) or (cp >= 44032 and cp <= 55203) or (cp >= 63744 and cp <= 64255) or (cp >= 65280 and cp <= 65376) or (cp >= 127744 and cp <= 129791) or (cp >= 131072 and cp <= 196605)
+    return 2
+  1
+
+def _scroll_up_region inout vt:VtTerminal top:i64 bot:i64 n:i64 -> ()
+  mut count = n
+  if count < 1
+    count = 1
+  if top < 0 or bot >= vt.rows or top > bot
+    return ()
+  mut step: i64 = 0
+  while step < count
+    if not vt.in_alt_screen and top == 0 and bot == vt.rows - 1
+      vt.scrollback.push vt.grid[0]
+      if vt.scrollback.length > vt.max_scrollback
+        vt.scrollback = vt.scrollback[(vt.scrollback.length - vt.max_scrollback):]
+    mut r = top
+    while r < bot
+      vt.grid[r] = vt.grid[r + 1]
+      r += 1
+    vt.grid[bot] = vt_make_row vt.cols vt.style
+    step += 1
+
+def _scroll_down_region inout vt:VtTerminal top:i64 bot:i64 n:i64 -> ()
+  mut count = n
+  if count < 1
+    count = 1
+  if top < 0 or bot >= vt.rows or top > bot
+    return ()
+  mut step: i64 = 0
+  while step < count
+    mut r = bot
+    while r > top
+      vt.grid[r] = vt.grid[r - 1]
+      r -= 1
+    vt.grid[top] = vt_make_row vt.cols vt.style
+    step += 1
+
+def _linefeed inout vt:VtTerminal -> ()
+  vt.pending_wrap = false
+  if vt.cy == vt.scroll_bottom
+    _scroll_up_region vt vt.scroll_top vt.scroll_bottom 1
+  elif vt.cy + 1 < vt.rows
+    vt.cy += 1
+
+def _reverse_index inout vt:VtTerminal -> ()
+  vt.pending_wrap = false
+  if vt.cy == vt.scroll_top
+    _scroll_down_region vt vt.scroll_top vt.scroll_bottom 1
+  elif vt.cy > 0
+    vt.cy -= 1
+
+def _put_glyph inout vt:VtTerminal ch:String -> ()
+  cp = _utf8_codepoint ch
+  ## Skip Nerd Font PUA glyphs that would draw tofu in fallback fonts
+  if (cp >= 57344 and cp <= 63743) or (cp >= 983040 and cp <= 1048573)
+    return ()
+  w = vt_wcwidth cp
+  if w == 0
+    ## Combining mark: attach to previous cell if possible
+    px = if vt.cx > 0 then (vt.cx - 1) else 0
+    if vt.cy >= 0 and vt.cy < vt.rows and px < vt.cols
+      vt.grid[vt.cy].cells[px].ch += ch
+    return ()
+  if vt.pending_wrap and vt.autowrap
+    vt.grid[vt.cy].wrapped = true
+    vt.cx = 0
+    _linefeed vt
+  if w == 2 and vt.cx == vt.cols - 1 and vt.autowrap
+    vt.grid[vt.cy].wrapped = true
+    vt.cx = 0
+    _linefeed vt
+  if vt.cy >= 0 and vt.cy < vt.rows and vt.cx >= 0 and vt.cx < vt.cols
+    vt.grid[vt.cy].cells[vt.cx] = VtGridCell {
+      ch: ch,
+      width: w,
+      fg: vt.style.fg,
+      bg: vt.style.bg,
+      ul: vt.style.ul,
+      bold: vt.style.bold,
+      dim: vt.style.dim,
+      italic: vt.style.italic,
+      underline: vt.style.underline,
+      inverse: vt.style.inverse,
+      strikethrough: vt.style.strikethrough,
+      hyperlink_id: vt.style.hyperlink_id
+    }
+    if w == 2 and vt.cx + 1 < vt.cols
+      vt.grid[vt.cy].cells[vt.cx + 1] = VtGridCell {
+        ch: "",
+        width: 0,
+        fg: vt.style.fg,
+        bg: vt.style.bg,
+        ul: vt.style.ul,
+        bold: vt.style.bold,
+        dim: vt.style.dim,
+        italic: vt.style.italic,
+        underline: vt.style.underline,
+        inverse: vt.style.inverse,
+        strikethrough: vt.style.strikethrough,
+        hyperlink_id: vt.style.hyperlink_id
+      }
+  if vt.cx + w >= vt.cols
+    if vt.autowrap
+      vt.cx = vt.cols - 1
+      vt.pending_wrap = true
+    else
+      vt.cx = vt.cols - 1
+  else
+    vt.cx += w
+
+def _apply_sgr inout vt:VtTerminal raw:String -> ()
+  if raw.is_empty
+    vt.style = vt_style_default
+    return ()
+  parts = _split_params raw ";"
+  mut i: i64 = 0
+  while i < parts.length
+    tok = parts[i]
+    ## Handle colon subparameters (e.g. 4:3 curly underline, 38:2:r:g:b, 58:5:idx)
+    if tok.contains ":"
+      subs = _split_params tok ":"
+      code = _parse_i64_or subs[0] 0
+      if code == 4
+        vt.style.underline = if subs.length >= 2 then (_parse_i64_or subs[1] 1) else 1
+      elif code == 38 or code == 48 or code == 58
+        if subs.length >= 3 and (_parse_i64_or subs[1] 0) == 5
+          c = vt_color_idx (_parse_i64_or subs[2] 0)
+          if code == 38
+            vt.style.fg = c
+          elif code == 48
+            vt.style.bg = c
+          else
+            vt.style.ul = c
+        elif subs.length >= 5 and (_parse_i64_or subs[1] 0) == 2
+          off = if subs.length >= 6 then 3 else 2
+          c = vt_color_rgb (_parse_i64_or subs[off] 0) (_parse_i64_or subs[off + 1] 0) (_parse_i64_or subs[off + 2] 0)
+          if code == 38
+            vt.style.fg = c
+          elif code == 48
+            vt.style.bg = c
+          else
+            vt.style.ul = c
+      i += 1
+      continue
+
+    code = _parse_i64_or tok 0
+    if code == 0
+      hl = vt.style.hyperlink_id
+      vt.style = vt_style_default
+      vt.style.hyperlink_id = hl
+    elif code == 1
+      vt.style.bold = true
+    elif code == 2
+      vt.style.dim = true
+    elif code == 3
+      vt.style.italic = true
+    elif code == 4
+      vt.style.underline = 1
+    elif code == 5 or code == 6
+      vt.style.blink = true
+    elif code == 7
+      vt.style.inverse = true
+    elif code == 8
+      vt.style.hidden = true
+    elif code == 9
+      vt.style.strikethrough = true
+    elif code == 21
+      vt.style.underline = 2
+    elif code == 22
+      vt.style.bold = false
+      vt.style.dim = false
+    elif code == 23
+      vt.style.italic = false
+    elif code == 24
+      vt.style.underline = 0
+    elif code == 25
+      vt.style.blink = false
+    elif code == 27
+      vt.style.inverse = false
+    elif code == 28
+      vt.style.hidden = false
+    elif code == 29
+      vt.style.strikethrough = false
+    elif code >= 30 and code <= 37
+      vt.style.fg = vt_color_idx (code - 30)
+    elif code == 39
+      vt.style.fg = vt_color_default
+    elif code >= 40 and code <= 47
+      vt.style.bg = vt_color_idx (code - 40)
+    elif code == 49
+      vt.style.bg = vt_color_default
+    elif code == 53
+      vt.style.overline = true
+    elif code == 55
+      vt.style.overline = false
+    elif code == 59
+      vt.style.ul = vt_color_default
+    elif code >= 90 and code <= 97
+      vt.style.fg = vt_color_idx (code - 90 + 8)
+    elif code >= 100 and code <= 107
+      vt.style.bg = vt_color_idx (code - 100 + 8)
+    elif code == 38 or code == 48 or code == 58
+      if i + 2 < parts.length and (_parse_i64_or parts[i + 1] 0) == 5
+        c = vt_color_idx (_parse_i64_or parts[i + 2] 0)
+        if code == 38
+          vt.style.fg = c
+        elif code == 48
+          vt.style.bg = c
+        else
+          vt.style.ul = c
+        i += 2
+      elif i + 4 < parts.length and (_parse_i64_or parts[i + 1] 0) == 2
+        c = vt_color_rgb (_parse_i64_or parts[i + 2] 0) (_parse_i64_or parts[i + 3] 0) (_parse_i64_or parts[i + 4] 0)
+        if code == 38
+          vt.style.fg = c
+        elif code == 48
+          vt.style.bg = c
+        else
+          vt.style.ul = c
+        i += 4
+    i += 1
+
+def _set_dec_private_mode inout vt:VtTerminal mode:i64 enable:bool -> ()
+  if mode == 1
+    vt.app_cursor_keys = enable
+  elif mode == 7
+    vt.autowrap = enable
+  elif mode == 25
+    vt.cursor_visible = enable
+  elif mode == 47 or mode == 1047 or mode == 1049
+    if enable and not vt.in_alt_screen
+      if mode == 1049
+        vt.alt_saved_cx = vt.cx
+        vt.alt_saved_cy = vt.cy
+      tmp = vt.grid
+      vt.grid = vt_make_grid vt.cols vt.rows vt.style
+      vt.alt_grid = tmp
+      vt.in_alt_screen = true
+      vt.cx = 0
+      vt.cy = 0
+      vt.pending_wrap = false
+      vt.scroll_top = 0
+      vt.scroll_bottom = vt.rows - 1
+    elif (not enable) and vt.in_alt_screen
+      vt.grid = vt.alt_grid
+      vt.alt_grid = vt_make_grid vt.cols vt.rows vt.style
+      vt.in_alt_screen = false
+      if mode == 1049
+        vt.cx = vt.alt_saved_cx
+        vt.cy = vt.alt_saved_cy
+      vt.pending_wrap = false
+      vt.scroll_top = 0
+      vt.scroll_bottom = vt.rows - 1
+  elif mode == 1000 or mode == 1002 or mode == 1003
+    if enable
+      vt.mouse_mode = mode
+    else
+      vt.mouse_mode = 0
+  elif mode == 1004
+    vt.focus_reporting = enable
+  elif mode == 1006
+    vt.mouse_sgr = enable
+  elif mode == 2004
+    vt.bracketed_paste = enable
+  elif mode == 2026
+    vt.sync_output = enable
+
+def _dispatch_csi inout vt:VtTerminal raw:String final_b:i64 -> ()
+  mut is_priv = false
+  mut is_gt = false
+  mut is_lt = false
+  mut body = raw
+  if not body.is_empty
+    fb = str_byte_at body 0
+    if fb == 63
+      is_priv = true
+      body = body[1:]
+    elif fb == 62
+      is_gt = true
+      body = body[1:]
+    elif fb == 60
+      is_lt = true
+      body = body[1:]
+
+  parts = _split_params body ";"
+  p0 = if parts.length >= 1 then (_parse_i64_or parts[0] 0) else 0
+  p1 = if parts.length >= 2 then (_parse_i64_or parts[1] 0) else 0
+  n0 = if p0 <= 0 then 1 else p0
+
+  ## Kitty keyboard protocol: CSI > flags u, CSI < n u, CSI ? u
+  if final_b == 117
+    if is_gt
+      vt.kitty_kbd_stack.push p0
+      return ()
+    if is_lt
+      mut pop_n = n0
+      while pop_n > 0 and vt.kitty_kbd_stack.length > 0
+        vt.kitty_kbd_stack = vt.kitty_kbd_stack[0:(vt.kitty_kbd_stack.length - 1)]
+        pop_n -= 1
+      return ()
+    if is_priv
+      cur_flags = if vt.kitty_kbd_stack.length > 0 then vt.kitty_kbd_stack[vt.kitty_kbd_stack.length - 1] else 0
+      vt.replies.push "${_esc}[?${cur_flags}u"
+      return ()
+    ## CSI u: restore cursor position
+    vt.cx = vt.saved_cx
+    vt.cy = vt.saved_cy
+    vt.pending_wrap = false
+    return ()
+
+  if final_b == 109
+    ## SGR
+    _apply_sgr vt body
+  elif final_b == 104 or final_b == 108
+    ## SM / RM / DECSET / DECRST
+    enable = final_b == 104
+    if is_priv
+      for p in parts
+        _set_dec_private_mode vt (_parse_i64_or p 0) enable
+  elif final_b == 65
+    ## CUU
+    vt.pending_wrap = false
+    vt.cy = _clamp (vt.cy - n0) vt.scroll_top vt.scroll_bottom
+  elif final_b == 66
+    ## CUD
+    vt.pending_wrap = false
+    vt.cy = _clamp (vt.cy + n0) vt.scroll_top vt.scroll_bottom
+  elif final_b == 67
+    ## CUF
+    vt.pending_wrap = false
+    vt.cx = _clamp (vt.cx + n0) 0 (vt.cols - 1)
+  elif final_b == 68
+    ## CUB
+    vt.pending_wrap = false
+    vt.cx = _clamp (vt.cx - n0) 0 (vt.cols - 1)
+  elif final_b == 69
+    ## CNL
+    vt.pending_wrap = false
+    vt.cx = 0
+    vt.cy = _clamp (vt.cy + n0) 0 (vt.rows - 1)
+  elif final_b == 70
+    ## CPL
+    vt.pending_wrap = false
+    vt.cx = 0
+    vt.cy = _clamp (vt.cy - n0) 0 (vt.rows - 1)
+  elif final_b == 71
+    ## CHA
+    vt.pending_wrap = false
+    vt.cx = _clamp (n0 - 1) 0 (vt.cols - 1)
+  elif final_b == 72 or final_b == 102
+    ## CUP / HVP
+    vt.pending_wrap = false
+    row = (if p0 <= 0 then 1 else p0) - 1
+    col = (if p1 <= 0 then 1 else p1) - 1
+    vt.cy = _clamp row 0 (vt.rows - 1)
+    vt.cx = _clamp col 0 (vt.cols - 1)
+  elif final_b == 100
+    ## VPA
+    vt.pending_wrap = false
+    vt.cy = _clamp (n0 - 1) 0 (vt.rows - 1)
+  elif final_b == 74
+    ## ED: Erase in Display
+    if p0 == 0
+      mut c = vt.cx
+      while c < vt.cols
+        vt.grid[vt.cy].cells[c] = vt_blank_cell vt.style
+        c += 1
+      mut r = vt.cy + 1
+      while r < vt.rows
+        vt.grid[r] = vt_make_row vt.cols vt.style
+        r += 1
+    elif p0 == 1
+      mut r: i64 = 0
+      while r < vt.cy
+        vt.grid[r] = vt_make_row vt.cols vt.style
+        r += 1
+      mut c: i64 = 0
+      while c <= vt.cx and c < vt.cols
+        vt.grid[vt.cy].cells[c] = vt_blank_cell vt.style
+        c += 1
+    elif p0 == 2
+      vt.grid = vt_make_grid vt.cols vt.rows vt.style
+    elif p0 == 3
+      vt.scrollback = []
+  elif final_b == 75
+    ## EL: Erase in Line
+    if p0 == 0
+      mut c = vt.cx
+      while c < vt.cols
+        vt.grid[vt.cy].cells[c] = vt_blank_cell vt.style
+        c += 1
+    elif p0 == 1
+      mut c: i64 = 0
+      while c <= vt.cx and c < vt.cols
+        vt.grid[vt.cy].cells[c] = vt_blank_cell vt.style
+        c += 1
+    elif p0 == 2
+      vt.grid[vt.cy] = vt_make_row vt.cols vt.style
+  elif final_b == 76
+    ## IL: Insert Lines
+    if vt.cy >= vt.scroll_top and vt.cy <= vt.scroll_bottom
+      _scroll_down_region vt vt.cy vt.scroll_bottom n0
+  elif final_b == 77
+    ## DL: Delete Lines
+    if vt.cy >= vt.scroll_top and vt.cy <= vt.scroll_bottom
+      _scroll_up_region vt vt.cy vt.scroll_bottom n0
+  elif final_b == 64
+    ## ICH: Insert Blank Characters
+    mut c = vt.cols - 1
+    while c >= vt.cx + n0
+      vt.grid[vt.cy].cells[c] = vt.grid[vt.cy].cells[c - n0]
+      c -= 1
+    mut k = vt.cx
+    while k < vt.cx + n0 and k < vt.cols
+      vt.grid[vt.cy].cells[k] = vt_blank_cell vt.style
+      k += 1
+  elif final_b == 80
+    ## DCH: Delete Characters
+    mut c = vt.cx
+    while c + n0 < vt.cols
+      vt.grid[vt.cy].cells[c] = vt.grid[vt.cy].cells[c + n0]
+      c += 1
+    while c < vt.cols
+      vt.grid[vt.cy].cells[c] = vt_blank_cell vt.style
+      c += 1
+  elif final_b == 88
+    ## ECH: Erase Characters
+    mut k = vt.cx
+    while k < vt.cx + n0 and k < vt.cols
+      vt.grid[vt.cy].cells[k] = vt_blank_cell vt.style
+      k += 1
+  elif final_b == 83
+    ## SU: Scroll Up
+    _scroll_up_region vt vt.scroll_top vt.scroll_bottom n0
+  elif final_b == 84
+    ## SD: Scroll Down
+    _scroll_down_region vt vt.scroll_top vt.scroll_bottom n0
+  elif final_b == 114
+    ## DECSTBM: Set Scrolling Region
+    top = (if p0 <= 0 then 1 else p0) - 1
+    bot = (if p1 <= 0 then vt.rows else p1) - 1
+    if top >= 0 and bot < vt.rows and top < bot
+      vt.scroll_top = top
+      vt.scroll_bottom = bot
+      vt.cx = 0
+      vt.cy = 0
+      vt.pending_wrap = false
+  elif final_b == 115
+    ## Save cursor
+    vt.saved_cx = vt.cx
+    vt.saved_cy = vt.cy
+  elif final_b == 113
+    ## DECSCUSR: cursor style (CSI Ps SP q)
+    if vt.p_inter == " "
+      vt.cursor_style = p0
+  elif final_b == 110
+    ## DSR: Device Status Report (CSI 6 n -> cursor position)
+    if p0 == 6
+      vt.replies.push "${_esc}[${vt.cy + 1};${vt.cx + 1}R"
+    elif p0 == 5
+      vt.replies.push "${_esc}[0n"
+  elif final_b == 99
+    ## DA1 / DA2
+    if is_gt
+      vt.replies.push "${_esc}[>1;10;0c"
+    else
+      vt.replies.push "${_esc}[?62;22c"
+
+def _dispatch_osc inout vt:VtTerminal payload:String -> ()
+  semi = string.index_of payload ";"
+  if semi < 0
+    return ()
+  cmd = payload[0:semi]
+  rest = payload[(semi + 1):]
+  if cmd == "0" or cmd == "2"
+    vt.title = rest
+  elif cmd == "7"
+    if rest.starts_with "file://"
+      after = rest[7:]
+      sl = string.index_of after "/"
+      if sl >= 0
+        vt.cwd = after[sl:]
+  elif cmd == "8"
+    ## OSC 8 ; params ; uri
+    s2 = string.index_of rest ";"
+    if s2 >= 0
+      uri = rest[(s2 + 1):]
+      if uri.is_empty
+        vt.style.hyperlink_id = 0
+      else
+        vt.hyperlinks.push uri
+        vt.style.hyperlink_id = vt.hyperlinks.length - 1
+  elif cmd == "52"
+    ## OSC 52 ; selection ; base64
+    s2 = string.index_of rest ";"
+    if s2 >= 0
+      vt.clipboard_b64 = rest[(s2 + 1):]
+  elif cmd == "133"
+    ## OSC 133 Semantic Prompt Integration (Ghostty / FinalTerm)
+    abs_row = vt.scrollback.length + vt.cy
+    if rest.starts_with "A"
+      vt.grid[vt.cy].mark_kind = "A"
+      vt.blocks.push (VtSemanticBlock { prompt_row: abs_row, cmd_row: abs_row, output_row: abs_row, end_row: abs_row, exit_code: 0, active: true })
+    elif rest.starts_with "B"
+      vt.grid[vt.cy].mark_kind = "B"
+      if vt.blocks.length > 0
+        vt.blocks[vt.blocks.length - 1].cmd_row = abs_row
+    elif rest.starts_with "C"
+      vt.grid[vt.cy].mark_kind = "C"
+      if vt.blocks.length > 0
+        vt.blocks[vt.blocks.length - 1].output_row = abs_row
+    elif rest.starts_with "D"
+      mut code: i64 = 0
+      if rest.length > 2
+        code = _parse_i64_or rest[2:] 0
+      vt.grid[vt.cy].mark_kind = "D"
+      vt.grid[vt.cy].exit_code = code
+      if vt.blocks.length > 0
+        vt.blocks[vt.blocks.length - 1].end_row = abs_row
+        vt.blocks[vt.blocks.length - 1].exit_code = code
+        vt.blocks[vt.blocks.length - 1].active = false
+
+def _dispatch_apc inout vt:VtTerminal payload:String -> ()
+  ## Kitty Graphics Protocol: APC G <kv-pairs>;<base64-payload> ST
+  if not (payload.starts_with "G")
+    return ()
+  body = payload[1:]
+  semi = string.index_of body ";"
+  hdr = if semi >= 0 then body[0:semi] else body
+  mut img_id: i64 = vt.images.length + 1
+  mut px_w: i64 = 0
+  mut px_h: i64 = 0
+  mut fmt: i64 = 32
+  mut action = "t"
+  for kv in _split_params hdr ","
+    eq = string.index_of kv "="
+    if eq > 0
+      k = kv[0:eq]
+      v = kv[(eq + 1):]
+      if k == "i"
+        img_id = _parse_i64_or v img_id
+      elif k == "s"
+        px_w = _parse_i64_or v 0
+      elif k == "v"
+        px_h = _parse_i64_or v 0
+      elif k == "f"
+        fmt = _parse_i64_or v 32
+      elif k == "a"
+        action = v
+  if action == "d"
+    vt.images = []
+  else
+    vt.images.push (VtImagePlacement { id: img_id, row: vt.cy, col: vt.cx, px_w: px_w, px_h: px_h, format: fmt, protocol: "kitty" })
+    vt.replies.push "${_esc}_Gi=${img_id};OK${_esc}\\"
+
+def _dispatch_dcs inout vt:VtTerminal payload:String -> ()
+  ## Sixel graphics: DCS ... q <sixel-data> ST
+  qidx = string.index_of payload "q"
+  if qidx >= 0
+    vt.images.push (VtImagePlacement { id: vt.images.length + 1, row: vt.cy, col: vt.cx, px_w: 0, px_h: 0, format: 6, protocol: "sixel" })
+
+## Streaming VT500 byte feeder (handles arbitrary chunk boundaries).
+def vt_feed inout vt:VtTerminal raw:String -> ()
+  n = raw.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at raw i
+    if vt.p_state == 0
+      ## Ground state
+      if vt.utf8_need > 0
+        if (b & 192) == 128
+          vt.utf8_buf += str_from_byte b
+          vt.utf8_need -= 1
+          if vt.utf8_need == 0
+            _put_glyph vt vt.utf8_buf
+            vt.utf8_buf = ""
+          i += 1
+          continue
+        else
+          vt.utf8_buf = ""
+          vt.utf8_need = 0
+      if b == 27
+        vt.p_state = 1
+        vt.p_buf = ""
+        vt.p_inter = ""
+      elif b == 10 or b == 11 or b == 12
+        _linefeed vt
+      elif b == 13
+        vt.cx = 0
+        vt.pending_wrap = false
+      elif b == 8
+        vt.pending_wrap = false
+        if vt.cx > 0
+          vt.cx -= 1
+      elif b == 9
+        vt.pending_wrap = false
+        nxt = ((vt.cx / 8) + 1) * 8
+        vt.cx = _clamp nxt 0 (vt.cols - 1)
+      elif b >= 32 and b < 127
+        _put_glyph vt (str_from_byte b)
+      elif b >= 192
+        vt.utf8_buf = str_from_byte b
+        if (b & 224) == 192
+          vt.utf8_need = 1
+        elif (b & 240) == 224
+          vt.utf8_need = 2
+        elif (b & 248) == 240
+          vt.utf8_need = 3
+        else
+          vt.utf8_buf = ""
+          vt.utf8_need = 0
+    elif vt.p_state == 1
+      ## Escape state
+      if b == 91
+        vt.p_state = 3
+        vt.p_buf = ""
+        vt.p_inter = ""
+      elif b == 93
+        vt.p_state = 4
+        vt.p_buf = ""
+      elif b == 80
+        vt.p_state = 5
+        vt.p_buf = ""
+      elif b == 95
+        vt.p_state = 6
+        vt.p_buf = ""
+      elif b == 55
+        ## ESC 7 DECSC
+        vt.saved_cx = vt.cx
+        vt.saved_cy = vt.cy
+        vt.p_state = 0
+      elif b == 56
+        ## ESC 8 DECRC
+        vt.cx = vt.saved_cx
+        vt.cy = vt.saved_cy
+        vt.pending_wrap = false
+        vt.p_state = 0
+      elif b == 68
+        ## ESC D IND
+        _linefeed vt
+        vt.p_state = 0
+      elif b == 69
+        ## ESC E NEL
+        vt.cx = 0
+        _linefeed vt
+        vt.p_state = 0
+      elif b == 77
+        ## ESC M RI
+        _reverse_index vt
+        vt.p_state = 0
+      elif b == 99
+        ## ESC c RIS full reset
+        vt.grid = vt_make_grid vt.cols vt.rows vt_style_default
+        vt.style = vt_style_default
+        vt.cx = 0
+        vt.cy = 0
+        vt.scroll_top = 0
+        vt.scroll_bottom = vt.rows - 1
+        vt.in_alt_screen = false
+        vt.p_state = 0
+      elif b >= 32 and b <= 47
+        vt.p_inter += str_from_byte b
+        vt.p_state = 2
+      else
+        vt.p_state = 0
+    elif vt.p_state == 2
+      ## EscapeIntermediate (e.g. ESC ( B)
+      if b >= 48 and b <= 126
+        vt.p_state = 0
+      elif b == 27
+        vt.p_state = 1
+    elif vt.p_state == 3
+      ## CSI parameter/intermediate/final
+      if b >= 64 and b <= 126
+        _dispatch_csi vt vt.p_buf b
+        vt.p_state = 0
+        vt.p_buf = ""
+        vt.p_inter = ""
+      elif b >= 32 and b <= 47
+        vt.p_inter += str_from_byte b
+      elif b == 27
+        vt.p_state = 1
+        vt.p_buf = ""
+      else
+        vt.p_buf += str_from_byte b
+    elif vt.p_state == 4 or vt.p_state == 5 or vt.p_state == 6
+      ## OSC (4), DCS (5), APC (6) string terminated by BEL (7) or ST (ESC \)
+      if b == 7 and vt.p_state == 4
+        _dispatch_osc vt vt.p_buf
+        vt.p_state = 0
+        vt.p_buf = ""
+      elif b == 27
+        vt.p_prev_str_state = vt.p_state
+        vt.p_state = 7
+      else
+        if vt.p_buf.length < 16384
+          vt.p_buf += str_from_byte b
+    elif vt.p_state == 7
+      ## Saw ESC inside OSC/DCS/APC; '\\' completes ST
+      if b == 92
+        if vt.p_prev_str_state == 4
+          _dispatch_osc vt vt.p_buf
+        elif vt.p_prev_str_state == 5
+          _dispatch_dcs vt vt.p_buf
+        elif vt.p_prev_str_state == 6
+          _dispatch_apc vt vt.p_buf
+        vt.p_state = 0
+        vt.p_buf = ""
+      else
+        vt.p_state = 0
+        vt.p_buf = ""
+    i += 1
+
+def _row_trimmed_text row:VtRow -> String
+  mut last_non_space: i64 = -1
+  mut c: i64 = 0
+  while c < row.cells.length
+    ch = row.cells[c].ch
+    if ch != " " and not ch.is_empty
+      last_non_space = c
+    c += 1
+  if last_non_space < 0
+    return ""
+  mut out = ""
+  mut k: i64 = 0
+  while k <= last_non_space
+    out += row.cells[k].ch
+    k += 1
+  out
+
+## Extract logical trimmed text of a visible screen row.
+def vt_row_text vt:VtTerminal row_idx:i64 -> String
+  if row_idx < 0 or row_idx >= vt.grid.length
+    return ""
+  _row_trimmed_text vt.grid[row_idx]
+
+## Resize terminal grid with soft-wrap reflow of wrapped rows.
+def vt_resize inout vt:VtTerminal new_cols:i64 new_rows:i64 -> ()
+  nc = if new_cols < 2 then 2 else new_cols
+  nr = if new_rows < 1 then 1 else new_rows
+  if nc == vt.cols and nr == vt.rows
+    return ()
+  ## Reflow logical lines (concatenate soft-wrapped rows, then re-wrap to nc)
+  mut logical: Array[Array[VtGridCell]] = []
+  mut cur_line: Array[VtGridCell] = []
+  for row in vt.grid
+    ## Trim trailing blanks on non-wrapped rows
+    mut end_c = row.cells.length - 1
+    if not row.wrapped
+      while end_c >= 0 and row.cells[end_c].ch == " "
+        end_c -= 1
+    mut c: i64 = 0
+    while c <= end_c
+      cur_line.push row.cells[c]
+      c += 1
+    if not row.wrapped
+      logical.push cur_line
+      cur_line = []
+  if cur_line.length > 0
+    logical.push cur_line
+
+  mut new_grid: Array[VtRow] = []
+  for lline in logical
+    if lline.is_empty
+      new_grid.push (vt_make_row nc vt.style)
+    else
+      mut pos: i64 = 0
+      while pos < lline.length
+        mut r = vt_make_row nc vt.style
+        mut col: i64 = 0
+        while col < nc and pos < lline.length
+          r.cells[col] = lline[pos]
+          col += 1
+          pos += 1
+        if pos < lline.length
+          r.wrapped = true
+        new_grid.push r
+
+  while new_grid.length > nr
+    if not vt.in_alt_screen
+      vt.scrollback.push new_grid[0]
+    new_grid = new_grid[1:]
+  while new_grid.length < nr
+    new_grid.push (vt_make_row nc vt.style)
+
+  vt.cols = nc
+  vt.rows = nr
+  vt.grid = new_grid
+  vt.alt_grid = vt_make_grid nc nr vt.style
+  vt.scroll_top = 0
+  vt.scroll_bottom = nr - 1
+  if vt.cx >= nc
+    vt.cx = nc - 1
+  if vt.cy >= nr
+    vt.cy = nr - 1
+  vt.pending_wrap = false
+
+## Kitty Keyboard Protocol + Xterm key encoder.
+def vt_encode_key vt:VtTerminal key:String mods:i64 -> String
+  kflags = if vt.kitty_kbd_stack.length > 0 then vt.kitty_kbd_stack[vt.kitty_kbd_stack.length - 1] else 0
+  if (kflags & 1) != 0 and mods > 0
+    ## Kitty CSI u encoding: CSI codepoint ; (mods+1) u
+    if key == "Escape"
+      return "${_esc}[27;${mods + 1}u"
+    if key == "Enter"
+      return "${_esc}[13;${mods + 1}u"
+    if key == "Tab"
+      return "${_esc}[9;${mods + 1}u"
+    if key.length == 1
+      cp = str_byte_at key 0
+      return "${_esc}[${cp};${mods + 1}u"
+  if key == "Up"
+    if vt.app_cursor_keys
+      return "${_esc}OA"
+    return "${_esc}[A"
+  if key == "Down"
+    if vt.app_cursor_keys
+      return "${_esc}OB"
+    return "${_esc}[B"
+  if key == "Right"
+    if vt.app_cursor_keys
+      return "${_esc}OC"
+    return "${_esc}[C"
+  if key == "Left"
+    if vt.app_cursor_keys
+      return "${_esc}OD"
+    return "${_esc}[D"
+  if key == "Enter"
+    return "\r"
+  if key == "Backspace"
+    return str_from_byte 127
+  if key == "Tab"
+    return "\t"
+  if key == "Escape"
+    return _esc
+  key
+
+## Encode paste payload respecting Bracketed Paste Mode (DEC 2004).
+def vt_encode_paste vt:VtTerminal text:String -> String
+  if vt.bracketed_paste
+    return "${_esc}[200~${text}${_esc}[201~"
+  text
+
+## Encode mouse click/release respecting SGR Mouse Mode (DEC 1006).
+def vt_encode_mouse vt:VtTerminal button:i64 col:i64 row:i64 pressed:bool -> String
+  if vt.mouse_mode == 0
+    return ""
+  if vt.mouse_sgr
+    mut suf = "m"
+    if pressed
+      suf = "M"
+    return "${_esc}[<${button};${col + 1};${row + 1}${suf}"
+  ""

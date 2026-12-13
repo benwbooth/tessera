@@ -1,0 +1,48 @@
+## Auto-ported from build.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+# use cxx_qt_build::{CxxQtBuilder,QmlFile,QmlModule}
+# rs:build.rs:3
+def main -> i64
+  if (var_os "QMAKE").is_none
+    mut manifest = Path (var "CARGO_MANIFEST_DIR").unwrap
+    mut local = ((manifest.join ".qt-env").join "bin").join "qmake"
+    if local.exists
+      set_var "QMAKE" local
+  print "cargo::rerun-if-env-changed=QMAKE"
+  print "cargo::rerun-if-changed=include"
+  print "cargo::rerun-if-changed=cpp"
+  mut qmake = (var "QMAKE").unwrap_or_else (fn (_) = "qmake6")
+  _if0 = ((rs_compat.default_new qmake).args ["-query", "QT_INSTALL_QML"]).output
+  if _if0.is_some
+    mut o = _if0.unwrap
+    mut qml = (String_from_utf8_lossy o.stdout).trim
+    if not qml.is_empty
+      print "cargo::rustc-env=TESSERA_QT_QML=$qml"
+  _if1 = ((rs_compat.default_new qmake).args ["-query", "QT_INSTALL_PLUGINS"]).output
+  if _if1.is_some
+    mut o = _if1.unwrap
+    mut p = (String_from_utf8_lossy o.stdout).trim
+    if not p.is_empty
+      print "cargo::rustc-env=TESSERA_QT_PLUGINS=$p"
+  mut private_includes = []
+  mut query = fn (var) = (((rs_compat.default_new qmake).args ["-query", var]).output.ok |> map (fn (o) = (String_from_utf8_lossy o.stdout).trim)) |> filter (fn (s) = not s.is_empty)
+  _if2 = [query "QT_INSTALL_HEADERS", query "QT_VERSION"]
+  if (_if2[0].is_some) and (_if2[1].is_some)
+    mut headers = _if2[0].unwrap
+    mut version = _if2[1].unwrap
+    mut libs = (query "QT_INSTALL_LIBS").unwrap_or_default
+    for module in ["QtCore", "QtGui"]
+      for dir in [((rs_compat.default_new headers).join module).join version, (((rs_compat.default_new libs).join "$module.framework").join "Headers").join version]
+        if dir.exists
+          private_includes.push dir
+          private_includes.push (dir.join module)
+  mut builder = ((CxxQtBuilder_new_qml_module ((QmlModule_new "Tessera").qml_files [QmlFile_from "qml/Main.qml", (QmlFile_from "qml/Theme.qml").singleton true, (QmlFile_from "qml/Async.qml").singleton true, QmlFile_from "qml/TerminalPane.qml", QmlFile_from "qml/PaneSplit.qml", QmlFile_from "qml/TabButtonX.qml", QmlFile_from "qml/Preferences.qml", QmlFile_from "qml/FindBar.qml", QmlFile_from "qml/Sheet.qml", QmlFile_from "qml/BarButton.qml", QmlFile_from "qml/SplitButton.qml", QmlFile_from "qml/WindowControls.qml", QmlFile_from "qml/MomentumWheel.qml", QmlFile_from "qml/ComposeBox.qml", QmlFile_from "qml/QuickMenu.qml", QmlFile_from "qml/GuidePage.qml", QmlFile_from "qml/ValueTree.qml", QmlFile_from "qml/PromptBar.qml", QmlFile_from "qml/AssistantPanel.qml", QmlFile_from "qml/RichViewer.qml", QmlFile_from "qml/NotebookView.qml", QmlFile_from "qml/BlockSelect.qml", QmlFile_from "qml/Chip.qml", QmlFile_from "qml/SlimCombo.qml", QmlFile_from "qml/ThemeBar.qml", QmlFile_from "qml/NixHelp.qml", QmlFile_from "qml/CapShape.qml", QmlFile_from "qml/SlimMenu.qml", QmlFile_from "qml/SlimMenuItem.qml", QmlFile_from "qml/AppMenu.qml", QmlFile_from "qml/MacComboBox.qml", QmlFile_from "qml/MacComboItem.qml", QmlFile_from "qml/MacComboPopup.qml", QmlFile_from "qml/MacMenuBackground.qml", QmlFile_from "qml/MacMenuIcon.qml", QmlFile_from "qml/MacMenuItem.qml", QmlFile_from "qml/MacMenu.qml", QmlFile_from "qml/MacMenuButton.qml", QmlFile_from "qml/MacMenuSeparator.qml", QmlFile_from "qml/MacMenuStyle.qml", QmlFile_from "qml/ChromeButtons.qml", QmlFile_from "qml/ChromeResizeEdges.qml", QmlFile_from "qml/ChromeTitleArea.qml", QmlFile_from "qml/StarshipLine.qml", QmlFile_from "qml/FileBrowser.qml", QmlFile_from "qml/FilePreview.qml", QmlFile_from "qml/FileView.qml", QmlFile_from "qml/CsvTable.qml", QmlFile_from "qml/EditKeys.qml", QmlFile_from "qml/ViKeys.qml", QmlFile_from "qml/ViBlock.qml", QmlFile_from "qml/ExCommands.qml", QmlFile_from "qml/ExLine.qml"])).crate_include_root None).include_dir "include"
+  for dir in private_includes
+    builder = builder.include_dir dir
+  (((((((((((((builder.qt_module "Quick").qt_module "QuickControls2").qt_module "QuickShapes").qt_module "Widgets").qt_module "WebEngineQuick").cpp_file "include/terminal_item.h").cpp_file "include/syntax_highlighter.h").cpp_file "include/file_clip.h").cpp_file "include/icon_theme.h").cpp_file "cpp/terminal_item.cpp").cpp_file "include/global_menu.h").cpp_file "cpp/global_menu.cpp").files ["src/bridge.rs"]).build
+

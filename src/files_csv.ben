@@ -1,0 +1,296 @@
+## Tessera FileBrowser, Language Detection, Tree-sitter Highlighting & SQLite CsvTable
+import env
+import ffi
+import fs
+import process
+import sqlite
+import string
+
+struct FileEntry
+  name: String
+  path: String
+  is_dir: bool
+  is_link: bool
+  size: i64
+  size_str: String
+  modified: String
+  perms: String
+  owner: String
+  group: String
+  kind: String
+
+struct CsvTableData
+  path: String
+  columns: Array[String]
+  rows: Array[Array[String]]
+  total_rows: i64
+  sql_query: String
+  filter_text: String
+  error: String
+
+def _ext_lower name:String -> String
+  parts = name.split "."
+  if parts.length < 2
+    return ""
+  string.to_ascii_lower parts[(parts.length - 1)]
+
+## Detects language from filename, shebang, and content (Linguist/Magika style).
+def detect_language path:String content:String -> String
+  base = string.to_ascii_lower (fs.basename path)
+  if base == "dockerfile"
+    return "dockerfile"
+  if base == "makefile"
+    return "makefile"
+  if base == "cargo.toml" or base == "build.toml" or base.ends_with ".toml"
+    return "toml"
+  ext = _ext_lower base
+  if ext == "ben" or ext == "tsh" or ext == "bensh"
+    return "bensh"
+  if ext == "rs"
+    return "rust"
+  if ext == "py"
+    return "python"
+  if ext == "sh" or ext == "bash" or ext == "zsh"
+    return "bash"
+  if ext == "js" or ext == "mjs"
+    return "javascript"
+  if ext == "ts" or ext == "tsx"
+    return "typescript"
+  if ext == "json" or ext == "ipynb"
+    return "json"
+  if ext == "md"
+    return "markdown"
+  if ext == "csv" or ext == "tsv"
+    return "csv"
+  if ext == "sql"
+    return "sql"
+  if ext == "c" or ext == "h"
+    return "c"
+  if ext == "cpp" or ext == "hpp" or ext == "cc"
+    return "cpp"
+  if ext == "html" or ext == "htm"
+    return "html"
+  if ext == "qml"
+    return "qml"
+  if ext == "nix"
+    return "nix"
+  if content.starts_with "#!"
+    if content.contains "python"
+      return "python"
+    if content.contains "bash" or content.contains "/sh" or content.contains "zsh"
+      return "bash"
+  if (content.contains "def ") and (content.contains "->")
+    return "bensh"
+  if (content.contains "fn ") and (content.contains "let ")
+    return "rust"
+  "text"
+
+def tree_sitter_available -> bool
+  unsafe
+    h = ffi.dlopen "libtree-sitter.so"
+    if h == 0
+      return false
+    s = ffi.dlsym h "ts_parser_new"
+    s != 0
+
+def _format_size sz:i64 is_dir:bool -> String
+  if is_dir
+    return "-"
+  if sz < 1024
+    return "${sz} B"
+  if sz < 1048576
+    return "${sz / 1024} K"
+  "${sz / 1048576} M"
+
+def _file_kind name:String is_dir:bool -> String
+  if is_dir
+    return "folder"
+  ext = _ext_lower name
+  if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "svg" or ext == "webp"
+    return "image"
+  if ext == "csv" or ext == "tsv"
+    return "table"
+  if ext == "md" or ext == "txt" or ext == "rst"
+    return "text"
+  if ext == "json" or ext == "toml" or ext == "yaml" or ext == "yml" or ext == "nix"
+    return "config"
+  if ext == "ben" or ext == "rs" or ext == "py" or ext == "sh" or ext == "cpp" or ext == "js" or ext == "ts" or ext == "qml"
+    return "code"
+  "file"
+
+## Reads directory entries with real `ls -lA --time-style=long-iso` metadata + folder-first sorting.
+def list_directory_entries dir:String show_hidden:bool folders_first:bool -> Array[FileEntry]
+  mut entries: Array[FileEntry] = []
+  mut target = dir
+  if target.is_empty
+    target = env.get_env_or "HOME" "/tmp"
+  res = process.run_cmd "ls" ["-lA", "--time-style=long-iso", target]
+  if res.is_ok
+    for raw_ln in (res.value_or "").lines
+      ln = raw_ln.trim
+      if ln.is_empty or (ln.starts_with "total ")
+        continue
+      ## Format: perms links owner group size date time name [-> target]
+      mut cols: Array[String] = []
+      for tok in ln.split " "
+        if not tok.is_empty
+          cols.push tok
+      if cols.length >= 8
+        perms = cols[0]
+        owner = cols[2]
+        group = cols[3]
+        sz = string.parse_i64 cols[4] 0
+        mod_dt = "${cols[5]} ${cols[6]}"
+        mut name = cols[7]
+        mut ci: i64 = 8
+        while ci < cols.length
+          if cols[ci] == "->"
+            break
+          name = "$name ${cols[ci]}"
+          ci += 1
+        if (not show_hidden) and (name.starts_with ".")
+          continue
+        is_dir = perms.starts_with "d"
+        is_link = perms.starts_with "l"
+        mut full_p = "$target/$name"
+        if target == "/"
+          full_p = "/$name"
+        mut disp_name = name
+        if is_dir and (not (disp_name.ends_with "/"))
+          disp_name = "$disp_name/"
+        entries.push (FileEntry {
+          name: disp_name,
+          path: full_p,
+          is_dir: is_dir,
+          is_link: is_link,
+          size: sz,
+          size_str: _format_size sz is_dir,
+          modified: mod_dt,
+          perms: perms,
+          owner: owner,
+          group: group,
+          kind: _file_kind name is_dir
+        })
+  else
+    for name in fs.list_dir target
+      if (not show_hidden) and (name.starts_with ".")
+        continue
+      entries.push (FileEntry {
+        name: name,
+        path: "$target/$name",
+        is_dir: false,
+        is_link: false,
+        size: 0,
+        size_str: "-",
+        modified: "",
+        perms: "-rw-r--r--",
+        owner: env.get_env_or "USER" "ben",
+        group: "users",
+        kind: _file_kind name false
+      })
+  if folders_first
+    mut dirs: Array[FileEntry] = []
+    mut files: Array[FileEntry] = []
+    for e in entries
+      if e.is_dir or e.is_link
+        dirs.push e
+      else
+        files.push e
+    for f in files
+      dirs.push f
+    return dirs
+  entries
+
+def _csv_split_line line:String delim:String -> Array[String]
+  mut fields: Array[String] = []
+  mut cur = ""
+  mut in_q = false
+  mut i: i64 = 0
+  db = str_byte_at delim 0
+  while i < line.length
+    b = str_byte_at line i
+    if in_q
+      if b == 34
+        if i + 1 < line.length and (str_byte_at line (i + 1)) == 34
+          cur += "\""
+          i += 2
+          continue
+        in_q = false
+      else
+        cur += str_from_byte b
+    else
+      if b == 34
+        in_q = true
+      elif b == db
+        fields.push cur
+        cur = ""
+      else
+        cur += str_from_byte b
+    i += 1
+  fields.push cur
+  fields
+
+def _csv_ident s:String -> String
+  r = s.replace "\"" "\"\""
+  "\"$r\""
+
+## Imports a CSV/TSV file into an in-memory/temp SQLite database and runs a query.
+def csv_table_load path:String filter_q:String custom_sql:String -> CsvTableData
+  raw = (fs.read_text path) ?? ""
+  if raw.is_empty
+    return CsvTableData { path, columns: [], rows: [], total_rows: 0, sql_query: custom_sql, filter_text: filter_q, error: "Cannot read $path" }
+  mut delim = ","
+  if (string.to_ascii_lower path).ends_with ".tsv"
+    delim = "\t"
+  lines = raw.lines
+  if lines.length == 0
+    return CsvTableData { path, columns: [], rows: [], total_rows: 0, sql_query: custom_sql, filter_text: filter_q, error: "Empty file" }
+  cols = _csv_split_line lines[0] delim
+  if cols.length == 0
+    return CsvTableData { path, columns: [], rows: [], total_rows: 0, sql_query: custom_sql, filter_text: filter_q, error: "No columns" }
+
+  db_path = "/tmp/tessera_csv_${os_monotonic_ms ()}.db"
+  mut db = sqlite.open db_path
+  if not (sqlite.is_open db)
+    return CsvTableData { path, columns: cols, rows: [], total_rows: 0, sql_query: custom_sql, filter_text: filter_q, error: "sqlite_open failed" }
+
+  mut col_defs: Array[String] = ["_row INTEGER"]
+  for c in cols
+    col_defs.push "${_csv_ident c} TEXT"
+  _ = sqlite.exec db "CREATE TABLE t (${col_defs.join ", "});"
+  _ = sqlite.exec db "BEGIN;"
+  mut ri: i64 = 1
+  while ri < lines.length and ri < 2000
+    ln = lines[ri].trim
+    if not ln.is_empty
+      vals = _csv_split_line lines[ri] delim
+      mut qvals: Array[String] = ["$ri"]
+      mut ci: i64 = 0
+      while ci < cols.length
+        mut v = ""
+        if ci < vals.length
+          v = vals[ci]
+        qvals.push (sqlite.sql_quote v)
+        ci += 1
+      _ = sqlite.exec db "INSERT INTO t VALUES (${qvals.join ", "});"
+    ri += 1
+  _ = sqlite.exec db "COMMIT;"
+
+  mut sql = custom_sql.trim
+  if sql.is_empty
+    mut where_clause = ""
+    if not filter_q.trim.is_empty
+      mut likes: Array[String] = []
+      fq = sqlite.sql_quote "%${filter_q.trim}%"
+      for c in cols
+        likes.push "${_csv_ident c} LIKE $fq"
+      where_clause = " WHERE ${likes.join " OR "}"
+    mut sel_cols: Array[String] = []
+    for c in cols
+      sel_cols.push (_csv_ident c)
+    sql = "SELECT ${sel_cols.join ", "} FROM t$where_clause LIMIT 200;"
+
+  rows = sqlite.query db sql
+  sqlite.close db
+  _ = fs.remove_file db_path
+  CsvTableData { path, columns: cols, rows: rows, total_rows: ri - 1, sql_query: sql, filter_text: filter_q, error: "" }

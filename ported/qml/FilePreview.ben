@@ -1,0 +1,183 @@
+## Auto-ported from FilePreview.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml_import Tessera . Native
+# qml:FilePreview.qml:10 (Rectangle)
+ui.Rect
+  id = pv
+  mut controller: Any = null
+  mut path: String = ""
+  mut fontFamily: String = "monospace"
+  mut pointSize: i64 = 10
+  mut themeData: Any = ({ }
+  # signal closed()
+  # signal insertRequested(string text)
+  color = Theme.bg
+  focus = visible
+  Keys.onEscapePressed = closed()
+  # qml:FilePreview.qml:23
+  def ansi n:Any d:Any -> Any
+    { const a = themeData.ansi or[]; return a[n] or d }
+  name: String = path.replace(/ ^.* \ readonly property string ext : name.indexOf(".") > 0 ? name.replace(/ ^.* \./, "").toLowerCase() : "" readonly property bool isImage :["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif"].indexOf(ext) >= 0 readonly property string richKind :({ md : "markdown", markdown : "markdown", json : "json", csv : "csv", tsv : "tsv", html : "html", htm : "html", svg : "svg" }
+  lang: String = ({ rs : "rust", py : "python", js : "javascript", mjs : "javascript", cjs : "javascript", jsx : "javascript", ts : "typescript", tsx : "tsx", c : "c", h : "c", cpp : "cpp", cc : "cpp", cxx : "cpp", hpp : "cpp", hh : "cpp", go : "go", java : "java", kt : "kotlin", rb : "ruby", lua : "lua", sh : "bash", bash : "bash", zsh : "bash", fish : "fish", json : "json", yaml : "yaml", yml : "yaml", toml : "toml", html : "html", css : "css", md : "markdown", sql : "sql", nix : "nix", hs : "haskell", ml : "ocaml", scala : "scala", swift : "swift", zig : "zig", php : "php", pl : "perl", r : "r", jl : "julia", ex : "elixir", exs : "elixir", erl : "erlang", cs : "c-sharp", fs : "fsharp", dart : "dart", qml : "qmljs", xml : "xml", ini : "ini", cfg : "ini", conf : "ini", dockerfile : "dockerfile", make : "make", mk : "make", cmake : "cmake", tex : "latex", vim : "vim" }
+  (:
+    Makefile = "make", Dockerfile : "dockerfile", "CMakeLists.txt" : "cmake", ".bashrc" : "bash", ".zshrc" : "bash"
+  mut text: String = ""
+  mut problem: String = ""
+  onPathChanged = { text = ""; problem = ""; reading = path != = ""; Qt.callLater(load) }
+  mut loadSeq: i64 = 0
+  mut reading: bool = false
+  # qml:FilePreview.qml:46
+  def load -> Any
+    { text = "" problem = "" const n = + + loadSeq reading = false if(!controller or path == = "" or isImage or richKind == = "") return const p = path reading = true Async.call(controller, k => controller.readTextFile(k, p), res => { if(n != = loadSeq or p != = path) return reading = false let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { problem = r.error; return } const t = r.text or "" if(t.indexOf("\u0000") >= 0 or(t.match(/ � / g) or[]).length > t.length / 20) { problem = "It's a binary file."; return } text = t.length > 3000000 ? t.substring(0, 3000000) : t if(t.length > 3000000) problem = "Only the first 3 MB are shown." }) }
+  # qml:FilePreview.qml:71 (Rectangle)
+  ui.Rect
+    id = head
+    width = parent.width
+    height = 30
+    color = Theme.panel
+    # qml:FilePreview.qml:76 (Rectangle)
+    ui.Rect
+      anchors.bottom = parent.bottom
+      width = parent.width
+      height = 1
+      color = Theme.divider
+    # qml:FilePreview.qml:77 (Row)
+    ui.Row
+      anchors.left = parent.left
+      anchors.leftMargin = 10
+      anchors.verticalCenter = parent.verticalCenter
+      spacing = 8
+      # qml:FilePreview.qml:82 (Text)
+      ui.Label
+        text = pv.name
+        color = Theme.text
+        font.pixelSize = 12
+        font.weight = Font.DemiBold
+        anchors.verticalCenter = parent.verticalCenter
+        anchors.verticalCenterOffset = 0.001
+      # qml:FilePreview.qml:83 (Text)
+      ui.Label
+        text = pv.path.replace(/ \ /[^ /] * $ /, "")
+        color = Theme.textDim
+        font.pixelSize = 11
+        elide = Text.ElideMiddle
+        width = Math.min(implicitWidth, pv.width * 0.4)
+        anchors.verticalCenter = parent.verticalCenter
+        anchors.verticalCenterOffset = 0.001
+      # qml:FilePreview.qml:84 (Text)
+      ui.Label
+        visible = pv.problem != = "" and pv.text != = ""
+        text = pv.problem
+        color = pv.ansi(3, "#e5c07b")
+        font.pixelSize = 11
+        anchors.verticalCenter = parent.verticalCenter
+        anchors.verticalCenterOffset = 0.001
+    # qml:FilePreview.qml:86 (Row)
+    ui.Row
+      anchors.right = parent.right
+      anchors.rightMargin = 8
+      anchors.verticalCenter = parent.verticalCenter
+      spacing = 6
+      # qml:FilePreview.qml:91 (Chip)
+      ui.Chip
+        base = Theme.panel
+        label = "Open with its app"
+        onClicked = Async.call(pv.controller, k => pv.controller.fileAction(k, "open", pv.path, ""))
+      # qml:FilePreview.qml:92 (Chip)
+      ui.Chip
+        base = Theme.panel
+        label = "Insert the path"
+        onClicked = pv.insertRequested((/ ^[A - Za - z0 - 9 \ /.~ + : @ -] + $ /.test(pv.path) ? pv.path : "'" + pv.path.replace(/ ' / g, "'\\''") + "'") + " ")
+      # qml:FilePreview.qml:93 (Chip)
+      ui.Chip
+        base = Theme.panel
+        label = "×"
+        tip = "Close (Esc)"
+        onClicked = pv.closed()
+  # qml:FilePreview.qml:98 (Flickable)
+  ui.Scroll
+    id = imgFlick
+    visible = pv.isImage
+    anchors.fill = parent
+    anchors.topMargin = head.height
+    clip = true
+    contentWidth = Math.max(width, img.width)
+    contentHeight = Math.max(height, img.height)
+    mut actual: bool = false
+    ScrollBar.vertical:
+      # qml:FilePreview.qml:107 (ScrollBar)
+      ui.ScrollBar
+    ScrollBar.horizontal:
+      # qml:FilePreview.qml:108 (ScrollBar)
+      ui.ScrollBar
+    # qml:FilePreview.qml:109 (MomentumWheel)
+    ui.MomentumWheel
+      flick = imgFlick
+    # qml:FilePreview.qml:110 (Image)
+    ui.Image
+      id = img
+      source = pv.isImage and pv.path != = "" ? "file://" + pv.path : ""
+      asynchronous = true
+      fillMode = Image.PreserveAspectFit
+      fit: i64 = Math.min(1, Math.min(imgFlick.width / Math.max(1, implicitWidth), imgFlick.height / Math.max(1, implicitHeight)))
+      width = implicitWidth *(imgFlick.actual ? 1 : fit)
+      height = implicitHeight *(imgFlick.actual ? 1 : fit)
+      x = Math.max(0,(imgFlick.width - width) / 2)
+      y = Math.max(0,(imgFlick.height - height) / 2)
+      # qml:FilePreview.qml:120 (TapHandler)
+      ui.MouseArea
+        onTapped = imgFlick.actual = !imgFlick.actual
+      # qml:FilePreview.qml:121 (HoverHandler)
+      ui.HoverHandler
+        cursorShape = Qt.PointingHandCursor
+    # qml:FilePreview.qml:123 (Text)
+    ui.Label
+      anchors.bottom = parent.bottom
+      anchors.right = parent.right
+      anchors.margins = 8
+      text = img.status == = Image.Ready ? img.implicitWidth + " × " + img.implicitHeight +(imgFlick.actual ? "  (actual size)" : "  (fitted; click for actual size)") : img.status == = Image.Error ? "Couldn't read the image." : ""
+      color = Theme.textDim
+      font.pixelSize = 11
+  # qml:FilePreview.qml:134 (RichViewer)
+  ui.RichViewer
+    visible = !pv.isImage and pv.richKind != = "" and pv.text != = ""
+    anchors.fill = parent
+    anchors.topMargin = head.height
+    kind = pv.richKind
+    text = pv.text
+    fontFamily = pv.fontFamily
+    themeData = pv.themeData
+    onClosed = pv.closed()
+  # qml:FilePreview.qml:146 (FileView)
+  ui.FileView
+    visible = !pv.isImage and pv.richKind == = ""
+    anchors.fill = parent
+    anchors.topMargin = head.height
+    maxHeight = 100000
+    controller = pv.controller
+    path = pv.isImage or pv.richKind != = "" ? "" : pv.path
+    fontFamily = pv.fontFamily
+    pointSize = pv.pointSize
+    themeData = pv.themeData
+  # qml:FilePreview.qml:159 (Column)
+  ui.Column
+    visible = !pv.isImage and pv.richKind != = "" and pv.text == = "" and pv.path != = "" and !pv.reading
+    anchors.centerIn = parent
+    spacing = 10
+    # qml:FilePreview.qml:163 (Text)
+    ui.Label
+      anchors.horizontalCenter = parent.horizontalCenter
+      text = pv.problem != = "" ? pv.problem : "(empty)"
+      color = Theme.textDim
+      font.pixelSize = 13
+    # qml:FilePreview.qml:164 (Chip)
+    ui.Chip
+      anchors.horizontalCenter = parent.horizontalCenter
+      visible = pv.problem != = ""
+      base = Theme.bg
+      label = "Open with its app"
+      onClicked = Async.call(pv.controller, k => pv.controller.fileAction(k, "open", pv.path, ""))

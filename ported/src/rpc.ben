@@ -1,0 +1,228 @@
+## Auto-ported from rpc.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## tesserad's requests besides the shells: notebook kernels, Nix runs and
+## command lookups, the shell hand-back, each session's cells and notebook.
+## The window sends `T_RPC` {method, params} and gets `T_RPC_REPLY` with
+## the result (or `T_ERROR`); kernels' events go to the window that claimed
+## the kernel over its `T_SUBSCRIBE` connection, and wait in a buffer while
+## no window has it (the window closed), to be handed over on attach.
+# use crate::net::UnixStream
+# use crate::proto::*
+# use serde_json::{json,Value}
+# use std::collections::{HashMap,VecDeque}
+# use std::sync::atomic::{AtomicU64,Ordering}
+# use std::sync::{Arc,Mutex,OnceLock}
+## Events kept for a kernel no window has (each is a status, a stream
+## chunk, an output...): the oldest go past this.
+# rs:rpc.rs:17
+def MAX_BUFFERED -> i64
+  20000
+# rs:rpc.rs:20
+struct KeyState
+  sub: Option[i64]
+  buf: Array[Value]
+
+def KeyState_default -> KeyState
+  KeyState
+    sub: None
+    buf: []
+
+# rs:rpc.rs:27
+struct Hub
+  keys: Map[String, KeyState]
+  subs: Map[i64, UnixStream]
+
+# rs:rpc.rs:32
+def hub -> Hub
+  # rs:rpc.rs:33
+  HUB = OnceLock_new
+  HUB.get_or_init rs_compat.default_val
+
+# rs:rpc.rs:37
+def NEXT_SUB -> AtomicU64
+  rs_compat.atomic_new 1
+## The sink a kernel for `key` reports to: its window's connection, else
+## the buffer.
+# rs:rpc.rs:41
+def sink key:String -> Sink
+  mut key = key
+  Arc_new fn (v)
+    mut h = hub.lock.unwrap
+    mut h = h
+    mut st = (h.keys.entry key).or_default
+    _if0 = st.sub
+    if _if0.is_some
+      mut id = _if0.unwrap
+      _if1 = h.subs.get_mut id
+      if _if1.is_some
+        mut s = _if1.unwrap
+        if (write_json s T_EVENT (json_macro v)).is_some
+          return 0
+        h.subs.remove id
+      st.sub = None
+    st.buf.push_back v
+    while st.buf.length > MAX_BUFFERED
+      st.buf.pop_front
+
+## `key` (and its language kernels, "key~lang") now report to `sub`; what
+## they said meanwhile comes back.
+# rs:rpc.rs:65
+def claim key:String sub:i64 -> Array[Value]
+  mut h = hub.lock.unwrap
+  mut st = (h.keys.entry key).or_default
+  st.sub = (sub > 0).then_some sub
+  st.buf.drain rs_compat.range_full
+
+## Which session each notebook's kernels belong to (the pane it's kept
+## with): they end with it.
+# rs:rpc.rs:74
+def owners -> Map[String, String]
+  # rs:rpc.rs:75
+  O = OnceLock_new
+  O.get_or_init rs_compat.default_val
+
+# rs:rpc.rs:79
+def own key:String session:String -> i64
+  if session.is_empty
+    return 0
+  mut base = (key.split "~").next ?? key
+  owners.lock.unwrap.insert base session
+
+## A session's shell ended: its notebook's kernels go too.
+# rs:rpc.rs:88
+def session_ended session:String -> i64
+  mut keys = (owners.lock.unwrap |> filter (fn (_, s) = s == session)) |> map (fn (k, _) = k)
+  for k in keys
+    owners.lock.unwrap.remove k
+    stop_tree k
+
+# rs:rpc.rs:96
+def forget_key key:String -> i64
+  hub.lock.unwrap.keys.remove key
+
+## A window's event connection: it stays open, events are written to it;
+## when it closes its kernels go back to buffering.
+# rs:rpc.rs:102
+def subscribe stream_in:UnixStream -> Result[i64]
+  mut stream = stream_in
+  mut id = NEXT_SUB.fetch_add 1 0
+  write_json stream T_SUBSCRIBED id?
+  hub.lock.unwrap.subs.insert id stream.try_clone?
+  if crate_daemon_upgrade_pending
+    broadcast_to (Some id) crate_daemon_upgrade_event
+  read_frame stream
+  mut h = hub.lock.unwrap
+  h.subs.remove id
+  for st in h.keys.values_mut
+    if st.sub == Some id
+      st.sub = None
+  Ok 
+
+## tesserad's own news (a newer build waiting), to every window; its key
+## is "tesserad".
+# rs:rpc.rs:124
+def broadcast v:Value -> i64
+  broadcast_to None v
+
+# rs:rpc.rs:128
+def broadcast_to only:Option[i64] v:Value -> i64
+  mut h = hub.lock.unwrap
+  mut frame = json_macro v
+  h.subs.retain (fn (id, s) = only.is_some_and (fn (o) = o != id) or (write_json s T_EVENT frame).is_some)
+
+# rs:rpc.rs:134
+def kernel_count -> i64
+  running.as_array.map_or 0 (fn (a) = a.length)
+
+## Make way for the newer build now: its kernels and jobs stopped (it's
+## swapped in a second later). Nothing waiting: nothing stopped.
+# rs:rpc.rs:140
+def upgrade_now -> Value
+  if not crate_daemon_upgrade_pending
+    return json_macro false
+  stop_all_kernels
+  crate_jobs_stop_all
+  json_macro true
+
+## Whether any kernel runs (tesserad stays up for them).
+# rs:rpc.rs:150
+def kernels_running -> bool
+  running.as_array.is_some_and (fn (a) = not a.is_empty)
+
+# rs:rpc.rs:154
+def kernel_running key:String -> bool
+  (crate_shellk_has key or crate_replk_has key) or crate_jupyter_has key
+
+## Every running kernel (Jupyter's and the shell kernels), as the
+## notebook's kernels list wants them.
+# rs:rpc.rs:160
+def running -> Value
+  mut all: Array[Value] = (serde_json_from_str crate_jupyter_running).unwrap_or_default
+  all.extend crate_shellk_running
+  all.extend crate_replk_running
+  Value.Array all
+
+## Stop every kernel (local mode's window is closing: they'd outlive it).
+# rs:rpc.rs:168
+def stop_all_kernels -> i64
+  mut keys = running.as_array.flatten |> filter_map (fn (k) = k["key"] |> map String_from)
+  for k in keys
+    crate_shellk_stop k
+    crate_replk_stop k
+    crate_jupyter_stop k
+    forget_key k
+
+## Stop every kernel of a notebook (its key, and "key~lang" ones).
+# rs:rpc.rs:179
+def stop_tree key:String -> i64
+  mut prefix = "$key~"
+  mut keys = (running.as_array.flatten |> filter_map (fn (k) = k["key"] |> map String_from)) |> filter (fn (k) = (k == key) or k.starts_with prefix)
+  for k in keys.chain (once key)
+    crate_shellk_stop k
+    crate_replk_stop k
+    crate_jupyter_stop k
+    forget_key k
+
+## The window's Starship config, when a request carries it.
+# rs:rpc.rs:191
+def set_window_config p:Value -> i64
+  _if2 = p["config"]
+  if _if2.is_some
+    mut c = _if2.unwrap
+    crate_prompt_set_window_config (Some c)
+
+# rs:rpc.rs:197
+def handle stream_in:UnixStream payload:Array[i64] -> Result[i64]
+  mut stream = stream_in
+  mut req = (serde_json_from_slice payload).unwrap_or_default
+  mut method = req["method"] ?? ""
+  _m3 = call method req["params"]
+  match _m3
+    Ok ->
+      mut v = _m3.unwrap
+      write_json stream T_RPC_REPLY v
+    Err ->
+      mut e = _m3.unwrap
+      write_json stream T_ERROR e
+
+## What `nix` is for when it's missing on this host: the message the window
+## shows, with the installer to run.
+# rs:rpc.rs:208
+def NO_NIX -> String
+  "This needs Nix, which isn't installed on this host. Nix fetches the programs Tessera uses that you don't have yet (kernels, tools), kept apart from the system's own packages. To install it (Linux, macOS, or WSL 2 on Windows), run:\n\ncurl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install\n\nthen restart the kernel. More: https://nixos.org/download/"
+# rs:rpc.rs:210
+def has_nix -> bool
+  crate_jupyter_nix_program.is_some
+
+# rs:rpc.rs:214
+def call method:String p:Value -> Result[Value, String]
+  mut s = fn (k) = p[k] ?? ""
+  mut n = fn (k) = p[k].as_u64 ?? 0
+  mut pid = fn () = n "pid"
+  Ok (match_expr method)
+

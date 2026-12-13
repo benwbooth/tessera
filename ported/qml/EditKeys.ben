@@ -1,0 +1,54 @@
+## Auto-ported from EditKeys.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:EditKeys.qml:8 (QtObject)
+ui.QtObject
+  id = ek
+  mut edit: Any = null
+  mut keys: String = "emacs"
+  vi: ViKeys = ViKeys { id : vik edit : ek.edit ex : exc indentUnit : ek.indentUnit onCommandLine :(kind, initial) => ek.commandLine(kind, initial) onMessage :(text, error) => ek.message(text) }
+  mut viNormal: Any = vik.viNormal
+  mut viPending: Any = vik.viPending
+  ex: ExCommands = ExCommands { id : exc; edit : ek.edit; indentUnit : ek.indentUnit; keyHandler :(e) => ek.handle(e); viKeys : ek }
+  mut killRing: Any = exc.killRing
+  # signal commandLine(string kind , string initial)
+  mut indentUnit: String = "    "
+  mut commentPrefix: String = "# "
+  pairs: Any = ({ "(" : ")", "[" : "]", "{" : "}", "\"" : "\"", "'" : "'", "`" : "`" }
+  # qml:EditKeys.qml:33
+  def isWord c:Any -> Any
+    { return /[A - Za - z0 - 9] /.test(c) }
+  # qml:EditKeys.qml:34
+  def lineStart p:Any -> Any
+    { return edit.text.lastIndexOf("\n", p - 1) + 1 }
+  # qml:EditKeys.qml:35
+  def lineEnd p:Any -> Any
+    { const i = edit.text.indexOf("\n", p); return i < 0 ? edit.text.length : i }
+  # qml:EditKeys.qml:39
+  def isSpace c:Any -> Any
+    { return c == = " " or c == = "\t" }
+  # qml:EditKeys.qml:40
+  def isBreak c:Any -> Any
+    { return c == = "\n" or c == = "\u2029" }
+  # qml:EditKeys.qml:41
+  def wordRight p:Any -> Any
+    { const t = edit.text, s = p while(p < t.length and isSpace(t[p])) p + + if(p < t.length and isBreak(t[p])) return p > s ? p : p + 1 if(p < t.length and isWord(t[p])) { while(p < t.length and isWord(t[p])) p + + } else { while(p < t.length and !isWord(t[p]) and !isSpace(t[p]) and !isBreak(t[p])) p + + } return p }
+  # qml:EditKeys.qml:49
+  def wordLeft p:Any -> Any
+    { const t = edit.text, s = p while(p > 0 and isSpace(t[p - 1])) p - - if(p > 0 and isBreak(t[p - 1])) return p < s ? p : p - 1 if(p > 0 and isWord(t[p - 1])) { while(p > 0 and isWord(t[p - 1])) p - - } else { while(p > 0 and !isWord(t[p - 1]) and !isSpace(t[p - 1]) and !isBreak(t[p - 1])) p - - } return p }
+  # qml:EditKeys.qml:57
+  def wordEnd p:Any -> Any
+    { const t = edit.text p + + while(p < t.length and !isWord(t[p])) p + + while(p + 1 < t.length and isWord(t[p + 1])) p + + return Math.min(p, t.length) }
+  # qml:EditKeys.qml:64
+  def insert s:Any -> Any
+    { if(edit.selectedText != = "") edit.remove(edit.selectionStart, edit.selectionEnd) const p = edit.cursorPosition edit.insert(p, s) edit.cursorPosition = p + s.length }
+  # qml:EditKeys.qml:70
+  def kill a:Any b:Any append:Any -> Any
+    { if(b < a) { const x = a; a = b; b = x } const cut = edit.text.substring(a, b) killRing = append ? killRing + cut : cut edit.remove(a, b) edit.cursorPosition = a }
+  # qml:EditKeys.qml:77
+  def indentOf p:Any -> Any
+    { const a = lineStart(p) let i = a while(i < edit.text.length and(edit.text[i] == = " " or edit.text[i] == = "\t")) i + + return edit.text.substring(a, i) }
+  # qml:EditKeys.qml:85
+  def newline -> Any
+    { const p = edit.cursorPosition const before = edit.text.substring(lineStart(p), p).replace(/ \ s + $ /, "") const ind = indentOf(p) const opens = /[{(\[:] $ /.test(before) const deeper = opens ? ind + indentUnit : ind const next = edit.text[p] if(opens and next and ")]}".indexOf(next) >= 0 and before.slice(- 1) == = Object.keys(pairs).find(k => pairs[k] == = next)) { insert("\n" + deeper + "\n" + ind) edit.cursorPosition = p + 1 + deeper.length return } insert("\n" + deeper) } function shiftLines(dir) { const s = edit.selectionStart, e = edit.selectionEnd const a = lineStart(s) const lines = edit.text.substring(a, lineEnd(e)).split("\n") const out = lines.map(l => dir > 0 ? indentUnit + l : l.replace(new RegExp("^( {1," + indentUnit.length + "}|\t)"), "")) const block = out.join("\n") const pos = edit.cursorPosition, delta = out[0].length - lines[0].length edit.remove(a, lineEnd(e)) edit.insert(a, block) if(s != = e) edit.select(a, a + block.length) else edit.cursorPosition = Math.max(a, pos + delta) } function moveLine(dir) { const t = edit.text, p = edit.cursorPosition, a = lineStart(p), b = lineEnd(p) const line = t.substring(a, b), col = p - a if(dir < 0 and a > 0) { const pa = lineStart(a - 1) edit.remove(pa, b) edit.insert(pa, line + "\n" + t.substring(pa, a - 1)) edit.cursorPosition = pa + col } else if(dir > 0 and b < t.length) { const nb = lineEnd(b + 1), next = t.substring(b + 1, nb) edit.remove(a, nb) edit.insert(a, next + "\n" + line) edit.cursorPosition = a + next.length + 1 + col } } function smartKey(e) { if(e.modifiers &(Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return false const p = edit.cursorPosition, t = edit.text if(e.key == = Qt.Key_Backtab) { shiftLines(- 1); return true } if(e.key == = Qt.Key_Tab) { if(edit.selectedText.indexOf(" ") >= 0 or edit.selectedText.indexOf("\n") >= 0) { shiftLines(1); return true } insert(indentUnit) return true } if(e.key == = Qt.Key_Return or e.key == = Qt.Key_Enter) { newline(); return true } if(e.key == = Qt.Key_Backspace and p > 0 and !edit.selectedText) { const o = t[p - 1] if(pairs[o] and t[p] == = pairs[o]) { edit.remove(p - 1, p + 1); return true } const lead = t.substring(lineStart(p), p) if(lead.length > 0 and / ^ + $ /.test(lead)) { const n =((lead.length - 1) % indentUnit.length) + 1 edit.remove(p - n, p) return true } return false } const ch = e.text if(ch.length != = 1) return false if(")]}\"'`".indexOf(ch) >= 0 and t[p] == = ch and !edit.selectedText) { const quote = "\"'`".indexOf(ch) >= 0 if(!quote or t[p - 1] != = "\\") { edit.cursorPosition = p + 1; return true } } if(pairs[ch]) { const sel = edit.selectedText if(sel) { const a = edit.selectionStart, b = edit.selectionEnd edit.remove(a, b) edit.insert(a, ch + sel + pairs[ch]) edit.select(a + 1, a + 1 + sel.length) return true } const quote = "\"'`".indexOf(ch) >= 0 const prev = t[p - 1] or " ", next = t[p] or " " if(quote and(isWord(prev) or prev == = "\\" or isWord(next))) return false if(!quote and isWord(next)) return false insert(ch + pairs[ch]) edit.cursorPosition = p + 1 return true } return false } function emacsKey(e) { const ctrl =(e.modifiers & Qt.ControlModifier) and !(e.modifiers & Qt.ShiftModifier) const alt = e.modifiers & Qt.AltModifier const p = edit.cursorPosition if(ctrl) { switch(e.key) { case Qt.Key_A : edit.cursorPosition = lineStart(p); return true case Qt.Key_E : edit.cursorPosition = lineEnd(p); return true case Qt.Key_B : edit.cursorPosition = Math.max(0, p - 1); return true case Qt.Key_F : edit.cursorPosition = Math.min(edit.length, p + 1); return true case Qt.Key_P : { const a = lineStart(p), col = p - a; if(a > 0) { const pa = lineStart(a - 1); edit.cursorPosition = Math.min(pa + col, a - 1) } return true } case Qt.Key_N : { const a = lineStart(p), col = p - a, b = lineEnd(p); if(b < edit.length) { const nb = lineEnd(b + 1); edit.cursorPosition = Math.min(b + 1 + col, nb) } return true } case Qt.Key_K : kill(p, lineEnd(p) == = p ? Math.min(edit.length, p + 1) : lineEnd(p)); return true case Qt.Key_U : kill(lineStart(p), p); return true case Qt.Key_W : kill(wordLeft(p), p); return true case Qt.Key_Y : insert(killRing); return true case Qt.Key_H : if(p > 0) edit.remove(p - 1, p); return true case Qt.Key_D : if(p < edit.length) edit.remove(p, p + 1); return true case Qt.Key_Underscore : case Qt.Key_Slash : exc.undo(); return true case Qt.Key_T : if(p > 0 and p < edit.length) { const t = edit.text edit.remove(p - 1, p + 1); edit.insert(p - 1, t[p] + t[p - 1]); edit.cursorPosition = p + 1 } return true } } if(alt and !(e.modifiers & Qt.ControlModifier)) { switch(e.key) { case Qt.Key_F : edit.cursorPosition = wordRight(p); return true case Qt.Key_B : edit.cursorPosition = wordLeft(p); return true case Qt.Key_D : kill(p, wordRight(p)); return true case Qt.Key_Backspace : kill(wordLeft(p), p); return true case Qt.Key_Less : edit.cursorPosition = 0; return true case Qt.Key_Greater : edit.cursorPosition = edit.length; return true } } return false } function vscodeKey(e) { const ctrl = e.modifiers & Qt.ControlModifier const shift = e.modifiers & Qt.ShiftModifier const alt = e.modifiers & Qt.AltModifier const p = edit.cursorPosition if(ctrl and shift and e.key == = Qt.Key_K) { kill(lineStart(p), Math.min(edit.length, lineEnd(p) + 1)); return true } if(alt and e.key == = Qt.Key_Up) { moveLine(- 1); return true } if(alt and e.key == = Qt.Key_Down) { moveLine(1); return true } if(ctrl and e.key == = Qt.Key_Slash) { const a = lineStart(p) if(edit.text.substring(a, a + commentPrefix.length) == = commentPrefix) edit.remove(a, a + commentPrefix.length) else edit.insert(a, commentPrefix) return true } if(ctrl and e.key == = Qt.Key_D and !shift) { edit.select(wordLeft(p), wordRight(p)) return true } return false } function search(pat, back) { return exc.search(pat, back) } function searchNext(reverse) { return exc.searchNext(reverse) } signal message(string text) function handle(e) { if(!edit) return false if(keys == = "vi") { if(vik.handle(e)) return true if(viNormal) return false } let done = keys == = "vscode" ? vscodeKey(e) : emacsKey(e) if(!done) done = smartKey(e) return done } }

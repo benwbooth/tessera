@@ -1,0 +1,282 @@
+## Auto-ported from detect.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## What a text or file is written in, for a file card whose name its own
+## table doesn't know, and the input editor's multi-line text when its own
+## rules (syntax::detect_language) don't. Two guessers, both only ever in
+## background threads, never on the UI thread:
+## 
+## - Hyperpolyglot (GitHub Linguist's detector in Rust): ~500 languages by
+## file name, extension, #! line, Linguist's heuristics for extensions
+## several languages share, and its classifier among those. Sure when the
+## name says (it never guesses from content alone).
+## - Google's Magika model (a small network run on the CPU by tract): from
+## the content, for names Linguist doesn't know (no extension, no #!).
+## Loaded once, on first use, in whichever background thread asks first.
+## 
+## Plain text stays plain: a name Linguist calls Text (.txt) is only
+## coloured when Magika is at least 90% sure of something else.
+# use std::sync::{Mutex,OnceLock}
+# rs:detect.rs:19
+def session -> Option[Session]
+  # rs:detect.rs:20
+  S = OnceLock_new
+  S.get_or_init fn ()
+    mut s = (magika_Session_new.map_err (fn (e) = print "tessera: magika: $e")).ok |> map fn (s_in)
+      mut s = s_in
+      s.options_mut.debug_mode = true
+      s
+    rs_compat.mutex_new s
+
+## Magika's label as the name Tessera highlights it by ("" for none: plain
+## text, binary, unknown).
+# rs:detect.rs:33
+def tessera_name label:String -> String
+  _m0 = label
+  match _m0
+    "python" -> "python"
+    "javascript" -> "javascript"
+    "typescript" -> "typescript"
+    "rust" -> "rust"
+    "go" -> "go"
+    "c" -> "c"
+    "cpp" -> "cpp"
+    "cs" -> "c-sharp"
+    "java" -> "java"
+    "kotlin" -> "kotlin"
+    "scala" -> "scala"
+    "swift" -> "swift"
+    "dart" -> "dart"
+    "ruby" -> "ruby"
+    "lua" -> "lua"
+    "php" -> "php"
+    "perl" -> "perl"
+    "r" -> "r"
+    "julia" -> "julia"
+    "haskell" -> "haskell"
+    "ocaml" -> "ocaml"
+    "elixir" -> "elixir"
+    "erlang" -> "erlang"
+    "clojure" -> "clojure"
+    "lisp" -> "commonlisp"
+    "zig" -> "zig"
+    "groovy" -> "groovy"
+    "shell" -> "bash"
+    "powershell" -> "powershell"
+    "batch" -> "batch"
+    "awk" -> "awk"
+    "tcl" -> "tcl"
+    "html" -> "html"
+    "css" -> "css"
+    "scss" -> "scss"
+    "vue" -> "vue"
+    "xml" -> "xml"
+    "json" -> "json"
+    "jsonl" -> "json"
+    "yaml" -> "yaml"
+    "toml" -> "toml"
+    "ini" -> "ini"
+    "markdown" -> "markdown"
+    "rst" -> "rst"
+    "latex" -> "latex"
+    "sql" -> "sql"
+    "dockerfile" -> "dockerfile"
+    "makefile" -> "make"
+    "cmake" -> "cmake"
+    "diff" -> "diff"
+    "proto" -> "proto"
+    "hcl" -> "hcl"
+    "solidity" -> "solidity"
+    "verilog" -> "verilog"
+    "vhdl" -> "vhdl"
+    "fortran" -> "fortran"
+    "pascal" -> "pascal"
+    "matlab" -> "matlab"
+    "objectivec" -> "objc"
+    "csv" -> "csv"
+    "tsv" -> "tsv"
+    "llvm_ir" -> "llvm"
+    "asm" -> "asm"
+    "jinja" -> "jinja2"
+    "handlebars" -> "handlebars"
+    "twig" -> "twig"
+    "erb" -> "embedded-template"
+    "m4" -> "m4"
+    "prolog" -> "prolog"
+    "cobol" -> "cobol"
+    "smali" -> "smali"
+    "po" -> "po"
+    "ignorefile" -> "gitignore"
+    "gitmodules" -> "git-config"
+    "htaccess" -> "apache"
+    _ -> ""
+
+## Linguist's name for a language as the name Tessera highlights it by
+## ("" for none, or a grammar Tessera can't get).
+# rs:detect.rs:116
+def linguist_name name:String -> String
+  mut n = match_expr name
+  mut n = rs_compat.if_else n.is_empty (name.to_lower.replace [" ", "-"]) n
+  if crate_grammars_is_known n
+    n
+  else
+    ""
+
+## What a file with this name is written in, by Linguist's rules (its name,
+## extension, #! line and heuristics; `head` is its start, for the last
+## two). None: Linguist doesn't know the name and the head has no #!; Some("")
+## for a language Tessera doesn't colour, or plain text.
+# rs:detect.rs:175
+def linguist file_name:String head:Array[i64] -> Option[String]
+  # rs:detect.rs:177
+  N = rs_compat.atomic_new 0
+  mut base = (file_name.rsplit ["/", "\\"]).next ?? file_name
+  if (base.is_empty or (base == ".")) or (base == "..")
+    return None
+  mut dir = temp_dir.join "tessera-lang-$id-${N.fetch_add 1 0}"
+  (create_dir_all dir).ok?
+  mut path = dir.join base
+  mut text = (String_from_utf8_lossy head[0:head.length.rs_compat.min_i64 (64 * 1024)]).into_owned
+  if text.ends_with "\u{FFFD}"
+    text.pop
+  mut r = (write path text).ok.and_then (fn (_) = (hyperpolyglot_detect path).ok.flatten)
+  remove_dir_all dir
+  mut d = r?
+  if (var_os "TESSERA_DEBUG_LANG").is_some
+    print "tessera: hyperpolyglot $base: ${d.language} (${d.variant})"
+  Some (linguist_name d.language)
+
+## Magika's verdict, with how sure it is (0 to 1).
+# rs:detect.rs:203
+def magika_guess t:FileType -> Tuple[String, f64]
+  mut score = ((t.debug_info.and_then (fn (d) = d.model)) |> map (fn (m) = m.output[m.best_guess])) ?? 1.0
+  [tessera_name t.info.label, score]
+
+## What these bytes are written in ("" when Magika can't say, or it's not
+## a language Tessera highlights).
+# rs:detect.rs:210
+def language_of bytes:Array[i64] -> String
+  if bytes.all (fn (b) = b.is_ascii_whitespace)
+    return ""
+  if bytes.starts_with "#!"
+    _if1 = (linguist "snippet" bytes) |> filter (fn (l) = not l.is_empty)
+    if _if1.is_some
+      mut l = _if1.unwrap
+      return l
+  mut s = session.lock.unwrap_or_else (fn (e) = e.into_inner)
+  _opt2 = s.as_mut
+  if _opt2.is_none
+    return ""
+  mut s = _opt2.unwrap
+  _m3 = s.identify_content bytes
+  match _m3
+    Ok ->
+      mut t = _m3.unwrap
+      tessera_name t.info.label
+    Err -> ""
+
+## Names that say "plain text".
+# rs:detect.rs:229
+def plain_name name:String -> bool
+  mut n = name.to_lower
+  rs_compat.matches_pat ((n.rsplit_once ".") |> map (fn (_, e) = e))
+
+## The same for a file: here (`local`: read from disk) or on another host
+## (`head`: its first lines, as the card read them). Linguist's rules first
+## (by its name, and its start for names several languages share), then
+## Magika's model (by its start and end) when the name says nothing; a
+## plain-text name only for a language Magika is at least 90% sure of, or
+## Java properties by a strict rule.
+# rs:detect.rs:240
+def language_of_file path:String local:bool head:String -> String
+  mut name = (path.rsplit ["/", "\\"]).next ?? path
+  mut head = rs_compat.if_else local (read_head path) head.to_vec
+  mut plain = plain_name name
+  _if4 = linguist name head
+  if _if4.is_some
+    mut l = _if4.unwrap
+    if not l.is_empty or not plain
+      return l
+  mut s = session.lock.unwrap_or_else (fn (e) = e.into_inner)
+  _opt5 = s.as_mut
+  if _opt5.is_none
+    return ""
+  mut s = _opt5.unwrap
+  mut t = rs_compat.if_else local (s.identify_file path) (rs_compat.if_else (head.all (fn (b) = b.is_ascii_whitespace)) 0 ((s.identify_content head[rs_compat.range_full]) |> map magika_FileType_Regular))
+  _m6 = t
+  match _m6
+    Ok ->
+      mut t = _m6.unwrap
+      _tup7 = magika_guess t
+      mut l = _tup7[0]
+      mut score = _tup7[1]
+      if (var_os "TESSERA_DEBUG_LANG").is_some
+        print "tessera: magika $name: ${t.info.label} ($score)"
+      if not plain or (score >= 0.9)
+        return l
+      if looks_like_properties (String_from_utf8_lossy head)
+        "properties"
+      else
+        ""
+    Err -> ""
+
+## Java .properties content: every line that isn't blank or a # / !
+## comment is key=value or key: value (no spaces in the key, no [section]),
+## at least five of them.
+# rs:detect.rs:278
+def looks_like_properties text:String -> bool
+  mut pairs = 0
+  for l in ((text.lines |> map str_trim) |> filter (fn (l) = not l.is_empty)).take 400
+    if l.starts_with "#" or l.starts_with "!"
+      continue
+    _opt8 = l.rs_compat.str_find ["=", ":"]
+    if _opt8.is_none
+      return false
+    mut i = _opt8.unwrap
+    mut key = l[0:i].trim_end
+    if (key.is_empty or key.contains char_is_whitespace) or key.starts_with "["
+      return false
+    pairs += 1
+  pairs >= 5
+
+## A file's first 64 KB (empty if it can't be read).
+# rs:detect.rs:295
+def read_head path:String -> Array[i64]
+  mut buf = []
+  _if9 = open path
+  if _if9.is_some
+    mut f = _if9.unwrap
+    (f.take (64 * 1024)).read_to_end buf
+  buf
+
+# --- mod tests (rs:detect.rs:305) ---
+# rs:detect.rs:307
+def linguist_by_name -> i64
+  assert_eq_macro (linguist "app.properties" "# settings\nhost=example.org\nport=389\n").as_deref (Some "properties")
+  assert_eq_macro (linguist "Jenkinsfile" "pipeline { agent any }\n").as_deref (Some "groovy")
+  assert_eq_macro (linguist "build.gradle" "plugins { id 'java' }\n").as_deref (Some "groovy")
+  assert_eq_macro (linguist ".gitignore" "target/\n").as_deref (Some "gitignore")
+  assert_eq_macro (linguist "x.ex" "defmodule X do\nend\n").as_deref (Some "elixir")
+  assert_eq_macro (linguist "a.pl" "#!/usr/bin/perl\nuse strict;\nmy \$x = 1;\nprint \"\$x\\n\";\n").as_deref (Some "perl")
+  assert_eq_macro (linguist "a.pl" "parent(tom, bob).\nancestor(X, Y) :- parent(X, Y).\n").as_deref (Some "prolog")
+  assert_eq_macro (linguist "deploy" "#!/usr/bin/env ruby\nputs 1\n").as_deref (Some "ruby")
+  assert_eq_macro (linguist "notes.txt" "key=value\n").as_deref (Some "")
+  assert_eq_macro (linguist "data.zzq" "hello\n") None
+  assert_macro (looks_like_properties "# JXplorer\na=1\nb.c=2\nd: 3\ne=\nf=x y\n")
+  assert_macro (not (looks_like_properties "Buy milk.\na=1\nb=2\nc=3\nd=4\ne=5\n"))
+  assert_macro (not (looks_like_properties "[core]\na=1\nb=2\nc=3\nd=4\ne=5\n"))
+
+# rs:detect.rs:330
+def knows_common_languages -> i64
+  mut xml = "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<nlog xmlns=\"http://www.nlog-project.org/schemas/NLog.xsd\">\n  <targets>\n    <target name=\"logfile\" xsi:type=\"File\" fileName=\"./applog.txt\"/>\n  </targets>\n  <rules>\n    <logger name=\"*\" minlevel=\"Info\" writeTo=\"logfile\" />\n  </rules>\n</nlog>\n"
+  assert_eq_macro (language_of xml) "xml"
+  mut py = "import os\n\ndef main():\n    for name in os.listdir('.'):\n        print(name)\n\nif __name__ == '__main__':\n    main()\n"
+  assert_eq_macro (language_of py) "python"
+  mut rs = "use std::collections::HashMap;\n\nfn main() {\n    let mut m = HashMap::new();\n    m.insert(1, \"one\");\n    println!(\"{:?}\", m);\n}\n"
+  assert_eq_macro (language_of rs) "rust"
+

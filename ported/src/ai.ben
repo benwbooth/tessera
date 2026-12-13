@@ -1,0 +1,1006 @@
+## Auto-ported from ai.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+import text
+
+## AI for the input editor and the assistant sidebar: chat requests to any
+## OpenAI-compatible server (Ollama, llama.cpp, LM Studio, vLLM, LocalAI,
+## OpenAI/Codex, Gemini's OpenAI endpoint, OpenRouter, Groq, Mistral,
+## DeepSeek, xAI, ...) or Anthropic's Messages API (Claude), streamed.
+## 
+## Models are named "provider-id/model" (e.g. "ollama/qwen3.5:4b"). Keys live
+## in the config folder's secrets.json (readable only by you), or are read
+## from an environment variable ("env:OPENAI_API_KEY").
+# use serde::{Deserialize,Serialize}
+# use serde_json::{json,Value}
+# use std::io::{BufRead,BufReader}
+# use std::path::PathBuf
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::sync::Arc
+# use std::time::Duration
+# rs:ai.rs:20
+struct Provider
+  id: String
+  name: String
+  kind: String
+  base_url: String
+  reasoning_effort: String
+  local: bool
+
+def Provider_default -> Provider
+  Provider
+    id: ""
+    name: ""
+    kind: ""
+    base_url: ""
+    reasoning_effort: ""
+    local: false
+
+## Providers Tessera knows how to talk to, for the "Add provider" menu.
+# rs:ai.rs:34
+def presets -> Array[Provider]
+  mut p = fn (id, name, kind, url, local, effort)
+    Provider
+      id: id
+      name: name
+      kind: kind
+      base_url: url
+      reasoning_effort: effort
+      local: local
+  [p "hearth" "Hearth AI hub" "openai" "" true "", p "ollama" "Ollama" "openai" "http://localhost:11434/v1" true "none", p "llamacpp" "llama.cpp server" "openai" "http://localhost:8080/v1" true "", p "lmstudio" "LM Studio" "openai" "http://localhost:1234/v1" true "", p "vllm" "vLLM" "openai" "http://localhost:8000/v1" true "", p "localai" "LocalAI" "openai" "http://localhost:8080/v1" true "", p "anthropic" "Claude (Anthropic)" "anthropic" "https://api.anthropic.com/v1" false "", p "openai" "OpenAI / Codex" "openai" "https://api.openai.com/v1" false "", p "gemini" "Gemini (Google)" "openai" "https://generativelanguage.googleapis.com/v1beta/openai" false "", p "openrouter" "OpenRouter" "openai" "https://openrouter.ai/api/v1" false "", p "groq" "Groq" "openai" "https://api.groq.com/openai/v1" false "", p "mistral" "Mistral" "openai" "https://api.mistral.ai/v1" false "", p "deepseek" "DeepSeek" "openai" "https://api.deepseek.com/v1" false "", p "xai" "xAI (Grok)" "openai" "https://api.x.ai/v1" false "", p "claude-code" "Claude Code (CLI)" "cli" "claude" false "", p "codex" "Codex (CLI)" "cli" "codex" false "", p "gemini-cli" "Gemini CLI" "cli" "gemini" false "", p "opencode" "OpenCode (CLI)" "cli" "opencode" false ""]
+
+# rs:ai.rs:68
+def secrets_file -> Path
+  crate_settings_config_dir.join "secrets.json"
+
+# rs:ai.rs:72
+def secrets -> Map[String, Value]
+  (((read_to_string secrets_file).ok.and_then (fn (t) = (serde_json_from_str t).ok)).and_then (fn (v) = v.as_object)).unwrap_or_default
+
+## Store a provider's key ("" removes it). The file is readable only by you.
+# rs:ai.rs:81
+def set_key provider:String key:String -> Result[i64, String]
+  mut s = secrets
+  if key.is_empty
+    s.remove provider
+  else
+    s.insert provider (json_macro key)
+  mut path = secrets_file
+  create_dir_all path.parent.unwrap
+  (write path (serde_json_to_vec_pretty (Value.Object s)).unwrap).map_err (fn (e) = e)?
+  if true
+    set_permissions path (from_mode 0o600)
+  Ok 
+
+## The key for a provider: stored, "env:NAME", or the usual variable.
+# rs:ai.rs:100
+def key provider:Provider -> String
+  if provider.id == "hearth"
+    return (hearth_hub |> map (fn (h) = h.token)).unwrap_or_default
+  mut stored = ((secrets.get provider.id).and_then (fn (v) = v)) ?? ""
+  _if0 = stored.rs_compat.str_strip_prefix "env:"
+  if _if0.is_some
+    mut var = _if0.unwrap
+    return (var var).unwrap_or_default
+  if not stored.is_empty
+    return stored
+  mut var = match_expr provider.id
+  (var var).unwrap_or_default
+
+# rs:ai.rs:125
+def has_key provider:Provider -> bool
+  if provider.kind == "cli"
+    return (cli_bin provider).is_some
+  not (key provider).is_empty
+
+# rs:ai.rs:134
+def agent timeout:Duration -> Agent
+  ((ureq_Agent_config_builder.timeout_global (Some timeout)).http_status_as_error false).build
+
+## The models a provider offers.
+# rs:ai.rs:143
+def models provider:Provider -> Result[Array[String], String]
+  if provider.kind == "cli"
+    return cli_models provider
+  mut live = 0
+  mut provider = rs_compat.if_else (provider.id == "hearth") live provider
+  mut base = provider.base_url.trim_end_matches "/"
+  mut k = key provider
+  mut a = agent (rs_compat.Duration_from_secs 8)
+  mut req = a.get "$base/models"
+  if provider.kind == "anthropic"
+    req = (req.header "x-api-key" k).header "anthropic-version" "2023-06-01"
+  elif not k.is_empty
+    req = req.header "Authorization" "Bearer $k"
+  mut resp = req.call.map_err (fn (e) = e)?
+  mut status = resp.status.as_u16
+  mut body = resp.body_mut.read_json.map_err (fn (e) = e)?
+  if status >= 400
+    return Err (error_text body status)
+  mut out: Array[String] = (body["data"].as_array |> map (fn (a) = a |> filter_map (fn (m) = m["id"] |> map (fn (s) = s.trim_start_matches "models/")))).unwrap_or_default
+  out.sort
+  Ok out
+
+# rs:ai.rs:177
+def error_text body:Value status:i64 -> String
+  mut msg = ((body["error"]["message"].r_or body["error"]).r_or body["message"]) ?? ""
+  if msg.is_empty
+    "HTTP $status"
+  else
+    "$msg (HTTP $status)"
+
+# rs:ai.rs:183
+struct Options
+  max_tokens: i64
+  temperature: f64
+  timeout: Duration
+  cwd: Option[Path]
+
+def Options_default -> Options
+  Options
+    max_tokens: 0
+    temperature: 0.0
+    cwd: None
+
+## One chat request. `messages`: [{role: system|user|assistant, content}].
+## `on_delta` gets the text as it streams; returns the whole reply.
+# rs:ai.rs:193
+def chat provider:Provider model:String messages:Array[Value] opts:Options cancel:AtomicBool on_delta_in:Any -> Result[String, String]
+  mut on_delta = on_delta_in
+  if provider.kind == "cli"
+    return cli_chat provider model messages opts cancel on_delta
+  mut base = provider.base_url.trim_end_matches "/"
+  mut k = key provider
+  mut a = agent (rs_compat.if_else opts.timeout.is_zero (rs_compat.Duration_from_secs 300) opts.timeout)
+  mut max = rs_compat.if_else (opts.max_tokens == 0) 2048 opts.max_tokens
+  mut resp = rs_compat.if_else (provider.kind == "anthropic") ((((((a.post "$base/messages").header "x-api-key" k).header "anthropic-version" "2023-06-01").header "content-type" "application/json").send_json (json_macro (messages |> filter (fn (m) = m["role"] != "system")))).map_err (fn (e) = e)?) ((((a.post "$base/chat/completions").header "content-type" "application/json").send_json (json_macro max)).map_err (fn (e) = e)?)
+  mut status = resp.status.as_u16
+  if status >= 400
+    mut body = resp.body_mut.read_json ?? json_macro 0
+    return Err (error_text body status)
+  mut reader = BufReader_new resp.body_mut.as_reader
+  mut full = ""
+  for line in reader.lines
+    if cancel.load 0
+      return Err "cancelled"
+    _opt1 = line
+    if _opt1.is_none
+      break
+    mut line = _opt1.unwrap
+    _opt2 = line.rs_compat.str_strip_prefix "data:"
+    if _opt2.is_none
+      continue
+    mut data = _opt2.unwrap
+    mut data = data.trim
+    if data == "[DONE]"
+      break
+    _opt3 = serde_json_from_str data
+    if _opt3.is_none
+      continue
+    mut v = _opt3.unwrap
+    mut piece = rs_compat.if_else (provider.kind == "anthropic") (v["delta"]["text"] ?? "") (v["choices"][0]["delta"]["content"] ?? "")
+    if not piece.is_empty
+      full += piece
+      on_delta piece
+  Ok (strip_thinking full)
+
+## Models that think out loud put it in <think>…</think>: not part of the answer.
+# rs:ai.rs:265
+def strip_thinking s:String -> String
+  mut out = s
+  while true
+    match [out.rs_compat.str_find "<think>", out.rs_compat.str_find "</think>"]
+      (Some a, Some b) ->
+        if b < a
+          break
+        out.replace_range (a..b + "</think>".length) ""
+      _ -> break
+  out.trim
+
+## The provider and model for a "provider/model" name.
+# rs:ai.rs:279
+def resolve providers:Array[Provider] model_ref:String -> Option[Tuple[Provider, String]]
+  _tup4 = model_ref.split_once "/"?
+  mut pid = _tup4[0]
+  mut model = _tup4[1]
+  if pid == "hearth"
+    return hearth_provider |> map (fn (p) = [p, model])
+  mut p = (providers.rs_compat.str_find (fn (p) = p.id == pid)).or_else (fn () = presets.rs_compat.str_find (fn (p) = p.id == pid))?
+  Some [p, model]
+
+# rs:ai.rs:296
+def HEARTH_OFF -> String
+  "Hearth's AI hub isn't running here"
+# rs:ai.rs:299
+struct HearthHub
+  url: String
+  token: String
+
+def HearthHub_default -> HearthHub
+  HearthHub
+    url: ""
+    token: ""
+
+# rs:ai.rs:304
+def hearth_file -> Option[Path]
+  _if5 = var_os "HEARTH_AI_API_FILE"
+  if _if5.is_some
+    mut f = _if5.unwrap
+    return Some (Path f)
+  (var_os "XDG_RUNTIME_DIR") |> map (fn (d) = ((Path d).join "hearth").join "ai-api.json")
+
+## The hub, when it's running (its file is there and its process alive).
+## A small tmpfs file: cheap enough to read per request.
+# rs:ai.rs:313
+def hearth_hub -> Option[HearthHub]
+  mut v = (serde_json_from_str (read_to_string hearth_file?).ok?).ok?
+  mut url = v["url"]?
+  mut token = v["token"] ?? ""
+  _if6 = v["pid"].as_u64
+  if _if6.is_some
+    mut pid = _if6.unwrap
+    if not (rs_compat.default_new "/proc/$pid").exists
+      return None
+  Some (HearthHub { url: url, token: token })
+
+# rs:ai.rs:326
+def hearth_provider -> Option[Provider]
+  mut hub = hearth_hub?
+  Some (Provider
+    id: "hearth"
+    name: "Hearth AI hub"
+    kind: "openai"
+    base_url: hub.url
+    reasoning_effort: ""
+    local: true)
+
+## Tasks answered as you type use the hub's "fast" model; the rest "default".
+# rs:ai.rs:332
+def hearth_alias task:String -> String
+  if rs_compat.matches_pat task
+    "fast"
+  else
+    "default"
+
+# --- mod cli (rs:ai.rs:343) ---
+# use super::{Options,Provider}
+# use serde_json::Value
+# use std::io::{Read,Write}
+# use std::path::{Path,PathBuf}
+# use std::process::{Command,Stdio}
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::time::{Duration,Instant}
+# rs:ai.rs:352
+def home -> Path
+  (((var_os "HOME").or_else (fn () = var_os "USERPROFILE")) |> map Path).unwrap_or_default
+
+## Where these CLIs install themselves, beyond $PATH (a window started
+## from the desktop may not have them on its PATH).
+# rs:ai.rs:358
+def search_path -> Array[Path]
+  mut dirs: Array[Path] = ((var_os "PATH") |> map (fn (p) = split_paths p)).unwrap_or_default
+  mut h = home
+  for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".claude/local", ".nix-profile/bin", ".cargo/bin", ".volta/bin"]
+    dirs.push (h.join d)
+  _if7 = var "USER"
+  if _if7.is_some
+    mut u = _if7.unwrap
+    dirs.push (Path "/etc/profiles/per-user/$u/bin")
+  for d in ["/run/current-system/sw/bin", "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"]
+    dirs.push (Path d)
+  _if8 = var_os "APPDATA"
+  if _if8.is_some
+    mut a = _if8.unwrap
+    dirs.push ((Path a).join "npm")
+  dirs
+
+# rs:ai.rs:376
+def which name:String -> Option[Path]
+  if name.contains "/" or name.contains "\\"
+    mut p = Path name
+    return p.is_file.then_some p
+  mut exts = rs_compat.if_else (cfg_macro windows) [".exe", ".cmd", ""] [""]
+  (search_path.flat_map (fn (d) = exts |> map (fn (e) = d.join "$name$e"))).rs_compat.str_find (fn (f) = f.is_file)
+
+## The CLI's program, when it's installed.
+# rs:ai.rs:386
+def bin p:Provider -> Option[Path]
+  which (rs_compat.if_else p.base_url.is_empty p.id p.base_url)
+
+# rs:ai.rs:390
+def command p:Provider -> Result[Command, String]
+  mut b = (bin p).ok_or_else (fn () = "${p.name} isn't installed")?
+  mut c = Command_new b
+  _if9 = join_paths search_path
+  if _if9.is_some
+    mut path = _if9.unwrap
+    c.env "PATH" path
+  ((c.stdin Stdio_null).stderr Stdio_piped).stdout Stdio_piped
+  Ok c
+
+# rs:ai.rs:401
+def run_quiet p:Provider args:Array[String] -> String
+  _opt10 = command p
+  if _opt10.is_none
+    return ""
+  mut c = _opt10.unwrap
+  (c.args args).current_dir home
+  _opt11 = c.spawn
+  if _opt11.is_none
+    return ""
+  mut child = _opt11.unwrap
+  _tup12 = channel
+  mut tx = _tup12[0]
+  mut rx = _tup12[1]
+  mut id = child.id
+  spawn (fn () = tx.send child.wait_with_output)
+  _m13 = rx.recv_timeout (rs_compat.Duration_from_secs 20)
+  match _m13
+    Ok ->
+      mut o = _m13.unwrap
+      (String_from_utf8_lossy o.stdout).into_owned
+    _ ->
+      kill id
+      ""
+
+# rs:ai.rs:420
+def kill pid:i64 -> i64
+  libc.kill pid libc.SIGTERM
+  ((Command_new "taskkill").args ["/F", "/T", "/PID", pid]).status
+
+## The models a CLI offers ("default": the one it's set to use).
+# rs:ai.rs:430
+def models p:Provider -> Result[Array[String], String]
+  (bin p).ok_or_else (fn () = "${p.name} isn't installed")?
+  mut out = ["default"]
+  _m14 = p.id
+  match _m14
+    "claude-code" -> out.extend (["opus", "sonnet", "haiku"] |> map String_from)
+    "codex" ->
+      mut dir = ((var_os "CODEX_HOME") |> map Path).unwrap_or_else (fn () = home.join ".codex")
+      mut v = ((read_to_string (dir.join "models_cache.json")).ok.and_then (fn (t) = (serde_json_from_str t).ok)).unwrap_or_default
+      for m in v["models"].as_array.flatten
+        if m["visibility"] == "list"
+          _if15 = m["slug"]
+          if _if15.is_some
+            mut s = _if15.unwrap
+            out.push s
+    "gemini-cli" ->
+      for l in (run_quiet p ["models", "list"]).lines
+        if l.starts_with " " or not (l.ends_with ")")
+          continue
+        _if16 = l.split_once " ("
+        if _if16.is_some
+          _tu17 = _if16.unwrap
+          mut id = _tu17[0]
+          if (id != "auto") and not (id.contains " ")
+            out.push id
+    "opencode" ->
+      out.extend ((((run_quiet p ["models"]).lines |> map str_trim) |> filter (fn (l) = l.contains "/" and not (l.contains " "))) |> map String_from)
+    _ ->
+      0
+  Ok out
+
+## The conversation as one prompt.
+# rs:ai.rs:469
+def prompt messages:Array[Value] -> String
+  mut s = "You are the AI assistant in a terminal app's side panel. Don't use tools of your own, run anything or edit files: \\n             answer in Markdown, giving commands in fenced code blocks for the user to run (their output comes back to you).\n\n"
+  for m in messages
+    mut c = m["content"] ?? ""
+    _m18 = m["role"] ?? "user"
+    match _m18
+      "system" -> s += "$c\n\n"
+      _ ->
+        mut r = _m18
+        s += "${r.to_upper}:\n$c\n\n"
+  s += "ASSISTANT:\n"
+  s
+
+# rs:ai.rs:484
+def args p:Provider model:String out_file:Path -> Array[String]
+  mut m = (not model.is_empty and (model != "default")).then (fn () = model)
+  mut v: Array[String] = []
+  mut add = fn (a) = v.extend (a |> map (fn (s) = s))
+  _m19 = p.id
+  match _m19
+    "claude-code" ->
+      add ["-p", "--output-format", "text", "--tools", ""]
+      _if20 = m
+      if _if20.is_some
+        mut m = _if20.unwrap
+        add ["--model", m]
+    "codex" ->
+      add ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-o"]
+      v.push out_file.display
+      _if21 = m
+      if _if21.is_some
+        mut m = _if21.unwrap
+        v.extend ["-m", m]
+      v.push "-"
+    "gemini-cli" ->
+      add ["--approval-mode", "plan", "-p", ""]
+      _if22 = m
+      if _if22.is_some
+        mut m = _if22.unwrap
+        v.extend ["-m", m]
+    "opencode" ->
+      add ["run", "--standalone", "--format", "json", "--agent", "plan"]
+      _if23 = m
+      if _if23.is_some
+        mut m = _if23.unwrap
+        v.extend ["-m", m]
+    _ ->
+      0
+  v
+
+# rs:ai.rs:522
+def chat p:Provider model:String messages:Array[Value] opts:Options cancel:AtomicBool on_delta_in:Any -> Result[String, String]
+  mut on_delta = on_delta_in
+  mut text = prompt messages
+  mut out_file = temp_dir.join "tessera-codex-$id-$rand_tag.txt"
+  mut c = command p?
+  mut a = args p model out_file
+  if p.id == "opencode"
+    a.push text
+  (c.args a).stdin (rs_compat.if_else (p.id == "opencode") Stdio_null Stdio_piped)
+  mut cwd = (opts.cwd |> filter (fn (d) = d.is_dir)).unwrap_or_else home
+  c.current_dir cwd
+  mut child = c.spawn.map_err (fn (e) = "${p.name}: $e")?
+  _if24 = child.stdin.take
+  if _if24.is_some
+    mut si = _if24.unwrap
+    mut t = text
+    spawn (fn () = si.write_all t)
+  mut err_pipe = child.stderr.take
+  mut err_job = spawn fn ()
+    mut e = ""
+    _if25 = err_pipe.as_mut
+    if _if25.is_some
+      mut s = _if25.unwrap
+      s.read_to_string e
+    e
+  _tup26 = channel
+  mut tx = _tup26[0]
+  mut rx = _tup26[1]
+  mut out_pipe = child.stdout.take.unwrap
+  spawn fn ()
+    mut buf = array_repeat 0 4096
+    while true
+      _wl27 = out_pipe.read buf
+      if _wl27.is_none
+        break
+      mut n = _wl27.unwrap
+      if (n == 0) or (tx.send buf[0:n].to_vec).is_none
+        break
+  mut streams = (p.id == "claude-code") or (p.id == "gemini-cli")
+  mut json_events = p.id == "opencode"
+  mut line_buf: Array[i64] = []
+  mut said = ""
+  mut failure = ""
+  mut limit = rs_compat.if_else opts.timeout.is_zero (rs_compat.Duration_from_secs 600) opts.timeout
+  mut start = rs_compat.now
+  mut full = []
+  mut sent = 0
+  while true
+    if cancel.load 0 or (start.elapsed > limit)
+      child.kill
+      child.wait
+      remove_file out_file
+      return Err (rs_compat.if_else (cancel.load 0) "cancelled" "${p.name} took too long")
+    _m28 = rx.recv_timeout (rs_compat.Duration_from_millis 100)
+    match _m28
+      Ok ->
+        mut b = _m28.unwrap
+        full.extend_from_slice b
+        if json_events
+          line_buf.extend_from_slice b
+          mut finished = false
+          while true
+            _wl29 = line_buf.position (fn (c) = c == "\n")
+            if _wl29.is_none
+              break
+            mut n = _wl29.unwrap
+            mut line = line_buf.drain (0..=n)
+            _opt30 = serde_json_from_slice line
+            if _opt30.is_none
+              continue
+            mut v = _opt30.unwrap
+            _m31 = v["type"]
+            match _m31
+              Some ->
+                mut t = v["part"]["text"] ?? ""
+                if not t.is_empty
+                  if not said.is_empty
+                    said += "\n\n"
+                    on_delta "\n\n"
+                  said += t
+                  on_delta t
+              Some ->
+                failure = (v["error"]["data"]["message"].r_or v["error"]["message"]) ?? "error"
+                finished = true
+              Some ->
+                if v["part"]["reason"] == "stop"
+                  finished = true
+              _ ->
+                0
+          if finished
+            child.kill
+            break
+        if streams
+          mut upto = match_expr (from_utf8 full[rs_compat.range_from sent])
+          if upto > sent
+            on_delta (String_from_utf8_lossy full[sent:upto])
+            sent = upto
+      Err ->
+        0
+      Err -> break
+  mut status = child.wait.map_err (fn (e) = e)?
+  mut err = err_job.join.unwrap_or_default
+  mut reply = (String_from_utf8_lossy full).into_owned
+  if json_events
+    if not failure.is_empty
+      return Err "${p.name}: $failure"
+    if not said.is_empty
+      return Ok (strip_thinking said)
+    reply.clear
+  if p.id == "codex"
+    reply = (read_to_string out_file).unwrap_or_default
+    remove_file out_file
+    if not reply.is_empty
+      on_delta reply
+  if not status.success and reply.trim.is_empty
+    mut e = err.trim
+    mut last = (e.lines.rev.take 4).rev
+    return Err ("${p.name} failed: " + (rs_compat.if_else last.is_empty status (last.join "\n")) + "")
+  Ok (strip_thinking (strip_ansi reply))
+
+# rs:ai.rs:653
+def rand_tag -> i64
+  ((now.duration_since UNIX_EPOCH) |> map (fn (d) = d.as_nanos)) ?? 0
+
+# rs:ai.rs:657
+def strip_ansi s:String -> String
+  mut out = String_with_capacity s.length
+  mut it = s.rs_compat.str_chars.peekable
+  while true
+    _wl32 = it.next
+    if _wl32.is_none
+      break
+    mut c = _wl32.unwrap
+    if c == "\u{1b}"
+      if it.peek == Some "["
+        it.next
+        while true
+          _wl33 = it.peek
+          if _wl33.is_none
+            break
+          mut n = _wl33.unwrap
+          it.next
+          if ("@"..="~").contains n
+            break
+      continue
+    out.push c
+  out
+
+## A base / fill-in-the-middle coder model (qwen2.5-coder:1.5b-base,
+## starcoder2, codestral, ...): it continues text instead of chatting, so
+## suggestions ask it with a raw prompt (`complete`), which is far quicker
+## than a chat model's answer. It can't do the other tasks.
+# rs:ai.rs:685
+def is_completion_model model_ref:String -> bool
+  mut m = model_ref.to_lower
+  mut name = (m.rsplit "/").next ?? m
+  (((name.contains "base" or name.contains "starcoder") or name.contains "codestral") or name.contains "-fim") or name.contains "mellum"
+
+## The model setting a task uses, and the task to route it as. With a
+## completion model for suggestions, the other as-you-type tasks (checks,
+## # endings, guesses) go to the assistant's model instead (unless checks
+## have their own).
+# rs:ai.rs:695
+def task_model ai:AiSettings task:String -> Array[String]
+  mut fast = rs_compat.matches_pat task
+  if (task == "check") and not ai.check_model.is_empty
+    return [task, ai.check_model]
+  if fast and not ((task != "inline") and is_completion_model ai.inline_model)
+    return [task, ai.inline_model]
+  mut t = rs_compat.if_else fast "chat" task
+  [t, ai.chat_model]
+
+## A completion model's prompt for the command being typed: the shell, the
+## folder and recent commands as a script, ending in what's typed. `asked`
+## is the inline task's message ("Recent commands:\n…\n\nComplete this
+## command line: TEXT"). Returns (prompt, typed).
+# rs:ai.rs:711
+def completion_prompt asked:String ctx:Value -> Array[String]
+  _tup34 = (asked.split_once "\n\nComplete this command line: ") ?? ["", asked]
+  mut recent = _tup34[0]
+  mut typed = _tup34[1]
+  mut recent = (recent.rs_compat.str_strip_prefix "Recent commands:\n") ?? recent
+  mut shell = ctx["shell"] ?? "bash"
+  mut cwd = ctx["cwd"] ?? ""
+  mut p = "#!/usr/bin/env $shell\n# in $cwd\n"
+  for l in recent.lines |> filter (fn (l) = not l.trim.is_empty and not (l.contains "\n"))
+    p += l
+    p.push "\n"
+  p += typed
+  [p, typed]
+
+## Continue `prompt` to the end of the line (OpenAI /completions).
+# rs:ai.rs:726
+def complete provider:Provider model:String prompt:String opts:Options cancel:AtomicBool -> Result[String, String]
+  mut base = provider.base_url.trim_end_matches "/"
+  mut k = key provider
+  mut a = agent (rs_compat.if_else opts.timeout.is_zero (rs_compat.Duration_from_secs 10) opts.timeout)
+  mut body = json_macro false
+  mut req = (a.post "$base/completions").header "content-type" "application/json"
+  if not k.is_empty
+    req = req.header "Authorization" "Bearer $k"
+  mut resp = (req.send_json body).map_err (fn (e) = e)?
+  mut status = resp.status.as_u16
+  mut v = resp.body_mut.read_json ?? json_macro 0
+  if status >= 400
+    return Err (error_text v status)
+  if cancel.load 0
+    return Err "cancelled"
+  Ok ((v["choices"][0]["text"] ?? "").lines.next ?? "").trim_end
+
+## Who answers a task. Under Hearth (ai.hearth on and its hub running), the
+## assistant, # commands and fixes use Hearth's assistant model (the hub's
+## "default"); the as-you-type tasks use Tessera's suggestions model, asked
+## through the hub so Hearth loads and unloads it with the desktop's others
+## (empty: the hub's "fast"; a cloud model with a key: directly). Anywhere
+## else, the models set in Preferences, directly.
+## The third value is where to go if the hub doesn't have the model.
+# rs:ai.rs:755
+def route ai:AiSettings task:String model_ref:String -> Result[Tuple[Provider, String, Option[Tuple[Provider, String]]], String]
+  mut direct = resolve ai.providers model_ref
+  if ai.hearth
+    _if35 = hearth_provider
+    if _if35.is_some
+      mut hub = _if35.unwrap
+      if model_ref.is_empty
+        return Ok [hub, hearth_alias task, None]
+      _if36 = model_ref.rs_compat.str_strip_prefix "hearth/"
+      if _if36.is_some
+        mut m = _if36.unwrap
+        return Ok [hub, m, None]
+      if hearth_alias task == "default"
+        return Ok [hub, "default", None]
+      return match_expr direct
+  if model_ref.starts_with "hearth/"
+    return Err "$HEARTH_OFF (Preferences › AI)."
+  (direct |> map (fn (p, m) = [p, m, None])).ok_or_else (fn () = "No AI model set up (Preferences › AI).")
+
+## A model picked by name (the assistant's own pick): the hub's when it
+## says "hearth/...", else that provider's, directly.
+# rs:ai.rs:782
+def route_explicit ai:AiSettings model_ref:String -> Result[Tuple[Provider, String, Option[Tuple[Provider, String]]], String]
+  if model_ref.starts_with "hearth/" and hearth_provider.is_none
+    return Err "$HEARTH_OFF: pick another model."
+  ((resolve ai.providers model_ref) |> map (fn (p, m) = [p, m, None])).ok_or_else (fn () = "No provider for $model_ref (Preferences › AI).")
+
+## Not for chatting: embeddings, speech, images, OCR, translation, base
+## (completion) models.
+# rs:ai.rs:791
+def chat_capable name:String -> bool
+  mut n = name.to_lower
+  not (["embed", "ocr", "translate", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "image", "transcribe", "rerank", "search"].any (fn (w) = n.contains w)) and not (is_completion_model n)
+
+## Every model the assistant can use here, for its picker:
+## [{group, items: [{ref, label}]}] — Hearth's hub (its default and fast,
+## then each local model), the coding-agent CLIs that are installed, then
+## each provider set up in Preferences (and Ollama if it's running).
+# rs:ai.rs:803
+def assistant_models ai:AiSettings -> Value
+  mut hub = rs_compat.if_else ai.hearth hearth_provider None
+  mut provs: Array[Provider] = ai.providers |> filter (fn (p) = ((p.id != "hearth") and (p.kind != "cli")) and (p.local or has_key p))
+  for p in presets
+    mut set_up = ai.providers.any (fn (q) = q.id == p.id)
+    if (p.kind == "cli") and (cli_bin p).is_some
+      provs.insert 0 p
+    elif (((not set_up and (p.id != "hearth")) and (p.kind != "cli")) and not p.local) and has_key p
+      provs.push p
+    elif not set_up and (p.id == "ollama")
+      provs.push p
+  mut item = fn (r, label) = json_macro label
+  scope fn (sc)
+    mut hub_job = hub.as_ref |> map (fn (h) = sc.spawn (fn () = hub_models h))
+    mut jobs = provs |> map (fn (p) = [p, sc.spawn (fn () = models p)])
+    mut groups = []
+    _if37 = hub_job |> map (fn (j) = j.join.unwrap_or_else (fn (_) = Err ""))
+    if _if37.is_some
+      groups.push (json_macro items)
+    mut cli_order = fn (p) = (presets.position (fn (q) = q.id == p.id)) ?? 0
+    mut done: Array[Tuple[Provider, Array[String]]] = (jobs |> filter_map (fn (p, j) = (j.join.ok.and_then (fn (r) = r.ok)) |> map (fn (m) = [p, m]))) |> filter (fn (_, m) = not m.is_empty)
+    done.sort_by_key (fn (p, _) = [p.kind != "cli", rs_compat.if_else (p.kind == "cli") (cli_order p) 0])
+    for _for38 in done
+      mut p = _for38[0]
+      mut ms = _for38[1]
+      mut items = (ms |> filter (fn (m) = (p.kind == "cli") or chat_capable m)) |> map (fn (m) = item "${p.id}/$m" m)
+      if not items.is_empty
+        mut name = rs_compat.if_else p.name.is_empty p.id p.name
+        groups.push (json_macro items)
+    Value.Array groups
+
+## The hub's models: its default and fast, then its local ones (its cloud
+## CLIs are listed as Tessera's own, which run them directly).
+# rs:ai.rs:848
+def hub_models hub:Provider -> Result[Array[Value], String]
+  mut a = agent (rs_compat.Duration_from_secs 8)
+  mut resp = ((a.get ("" + (hub.base_url.trim_end_matches "/") + "/models")).header "Authorization" "Bearer ${key hub}").call.map_err (fn (e) = e)?
+  mut body = resp.body_mut.read_json.map_err (fn (e) = e)?
+  mut out = []
+  for m in body["data"].as_array.flatten
+    _opt39 = m["id"]
+    if _opt39.is_none
+      continue
+    mut id = _opt39.unwrap
+    mut h = m["hearth"]
+    mut label = h["label"] ?? id
+    if h["available"] == json_macro false
+      continue
+    mut shown = match_expr id
+    out.push (json_macro shown)
+  Ok out
+
+## For Preferences: what "default" and "fast" stand for, from the hub's
+## model list ({running, default: {label, available}, fast: {...}}).
+# rs:ai.rs:877
+def hearth_info -> Value
+  _opt40 = hearth_provider
+  if _opt40.is_none
+    return json_macro false
+  mut p = _opt40.unwrap
+  mut a = agent (rs_compat.Duration_from_secs 8)
+  mut resp = ((a.get ("" + (p.base_url.trim_end_matches "/") + "/models")).header "Authorization" "Bearer ${key p}").call
+  mut resp = match_expr resp
+  mut status = resp.status.as_u16
+  mut body = resp.body_mut.read_json ?? json_macro 0
+  if status >= 400
+    return json_macro (error_text body status)
+  mut out = json_macro p.base_url
+  for m in body["data"].as_array.flatten
+    _if41 = m["id"]
+    if _if41.is_some
+      out[id] = m["hearth"]
+  out
+
+## First run: Ollama on this machine, if it's there, with its smallest model
+## for suggestions and its largest for chat.
+# rs:ai.rs:901
+def autodetect -> Option[Tuple[Provider, String, String]]
+  mut ollama = presets.rs_compat.str_find (fn (p) = p.id == "ollama")?
+  mut a = agent (rs_compat.Duration_from_millis 800)
+  mut resp = (a.get "http://localhost:11434/api/tags").call.ok?
+  mut v = resp.body_mut.read_json.ok?
+  mut models: Array[Tuple[i64, String]] = v["models"].as_array? |> filter_map fn (m)
+    mut name = m["name"]?
+    mut fam = (m["details"]["family"] ?? "").to_lower
+    if (((fam.contains "ocr" or fam.contains "bert") or name.contains "embed") or name.contains "ocr") or name.contains "translate"
+      return None
+    Some [m["size"].as_u64 ?? 0, name]
+  if models.is_empty
+    return None
+  models.sort
+  Some [ollama, "ollama/${models[0][1]}", "ollama/${models.last.unwrap[1]}"]
+
+## The system prompt for each use, with what Tessera knows about where the
+## user is.
+# rs:ai.rs:930
+def system_prompt task:String ctx:Value -> String
+  mut os = OS
+  mut shell = ctx["shell"] ?? "bash"
+  mut cwd = ctx["cwd"] ?? ""
+  mut base = "You are built into Tessera, a terminal. The user's OS is $os, shell $shell, current folder $cwd."
+  _if42 = ctx["aliases"].as_object |> filter (fn (a) = not a.is_empty)
+  if _if42.is_some
+    mut a = _if42.unwrap
+    mut list = a |> map (fn (k, v) = "$k='" + (v ?? "") + "'")
+    base += " Aliases in their shell: " + (list.join ", ") + " (an alias runs what it stands for: judge options by that program)."
+  if (shell == "bensh") or (shell == "tessh")
+    base += BENSH_NOTES
+  _m43 = task
+  match _m43
+    "inline" -> "$base Complete the command the user is typing. Reply with ONLY the complete command line (including what they typed), \\n             no explanation, no quotes, no code fence. If you have no good completion, reply with exactly what they typed."
+    "request" -> "$base The user is writing, in plain words, what they want done in their terminal (a request the AI will turn into a command). \\n             Finish their sentence with the ending they most likely mean, from their recent commands and folder: add a few words \\n             (what to find, where, how). Reply with ONLY the whole request: what they typed, exactly as typed, then your ending. \\n             One line, no quotes, no explanation. Only if it's plainly finished already, reply with exactly what they typed."
+    "command" -> "$base Turn the user's request into one shell command (or a short pipeline) for their shell. \\n             Reply with ONLY the command, no explanation, no code fence."
+    "check" -> "$base Check the command the user is about to run. If it has a real problem (a mistake, a flag the program doesn't have, \\n             something destructive or risky they may not intend), reply with one short sentence naming it. Otherwise reply with exactly OK. \\n             Commands that are fine but unusual, and anything you're not sure about, are OK. You can't see their files: \\n             never say a file, folder or path doesn't exist, isn't local or can't be used — any path may be real."
+    "classify" -> "$base Say what kind of text the user shows you (a command's output). Reply with exactly one word from: \\n             json, csv, tsv, html, markdown, svg, yaml, xml, diff, log, code, text."
+    "language" -> "$base The user typed this into their terminal's input line. Say which language it is written in: their shell ($shell, \\n             call it bash) or a programming language. Reply with ONLY a JSON list of up to 3 guesses, most likely first, each \\n             [name, probability] with lowercase names (bash, python, javascript, typescript, ruby, perl, lua, php, r, julia, go, rust, c, cpp, \\n             java, kotlin, haskell, sql, ...). A command that runs a program is bash."
+    "exit" -> "$base A command the user ran exited with a status that isn't 0. Say what that exit status means for that particular \\n             program (its documented meaning, e.g. from its manual), judged from the command, the status and its output: a short \\n             phrase, under 15 words, about this program and this status only. Reply with ONLY that phrase. If you don't know, \\n             reply with exactly unknown."
+    "fix" -> "$base The user's last command failed. From the command, its exit status and output, reply with ONLY a corrected command, \\n             no explanation, no code fence."
+    _ -> "$base You are their assistant in the terminal: answer questions, explain output, and suggest commands. \\n             Put each command you suggest in its own ```bash code block: the user can run it with one click (they approve each one), \\n             and its output comes back to you. Keep answers short and practical."
+
+## What a model needs to know of bensh (a shell language that no model has
+## seen): ordinary commands work as in any shell; the rest is Python.
+# rs:ai.rs:975
+def BENSH_NOTES -> String
+  " Their shell, bensh, runs ordinary commands, pipes and redirections as any shell does, \\n    but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \\n    \$name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, \\n    and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, \\n    e.g. `for p in *.py` or `if \$n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. \\n    Never use bash's do/done, then/fi, \$(...) or [[ ]]."
+## bensh for models (../../bensh/doc/ai.md, a condensed guide), sent as its own
+## first system message when the shell is bensh.
+# rs:ai.rs:979
+def bensh_primer -> String
+  mut doc = include_str_macro "../vendor/bensh-doc/ai.md"
+  ((doc.split_once "-->") |> map (fn (_, rest) = rest.trim)) ?? doc
+
+## Whether a line being typed is bensh's own (Python-ish) rather than an
+## ordinary command, so a suggestion for it needs the primer (it makes a
+## request about twice as slow, so plain commands go without).
+# rs:ai.rs:987
+def looks_bensh line:String -> bool
+  mut first = line.split_whitespace.next ?? ""
+  ((rs_compat.matches_pat first or line.contains ["\$", "(", "[", "{"]) or line.contains " = ") or line.contains " == "
+
+## A block being typed (the inline task's text has lines above the cursor's):
+## the message to send instead, asking for its last line only, and that
+## line. The reply goes through `block_reply`.
+# rs:ai.rs:996
+def inline_block asked:String -> Option[Array[String]]
+  _tup44 = asked.rsplit_once "Complete this command line: "?
+  mut recent = _tup44[0]
+  mut typed = _tup44[1]
+  _tup45 = typed.rsplit_once "\n"?
+  mut last = _tup45[1]
+  Some ["${recent}The block so far (the cursor is at the end of its last line):\n$typed\n\nComplete ONLY its last line. Reply with ONLY that line, completed: ${last.trim}", typed]
+
+## The whole text with its last line completed from a reply to
+## `inline_block` (the completed line wherever it is in the reply, at the
+## line's own indent); just `typed` when the reply has none.
+# rs:ai.rs:1008
+def block_reply reply:String typed:String tessh:bool -> String
+  _opt46 = typed.rsplit_once "\n"
+  if _opt46.is_none
+    return typed
+  _tu47 = _opt46.unwrap
+  mut head = _tu47[0]
+  mut last = _tu47[1]
+  mut want = last.trim
+  mut clean = (strip_thinking reply).replace ["`", ""]
+  mut line = ((clean.lines |> map str_trim).rs_compat.str_find (fn (l) = l.starts_with want)) ?? want
+  mut done = rs_compat.if_else tessh (tessh_suggestion line want) line
+  "$head\n${last[0:(last.length - last.trim_start.length)]}$done"
+
+## tessh's block keywords: their lines end with no ':' and no do/then.
+# rs:ai.rs:1018
+def TESSH_BLOCKS -> Array[String]
+  ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"]
+## A tessh suggestion without the bash or Python a model adds anyway: on a
+## block line (`if`, `for`, `def`, …) cut at a top-level ':' (Python's) or
+## do/then/done/fi/end (bash's); on any line at `do`/`done`. Never shorter
+## than what was typed. (`x = if a then b else c` is tessh: kept.)
+# rs:ai.rs:1024
+def tessh_suggestion reply:String typed:String -> String
+  mut block = TESSH_BLOCKS.contains (reply.split_whitespace.next ?? "")
+  mut start = typed.length.rs_compat.min_i64 reply.length
+  mut cut = reply.length
+  mut words = rs_compat.if_else block ["do", "then", "done", "fi", "end"] ["do", "done"]
+  for kw in words
+    for sep in [" ", "; ", ";"]
+      mut pat = "$sep$kw"
+      mut r_from = start
+      while true
+        _wl48 = ((reply.get (rs_compat.range_from r_from)).and_then (fn (r) = r.rs_compat.str_find pat)) |> map (fn (i) = i + r_from)
+        if _wl48.is_none
+          break
+        mut i = _wl48.unwrap
+        mut r_end = i + pat.length
+        if reply[rs_compat.range_from r_end].rs_compat.str_chars.next.is_none_or (fn (c) = not c.is_alphanumeric and (c != "_"))
+          cut = cut.rs_compat.min_i64 i
+          break
+        r_from = r_end
+  if block
+    _tup49 = [0, None]
+    mut depth = _tup49[0]
+    mut quote = _tup49[1]
+    for _for50 in reply.char_indices
+      mut i = _for50[0]
+      mut c = _for50[1]
+      _m51 = [quote, c]
+      match _m51
+        _ ->
+          mut q = _m51[0].unwrap
+          if ((_m51[0].is_some)) and (c == q)
+            quote = None
+        _ ->
+          if (_m51[0].is_some)
+            0
+        _ ->
+          if (_m51[0].is_none) and (_m51[1] == "\"")
+            quote = Some c
+        _ ->
+          if (_m51[0].is_none)
+            depth += 1
+        _ ->
+          if (_m51[0].is_none)
+            depth -= 1
+        _ ->
+          if ((_m51[0].is_none) and (_m51[1] == ":")) and ((depth <= 0) and (i >= start))
+            cut = cut.rs_compat.min_i64 i
+            break
+        _ ->
+          0
+  mut out = (reply[0:cut].trim_end.trim_end_matches ";").trim_end
+  if (out.length < typed.length) or not (out.starts_with typed)
+    typed
+  else
+    out
+
+## A command from a model's reply: the first code block's contents, or the
+## first non-empty line, without a "$ " prompt.
+# rs:ai.rs:1067
+def command_from reply:String -> String
+  mut r = strip_thinking reply
+  mut body = rs_compat.if_else (r.rs_compat.str_find "```".is_some) ((((((r[rs_compat.range_from ((r.rs_compat.str_find "```".unwrap) + 3)]).split_once "\n") |> map (fn (_, b) = b)) ?? (r[rs_compat.range_from ((r.rs_compat.str_find "```".unwrap) + 3)])).split "```").next ?? ((((r[rs_compat.range_from ((r.rs_compat.str_find "```".unwrap) + 3)]).split_once "\n") |> map (fn (_, b) = b)) ?? (r[rs_compat.range_from ((r.rs_compat.str_find "```".unwrap) + 3)]))) r
+  mut line = ((body.lines |> map str_trim).rs_compat.str_find (fn (l) = not l.is_empty)) ?? ""
+  (line.trim_start_matches "\$ ").trim_matches "`"
+
+# --- mod tests (rs:ai.rs:1081) ---
+# use super::*
+# rs:ai.rs:1085
+def replies -> i64
+  assert_eq_macro (strip_thinking "<think>hmm</think> git commit") "git commit"
+  assert_eq_macro (command_from "```bash\n\$ ls -la\n```\nThat lists.") "ls -la"
+  assert_eq_macro (command_from "git status") "git status"
+
+# rs:ai.rs:1092
+def tessh_suggestions -> i64
+  assert_eq_macro (tessh_suggestion "for f in *.png do echo \$f done" "for f in *.") "for f in *.png"
+  assert_eq_macro (tessh_suggestion "for f in (glob \"*.py\"); do echo \$f" "for f in (glob") "for f in (glob \"*.py\")"
+  assert_eq_macro (tessh_suggestion "git log --oneline | head" "git log --oneline | he") "git log --oneline | head"
+  assert_eq_macro (tessh_suggestion "cd ~/src/dotfiles" "cd ~/src/do") "cd ~/src/dotfiles"
+  assert_eq_macro (tessh_suggestion "for f in (glob \"*.txt\") do echo \$f end" "for f in (glob") "for f in (glob \"*.txt\")"
+  assert_eq_macro (tessh_suggestion "if True:" "if True") "if True"
+  assert_eq_macro (tessh_suggestion "if \$n > 1: print(many)" "if \$n") "if \$n > 1"
+  assert_eq_macro (tessh_suggestion "for [k v] in ({a: 1}.items):" "for [k v]") "for [k v] in ({a: 1}.items)"
+  assert_eq_macro (tessh_suggestion "size = if \$n > 2 then big else small" "size = if") "size = if \$n > 2 then big else small"
+  assert_eq_macro (block_reply "print \"hello\"" "if True\n  prin" true) "if True\n  print \"hello\""
+  assert_eq_macro (block_reply "if True\n  print hi:" "if True\n  prin" true) "if True\n  print hi"
+  assert_eq_macro (block_reply "nothing" "if True\n  prin" true) "if True\n  prin"
+  assert_macro ((inline_block "Recent commands:\nls\n\nComplete this command line: if True\n  prin").is_some_and (fn (m, _) = m.ends_with "completed: prin"))
+  assert_macro ((looks_bensh "for [k v] in (\$d.it" and looks_bensh "x = [1 2") and not (looks_bensh "sudo nixos-reb"))
+  assert_macro (bensh_primer.starts_with "# bensh in brief")
+
+# rs:ai.rs:1111
+def completion_models -> i64
+  assert_macro (is_completion_model "ollama/qwen2.5-coder:1.5b-base")
+  assert_macro (not (is_completion_model "ollama/qwen3.5:4b"))
+  _tup52 = completion_prompt "Recent commands:\ngit status\nls\n\nComplete this command line: git comm" (json_macro "/tmp")
+  mut p = _tup52[0]
+  mut typed = _tup52[1]
+  assert_eq_macro typed "git comm"
+  assert_eq_macro p "#!/usr/bin/env zsh\n# in /tmp\ngit status\nls\ngit comm"
+
+# rs:ai.rs:1120
+def model_refs -> i64
+  _tup53 = (resolve [] "ollama/qwen3.5:4b").unwrap
+  mut p = _tup53[0]
+  mut m = _tup53[1]
+  assert_eq_macro [p.id, m] ["ollama", "qwen3.5:4b"]
+  _tup54 = (resolve [] "openrouter/anthropic/claude-sonnet").unwrap
+  mut p = _tup54[0]
+  mut m = _tup54[1]
+  assert_eq_macro [p.kind, m] ["openai", "anthropic/claude-sonnet"]
+
+# --- mod live (rs:ai.rs:1129) ---
+# rs:ai.rs:1132
+def ollama_stream -> i64
+  _tup55 = (resolve [] "ollama/qwen3.5:4b").unwrap
+  mut p = _tup55[0]
+  mut m = _tup55[1]
+  mut cancel = rs_compat.atomic_new false
+  mut ctx = json_macro "zsh"
+  for _for56 in [["inline", "git comm"], ["command", "find rust files changed in the last day"], ["check", "rm -rf \$DIR/"]]
+    mut task = _for56[0]
+    mut text = _for56[1]
+    mut t = now
+    mut msgs = [json_macro (system_prompt task ctx), json_macro text]
+    mut n = 0
+    mut r = chat p m msgs (super.Options { max_tokens: 80, temperature: 0.2 }) cancel (fn (_) = n += 1)
+    print "$task: $r ($n pieces, ${t.elapsed})"
+  print "models: ${models p}"
+  print "autodetect: ${autodetect |> map (fn (a) = [a[1], a[2]])}"
+

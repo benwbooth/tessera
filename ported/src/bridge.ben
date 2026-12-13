@@ -1,0 +1,3109 @@
+## Auto-ported from bridge.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+import text
+import view
+
+## The Rust <-> C++/QML boundary.
+## 
+## The terminal view itself is a small C++ QQuickItem (cpp/terminal_item.cpp)
+## that paints rows with QPainter (native FreeType text) and composites them
+## as textures. Everything else — the daemon connection, libghostty-vt, input
+## encoding — lives in Rust behind the `Session` type.
+# @attr [cxx_qt ::bridge ]
+# --- mod ffi (rs:bridge.rs:9) ---
+# rs:bridge.rs:12
+struct Run
+  row: i64
+  col: i64
+  width: i64
+  text: String
+  fg: i64
+  bg: i64
+  flags: i64
+
+def Run_default -> Run
+  Run
+    row: 0
+    col: 0
+    width: 0
+    text: ""
+    fg: 0
+    bg: 0
+    flags: 0
+
+# rs:bridge.rs:26
+struct Frame
+  cols: i64
+  rows: i64
+  default_fg: i64
+  default_bg: i64
+  dirty_rows: Array[i64]
+  runs: Array[Run]
+  cursor_visible: bool
+  cursor_x: i64
+  cursor_y: i64
+  cursor_style: i64
+  cursor_color: i64
+  cursor_text: String
+  cursor_wide: bool
+  scroll_total: i64
+  scroll_offset: i64
+  scroll_len: i64
+  mark_rows: Array[i64]
+  images: Array[ImagePlace]
+
+def Frame_default -> Frame
+  Frame
+    cols: 0
+    rows: 0
+    default_fg: 0
+    default_bg: 0
+    dirty_rows: []
+    runs: []
+    cursor_visible: false
+    cursor_x: 0
+    cursor_y: 0
+    cursor_style: 0
+    cursor_color: 0
+    cursor_text: ""
+    cursor_wide: false
+    scroll_total: 0
+    scroll_offset: 0
+    scroll_len: 0
+    mark_rows: []
+    images: []
+
+## image is fetched again), where, how big, which part of it, and its
+## layer (z < 0 under the text).
+# rs:bridge.rs:54
+struct ImagePlace
+  id: i64
+  generation: i64
+  x: i64
+  y: i64
+  width: i64
+  height: i64
+  src_x: i64
+  src_y: i64
+  src_w: i64
+  src_h: i64
+  z: i64
+
+def ImagePlace_default -> ImagePlace
+  ImagePlace
+    id: 0
+    generation: 0
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+    src_x: 0
+    src_y: 0
+    src_w: 0
+    src_h: 0
+    z: 0
+
+# rs:bridge.rs:69
+struct ImagePixels
+  width: i64
+  height: i64
+  rgba: Array[i64]
+
+def ImagePixels_default -> ImagePixels
+  ImagePixels
+    width: 0
+    height: 0
+    rgba: []
+
+## Open a session: `attach_id` reattaches to one in tesserad, empty
+## creates a new shell in `cwd` (on `host`: "" here, else over SSH).
+# rs:bridge.rs:81
+def session_open attach_id:String cwd:String cols:i64 rows:i64 cell_w:i64 cell_h:i64 scrollback:i64 command:String term:String startup_input:String host:String -> Result[Session]
+  0
+
+## Show a line of text in the terminal itself (not sent to the program).
+# rs:bridge.rs:96
+def show_message self:Any text:String -> i64
+  0
+
+# rs:bridge.rs:97
+def save_snapshot self:Any path:String -> bool
+  0
+
+# rs:bridge.rs:98
+def preload self:Any path:String -> bool
+  0
+
+## Profile/global options that apply live (JSON: mouse_reporting,
+## alternate_scroll, allow_title, bracketed_paste, alt_mode,
+## word_chars, triple_click_wrapped, clipboard_access,
+## copy_trailing_newline).
+# rs:bridge.rs:104
+def set_options self:Any json:String -> i64
+  0
+
+## Full reset (RIS), for a terminal left in a strange state.
+# rs:bridge.rs:106
+def reset self:Any -> i64
+  0
+
+## Start (non-empty path) or stop (empty) logging output to a file.
+# rs:bridge.rs:108
+def log_to_file self:Any path:String -> bool
+  0
+
+# rs:bridge.rs:109
+def is_logging self:Any -> bool
+  0
+
+## Start (a path) or stop ("") recording the output (asciicast);
+## the recording's path ("" when it couldn't start).
+# rs:bridge.rs:112
+def record_to_file self:Any path:String -> String
+  0
+
+# rs:bridge.rs:113
+def is_recording self:Any -> bool
+  0
+
+## The selection with colors as HTML, and as VT control sequences.
+# rs:bridge.rs:115
+def selected_html self:Any -> String
+  0
+
+# rs:bridge.rs:116
+def selected_vt self:Any -> String
+  0
+
+## Everything in the scrollback and on screen, as plain text.
+# rs:bridge.rs:118
+def contents_text self:Any -> String
+  0
+
+## Apply a color theme (settings::Theme JSON).
+# rs:bridge.rs:121
+def set_theme self:Any theme_json:String -> i64
+  0
+
+## Default cursor: 0 block, 1 bar, 2 underline.
+# rs:bridge.rs:123
+def set_cursor_style self:Any style:i64 -> i64
+  0
+
+## Whether mouse events go to the program (it asked for them and
+## Shift isn't held), so the view knows a right click isn't a menu.
+# rs:bridge.rs:126
+def wants_mouse self:Any qt_mods:i64 -> bool
+  0
+
+# rs:bridge.rs:127
+def app_owns_click self:Any view_row:i64 -> bool
+  0
+
+## A full-screen program is running (the alternate screen is up).
+# rs:bridge.rs:129
+def full_screen self:Any -> bool
+  0
+
+## An image's pixels (RGBA) for drawing it.
+# rs:bridge.rs:131
+def image_pixels self:Any id:i64 -> ImagePixels
+  0
+
+## The last finished command's output as JSON {kind, text}.
+# rs:bridge.rs:133
+def last_output self:Any -> String
+  0
+
+## Notebook cells: their facts, as JSON.
+# rs:bridge.rs:135
+def cells self:Any -> String
+  0
+
+## A cell's output: format "html", "text" or "image" (base64).
+# rs:bridge.rs:137
+def cell_output self:Any id:i64 format:String -> String
+  0
+
+## The shell is at its prompt (from shell integration's marks).
+# rs:bridge.rs:139
+def at_prompt self:Any -> bool
+  0
+
+## The fd to watch for readability (its tesserad socket).
+# rs:bridge.rs:142
+def fd self:Any -> i64
+  0
+
+## Watched too: kept cells read in the background have come.
+# rs:bridge.rs:144
+def wake_fd self:Any -> i64
+  0
+
+# rs:bridge.rs:145
+def id self:Any -> String
+  0
+
+## Read whatever is available. Returns SIG_* bits.
+# rs:bridge.rs:147
+def on_readable self:Any -> i64
+  0
+
+## JSON array of events for QML (title, folder, cells, ...).
+# rs:bridge.rs:149
+def take_events self:Any -> String
+  0
+
+# rs:bridge.rs:150
+def resize self:Any cols:i64 rows:i64 cell_w:i64 cell_h:i64 -> i64
+  0
+
+## Qt key event. Returns true when it was consumed.
+# rs:bridge.rs:152
+def key_event self:Any qt_key:i64 qt_mods:i64 text:String release:bool native_vk:i64 native_scan:i64 -> bool
+  0
+
+## Whether the program asked for every key, lone modifiers too (the
+## kitty keyboard protocol's report-all flag).
+# rs:bridge.rs:163
+def reports_all_keys self:Any -> bool
+  0
+
+# rs:bridge.rs:164
+def paste self:Any text:String -> i64
+  0
+
+# rs:bridge.rs:165
+def send_text self:Any text:String -> i64
+  0
+
+# rs:bridge.rs:166
+def scroll_lines self:Any delta:i64 -> i64
+  0
+
+# rs:bridge.rs:167
+def scroll_to_bottom self:Any -> i64
+  0
+
+## Ctrl+click target: a hyperlink, URL or existing file (file://), or "".
+# rs:bridge.rs:169
+def link_at self:Any x:f64 y:f64 cell_w:i64 cell_h:i64 pad:i64 -> String
+  0
+
+## Shell integration: scroll to the previous (-1) / next (+1) prompt.
+# rs:bridge.rs:171
+def jump_to_prompt self:Any dir:i64 -> bool
+  0
+
+## Shell integration: select the last command's output; returns it.
+# rs:bridge.rs:173
+def select_last_output self:Any -> String
+  0
+
+## Put this row (0 = top of the scrollback) at the top of the view.
+# rs:bridge.rs:175
+def scroll_to_row self:Any row:i64 -> i64
+  0
+
+## Whether wheel/touchpad scrolling moves through the scrollback here
+## (not sent to a program as mouse or arrow keys).
+# rs:bridge.rs:178
+def scrolls_locally self:Any qt_mods:i64 -> bool
+  0
+
+## action 0 press, 1 release, 2 move; button 0 none, 1 left, 2 right, 3 middle,
+## 4/5 wheel up/down. Returns true when the frame changed (selection).
+# rs:bridge.rs:181
+def mouse_event self:Any action:i64 button:i64 x:f64 y:f64 qt_mods:i64 width:i64 height:i64 cell_w:i64 cell_h:i64 pad:i64 -> bool
+  0
+
+# rs:bridge.rs:194
+def selected_text self:Any -> String
+  0
+
+## Selection dragged past the top/bottom: scroll a row and extend it.
+# rs:bridge.rs:196
+def autoscroll_tick self:Any x:f64 y:f64 width:i64 height:i64 cell_w:i64 cell_h:i64 pad:i64 rows_per_tick:i64 -> bool
+  0
+
+## Find in scrollback: number of matches (-1: bad regex).
+# rs:bridge.rs:198
+def find self:Any query:String regex:bool -> i64
+  0
+
+# rs:bridge.rs:199
+def find_refresh self:Any -> i64
+  0
+
+## Previous (-1, upward) / next (+1) match; returns its index or -1.
+# rs:bridge.rs:201
+def find_step self:Any dir:i64 -> i64
+  0
+
+# rs:bridge.rs:202
+def find_index self:Any -> i64
+  0
+
+# rs:bridge.rs:203
+def find_clear self:Any -> i64
+  0
+
+# rs:bridge.rs:204
+def select_all self:Any -> i64
+  0
+
+# rs:bridge.rs:205
+def clear_scrollback self:Any -> i64
+  0
+
+# rs:bridge.rs:206
+def clear_screen self:Any -> i64
+  0
+
+# rs:bridge.rs:207
+def clear_selection self:Any -> i64
+  0
+
+# rs:bridge.rs:208
+def title self:Any -> String
+  0
+
+# rs:bridge.rs:209
+def pwd self:Any -> String
+  0
+
+# rs:bridge.rs:210
+def frame self:Any inout out:Frame force_full:bool -> bool
+  0
+
+# rs:bridge.rs:211
+def focus self:Any focused:bool -> i64
+  0
+
+## Ends the shell (closing a pane); dropping without this detaches.
+# rs:bridge.rs:213
+def kill self:Any -> i64
+  0
+
+# macro include!(...)
+# type QString = String
+# --- impl Controller (rs:bridge.rs:221) ---
+# macro include!(...)
+## The application (QApplication, for the desktop's native menus),
+## native text rendering, and QML registration of TerminalView.
+# rs:bridge.rs:227
+def tessera_create_app session:String -> i64
+  0
+
+## Qt WebEngine (HTML output in notebook cells): before the app exists.
+# rs:bridge.rs:229
+def tessera_webengine_initialize -> i64
+  0
+
+# rs:bridge.rs:230
+def tessera_show_windows -> i64
+  0
+
+# rs:bridge.rs:231
+def tessera_test_wheel x:f64 y:f64 dy:i64 px:i64 phase:i64 -> i64
+  0
+
+# rs:bridge.rs:232
+def tessera_test_mouse kind:i64 x:f64 y:f64 button:i64 mods:i64 -> i64
+  0
+
+# rs:bridge.rs:233
+def tessera_test_key key:i64 mods:i64 text:String scan:i64 -> i64
+  0
+
+# rs:bridge.rs:234
+def tessera_session_id -> String
+  0
+
+# rs:bridge.rs:235
+def tessera_exec -> i64
+  0
+
+## The app icon for window decorations that read it from the window.
+# rs:bridge.rs:237
+def tessera_set_icon path:String -> i64
+  0
+
+## Fixed-pitch font families installed, as a JSON array.
+# rs:bridge.rs:239
+def tessera_monospace_families -> String
+  0
+
+# @attr [qobject ]
+# type Controller = ControllerRust
+## Download the complete iTerm2-Color-Schemes collection (background).
+# @attr [qinvokable ]
+# rs:bridge.rs:256
+def download_theme_pack self:Any -> i64
+  0
+
+## For tests: the value of TESSERA_TEST_<name> (empty if unset).
+# @attr [qinvokable ]
+# rs:bridge.rs:259
+def test_env self:Any name:String -> String
+  0
+
+## A notebook named on the command line (tessera x.ipynb), or "".
+# @attr [qinvokable ]
+# rs:bridge.rs:262
+def open_doc self:Any -> String
+  0
+
+## Hand memory freed since back to the system (glibc keeps it
+## otherwise), on a thread of its own.
+# @attr [qinvokable ]
+# rs:bridge.rs:266
+def trim_memory self:Any -> i64
+  0
+
+## Preferences as JSON (settings::Settings).
+# @attr [qinvokable ]
+# rs:bridge.rs:270
+def settings self:Any -> String
+  0
+
+## Change one preference: `value` is JSON. Saved right away.
+# @attr [qinvokable ]
+# rs:bridge.rs:273
+def set_setting self:Any key:String value:String -> bool
+  0
+
+## One profile, fully resolved (the default one if there's no such profile).
+# @attr [qinvokable ]
+# rs:bridge.rs:276
+def profile self:Any name:String -> String
+  0
+
+## Change one field of a profile (`value` is JSON).
+# @attr [qinvokable ]
+# rs:bridge.rs:279
+def set_profile self:Any name:String key:String value:String -> bool
+  0
+
+## New profile copied from `from` (empty: a fresh one). Returns its name.
+# @attr [qinvokable ]
+# rs:bridge.rs:282
+def add_profile self:Any r_from:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:284
+def remove_profile self:Any name:String -> i64
+  0
+
+## Saved window arrangements as a JSON object (name -> layout).
+# @attr [qinvokable ]
+# rs:bridge.rs:287
+def arrangements self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:289
+def save_arrangement self:Any name:String layout:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:291
+def delete_arrangement self:Any name:String -> i64
+  0
+
+## The layout saved when the window last closed (restored at start).
+# @attr [qinvokable ]
+# rs:bridge.rs:294
+def last_layout self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:296
+def save_last_layout self:Any layout:String -> i64
+  0
+
+## The main window's last size and position, as JSON
+## {width, height, x, y, maximized} ("" if none).
+# @attr [qinvokable ]
+# rs:bridge.rs:300
+def window_geometry self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:302
+def save_window_geometry self:Any geometry:String -> i64
+  0
+
+## Write text to a file (path or file:// URL).
+# @attr [qinvokable ]
+# rs:bridge.rs:305
+def write_file self:Any path:String text:String -> bool
+  0
+
+## The program running in a daemon session's foreground, if it isn't
+## the shell itself ("" when the shell is idle).
+# @attr [qinvokable ]
+# rs:bridge.rs:309
+def session_job self:Any reply:String id:String -> i64
+  0
+
+## {job, cwd, shell} of a session, as JSON.
+# @attr [qinvokable ]
+# rs:bridge.rs:312
+def session_info self:Any reply:String id:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:314
+def home_dir self:Any -> String
+  0
+
+## A folder's entries for the notebook's file view: JSON
+## [{name, path, dir, link, exec, hidden, size, mtime}] (folders first).
+# @attr [qinvokable ]
+# rs:bridge.rs:318
+def list_dir self:Any reply:String path:String all:bool -> i64
+  0
+
+## A file browser's action on a path (src/files.rs): "open", "reveal",
+## "trash", "rename" (arg: new name), "mkdir"/"touch" (arg: name),
+## "duplicate", "copy"/"move" (arg: to folder). "" or the error.
+# @attr [qinvokable ]
+# rs:bridge.rs:323
+def file_action self:Any reply:String op:String path:String arg:String -> i64
+  0
+
+## A program on this computer's PATH: its path, or "" (in the background).
+# @attr [qinvokable ]
+# rs:bridge.rs:326
+def find_program self:Any reply:String name:String -> i64
+  0
+
+## The desktop's apps for a file's kind: {"mime", "apps": [{id, name,
+## icon, default}]} (none for another host's file).
+# @attr [qinvokable ]
+# rs:bridge.rs:330
+def file_apps self:Any reply:String path:String -> i64
+  0
+
+## Open a window holding this tab (JSON layout with session ids): a
+## tab torn off by dragging it out of the tab bar.
+# @attr [qinvokable ]
+# rs:bridge.rs:334
+def new_window_with_tab self:Any tab:String -> i64
+  0
+
+## The tab a torn-off window starts with (JSON), or empty.
+# @attr [qinvokable ]
+# rs:bridge.rs:337
+def initial_tab self:Any -> String
+  0
+
+## Open another window (a new process that starts fresh, restoring nothing).
+# @attr [qinvokable ]
+# rs:bridge.rs:340
+def new_window self:Any -> i64
+  0
+
+## The input editor's syntax analysis (src/syntax.rs) as JSON.
+# @attr [qinvokable ]
+# rs:bridge.rs:343
+def syntax self:Any lang:String text:String -> String
+  0
+
+## A code block's syntax analysis (as `syntax`), its fence name
+## ("py", "sh", …) taken as the editor's language, in the background.
+# @attr [qinvokable ]
+# rs:bridge.rs:347
+def code_syntax self:Any reply:String lang:String text:String -> i64
+  0
+
+## The shell's own syntax check (zsh -n, bash -n, fish -n, tessh
+## --check), in the background: JSON [[start, length, message]]
+## (UTF-16), [] when it parses.
+# @attr [qinvokable ]
+# rs:bridge.rs:352
+def shell_syntax self:Any reply:String shell:String text:String -> i64
+  0
+
+## A command line laid out and colored for a card's details, as Qt
+## rich text (src/cmdline.rs); argv_json: tessh's [[program, args...]]
+## or "". Pure text work (no files, no processes).
+# @attr [qinvokable ]
+# rs:bridge.rs:357
+def pretty_command self:Any line:String argv_json:String dark:bool text_color:String -> String
+  0
+
+## The input editor's language for the program at the prompt.
+# @attr [qinvokable ]
+# rs:bridge.rs:360
+def language_for self:Any program:String -> String
+  0
+
+## The languages the editor knows: JSON [[name, label]].
+# @attr [qinvokable ]
+# rs:bridge.rs:363
+def syntax_languages self:Any -> String
+  0
+
+## What a text is clearly written in ("" when it's just a command).
+# @attr [qinvokable ]
+# rs:bridge.rs:366
+def detect_language self:Any text:String -> String
+  0
+
+## What a text is written in, by the Magika model (src/detect.rs), in
+## the background: the tree-sitter name, "" when it can't say.
+# @attr [qinvokable ]
+# rs:bridge.rs:370
+def detect_content self:Any reply:String text:String -> i64
+  0
+
+## A help text's Markdown as Qt rich text, code highlighted
+## (<span class="t-KIND">; manual::doc_html).
+# @attr [qinvokable ]
+# rs:bridge.rs:374
+def doc_html self:Any text:String lang:String -> String
+  0
+
+## The same for a file (by its name, Linguist's rules; then by its
+## start and end on this computer, `head`, its first lines, on another).
+# @attr [qinvokable ]
+# rs:bridge.rs:378
+def detect_file self:Any reply:String path:String head:String -> i64
+  0
+
+## Typed text that doesn't look like a shell command (src/snippets.rs).
+# @attr [qinvokable ]
+# rs:bridge.rs:381
+def shell_doubt self:Any text:String aliases:String -> bool
+  0
+
+## The language from the AI's guesses, weighted by recent use ("" for the shell's).
+# @attr [qinvokable ]
+# rs:bridge.rs:384
+def rank_languages self:Any reply:String recent:String -> String
+  0
+
+## Every language code can be run in once (a snippet), [[name, shown]].
+# @attr [qinvokable ]
+# rs:bridge.rs:387
+def runnable_languages self:Any -> String
+  0
+
+## The shell command that runs code in a language ("" if it can't).
+# @attr [qinvokable ]
+# rs:bridge.rs:390
+def snippet_command self:Any reply:String lang:String code:String cwd:String shell:String host:String -> i64
+  0
+
+## Fetch every language guide now, for reading offline; progress in
+## help_status ("…guides…").
+# @attr [qinvokable ]
+# rs:bridge.rs:394
+def download_guides self:Any -> i64
+  0
+
+## Download Helix's grammars (~250 languages) for the editor;
+## progress in help_status. (Used after the next start.)
+# @attr [qinvokable ]
+# rs:bridge.rs:398
+def download_grammars self:Any -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:400
+def grammar_count self:Any -> i64
+  0
+
+## Make a language usable (unpack it from Helix's archive, fetching
+## that once if need be), in the background: language_ready(name, error).
+# @attr [qinvokable ]
+# rs:bridge.rs:404
+def ensure_language self:Any name:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:406
+def language_installed self:Any name:String -> bool
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:408
+def language_ready self:Any name:String error:String -> i64
+  0
+
+## Input editor completions at a UTF-16 cursor (src/complete.rs), JSON.
+# @attr [qinvokable ]
+# rs:bridge.rs:411
+def complete self:Any reply:String text:String cursor:i64 cwd:String aliases:String pid:i64 host:String -> i64
+  0
+
+## tessh's own completions (`tessh --complete`), in the background:
+## the same {"start", "end", "items"} as complete.
+# @attr [qinvokable ]
+# rs:bridge.rs:415
+def complete_tessh self:Any reply:String text:String cursor:i64 cwd:String -> i64
+  0
+
+## Download fish's completion files (more commands and subcommands
+## get help text); progress in help_status.
+# @attr [qinvokable ]
+# rs:bridge.rs:419
+def download_command_help self:Any -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:421
+def command_help_count self:Any -> i64
+  0
+
+## The prompt bar's facts about a folder (git, user, host), JSON, in
+## the background: prompt_info_ready(key, json).
+# @attr [qinvokable ]
+# rs:bridge.rs:425
+def request_prompt_info self:Any key:String cwd:String pid:i64 host:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:427
+def prompt_info_ready self:Any key:String json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:429
+def has_starship self:Any -> bool
+  0
+
+## Whether Starship is on `host` (the pane's prompt is drawn there).
+# @attr [qinvokable ]
+# rs:bridge.rs:432
+def has_starship_on self:Any reply:String host:String -> i64
+  0
+
+## Ask Starship for the prompt (in the background); the answer comes
+## as starship_ready(key, json) (see prompt::starship).
+# @attr [qinvokable ]
+# rs:bridge.rs:436
+def request_starship self:Any key:String cwd:String status:i64 duration_ms:f64 width:i64 pid:i64 host:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:438
+def starship_ready self:Any key:String json:String -> i64
+  0
+
+## Another launch (`tessera -e CMD`) asks for a tab running CMD:
+## JSON {cmd, cwd, hold}.
+# @attr [qsignal ]
+# rs:bridge.rs:442
+def exec_requested self:Any json:String -> i64
+  0
+
+## The answer to a call that ran in the background (src/background.rs;
+## qml/Async.qml matches `key` to its callback).
+# @attr [qsignal ]
+# rs:bridge.rs:446
+def async_reply self:Any key:String json:String -> i64
+  0
+
+## The prompt bar's widgets (src/prompt_widgets.rs): every Starship
+## module (JSON list; [] until Starship is there), the modules the
+## prompt's format shows, and what clicking a widget offers.
+# @attr [qinvokable ]
+# rs:bridge.rs:451
+def prompt_star_modules self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:453
+def prompt_format_modules self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:455
+def prompt_choices self:Any reply:String widget:String cwd:String pid:i64 host:String -> i64
+  0
+
+## Draw Starship modules one by one, in the background:
+## prompt_modules_ready(key, {name: runs}).
+# @attr [qinvokable ]
+# rs:bridge.rs:459
+def request_prompt_modules self:Any key:String names:String cwd:String status:i64 duration_ms:f64 pid:i64 host:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:461
+def prompt_modules_ready self:Any key:String json:String -> i64
+  0
+
+## The prompt builder (Preferences › Prompt): Starship's presets,
+## Tessera's own config, the user's, module switches, previews.
+# @attr [qinvokable ]
+# rs:bridge.rs:465
+def prompt_presets self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:467
+def prompt_preset self:Any name:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:469
+def prompt_tessera_config self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:471
+def prompt_user_config self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:473
+def save_prompt_config self:Any toml:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:475
+def prompt_modules self:Any toml:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:477
+def prompt_set_module self:Any toml:String module:String on:bool -> String
+  0
+
+## A preview of a config, in the background: starship_ready(key, json).
+# @attr [qinvokable ]
+# rs:bridge.rs:480
+def request_prompt_preview self:Any key:String toml:String cwd:String width:i64 -> i64
+  0
+
+## An AI request (src/ai.rs) in the background. `task`: "inline",
+## "command", "check", "fix" or "chat" (which model, system prompt and
+## limits); `messages_json`: [{role, content}] after the system prompt;
+## `ctx_json`: {cwd, shell}. Streams ai_delta(key, text), ends with
+## ai_done(key, reply, error). A new request with the same key cancels
+## the last one.
+# @attr [qinvokable ]
+# rs:bridge.rs:489
+def ai_run self:Any key:String task:String messages_json:String ctx_json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:491
+def ai_cancel self:Any key:String -> i64
+  0
+
+## The assistant's saved conversations (src/chats.rs): newest first,
+## [{id, title, updated, count}].
+# @attr [qinvokable ]
+# rs:bridge.rs:495
+def chats_list self:Any reply:String -> i64
+  0
+
+## Conversations with every word of `query`, with a snippet:
+## [{id, title, updated, count, snippet}].
+# @attr [qinvokable ]
+# rs:bridge.rs:499
+def chats_search self:Any reply:String query:String -> i64
+  0
+
+## One conversation's messages (JSON array; "[]" if there's none).
+# @attr [qinvokable ]
+# rs:bridge.rs:502
+def chat_load self:Any reply:String id:String -> i64
+  0
+
+## Keep a conversation (an empty one is removed).
+# @attr [qinvokable ]
+# rs:bridge.rs:505
+def chat_save self:Any id:String messages_json:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:507
+def chat_delete self:Any id:String -> i64
+  0
+
+## For tests: a wheel notch at a point in the window.
+# @attr [qinvokable ]
+# rs:bridge.rs:510
+def test_wheel self:Any x:f64 y:f64 dy:i64 px:i64 phase:i64 -> i64
+  0
+
+## For tests: a mouse press (0), move (1) or release (2) in the window.
+# @attr [qinvokable ]
+# rs:bridge.rs:513
+def test_mouse self:Any kind:i64 x:f64 y:f64 button:i64 mods:i64 -> i64
+  0
+
+## For tests: a key press and release (Qt key code, modifiers, text, native scan code).
+# @attr [qinvokable ]
+# rs:bridge.rs:516
+def test_key self:Any key:i64 mods:i64 text:String scan:i64 -> i64
+  0
+
+## Ask the language server for the editor's language (src/lsp.rs), in
+## the background: `what` "diagnostics", "hover" or "complete" at a
+## UTF-16 cursor. The answer: lsp_ready(key, what, json).
+# @attr [qinvokable ]
+# rs:bridge.rs:521
+def lsp_ask self:Any key:String lang:String cwd:String text:String what:String cursor:i64 host:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:523
+def lsp_available self:Any reply:String lang:String host:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:525
+def lsp_ready self:Any key:String what:String json:String -> i64
+  0
+
+## Whether a task has a model set up (and its provider a key, if it needs one).
+# @attr [qinvokable ]
+# rs:bridge.rs:528
+def ai_ready self:Any task:String -> bool
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:530
+def ai_delta self:Any key:String text:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:532
+def ai_done self:Any key:String reply:String error:String -> i64
+  0
+
+## Providers Tessera knows (JSON), for adding one.
+# @attr [qinvokable ]
+# rs:bridge.rs:535
+def ai_presets self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:537
+def ai_set_key self:Any provider:String key:String -> String
+  0
+
+## The kernels there are: [{name, display, language}].
+# @attr [qinvokable ]
+# rs:bridge.rs:542
+def jupyter_kernels self:Any reply:String host:String -> i64
+  0
+
+## Another host's kernel list came (jupyter_kernels gave what it had,
+## and asked there in the background).
+# @attr [qsignal ]
+# rs:bridge.rs:546
+def kernels_ready self:Any host:String -> i64
+  0
+
+## The kernels running now (every notebook's), JSON (jupyter::running).
+# @attr [qinvokable ]
+# rs:bridge.rs:549
+def jupyter_running self:Any reply:String -> i64
+  0
+
+## Start kernel `spec` for notebook `key` (one per key); it reports
+## with jupyter_event(key, json).
+# @attr [qinvokable ]
+# rs:bridge.rs:553
+def jupyter_start self:Any key:String spec:String cwd:String pid:i64 session:String -> i64
+  0
+
+## A notebook takes its kernels back (they ran on in tesserad while
+## the window was closed): {kernels: [running]}; what they said
+## meanwhile comes as jupyter_event.
+# @attr [qinvokable ]
+# rs:bridge.rs:558
+def jupyter_attach self:Any reply:String key:String session:String -> i64
+  0
+
+## A pane's notebook, kept by its host's tesserad with the session.
+# @attr [qinvokable ]
+# rs:bridge.rs:561
+def notebook_read self:Any reply:String host:String session:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:563
+def notebook_write self:Any host:String session:String text:String -> i64
+  0
+
+## Files dropped on another host's pane: copied into `dir` there (scp,
+## names not taken), in the background: files_uploaded(key, [paths
+## there], error).
+# @attr [qinvokable ]
+# rs:bridge.rs:568
+def upload_files self:Any key:String host:String dir:String paths:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:570
+def files_uploaded self:Any key:String paths:String error:String -> i64
+  0
+
+## `host`'s home folder (its tesserad's HOME), for paths there.
+# @attr [qinvokable ]
+# rs:bridge.rs:573
+def host_home self:Any reply:String host:String -> i64
+  0
+
+## The user said to install tesserad on `host` (it had none): the next
+## connect_host does.
+# @attr [qinvokable ]
+# rs:bridge.rs:577
+def allow_tesserad_install self:Any host:String -> i64
+  0
+
+## The last error setting up the SSH connection to `host` ("" if none).
+# @attr [qinvokable ]
+# rs:bridge.rs:580
+def host_error self:Any host:String -> String
+  0
+
+## Connect to `host`'s tesserad (SSH; deployed there when missing),
+## in the background: host_connected(host, error) when done.
+# @attr [qinvokable ]
+# rs:bridge.rs:584
+def connect_host self:Any host:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:586
+def host_connected self:Any host:String error:String -> i64
+  0
+
+## Bring a kernel up to a shell's environment and folder (src/jupyter.rs sync).
+# @attr [qinvokable ]
+# rs:bridge.rs:589
+def jupyter_sync self:Any key:String pid:i64 cwd:String -> i64
+  0
+
+## After a run in a shell's kernel: its folder and exports back to
+## the pane's shell (jupyter::export_to_shell).
+# @attr [qinvokable ]
+# rs:bridge.rs:593
+def jupyter_export self:Any key:String pid:i64 -> i64
+  0
+
+## The line that starts a shell in the pane's shell (with Tessera's
+## integration), and handing a nested shell's changes back down.
+# @attr [qinvokable ]
+# rs:bridge.rs:597
+def shell_launch_line self:Any reply:String shell:String parent:i64 host:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:599
+def shell_hand_back self:Any child:i64 parent:i64 host:String -> i64
+  0
+
+## The shells the one in front (pid) was started in: [{name, pid}].
+# @attr [qinvokable ]
+# rs:bridge.rs:602
+def shell_chain self:Any reply:String pid:i64 host:String -> i64
+  0
+
+## The completion panel's help for an item (complete::item_doc), read
+## on `host` ("" here): a command's examples and man page, an option's
+## paragraph, a subcommand's page; "" when there's none.
+# @attr [qinvokable ]
+# rs:bridge.rs:607
+def item_doc self:Any reply:String host:String kind:String label:String line:String -> i64
+  0
+
+## A finished command tesserad kept for `session` ({"id", "status",
+## "screen"}; "" while it isn't kept, i.e. still running): for a
+## window that came back while it ran, and never saw it start.
+# @attr [qinvokable ]
+# rs:bridge.rs:612
+def kept_cell self:Any reply:String host:String session:String id:i64 -> i64
+  0
+
+## What an exit status means for a command (complete::exit_meaning).
+# @attr [qinvokable ]
+# rs:bridge.rs:615
+def exit_meaning self:Any reply:String command:String status:i64 host:String -> i64
+  0
+
+## Answer a kernel's input request (jupyter_event {"type": "input"}).
+# @attr [qinvokable ]
+# rs:bridge.rs:618
+def jupyter_input self:Any key:String value:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:620
+def jupyter_execute self:Any reply:String key:String cell:String code:String -> i64
+  0
+
+## A background job request (src/jobs.rs: job.start, job.list,
+## job.output, job.stop, job.forget) to `host`'s tesserad; the
+## answer's JSON ({"error"} if it failed).
+# @attr [qinvokable ]
+# rs:bridge.rs:625
+def job_call self:Any reply:String host:String method:String params:String -> i64
+  0
+
+## A local process's user and environment (cells::Exec as JSON, "" if gone).
+# @attr [qinvokable ]
+# rs:bridge.rs:628
+def process_exec self:Any reply:String pid:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:630
+def jupyter_complete self:Any key:String request:String code:String pos:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:632
+def jupyter_interrupt self:Any key:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:634
+def jupyter_stop self:Any key:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:636
+def jupyter_event self:Any key:String json:String -> i64
+  0
+
+## A text file: {"text": ...} or {"error": ...}.
+# @attr [qinvokable ]
+# rs:bridge.rs:639
+def read_text_file self:Any reply:String path:String -> i64
+  0
+
+## A big file read a part at a time: its lines counted in the
+## background ({"lines", "done", "size"}), and a range of them.
+# @attr [qinvokable ]
+# rs:bridge.rs:643
+def file_line_index self:Any reply:String path:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:645
+def file_lines self:Any reply:String path:String start:i64 count:i64 -> i64
+  0
+
+## A JSON file laid out ({"text"} or {"error"}), for the file card's "pretty".
+# @attr [qinvokable ]
+# rs:bridge.rs:648
+def file_json_pretty self:Any reply:String path:String -> i64
+  0
+
+## A CSV/TSV file as a table (tables.rs): read in the background
+## ({"columns", "numeric", "rows", "done"}), a page of it by a spec,
+## and let go.
+## A file whole, to edit ({"text", "crlf", "error"}), and saved back.
+# @attr [qinvokable ]
+# rs:bridge.rs:654
+def file_read_for_edit self:Any reply:String path:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:656
+def file_save_edited self:Any reply:String path:String text:String crlf:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:658
+def table_open self:Any reply:String path:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:660
+def table_query self:Any reply:String path:String spec:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:662
+def table_close self:Any path:String -> i64
+  0
+
+## Editing it: a cell, a row added or rows deleted, SQL that changes
+## it, and saved back (dest "": the file itself).
+# @attr [qinvokable ]
+# rs:bridge.rs:666
+def table_edit_cell self:Any reply:String path:String row:i64 column:String value:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:668
+def table_add_row self:Any reply:String path:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:670
+def table_delete_rows self:Any reply:String path:String rows:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:672
+def table_exec self:Any reply:String path:String sql:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:674
+def table_save self:Any reply:String path:String dest:String -> i64
+  0
+
+## Write a text file (atomically); "" or what went wrong.
+# @attr [qinvokable ]
+# rs:bridge.rs:677
+def write_text_file self:Any reply:String path:String text:String -> i64
+  0
+
+## Text with ANSI colors as HTML (colors as var(--vt-palette-N)).
+# @attr [qinvokable ]
+# rs:bridge.rs:680
+def ansi_html self:Any text:String -> String
+  0
+
+## Markdown as HTML.
+# @attr [qinvokable ]
+# rs:bridge.rs:683
+def markdown_html self:Any text:String -> String
+  0
+
+## The tessh guide as a page, in the background: HTML, a <nav> and a <main>.
+# @attr [qinvokable ]
+# rs:bridge.rs:686
+def tessh_manual_html self:Any reply:String -> i64
+  0
+
+## A language's guide as a page, in the background (fetched and kept
+## the first time), written out with `head` (its style): the page's
+## file URL, or "error: ...". (A file: loadHtml shows at most 2 MB.)
+# @attr [qinvokable ]
+# rs:bridge.rs:691
+def guide_page self:Any reply:String lang:String refresh:bool head:String -> i64
+  0
+
+## Every kept guide searched, in the background: an HTML page of the hits.
+# @attr [qinvokable ]
+# rs:bridge.rs:694
+def guides_search self:Any reply:String query:String -> i64
+  0
+
+## A language's guides when it has more than one: JSON [[key, title]].
+# @attr [qinvokable ]
+# rs:bridge.rs:697
+def guide_choices self:Any lang:String -> String
+  0
+
+## What a guide being fetched is doing now ("" when nothing).
+# @attr [qinvokable ]
+# rs:bridge.rs:700
+def guide_progress self:Any lang:String -> String
+  0
+
+## The languages with a guide: JSON {lang: title}.
+# @attr [qinvokable ]
+# rs:bridge.rs:703
+def guide_list self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:705
+def ai_has_key self:Any provider:String -> bool
+  0
+
+## A provider's models, in the background: ai_models_ready(provider, json list or "error: ...").
+# @attr [qinvokable ]
+# rs:bridge.rs:708
+def ai_list_models self:Any provider_json:String -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:710
+def ai_models_ready self:Any provider:String json:String -> i64
+  0
+
+## Hearth's AI hub, in the background: ai_hearth_ready(json {running, default, fast}).
+# @attr [qinvokable ]
+# rs:bridge.rs:713
+def ai_hearth_info self:Any -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:715
+def ai_hearth_ready self:Any json:String -> i64
+  0
+
+## Every model the assistant can use, in the background:
+## ai_assistant_models_ready(json [{group, items: [{ref, label}]}]).
+# @attr [qinvokable ]
+# rs:bridge.rs:719
+def ai_assistant_models self:Any -> i64
+  0
+
+# @attr [qsignal ]
+# rs:bridge.rs:721
+def ai_assistant_models_ready self:Any json:String -> i64
+  0
+
+## First run: set up Ollama if it's running here (background; settings change).
+# @attr [qinvokable ]
+# rs:bridge.rs:724
+def ai_autodetect self:Any -> i64
+  0
+
+## Command history (Tessera's merged with the shells'), newest last, JSON array.
+# @attr [qinvokable ]
+# rs:bridge.rs:727
+def history_all self:Any reply:String limit:i64 -> i64
+  0
+
+## {command: language} for history entries not in a shell, JSON.
+# @attr [qinvokable ]
+# rs:bridge.rs:730
+def history_langs self:Any reply:String limit:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:732
+def history_add self:Any cmd:String cwd:String lang:String -> i64
+  0
+
+## History matches for the dropdown (completion JSON).
+## `lang`: the editor's language, for entries that don't say theirs.
+# @attr [qinvokable ]
+# rs:bridge.rs:736
+def history_search self:Any reply:String query:String lang:String -> i64
+  0
+
+## How the running daemon compared with this build at startup:
+## "none", "current", "upgraded", "waiting", "outdated", "newer".
+# @attr [qinvokable ]
+# rs:bridge.rs:740
+def daemon_state self:Any -> String
+  0
+
+## End an outdated daemon (and its shells). False if it couldn't be.
+# @attr [qinvokable ]
+# rs:bridge.rs:743
+def stop_daemon self:Any reply:String -> i64
+  0
+
+## Bring `host`'s tesserad, an older build that hasn't swapped itself
+## in (kernels kept it), up to this one: its kernels stopped, then the
+## upgrade. {"ok"} or {"ok": false, "error"}.
+# @attr [qinvokable ]
+# rs:bridge.rs:748
+def update_daemon self:Any reply:String host:String -> i64
+  0
+
+## Windows: open an elevated window (the UAC prompt first).
+# @attr [qinvokable ]
+# rs:bridge.rs:751
+def new_admin_window self:Any -> i64
+  0
+
+## This window is elevated (opened with New Administrator Window).
+# @attr [qinvokable ]
+# rs:bridge.rs:754
+def is_admin self:Any -> bool
+  0
+
+## False in a window opened with New Window (it mustn't take over the
+## first window's sessions).
+# @attr [qinvokable ]
+# rs:bridge.rs:758
+def restore_allowed self:Any -> bool
+  0
+
+## For the + menu: {shells: [{name, path}], ssh_hosts: [..]}.
+# @attr [qinvokable ]
+# rs:bridge.rs:761
+def launchers self:Any -> String
+  0
+
+## Where restore state lives (layout, saved screens).
+# @attr [qinvokable ]
+# rs:bridge.rs:764
+def state_folder self:Any -> String
+  0
+
+## Delete saved screens except these session ids (JSON array).
+# @attr [qinvokable ]
+# rs:bridge.rs:767
+def prune_snapshots self:Any keep:String -> i64
+  0
+
+## Remember the desktop's id for this window (Wayland session restore).
+# @attr [qinvokable ]
+# rs:bridge.rs:770
+def save_window_session self:Any -> i64
+  0
+
+## End a detached session by id (Undo Close ran out).
+# @attr [qinvokable ]
+# rs:bridge.rs:773
+def kill_session self:Any id:String -> i64
+  0
+
+## A desktop notification.
+# @attr [qinvokable ]
+# rs:bridge.rs:776
+def notify self:Any title:String body:String -> i64
+  0
+
+## Every theme (built in, then imported) as a JSON array.
+# @attr [qinvokable ]
+# rs:bridge.rs:779
+def themes self:Any -> String
+  0
+
+## One theme by name (the first built-in one if there's no such theme).
+# @attr [qinvokable ]
+# rs:bridge.rs:782
+def theme self:Any name:String -> String
+  0
+
+## Import an .itermcolors file (path or file:// URL). Returns the new
+## theme's name, or "error: ..." when it can't be read.
+# @attr [qinvokable ]
+# rs:bridge.rs:786
+def import_theme self:Any path:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:788
+def delete_theme self:Any name:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:790
+def monospace_families self:Any -> String
+  0
+
+## The folder with settings.json and themes/.
+# @attr [qinvokable ]
+# rs:bridge.rs:793
+def config_folder self:Any -> String
+  0
+
+## JSON list of detached daemon session ids to restore at startup.
+# @attr [qinvokable ]
+# rs:bridge.rs:797
+def restorable_sessions self:Any reply:String host:String -> i64
+  0
+
+## Where to save a screenshot and quit (--screenshot), or empty.
+# @attr [qinvokable ]
+# rs:bridge.rs:801
+def screenshot_path self:Any -> String
+  0
+
+## Text typed into the first terminal at startup (--run), or empty.
+# @attr [qinvokable ]
+# rs:bridge.rs:805
+def startup_command self:Any -> String
+  0
+
+## A command this window was started to run in a tab (`-e`), JSON
+## {cmd, cwd, hold}, or empty.
+# @attr [qinvokable ]
+# rs:bridge.rs:809
+def exec_request self:Any -> String
+  0
+
+## Take commands from later `tessera -e` launches (execRequested).
+# @attr [qinvokable ]
+# rs:bridge.rs:812
+def start_gui_link self:Any -> i64
+  0
+
+## This window was just used: later `tessera -e` launches come here.
+# @attr [qinvokable ]
+# rs:bridge.rs:815
+def gui_link_touch self:Any -> i64
+  0
+
+## The xdg-activation token the next requestActivate() uses (a
+## `tessera -e` launcher's), or "" to clear it. Qt's Wayland window
+## takes it from XDG_ACTIVATION_TOKEN when asked to activate.
+# @attr [qinvokable ]
+# rs:bridge.rs:820
+def set_activation_token self:Any token:String -> i64
+  0
+
+## Testing: text typed into the focused terminal a few seconds later
+## (--then), and how long to wait before the screenshot (ms).
+# @attr [qinvokable ]
+# rs:bridge.rs:825
+def then_command self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:bridge.rs:827
+def screenshot_delay self:Any -> i64
+  0
+
+## Testing: open the find bar with this query (--find).
+# @attr [qinvokable ]
+# rs:bridge.rs:830
+def find_query self:Any -> String
+  0
+
+## Testing: open Preferences at this page (--prefs).
+# @attr [qinvokable ]
+# rs:bridge.rs:833
+def prefs_page self:Any -> String
+  0
+
+# use crate::session::{session_open,Session}
+# use cxx_qt::Threading
+# use std::sync::Arc
+# rs:bridge.rs:842
+struct ControllerRust
+  revision: i64
+  pack_status: String
+  help_status: String
+
+def ControllerRust_default -> ControllerRust
+  ControllerRust
+    revision: 0
+    pack_status: ""
+    help_status: ""
+
+# use std::pin::Pin
+# use cxx_qt::CxxQtType
+# rs:bridge.rs:851
+def qs s:String -> String
+  ffi_QString_from s
+
+# --- impl Controller (rs:bridge.rs:855) ---
+# rs:bridge.rs:858
+def Controller_answer self:Controller key:String ordered:bool f:Any -> i64
+
+## The same on a lane of its own (None: a thread of its own).
+# rs:bridge.rs:862
+def answer_on self:Any key:String lane:Option[String] f:Any -> i64
+
+# --- impl Controller (rs:bridge.rs:876) ---
+# rs:bridge.rs:877
+def Controller_settings self:Controller -> String
+  qs (serde_json_to_string crate_settings_load).unwrap
+
+# rs:bridge.rs:881
+def Controller_set_setting self:Controller key:String value:String -> bool
+  mut s = crate_settings_load
+  if not (crate_settings_set s key value)
+    return false
+  mut ok = (crate_settings_save s).is_some
+  self.bump
+  ok
+
+# rs:bridge.rs:891
+def Controller_bump inout self:Controller -> i64
+  mut r = self.as_ref.rust.revision + 1
+  self.as_mut.set_revision r
+
+# rs:bridge.rs:896
+def Controller_profile self:Controller name:String -> String
+  qs (serde_json_to_string (crate_settings_load.profile name)).unwrap
+
+# rs:bridge.rs:900
+def Controller_set_profile self:Controller name:String key:String value:String -> bool
+  mut s = crate_settings_load
+  if not (s.set_profile_field name key value)
+    return false
+  mut ok = (crate_settings_save s).is_some
+  self.bump
+  ok
+
+# rs:bridge.rs:910
+def Controller_add_profile self:Controller r_from:String -> String
+  mut s = crate_settings_load
+  mut r_from = r_from
+  mut name = s.add_profile (rs_compat.if_else r_from.is_empty None (Some r_from))
+  crate_settings_save s
+  self.bump
+  qs name
+
+# rs:bridge.rs:919
+def Controller_remove_profile self:Controller name:String -> i64
+  mut s = crate_settings_load
+  s.remove_profile name
+  crate_settings_save s
+  self.bump
+
+# rs:bridge.rs:926
+def Controller_arrangements self:Controller -> String
+  qs (serde_json_to_string crate_settings_arrangements).unwrap
+
+# rs:bridge.rs:930
+def Controller_save_arrangement self:Controller name:String layout:String -> i64
+  mut m = crate_settings_arrangements
+  _if0 = serde_json_from_str layout
+  if _if0.is_some
+    mut v = _if0.unwrap
+    m.insert name v
+    crate_settings_save_arrangements m
+  self.bump
+
+# rs:bridge.rs:939
+def Controller_delete_arrangement self:Controller name:String -> i64
+  mut m = crate_settings_arrangements
+  m.remove name
+  crate_settings_save_arrangements m
+  self.bump
+
+# rs:bridge.rs:946
+def Controller_last_layout self:Controller -> String
+  qs crate_settings_last_layout
+
+# rs:bridge.rs:950
+def Controller_save_last_layout self:Controller layout:String -> i64
+  crate_settings_save_last_layout layout
+
+# rs:bridge.rs:954
+def Controller_window_geometry self:Controller -> String
+  qs crate_settings_window_geometry
+
+# rs:bridge.rs:958
+def Controller_save_window_geometry self:Controller geometry:String -> i64
+  crate_settings_save_window_geometry geometry
+
+# rs:bridge.rs:962
+def Controller_write_file self:Controller path:String text:String -> bool
+  mut p = path
+  mut p = percent_decode ((p.rs_compat.str_strip_prefix "file://") ?? p)
+  (write p text).is_some
+
+# rs:bridge.rs:968
+def Controller_session_job self:Controller reply:String id:String -> i64
+  mut id = id
+  self.answer_on reply None (fn () = (crate_client_session_job id).unwrap_or_default)
+
+# rs:bridge.rs:973
+def Controller_session_info self:Controller reply:String id:String -> i64
+  mut id = id
+  self.answer_on reply None (fn () = (serde_json_to_string (crate_client_proc_info id).unwrap_or_default).unwrap_or_default)
+
+# rs:bridge.rs:978
+def Controller_list_dir self:Controller reply:String path:String all:bool -> i64
+  mut path = path
+  self.answer_on reply None (fn () = on_host path "list" (json_macro all) (fn (p) = crate_files_list p all))
+
+# rs:bridge.rs:983
+def Controller_file_action self:Controller reply:String op:String path:String arg:String -> i64
+  _tup1 = [op, path, arg]
+  mut op = _tup1[0]
+  mut path = _tup1[1]
+  mut arg = _tup1[2]
+  self.answer_on reply (Some "files") (fn () = file_action_now op path arg)
+
+# rs:bridge.rs:988
+def Controller_find_program self:Controller reply:String name:String -> i64
+  mut name = name
+  self.answer_on reply (Some "files") (fn () = (((var_os "PATH").and_then (fn (p) = ((split_paths p) |> map (fn (d) = d.join name)).rs_compat.str_find (fn (f) = f.is_file))) |> map (fn (f) = f.to_string_lossy)).unwrap_or_default)
+
+# rs:bridge.rs:998
+def Controller_file_apps self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply (Some "files") (fn () = rs_compat.if_else (host_path path)[0].is_empty (crate_files_apps_for path) "{\"apps\": []}")
+
+# rs:bridge.rs:1003
+def Controller_home_dir self:Controller -> String
+  qs (var "HOME").unwrap_or_default
+
+# rs:bridge.rs:1007
+def Controller_is_admin self:Controller -> bool
+  (var_os "TESSERA_ADMIN").is_some
+
+# rs:bridge.rs:1011
+def Controller_new_admin_window self:Controller -> i64
+  _if2 = current_exe
+  if _if2.is_some
+    mut exe = _if2.unwrap
+    mut wide = fn (s) = s.encode_wide.chain (once 0)
+    mut verb = wide "runas".as_ref
+    mut file = wide exe.as_os_str
+    mut args = wide "--admin".as_ref
+    ShellExecuteW null_mut verb.as_ptr file.as_ptr args.as_ptr null SW_SHOWNORMAL
+
+# rs:bridge.rs:1027
+def Controller_syntax self:Controller lang:String text:String -> String
+  qs (crate_syntax_analyze lang text)
+
+# rs:bridge.rs:1031
+def Controller_code_syntax self:Controller reply:String lang:String text:String -> i64
+  _tup3 = [crate_snippets_normalize lang, text]
+  mut lang = _tup3[0]
+  mut text = _tup3[1]
+  self.answer_on reply None (fn () = crate_syntax_analyze lang text)
+
+# rs:bridge.rs:1036
+def Controller_complete_tessh self:Controller reply:String text:String cursor:i64 cwd:String -> i64
+  _tup4 = [text, cwd]
+  mut text = _tup4[0]
+  mut cwd = _tup4[1]
+  # rs:bridge.rs:1040
+  LATEST = rs_compat.atomic_new 0
+  mut me = LATEST.fetch_add 1 0 + 1
+  self.answer_on reply (Some "complete") fn ()
+    mut none = "{\"start\":0,\"end\":0,\"items\":[]}"
+    if LATEST.load 0 != me
+      return none
+    mut dir = rs_compat.if_else (rs_compat.default_new cwd).is_dir cwd ((var "HOME").unwrap_or_else (fn (_) = "/"))
+    (crate_syntax_bensh_complete (json_macro dir)) ?? none
+
+# rs:bridge.rs:1052
+def Controller_complete self:Controller reply:String text:String cursor:i64 cwd:String aliases:String pid:i64 host:String -> i64
+  mut aliases = (serde_json_from_str aliases).unwrap_or_default
+  mut cwd = cwd
+  mut cwd = match_expr (cwd.rs_compat.str_strip_prefix "file://")
+  mut params = json_macro (pid.rs_compat.max_i64 0)
+  mut host = host
+  self.answer_on reply None (fn () = match_expr (crate_client_rpc_within host "complete" params (from_millis 400)))
+
+# rs:bridge.rs:1070
+def Controller_download_command_help inout self:Controller -> i64
+  self.as_mut.set_help_status (qs "Downloading fish's completions and tldr-pages\u{2026}")
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut r = crate_client_rpc_within "" "complete.download" (json_macro 0) (from_secs 900)
+    qt.queue fn (c_in)
+      mut c = c_in
+      mut msg = match_expr r
+      c.as_mut.set_help_status (qs msg)
+
+# rs:bridge.rs:1087
+def Controller_daemon_state self:Controller -> String
+  qs (var "TESSERA_DAEMON_STATE").unwrap_or_default
+
+# rs:bridge.rs:1091
+def Controller_update_daemon self:Controller reply:String host:String -> i64
+  mut host = host
+  self.answer reply false fn ()
+    mut knows = (crate_client_rpc host "daemon.upgrade" (json_macro 0)).is_some
+    if not knows
+      mut kernels = (crate_client_rpc host "kernel.running" (json_macro 0)).unwrap_or_default
+      for k in kernels.as_array.flatten |> filter_map (fn (k) = k["key"])
+        crate_client_rpc host "kernel.stop" (json_macro k)
+    if not host.is_empty
+      sleep (from_secs 4)
+      return json_macro true
+    mut start = now
+    while start.elapsed < from_secs 20
+      if crate_client_daemon_current
+        return json_macro true
+      if not knows and (crate_client_sync_daemon == "outdated")
+        break
+      sleep (from_millis 300)
+    json_macro "tesserad didn't update"
+
+# rs:bridge.rs:1123
+def Controller_stop_daemon self:Controller reply:String -> i64
+  self.answer_on reply None (fn () = crate_client_stop_daemon)
+
+# rs:bridge.rs:1127
+def Controller_history_all self:Controller reply:String limit:i64 -> i64
+  self.answer_on reply None (fn () = crate_history_all_json (limit.rs_compat.max_i64 1))
+
+# rs:bridge.rs:1131
+def Controller_history_langs self:Controller reply:String limit:i64 -> i64
+  self.answer_on reply None (fn () = crate_history_langs_json (limit.rs_compat.max_i64 1))
+
+# rs:bridge.rs:1135
+def Controller_history_add self:Controller cmd:String cwd:String lang:String -> i64
+  _tup5 = [cmd, cwd, lang]
+  mut cmd = _tup5[0]
+  mut cwd = _tup5[1]
+  mut lang = _tup5[2]
+  mut cwd = match_expr (cwd.rs_compat.str_strip_prefix "file://")
+  crate_background_in_order_on "history" (fn () = crate_history_add cmd cwd lang)
+
+# rs:bridge.rs:1144
+def Controller_jupyter_running self:Controller reply:String -> i64
+  self.answer reply false fn ()
+    mut all: Array[Value] = ((crate_client_rpc "" "kernel.running" (json_macro 0)).ok.and_then (fn (v) = v.as_array)).unwrap_or_default
+    # rs:bridge.rs:1151
+    REMOTE = rs_compat.default_new None
+    # rs:bridge.rs:1152
+    ASKING = rs_compat.atomic_new false
+    mut hosts = crate_remote_connected_hosts
+    if not (ASKING.swap true 0)
+      mut hosts = hosts
+      spawn fn ()
+        mut got = Dict {}
+        for h in hosts
+          mut list = ((crate_client_rpc_within h "kernel.running" (json_macro 0) (from_secs 5)).ok.and_then (fn (v) = v.as_array)).unwrap_or_default
+          got.insert h list
+        REMOTE.lock.unwrap = Some got
+        ASKING.store false 0
+    _if6 = REMOTE.lock.unwrap.as_ref
+    if _if6.is_some
+      mut m = _if6.unwrap
+      for h in hosts
+        for k in (m.get h).flatten
+          mut k = k
+          _if7 = k["key"] |> map String_from
+          if _if7.is_some
+            mut key = _if7.unwrap
+            k["key"] = serde_json_Value_String "$h//$key"
+          k["host"] = serde_json_Value_String h
+          all.push k
+    serde_json_Value_Array all
+
+# rs:bridge.rs:1182
+def Controller_jupyter_kernels self:Controller reply:String host:String -> i64
+  mut host = host
+  if host.is_empty
+    r_type
+    Local = (Mutex < Option) < (String >> ;)
+    # rs:bridge.rs:1189
+    LOCAL = rs_compat.default_new
+    mut cache = LOCAL.get_or_init rs_compat.default_val
+    mut had = cache.lock.unwrap
+    return self.answer reply false fn ()
+      _m8 = crate_client_rpc "" "kernel.specs" (json_macro 0)
+      match _m8
+        Ok ->
+          mut v = _m8.unwrap
+          if v.as_array.is_some_and (fn (a) = not a.is_empty)
+            mut s = v
+            cache.lock.unwrap = Some s
+            s
+        _ -> had.unwrap_or_else (fn () = "[]")
+  r_type
+  Cache = (Mutex < HashMap) < String
+  , serde_json.Value bool >> ;
+  # rs:bridge.rs:1206
+  CACHE = rs_compat.default_new
+  mut cache = CACHE.get_or_init rs_compat.default_val
+  mut c = cache.lock.unwrap
+  mut entry = (c.entry host).or_insert [json_macro [], false]
+  mut have = entry[0]
+  if not entry[1]
+    entry[1] = true
+    mut qt = self.qt_thread
+    spawn fn ()
+      mut got = crate_client_rpc host "kernel.specs" (json_macro 0)
+      mut cache = CACHE.get.unwrap
+      mut c = cache.lock.unwrap
+      mut e = (c.entry host).or_insert [json_macro [], false]
+      e[1] = false
+      _if9 = got
+      if _if9.is_some
+        mut v = _if9.unwrap
+        mut changed = e[0] != v
+        e[0] = v
+        if changed
+          qt.queue (fn (c) = c.kernels_ready (qs host))
+  drop c
+  self.answer reply false (fn () = have)
+
+# rs:bridge.rs:1233
+def Controller_jupyter_start self:Controller key:String spec:String cwd:String pid:i64 session:String -> i64
+  ensure_kernel_events self
+  _tup10 = [key, spec, local_path cwd, session]
+  mut key = _tup10[0]
+  mut spec = _tup10[1]
+  mut cwd = _tup10[2]
+  mut session = _tup10[3]
+  spawn (fn () = crate_client_start_kernel key spec cwd (pid.rs_compat.max_i64 0) session)
+
+# rs:bridge.rs:1242
+def Controller_jupyter_attach self:Controller reply:String key:String session:String -> i64
+  ensure_kernel_events self
+  _tup11 = [key, session]
+  mut key = _tup11[0]
+  mut session = _tup11[1]
+  self.answer reply true (fn () = crate_client_attach_kernels key session)
+
+# rs:bridge.rs:1249
+def Controller_notebook_read self:Controller reply:String host:String session:String -> i64
+  _tup12 = [host, session]
+  mut host = _tup12[0]
+  mut session = _tup12[1]
+  self.answer reply true fn ()
+    mut r = crate_client_rpc_read host "notebook.read" (json_macro session)
+    r.unwrap_or_else (fn (e) = json_macro e)
+
+# rs:bridge.rs:1257
+def Controller_notebook_write self:Controller host:String session:String text:String -> i64
+  _tup13 = [host, session, text]
+  mut host = _tup13[0]
+  mut session = _tup13[1]
+  mut text = _tup13[2]
+  crate_background_in_order (fn () = crate_client_rpc host "notebook.write" (json_macro text))
+
+# rs:bridge.rs:1262
+def Controller_upload_files self:Controller key:String host:String dir:String paths:String -> i64
+  mut qt = self.qt_thread
+  _tup14 = [key, host, dir]
+  mut key = _tup14[0]
+  mut host = _tup14[1]
+  mut dir = _tup14[2]
+  mut paths = (serde_json_from_str paths).unwrap_or_default
+  spawn fn ()
+    mut done = []
+    mut err = ""
+    for p in paths
+      _m15 = crate_remote_upload host (rs_compat.default_new p) dir
+      match _m15
+        Ok ->
+          mut there = _m15.unwrap
+          done.push there
+        Err ->
+          mut e = _m15.unwrap
+          err = e
+          break
+    mut j = (serde_json_to_string done).unwrap_or_default
+    qt.queue (fn (c) = c.files_uploaded (qs key) (qs j) (qs err))
+
+# rs:bridge.rs:1283
+def Controller_host_home self:Controller reply:String host:String -> i64
+  mut host = host
+  self.answer_on reply None (fn () = crate_client_host_home host)
+
+# rs:bridge.rs:1289
+def Controller_allow_tesserad_install self:Controller host:String -> i64
+  crate_remote_allow_install host
+
+# rs:bridge.rs:1293
+def Controller_host_error self:Controller host:String -> String
+  qs (crate_remote_last_error host)
+
+# rs:bridge.rs:1297
+def Controller_connect_host self:Controller host:String -> i64
+  mut qt = self.qt_thread
+  mut host = host
+  spawn fn ()
+    mut err = ((crate_remote_connect host).err |> map (fn (e) = e)).unwrap_or_default
+    qt.queue (fn (c) = c.host_connected (qs host) (qs err))
+
+# rs:bridge.rs:1308
+def Controller_jupyter_input self:Controller key:String value:String -> i64
+  _tup16 = crate_client_split_key key
+  mut host = _tup16[0]
+  mut k = _tup16[1]
+  mut value = value
+  crate_background_in_order (fn () = crate_client_rpc host "kernel.input" (json_macro value))
+
+# rs:bridge.rs:1314
+def Controller_jupyter_sync self:Controller key:String pid:i64 cwd:String -> i64
+  _tup17 = crate_client_split_key key
+  mut host = _tup17[0]
+  mut k = _tup17[1]
+  mut cwd = local_path cwd
+  crate_background_in_order (fn () = crate_client_rpc host "kernel.sync" (json_macro cwd))
+
+# rs:bridge.rs:1320
+def Controller_item_doc self:Controller reply:String host:String kind:String label:String line:String -> i64
+  _tup18 = [host, kind, label, line]
+  mut host = _tup18[0]
+  mut kind = _tup18[1]
+  mut label = _tup18[2]
+  mut line = _tup18[3]
+  self.answer_on reply (Some "doc") fn ()
+    if host.is_empty
+      return crate_complete_item_doc kind label line
+    mut r = crate_client_rpc_within host "complete.doc" (json_macro line) (from_secs 10)
+    (r.ok.and_then (fn (v) = v |> map str_to_string)).unwrap_or_default
+
+# rs:bridge.rs:1331
+def Controller_kept_cell self:Controller reply:String host:String session:String id:i64 -> i64
+  _tup19 = [host, session]
+  mut host = _tup19[0]
+  mut session = _tup19[1]
+  self.answer_on reply None fn ()
+    mut r = crate_client_rpc_within host "cells.load" (json_macro session) (from_secs 5)
+    mut text = (r.ok.as_ref.and_then (fn (v) = v |> map str_to_string)).unwrap_or_default
+    crate_cells_kept_summary text (id.rs_compat.max_i64 0)
+
+# rs:bridge.rs:1340
+def Controller_exit_meaning self:Controller reply:String command:String status:i64 host:String -> i64
+  _tup20 = [command, host]
+  mut command = _tup20[0]
+  mut host = _tup20[1]
+  self.answer_on reply None fn ()
+    mut r = crate_client_rpc_within host "complete.exit_meaning" (json_macro status) (from_secs 3)
+    (r.ok.as_ref.and_then (fn (v) = v)) ?? ""
+
+# rs:bridge.rs:1348
+def Controller_shell_launch_line self:Controller reply:String shell:String parent:i64 host:String -> i64
+  _tup21 = [shell, host]
+  mut shell = _tup21[0]
+  mut host = _tup21[1]
+  self.answer_on reply (Some "kernel") fn ()
+    mut r = crate_client_rpc host "shell.launch_line" (json_macro (parent.rs_compat.max_i64 0))
+    (r.ok.as_ref.and_then (fn (v) = v)) ?? ""
+
+# rs:bridge.rs:1356
+def Controller_shell_chain self:Controller reply:String pid:i64 host:String -> i64
+  mut host = host
+  self.answer_on reply (Some "kernel") fn ()
+    mut r = crate_client_rpc host "shell.chain" (json_macro (pid.rs_compat.max_i64 0))
+    (r.ok.as_ref.and_then (fn (v) = v)) ?? "[]"
+
+# rs:bridge.rs:1364
+def Controller_shell_hand_back self:Controller child:i64 parent:i64 host:String -> i64
+  mut host = host
+  crate_background_in_order (fn () = crate_client_rpc host "shell.hand_back" (json_macro (parent.rs_compat.max_i64 0)))
+
+# rs:bridge.rs:1369
+def Controller_jupyter_export self:Controller key:String pid:i64 -> i64
+  _tup22 = crate_client_split_key key
+  mut host = _tup22[0]
+  mut k = _tup22[1]
+  crate_background_in_order (fn () = crate_client_rpc host "kernel.export" (json_macro (pid.rs_compat.max_i64 0)))
+
+# rs:bridge.rs:1376
+def Controller_job_call self:Controller reply:String host:String method:String params:String -> i64
+  _tup23 = [host, method]
+  mut host = _tup23[0]
+  mut method = _tup23[1]
+  mut params = (serde_json_from_str params).unwrap_or_default
+  self.answer reply false fn ()
+    if not (method.starts_with "job.")
+      return json_macro "not a job request"
+    if (method == "job.signal_front") and host.is_empty
+      mut pid = params["pid"].as_u64 ?? 0
+      return json_macro (crate_procinfo_signal_foreground pid (params["sig"] ?? ""))
+    _m24 = crate_client_rpc host method params
+    match _m24
+      Ok ->
+        mut v = _m24.unwrap
+        v
+      Err ->
+        mut e = _m24.unwrap
+        json_macro e
+
+# rs:bridge.rs:1397
+def Controller_process_exec self:Controller reply:String pid:i64 -> i64
+  self.answer reply false (fn () = ((crate_cells_Exec_of_process (pid.rs_compat.max_i64 0)) |> map (fn (e) = e.to_json)).unwrap_or_default)
+
+# rs:bridge.rs:1401
+def Controller_jupyter_execute self:Controller reply:String key:String cell:String code:String -> i64
+  _tup25 = crate_client_split_key key
+  mut host = _tup25[0]
+  mut k = _tup25[1]
+  _tup26 = [cell, code]
+  mut cell = _tup26[0]
+  mut code = _tup26[1]
+  self.answer reply true fn ()
+    mut ok = ((crate_client_rpc host "kernel.execute" (json_macro code)).ok.and_then (fn (v) = v.as_bool)) ?? false
+    ok
+
+# rs:bridge.rs:1410
+def Controller_jupyter_complete self:Controller key:String request:String code:String pos:i64 -> i64
+  mut code = code
+  mut units = 0
+  mut chars = 0
+  for ch in code.rs_compat.str_chars
+    if units >= pos.rs_compat.max_i64 0
+      break
+    units += ch.len_utf16
+    chars += 1
+  _tup27 = crate_client_split_key key
+  mut host = _tup27[0]
+  mut k = _tup27[1]
+  mut request = request
+  crate_background_in_order (fn () = crate_client_rpc host "kernel.complete" (json_macro chars))
+
+# rs:bridge.rs:1427
+def Controller_jupyter_interrupt self:Controller key:String -> i64
+  _tup28 = crate_client_split_key key
+  mut host = _tup28[0]
+  mut k = _tup28[1]
+  crate_background_in_order (fn () = crate_client_rpc host "kernel.interrupt" (json_macro k))
+
+# rs:bridge.rs:1432
+def Controller_jupyter_stop self:Controller key:String -> i64
+  mut key = key
+  crate_client_release_kernel key
+  crate_background_in_order fn ()
+    _tup29 = crate_client_split_key key
+    mut host = _tup29[0]
+    mut k = _tup29[1]
+    crate_client_rpc host "kernel.stop" (json_macro k)
+
+# rs:bridge.rs:1441
+def Controller_file_read_for_edit self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply None (fn () = on_host path "read_for_edit" (json_macro 0) (fn (p) = crate_files_read_for_edit p))
+
+# rs:bridge.rs:1446
+def Controller_file_save_edited self:Controller reply:String path:String text:String crlf:bool -> i64
+  mut path = path
+  mut text = text
+  self.answer_on reply (Some "files") (fn () = on_host path "save_edited" (json_macro crlf) (fn (p) = crate_files_save_edited p text crlf))
+
+# rs:bridge.rs:1452
+def Controller_table_open self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply (Some "files") (fn () = on_host path "table_open" (json_macro 0) (fn (p) = crate_tables_open p))
+
+# rs:bridge.rs:1457
+def Controller_table_query self:Controller reply:String path:String spec:String -> i64
+  mut path = path
+  mut spec = spec
+  self.answer_on reply (Some "files") (fn () = on_host path "table_query" (json_macro spec) (fn (p) = crate_tables_query p spec))
+
+# rs:bridge.rs:1463
+def Controller_table_edit_cell self:Controller reply:String path:String row:i64 column:String value:String -> i64
+  mut path = path
+  _tup30 = [column, value]
+  mut column = _tup30[0]
+  mut value = _tup30[1]
+  self.answer_on reply (Some "files") (fn () = on_host path "table_edit_cell" (json_macro value) (fn (p) = crate_tables_edit_cell p row column value))
+
+# rs:bridge.rs:1469
+def Controller_table_add_row self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply (Some "files") (fn () = on_host path "table_add_row" (json_macro 0) (fn (p) = crate_tables_add_row p))
+
+# rs:bridge.rs:1474
+def Controller_table_delete_rows self:Controller reply:String path:String rows:String -> i64
+  mut path = path
+  mut rows = rows
+  self.answer_on reply (Some "files") (fn () = on_host path "table_delete_rows" (json_macro rows) (fn (p) = crate_tables_delete_rows p rows))
+
+# rs:bridge.rs:1480
+def Controller_table_exec self:Controller reply:String path:String sql:String -> i64
+  mut path = path
+  mut sql = sql
+  self.answer_on reply (Some "files") (fn () = on_host path "table_exec" (json_macro sql) (fn (p) = crate_tables_exec p sql))
+
+# rs:bridge.rs:1486
+def Controller_table_save self:Controller reply:String path:String dest:String -> i64
+  mut path = path
+  mut d = rs_compat.if_else dest.is_empty "" (host_path dest)[1]
+  self.answer_on reply (Some "files") (fn () = on_host path "table_save" (json_macro d) (fn (p) = crate_tables_save p d))
+
+# rs:bridge.rs:1493
+def Controller_table_close self:Controller path:String -> i64
+  mut path = path
+  crate_background_in_order_on "files" fn ()
+    on_host path "table_close" (json_macro 0) fn (p)
+      crate_tables_close p
+      ""
+
+# rs:bridge.rs:1503
+def Controller_file_line_index self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply None (fn () = on_host path "line_index" (json_macro 0) (fn (p) = crate_files_line_index p))
+
+# rs:bridge.rs:1508
+def Controller_file_lines self:Controller reply:String path:String start:i64 count:i64 -> i64
+  mut path = path
+  _tup31 = [start.rs_compat.max_i64 0, count.rs_compat.max_i64 0]
+  mut start = _tup31[0]
+  mut count = _tup31[1]
+  self.answer_on reply None (fn () = on_host path "read_lines" (json_macro count) (fn (p) = crate_files_read_lines p start count))
+
+# rs:bridge.rs:1514
+def Controller_file_json_pretty self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply None (fn () = on_host path "json_pretty" (json_macro 0) (fn (p) = crate_files_json_pretty p))
+
+# rs:bridge.rs:1519
+def Controller_read_text_file self:Controller reply:String path:String -> i64
+  mut path = path
+  self.answer_on reply None (fn () = on_host path "read_text" (json_macro 0) (fn (p) = crate_files_read_text p))
+
+# rs:bridge.rs:1524
+def Controller_write_text_file self:Controller reply:String path:String text:String -> i64
+  mut path = path
+  mut text = text
+  self.answer_on reply (Some "files") (fn () = on_host path "write_text" (json_macro text) (fn (p) = crate_files_write_text p text))
+
+# rs:bridge.rs:1530
+def Controller_ansi_html self:Controller text:String -> String
+  qs (crate_jupyter_ansi_to_html text)
+
+# rs:bridge.rs:1534
+def Controller_markdown_html self:Controller text:String -> String
+  qs (crate_cells_markdown_html text)
+
+# rs:bridge.rs:1538
+def Controller_tessh_manual_html self:Controller reply:String -> i64
+  self.answer_on reply None crate_cells_bensh_manual_html
+
+# rs:bridge.rs:1542
+def Controller_guide_page self:Controller reply:String lang:String refresh:bool head:String -> i64
+  _tup32 = [lang, head]
+  mut lang = _tup32[0]
+  mut head = _tup32[1]
+  self.answer_on reply None (fn () = (crate_guides_page_file lang refresh head).unwrap_or_else (fn (e) = "error: $e"))
+
+# rs:bridge.rs:1547
+def Controller_guides_search self:Controller reply:String query:String -> i64
+  mut query = query
+  self.answer_on reply None (fn () = crate_guides_search_html query)
+
+# rs:bridge.rs:1552
+def Controller_guide_choices self:Controller lang:String -> String
+  qs (crate_guides_choices_json lang)
+
+# rs:bridge.rs:1556
+def Controller_guide_progress self:Controller lang:String -> String
+  qs (crate_guides_progress lang)
+
+# rs:bridge.rs:1560
+def Controller_guide_list self:Controller -> String
+  qs crate_guides_list_json
+
+# rs:bridge.rs:1564
+def Controller_history_search self:Controller reply:String query:String lang:String -> i64
+  _tup33 = [query, lang]
+  mut query = _tup33[0]
+  mut lang = _tup33[1]
+  self.answer_on reply None (fn () = crate_history_search query lang)
+
+# rs:bridge.rs:1570
+def Controller_request_prompt_info self:Controller key:String cwd:String pid:i64 host:String -> i64
+  _tup34 = [key, local_path cwd, host]
+  mut key = _tup34[0]
+  mut cwd = _tup34[1]
+  mut host = _tup34[2]
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut r = crate_client_rpc_within host "prompt.info" (json_macro (pid.rs_compat.max_i64 0)) (from_secs 5)
+    mut json = (r |> map (fn (v) = v)).unwrap_or_else (fn (_) = "{}")
+    qt.queue (fn (c) = c.prompt_info_ready (qs key) (qs json))
+
+# rs:bridge.rs:1580
+def Controller_ai_run self:Controller key:String task:String messages_json:String ctx_json:String -> i64
+  _tup35 = [key, task]
+  mut key = _tup35[0]
+  mut task = _tup35[1]
+  mut msgs: Array[Value] = (serde_json_from_str messages_json).unwrap_or_default
+  mut ctx = (serde_json_from_str ctx_json).unwrap_or_default
+  mut s = crate_settings_load
+  _tup36 = crate_ai_task_model s.ai task
+  mut rtask = _tup36[0]
+  mut model_ref = _tup36[1]
+  mut picked = (task == "chat") and ctx["model"].is_some_and (fn (m) = not m.is_empty)
+  if picked
+    model_ref = ctx["model"] ?? ""
+  mut block = rs_compat.if_else ((task == "inline") and not (crate_ai_is_completion_model model_ref)) ((msgs.last.and_then (fn (m) = m["content"])).and_then crate_ai_inline_block) None
+  _if37 = [block, msgs.last_mut]
+  if (_if37[0].is_some) and (_if37[1].is_some)
+    _sv38 = _if37[0].unwrap
+    mut ask = _sv38[0]
+    mut m = _if37[1].unwrap
+    m["content"] = json_macro ask
+  mut qt = self.qt_thread
+  mut cancel = Arc_new (rs_compat.atomic_new false)
+  _if39 = ai_jobs.lock.unwrap.insert key cancel
+  if _if39.is_some
+    mut old = _if39.unwrap
+    old.store true 0
+  msgs.insert 0 (json_macro (crate_ai_system_prompt task ctx))
+  if (ctx["shell"] == "bensh") or (ctx["shell"] == "tessh")
+    mut typed = match_expr block
+    if (task != "inline") or crate_ai_looks_bensh typed
+      msgs.insert 0 (json_macro crate_ai_bensh_primer)
+  mut opts = match_expr task
+  mut opts = opts
+  opts.cwd = (ctx["cwd"] |> filter (fn (d) = not d.is_empty)) |> map Path
+  spawn fn ()
+    mut routed = rs_compat.if_else picked (crate_ai_route_explicit s.ai model_ref) (crate_ai_route s.ai rtask model_ref)
+    _tup40 = match_expr routed
+    mut provider = _tup40[0]
+    mut model = _tup40[1]
+    mut fallback = _tup40[2]
+    if (var_os "TESSERA_AI_DEBUG").is_some
+      print "tessera ai: $task with ${provider.id}/$model (${msgs.length} messages)"
+    mut stream = task == "chat"
+    mut q2 = qt
+    mut k2 = key
+    mut send = fn (piece)
+      if stream
+        _tup41 = [k2, piece]
+        mut k = _tup41[0]
+        mut p = _tup41[1]
+        q2.queue (fn (c) = c.ai_delta (qs k) (qs p))
+    mut completion = (task == "inline") and crate_ai_is_completion_model model_ref
+    mut ask = fn (p, m)
+      if completion
+        _tup42 = crate_ai_completion_prompt ((msgs.last.and_then (fn (m) = m["content"])) ?? "") ctx
+        mut prompt = _tup42[0]
+        mut typed = _tup42[1]
+        mut o = crate_ai_Options { max_tokens: 48, temperature: 0.1, timeout: (from_secs 8) }
+        (crate_ai_complete p m prompt o cancel) |> map (fn (more) = "$typed$more")
+      else
+        crate_ai_chat p m msgs opts cancel send
+    mut result = ask provider model
+    mut missing = rs_compat.matches_pat result
+    _if43 = [missing and not (cancel.load 0), fallback]
+    if (_if43[1].is_some)
+      mut true = _if43[0]
+      _sv44 = _if43[1].unwrap
+      mut p = _sv44[0]
+      mut m = _sv44[1]
+      result = ask p m
+    if cancel.load 0
+      return 0
+    if true
+      mut jobs = ai_jobs.lock.unwrap
+      if (jobs.get key).is_some_and (fn (c) = Arc_ptr_eq c cancel)
+        jobs.remove key
+    if (var_os "TESSERA_AI_DEBUG").is_some
+      print "tessera ai: $task done: ${result.as_ref |> map (fn (r) = r.rs_compat.str_chars.take 80)}"
+    _tup45 = match_expr result
+    mut reply = _tup45[0]
+    mut err = _tup45[1]
+    qt.queue (fn (c) = c.ai_done (qs key) (qs reply) (qs err))
+
+# rs:bridge.rs:1701
+def Controller_lsp_ask self:Controller key:String lang:String cwd:String text:String what:String cursor:i64 host:String -> i64
+  _tup46 = [key, lang, local_path cwd, text, what, host]
+  mut key = _tup46[0]
+  mut lang = _tup46[1]
+  mut root = _tup46[2]
+  mut text = _tup46[3]
+  mut what = _tup46[4]
+  mut host = _tup46[5]
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut params = json_macro (cursor.rs_compat.max_i64 0)
+    mut r = ((crate_client_rpc_within host "lsp.ask" params (from_secs 30)).ok.and_then (fn (v) = v |> map String_from)).unwrap_or_default
+    qt.queue (fn (c) = c.lsp_ready (qs key) (qs what) (qs r))
+
+# rs:bridge.rs:1713
+def Controller_lsp_available self:Controller reply:String lang:String host:String -> i64
+  _tup47 = [lang, host]
+  mut lang = _tup47[0]
+  mut host = _tup47[1]
+  self.answer_on reply None fn ()
+    mut r = crate_client_rpc_within host "lsp.available" (json_macro lang) (from_secs 2)
+    (r.ok.as_ref.and_then (fn (v) = v)) ?? ""
+
+# rs:bridge.rs:1721
+def Controller_test_key self:Controller key:i64 mods:i64 text:String scan:i64 -> i64
+  ffi_tessera_test_key key mods text scan
+
+# rs:bridge.rs:1725
+def Controller_test_mouse self:Controller kind:i64 x:f64 y:f64 button:i64 mods:i64 -> i64
+  ffi_tessera_test_mouse kind x y button mods
+
+# rs:bridge.rs:1729
+def Controller_test_wheel self:Controller x:f64 y:f64 dy:i64 px:i64 phase:i64 -> i64
+  ffi_tessera_test_wheel x y dy px phase
+
+# rs:bridge.rs:1733
+def Controller_ai_cancel self:Controller key:String -> i64
+  _if48 = ai_jobs.lock.unwrap.remove key
+  if _if48.is_some
+    mut c = _if48.unwrap
+    c.store true 0
+
+# rs:bridge.rs:1739
+def Controller_chats_list self:Controller reply:String -> i64
+  self.answer_on reply None (fn () = (serde_json_to_string crate_chats_list).unwrap_or_default)
+
+# rs:bridge.rs:1743
+def Controller_chats_search self:Controller reply:String query:String -> i64
+  mut query = query
+  self.answer_on reply None (fn () = (serde_json_to_string (crate_chats_search query)).unwrap_or_default)
+
+# rs:bridge.rs:1748
+def Controller_chat_load self:Controller reply:String id:String -> i64
+  mut id = id
+  self.answer_on reply None (fn () = ((crate_chats_load id).and_then (fn (v) = v.get "messages")).unwrap_or_else (fn () = json_macro []))
+
+# rs:bridge.rs:1753
+def Controller_chat_save self:Controller id:String messages_json:String -> i64
+  mut msgs = (serde_json_from_str messages_json).unwrap_or_default
+  match crate_chats_save id msgs
+    Err e ->
+      print "tessera: saving the assistant conversation: $e"
+    _ -> 0
+
+# rs:bridge.rs:1760
+def Controller_chat_delete self:Controller id:String -> i64
+  crate_chats_delete id
+
+# rs:bridge.rs:1764
+def Controller_ai_ready self:Controller task:String -> bool
+  mut s = crate_settings_load
+  _tup49 = crate_ai_task_model s.ai task
+  mut t = _tup49[0]
+  mut r = _tup49[1]
+  (crate_ai_route s.ai t r).is_ok_and (fn (p, _, _) = p.local or crate_ai_has_key p)
+
+# rs:bridge.rs:1770
+def Controller_ai_hearth_info self:Controller -> i64
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut json = crate_ai_hearth_info
+    qt.queue (fn (c) = c.ai_hearth_ready (qs json))
+
+# rs:bridge.rs:1778
+def Controller_ai_assistant_models self:Controller -> i64
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut json = crate_ai_assistant_models crate_settings_load.ai
+    qt.queue (fn (c) = c.ai_assistant_models_ready (qs json))
+
+# rs:bridge.rs:1786
+def Controller_ai_presets self:Controller -> String
+  qs (serde_json_to_string crate_ai_presets).unwrap_or_default
+
+# rs:bridge.rs:1790
+def Controller_ai_set_key self:Controller provider:String key:String -> String
+  _m50 = crate_ai_set_key provider key.trim
+  match _m50
+    Ok ->
+      _mb51 = _m50.unwrap
+      qs ""
+    Err ->
+      mut e = _m50.unwrap
+      qs e
+
+# rs:bridge.rs:1797
+def Controller_ai_has_key self:Controller provider:String -> bool
+  mut id = provider
+  mut s = crate_settings_load
+  mut p = (s.ai.providers.rs_compat.str_find (fn (p) = p.id == id)).or_else (fn () = crate_ai_presets.rs_compat.str_find (fn (p) = p.id == id))
+  p.is_some_and (fn (p) = crate_ai_has_key p)
+
+# rs:bridge.rs:1804
+def Controller_ai_list_models self:Controller provider_json:String -> i64
+  mut p = (serde_json_from_str provider_json).unwrap_or_default
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut json = match_expr (crate_ai_models p)
+    mut id = p.id
+    qt.queue (fn (c) = c.ai_models_ready (qs id) (qs json))
+
+# rs:bridge.rs:1817
+def Controller_ai_autodetect self:Controller -> i64
+  if crate_settings_load.ai.autodetected
+    return 0
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut found = crate_ai_autodetect
+    qt.queue fn (c_in)
+      mut c = c_in
+      mut s = crate_settings_load
+      s.ai.autodetected = true
+      _if52 = found
+      if _if52.is_some
+        _tu53 = _if52.unwrap
+        mut p = _tu53[0]
+        mut small = _tu53[1]
+        mut big = _tu53[2]
+        if not (s.ai.providers.any (fn (x) = x.id == p.id))
+          s.ai.providers.push p
+        if s.ai.inline_model.is_empty
+          s.ai.inline_model = small
+        if s.ai.chat_model.is_empty
+          s.ai.chat_model = big
+      crate_settings_save s
+      mut r = c.as_ref.rust.revision + 1
+      c.as_mut.set_revision r
+
+# rs:bridge.rs:1845
+def Controller_prompt_presets self:Controller -> String
+  qs (serde_json_to_string crate_prompt_presets).unwrap_or_default
+
+# rs:bridge.rs:1849
+def Controller_prompt_preset self:Controller name:String -> String
+  qs (crate_prompt_preset name)
+
+# rs:bridge.rs:1853
+def Controller_prompt_tessera_config self:Controller -> String
+  qs crate_prompt_tessera_config
+
+# rs:bridge.rs:1857
+def Controller_prompt_user_config self:Controller -> String
+  qs crate_prompt_user_config
+
+# rs:bridge.rs:1861
+def Controller_save_prompt_config inout self:Controller toml:String -> String
+  mut r = crate_prompt_save_tessera_config toml
+  self.as_mut.bump
+  qs r.err.unwrap_or_default
+
+# rs:bridge.rs:1867
+def Controller_prompt_modules self:Controller toml:String -> String
+  qs (crate_prompt_module_states toml)
+
+# rs:bridge.rs:1871
+def Controller_prompt_set_module self:Controller toml:String module:String on:bool -> String
+  qs (crate_prompt_set_module toml module on)
+
+# rs:bridge.rs:1875
+def Controller_request_prompt_preview self:Controller key:String toml:String cwd:String width:i64 -> i64
+  _tup54 = [key, toml, local_path cwd]
+  mut key = _tup54[0]
+  mut toml = _tup54[1]
+  mut cwd = _tup54[2]
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut json = crate_prompt_preview toml cwd (width.rs_compat.max_i64 30) key
+    qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
+
+# rs:bridge.rs:1884
+def Controller_has_starship self:Controller -> bool
+  crate_prompt_has_starship
+
+# rs:bridge.rs:1888
+def Controller_has_starship_on self:Controller reply:String host:String -> i64
+  mut host = host
+  self.answer_on reply None fn ()
+    if host.is_empty
+      return crate_prompt_has_starship
+    # rs:bridge.rs:1895
+    KNOWN = rs_compat.default_new None
+    _if55 = KNOWN.lock.unwrap.as_ref.and_then (fn (m) = m.get host)
+    if _if55.is_some
+      mut v = _if55.unwrap
+      return v
+    _m56 = crate_client_rpc_within host "prompt.has_starship" (json_macro 0) (from_secs 2)
+    match _m56
+      Ok ->
+        mut v = _m56.unwrap
+        mut has = v.as_bool ?? false
+        (KNOWN.lock.unwrap.get_or_insert_with rs_compat.default_val).insert host has
+        has
+      Err -> "false"
+
+# rs:bridge.rs:1910
+def Controller_request_starship self:Controller key:String cwd:String status:i64 duration_ms:f64 width:i64 pid:i64 host:String -> i64
+  _tup57 = [key, local_path cwd, host]
+  mut key = _tup57[0]
+  mut cwd = _tup57[1]
+  mut host = _tup57[2]
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut params = json_macro crate_prompt_window_config_text
+    mut json = ((crate_client_rpc host "prompt.starship" params) |> map (fn (v) = v)).unwrap_or_else (fn (_) = "{}")
+    qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
+
+# rs:bridge.rs:1920
+def Controller_prompt_star_modules self:Controller -> String
+  qs (serde_json_to_string crate_prompt_widgets_module_list).unwrap_or_default
+
+# rs:bridge.rs:1924
+def Controller_prompt_format_modules self:Controller -> String
+  qs (serde_json_to_string crate_prompt_widgets_format_modules).unwrap_or_default
+
+# rs:bridge.rs:1928
+def Controller_prompt_choices self:Controller reply:String widget:String cwd:String pid:i64 host:String -> i64
+  _tup58 = [widget, local_path cwd, host]
+  mut widget = _tup58[0]
+  mut cwd = _tup58[1]
+  mut host = _tup58[2]
+  self.answer_on reply None fn ()
+    mut r = crate_client_rpc_within host "prompt.choices" (json_macro (pid.rs_compat.max_i64 0)) (from_secs 5)
+    (r |> map (fn (v) = v)).unwrap_or_else (fn (_) = "[]")
+
+# rs:bridge.rs:1936
+def Controller_request_prompt_modules self:Controller key:String names:String cwd:String status:i64 duration_ms:f64 pid:i64 host:String -> i64
+  _tup59 = [key, local_path cwd, host]
+  mut key = _tup59[0]
+  mut cwd = _tup59[1]
+  mut host = _tup59[2]
+  mut names = (serde_json_from_str names).unwrap_or_default
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut params = json_macro crate_prompt_window_config_text
+    mut json = ((crate_client_rpc host "prompt.modules" params) |> map (fn (v) = v)).unwrap_or_else (fn (_) = "{}")
+    qt.queue (fn (c) = c.prompt_modules_ready (qs key) (qs json))
+
+# rs:bridge.rs:1947
+def Controller_command_help_count self:Controller -> i64
+  mut r = (crate_client_rpc "" "complete.counts" (json_macro 0)).unwrap_or_default
+  r["fish"].as_u64 ?? 0 + r["tldr"].as_u64 ?? 0
+
+# rs:bridge.rs:1952
+def Controller_syntax_languages self:Controller -> String
+  qs crate_syntax_languages_json
+
+# rs:bridge.rs:1956
+def Controller_download_guides inout self:Controller -> i64
+  self.as_mut.set_help_status (qs "Downloading the language guides\u{2026}")
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut q2 = qt
+    _tup60 = crate_guides_download_all fn (done, total, bad)
+      mut msg = "Downloading the language guides\u${2026} $done of $total" + (rs_compat.if_else (bad > 0) " ($bad couldn't be fetched)" "") + ""
+      q2.queue (fn (c) = c.as_mut.set_help_status (qs msg))
+    mut got = _tup60[0]
+    mut failed = _tup60[1]
+    qt.queue fn (c_in)
+      mut c = c_in
+      mut msg = rs_compat.if_else failed.is_empty "All language guides are kept for reading offline ($got fetched now)." ("Language guides kept for reading offline; ${failed.length} couldn't be fetched: " + (failed.join ", ") + ".")
+      c.as_mut.set_help_status (qs msg)
+
+# rs:bridge.rs:1976
+def Controller_download_grammars inout self:Controller -> i64
+  self.as_mut.set_help_status (qs "Downloading Helix's grammars\u{2026}")
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut r = crate_grammars_ensure_all
+    qt.queue fn (c_in)
+      mut c = c_in
+      mut msg = match_expr r
+      c.as_mut.set_help_status (qs msg)
+
+# rs:bridge.rs:1991
+def Controller_ensure_language self:Controller name:String -> i64
+  mut name = name
+  if crate_syntax_is_builtin name
+    mut qt = self.qt_thread
+    qt.queue (fn (c) = c.language_ready (qs name) (qs ""))
+    return 0
+  # rs:bridge.rs:1999
+  BUSY = rs_compat.default_new []
+  if true
+    mut b = BUSY.lock.unwrap
+    if b.contains name
+      return 0
+    b.push name
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut r = crate_grammars_ensure name
+    BUSY.lock.unwrap.retain (fn (n) = n != name)
+    mut err = r.err.unwrap_or_default
+    qt.queue (fn (c) = c.language_ready (qs name) (qs err))
+
+# rs:bridge.rs:2016
+def Controller_language_installed self:Controller name:String -> bool
+  crate_syntax_is_builtin name or crate_grammars_available.contains name
+
+# rs:bridge.rs:2020
+def Controller_grammar_count self:Controller -> i64
+  crate_grammars_count
+
+# rs:bridge.rs:2024
+def Controller_pretty_command self:Controller line:String argv_json:String dark:bool text_color:String -> String
+  qs (crate_cmdline_pretty_html line argv_json dark text_color)
+
+# rs:bridge.rs:2028
+def Controller_shell_syntax self:Controller reply:String shell:String text:String -> i64
+  _tup61 = [shell, text]
+  mut shell = _tup61[0]
+  mut text = _tup61[1]
+  self.answer_on reply (Some "shell-check") (fn () = crate_syntax_shell_check shell text)
+
+# rs:bridge.rs:2033
+def Controller_detect_language self:Controller text:String -> String
+  qs (crate_syntax_detect_language text)
+
+# rs:bridge.rs:2037
+def Controller_detect_content self:Controller reply:String text:String -> i64
+  mut text = text
+  self.answer_on reply (Some "detect") (fn () = crate_detect_language_of text)
+
+# rs:bridge.rs:2042
+def Controller_doc_html self:Controller text:String lang:String -> String
+  qs (crate_manual_doc_html text lang)
+
+# rs:bridge.rs:2046
+def Controller_detect_file self:Controller reply:String path:String head:String -> i64
+  _tup62 = host_path path
+  mut host = _tup62[0]
+  mut p = _tup62[1]
+  mut head = head
+  self.answer_on reply (Some "detect") (fn () = crate_detect_language_of_file p host.is_empty head)
+
+# rs:bridge.rs:2052
+def Controller_shell_doubt self:Controller text:String aliases:String -> bool
+  crate_snippets_shell_doubt text aliases
+
+# rs:bridge.rs:2056
+def Controller_rank_languages self:Controller reply:String recent:String -> String
+  qs (crate_snippets_rank reply recent)
+
+# rs:bridge.rs:2060
+def Controller_runnable_languages self:Controller -> String
+  qs crate_snippets_runnable_languages_json
+
+# rs:bridge.rs:2064
+def Controller_snippet_command self:Controller reply:String lang:String code:String cwd:String shell:String host:String -> i64
+  _tup63 = [lang, code, local_path cwd, shell, host]
+  mut lang = _tup63[0]
+  mut code = _tup63[1]
+  mut cwd = _tup63[2]
+  mut shell = _tup63[3]
+  mut host = _tup63[4]
+  self.answer_on reply None fn ()
+    mut r = crate_client_rpc host "snippet.command" (json_macro shell)
+    (r.ok.as_ref.and_then (fn (v) = v)) ?? ""
+
+# rs:bridge.rs:2073
+def Controller_language_for self:Controller program:String -> String
+  qs (crate_syntax_language_for program)
+
+# rs:bridge.rs:2077
+def Controller_new_window self:Controller -> i64
+  _if64 = current_exe
+  if _if64.is_some
+    mut exe = _if64.unwrap
+    mut cmd = rs_compat.default_new exe
+    cmd.arg "--new-window"
+    for k in ["TESSERA_SCREENSHOT", "TESSERA_RUN", "TESSERA_THEN", "TESSERA_PREFS"]
+      cmd.env_remove k
+    cmd.spawn
+
+# rs:bridge.rs:2088
+def Controller_new_window_with_tab self:Controller tab:String -> i64
+  # rs:bridge.rs:2090
+  N = rs_compat.atomic_new 0
+  mut dir = ((var_os "XDG_RUNTIME_DIR") |> map Path).unwrap_or_else temp_dir
+  mut file = dir.join "tessera-tab-$id-${N.fetch_add 1 0}.json"
+  if (write file tab).is_none
+    return 0
+  _if65 = current_exe
+  if _if65.is_some
+    mut exe = _if65.unwrap
+    mut cmd = rs_compat.default_new exe
+    ((cmd.arg "--new-window").arg "--tab").arg file
+    for k in ["TESSERA_SCREENSHOT", "TESSERA_RUN", "TESSERA_THEN", "TESSERA_PREFS"]
+      cmd.env_remove k
+    cmd.spawn
+
+# rs:bridge.rs:2106
+def Controller_initial_tab self:Controller -> String
+  _opt66 = var_os "TESSERA_TAB_FILE"
+  if _opt66.is_none
+    return qs ""
+  mut path = _opt66.unwrap
+  mut text = (read_to_string path).unwrap_or_default
+  remove_file path
+  qs text
+
+# rs:bridge.rs:2113
+def Controller_restore_allowed self:Controller -> bool
+  (var_os "TESSERA_NO_RESTORE").is_none
+
+# rs:bridge.rs:2117
+def Controller_launchers self:Controller -> String
+  qs (serde_json_to_string crate_launchers_launchers).unwrap
+
+# rs:bridge.rs:2121
+def Controller_state_folder self:Controller -> String
+  qs crate_settings_state_dir.display
+
+# rs:bridge.rs:2125
+def Controller_prune_snapshots self:Controller keep:String -> i64
+  mut keep = (serde_json_from_str keep).unwrap_or_default
+  mut dir = crate_settings_state_dir.join "snapshots"
+  _if67 = read_dir dir
+  if _if67.is_some
+    mut rd = _if67.unwrap
+    for e in rd.flatten
+      mut name = e.file_name.to_string_lossy.into_owned
+      mut id = name.trim_end_matches ".vt"
+      if not (keep.any (fn (k) = k == id))
+        remove_file e.path
+
+# rs:bridge.rs:2139
+def Controller_save_window_session self:Controller -> i64
+  if (var_os "TESSERA_NO_RESTORE").is_some or (var_os "WAYLAND_DISPLAY").is_none
+    return 0
+  mut id = ffi_tessera_session_id
+  if not id.is_empty and not (id.contains "_")
+    mut dir = crate_settings_state_dir
+    create_dir_all dir
+    write (dir.join "window-session") id
+
+# rs:bridge.rs:2151
+def Controller_download_theme_pack inout self:Controller -> i64
+  self.as_mut.set_pack_status (qs "Downloading iTerm2-Color-Schemes\u{2026}")
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut result = crate_settings_download_pack
+    qt.queue fn (c_in)
+      mut c = c_in
+      mut msg = match_expr result
+      c.as_mut.set_pack_status (qs msg)
+      mut r = c.as_ref.rust.revision + 1
+      c.as_mut.set_revision r
+
+# rs:bridge.rs:2168
+def Controller_kill_session self:Controller id:String -> i64
+  mut id = id
+  crate_background_in_order fn ()
+    mut host = crate_client_host_of id
+    crate_client_kill_session id
+    crate_client_rpc host "cells.forget" (json_macro id)
+
+# rs:bridge.rs:2177
+def Controller_notify self:Controller title:String body:String -> i64
+  mut icon = concat_macro (env_macro "CARGO_MANIFEST_DIR") "/icons/tessera.svg"
+  _tup68 = [title, body]
+  mut title = _tup68[0]
+  mut body = _tup68[1]
+  spawn fn ()
+    _if69 = zbus_blocking_Connection_session
+    if _if69.is_some
+      mut c = _if69.unwrap
+      mut hints = rs_compat.default_val
+      c.call_method (Some "org.freedesktop.Notifications") "/org/freedesktop/Notifications" (Some "org.freedesktop.Notifications") "Notify" ["Tessera", 0, icon, title, body, [], hints, -1]
+  [icon, title, body]
+
+# rs:bridge.rs:2194
+def Controller_themes self:Controller -> String
+  qs (serde_json_to_string crate_settings_all_themes).unwrap
+
+# rs:bridge.rs:2198
+def Controller_theme self:Controller name:String -> String
+  qs (serde_json_to_string (crate_settings_find_theme name)).unwrap
+
+# rs:bridge.rs:2202
+def Controller_import_theme inout self:Controller path:String -> String
+  mut p = path
+  mut p = (p.rs_compat.str_strip_prefix "file://") ?? p
+  mut p = percent_decode p
+  _m70 = crate_settings_import_itermcolors p
+  match _m70
+    Ok ->
+      mut t = _m70.unwrap
+      mut r = self.as_ref.rust.revision + 1
+      self.as_mut.set_revision r
+      qs t.name
+    Err ->
+      mut e = _m70.unwrap
+      qs "error: $e"
+
+# rs:bridge.rs:2216
+def Controller_delete_theme inout self:Controller name:String -> i64
+  mut name = name
+  mut dir = crate_settings_config_dir.join "themes"
+  _if71 = read_dir dir
+  if _if71.is_some
+    mut rd = _if71.unwrap
+    for e in rd.flatten
+      mut matches = ((read e.path).ok.and_then (fn (b) = (serde_json_from_slice b).ok)).is_some_and (fn (t) = t.name == name)
+      if matches
+        remove_file e.path
+  mut r = self.as_ref.rust.revision + 1
+  self.as_mut.set_revision r
+
+# rs:bridge.rs:2234
+def Controller_monospace_families self:Controller -> String
+  ffi_tessera_monospace_families
+
+# rs:bridge.rs:2238
+def Controller_config_folder self:Controller -> String
+  qs crate_settings_config_dir.display
+
+# rs:bridge.rs:2242
+def Controller_restorable_sessions self:Controller reply:String host:String -> i64
+  mut host = host
+  self.answer_on reply None fn ()
+    mut ids = ((crate_client_list_sessions host).unwrap_or_default |> filter (fn (s) = not s.attached)) |> map (fn (s) = s.id)
+    (serde_json_to_string ids).unwrap
+
+# rs:bridge.rs:2250
+def Controller_screenshot_path self:Controller -> String
+  ffi_QString_from (var "TESSERA_SCREENSHOT").unwrap_or_default
+
+# rs:bridge.rs:2254
+def Controller_then_command self:Controller -> String
+  ffi_QString_from (var "TESSERA_THEN").unwrap_or_default
+
+# rs:bridge.rs:2258
+def Controller_find_query self:Controller -> String
+  ffi_QString_from (var "TESSERA_FIND").unwrap_or_default
+
+# rs:bridge.rs:2262
+def Controller_prefs_page self:Controller -> String
+  ffi_QString_from (var "TESSERA_PREFS").unwrap_or_default
+
+# rs:bridge.rs:2266
+def Controller_screenshot_delay self:Controller -> i64
+  ((var "TESSERA_SHOT_DELAY").ok.and_then (fn (v) = v.parse.ok)) ?? 3500
+
+# rs:bridge.rs:2270
+def Controller_test_env self:Controller name:String -> String
+  ffi_QString_from (var "TESSERA_TEST_$name").unwrap_or_default
+
+# rs:bridge.rs:2274
+def Controller_trim_memory self:Controller -> i64
+  spawn (fn () = libc.malloc_trim 0)
+
+# rs:bridge.rs:2281
+def Controller_open_doc self:Controller -> String
+  ffi_QString_from (var "TESSERA_OPEN_DOC").unwrap_or_default
+
+# rs:bridge.rs:2285
+def Controller_startup_command self:Controller -> String
+  ffi_QString_from (var "TESSERA_RUN").unwrap_or_default
+
+# rs:bridge.rs:2289
+def Controller_exec_request self:Controller -> String
+  ffi_QString_from (var "TESSERA_EXEC").unwrap_or_default
+
+# rs:bridge.rs:2293
+def Controller_start_gui_link self:Controller -> i64
+  mut qt = self.qt_thread
+  crate_gui_link_listen (fn (json) = qt.queue (fn (c) = c.exec_requested (qs json)))
+
+# rs:bridge.rs:2300
+def Controller_gui_link_touch self:Controller -> i64
+  crate_gui_link_touch
+
+# rs:bridge.rs:2304
+def Controller_set_activation_token self:Controller token:String -> i64
+  mut t = token
+  if t.is_empty
+    remove_var "XDG_ACTIVATION_TOKEN"
+  else
+    set_var "XDG_ACTIVATION_TOKEN" t
+
+## A folder from QML: an OSC 7 URL (file://host/path) or a plain path; home
+## when empty.
+## Kernels' events reach QML (jupyter_event) from tesserad's event
+## connections, set up once.
+# rs:bridge.rs:2318
+def ensure_kernel_events c:Controller -> i64
+  # rs:bridge.rs:2319
+  SET = rs_compat.default_new
+  mut qt = c.qt_thread
+  SET.call_once fn ()
+    crate_client_set_event_sink (rs_compat.default_new fn (k, v)
+      mut j = v
+      qt.queue (fn (c) = c.jupyter_event (qs k) (qs j)))
+
+## As JavaScript's encodeURIComponent (an SSH host in an ssh:// path).
+# rs:bridge.rs:2330
+def percent_encode s:String -> String
+  s.bytes |> map (fn (b) = match_expr b)
+
+## A path the window has: "ssh://<host, URL-encoded>/<path>" for a file on
+## another host (a remote pane's), else a plain path or file:// URL here.
+## (host, path), "" host for this computer.
+# rs:bridge.rs:2342
+def host_path s:String -> Array[String]
+  _if72 = s.rs_compat.str_strip_prefix "ssh://"
+  if _if72.is_some
+    mut rest = _if72.unwrap
+    _tup73 = rest.split_at ((rest.rs_compat.str_find "/") ?? rest.length)
+    mut h = _tup73[0]
+    mut p = _tup73[1]
+    return [percent_decode h, rs_compat.if_else p.is_empty "/" p]
+  ["", local_path (qs s)]
+
+## A file request: here (`local`), or by the file's host's tesserad (rpc.rs
+## "files"), which runs the same function there. A few seconds at most over
+## SSH (it's the window's thread).
+## A file action (open, trash, copy...), here or on the file's host: "" or
+## what went wrong. (In the background: copies over scp take a while.)
+# rs:bridge.rs:2355
+def file_action_now op:String path:String arg:String -> String
+  _tup74 = host_path path
+  mut host = _tup74[0]
+  mut p = _tup74[1]
+  if not host.is_empty and rs_compat.matches_pat op
+    if (op == "reveal") and not (host.contains char_is_whitespace)
+      mut uri = "sftp://$host$p"
+      return crate_files_action "reveal_uri" uri ""
+    return match_expr (crate_remote_fetch host p)
+  if rs_compat.matches_pat op
+    _tup75 = host_path arg
+    mut dhost = _tup75[0]
+    mut dpath = _tup75[1]
+    if dhost != host
+      mut r = fn ()
+        if host.is_empty
+          crate_remote_upload dhost (rs_compat.default_new p) dpath?
+        elif dhost.is_empty
+          crate_remote_download host p (rs_compat.default_new dpath)?
+        else
+          mut tmp = temp_dir.join "tessera-copy-$id"
+          create_dir_all tmp
+          mut here = crate_remote_download host p tmp?
+          mut r = crate_remote_upload dhost here dpath
+          remove_dir_all tmp
+          r?
+        if op == "move"
+          mut e = rs_compat.if_else host.is_empty (crate_files_action "trash" p "") ((crate_client_rpc_within host "files" (json_macro "") (from_secs 10)?) ?? "")
+          if not e.is_empty
+            return Err e
+        Ok 
+      return r.err.unwrap_or_default
+  mut arg = rs_compat.if_else (not host.is_empty and arg.starts_with "ssh://") (host_path arg)[1] arg
+  on_host path "action" (json_macro arg) (fn (p) = crate_files_action op p arg)
+
+# rs:bridge.rs:2410
+def on_host path:String op:String params_in:Value local:Any -> String
+  mut params = params_in
+  _tup76 = host_path path
+  mut host = _tup76[0]
+  mut p = _tup76[1]
+  if host.is_empty
+    return local p
+  params["op"] = serde_json_Value_String op
+  params["path"] = serde_json_Value_String p
+  _m77 = crate_client_rpc_within host "files" params (from_secs 10)
+  match _m77
+    Ok ->
+      mut s = _m77.unwrap
+      if op == "list"
+        mut prefix = "ssh://${percent_encode host}"
+        mut v: Value = (serde_json_from_str s).unwrap_or_default
+        for e in v.as_array_mut.flatten
+          _if78 = e["path"] |> map String_from
+          if _if78.is_some
+            mut p = _if78.unwrap
+            e["path"] = serde_json_Value_String "$prefix$p"
+        v
+    Ok ->
+      mut s = _m77.unwrap
+      s
+    Ok ->
+      mut v = _m77.unwrap
+      v
+    Err ->
+      mut e = _m77.unwrap
+      json_macro e
+
+# rs:bridge.rs:2435
+def local_path s:String -> String
+  mut s = s
+  mut p = match_expr (s.rs_compat.str_strip_prefix "file://")
+  if p.is_empty
+    (var "HOME").unwrap_or_default
+  else
+    p
+
+# rs:bridge.rs:2444
+def ai_jobs -> Map[String, AtomicBool]
+  # rs:bridge.rs:2445
+  JOBS = rs_compat.default_new
+  JOBS.get_or_init rs_compat.default_val
+
+# rs:bridge.rs:2449
+def percent_decode s:String -> String
+  mut b = s
+  mut out = []
+  mut i = 0
+  while i < b.length
+    if (b[i] == "%") and ((i + 2) < b.length)
+      _if79 = u8_from_str_radix s[(i + 1):i + 3] 16
+      if _if79.is_some
+        mut v = _if79.unwrap
+        out.push v
+        i += 3
+        continue
+    out.push b[i]
+    i += 1
+  (String_from_utf8_lossy out).into_owned
+

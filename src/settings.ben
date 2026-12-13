@@ -1,0 +1,606 @@
+## Tessera Settings, Themes (285+ iTerm2 + built-ins + .itermcolors), Keymaps & Contrast
+import env
+import fs
+import json
+import string
+import ui
+
+struct ThemeColor
+  r: i64
+  g: i64
+  b: i64
+
+struct TesseraTheme
+  name: String
+  bg_hex: String
+  fg_hex: String
+  cursor_hex: String
+  sel_hex: String
+  bg: ThemeColor
+  fg: ThemeColor
+  accent: ThemeColor
+  ansi0: ThemeColor
+  ansi1: ThemeColor
+  ansi2: ThemeColor
+  ansi3: ThemeColor
+  ansi4: ThemeColor
+  ansi5: ThemeColor
+  ansi6: ThemeColor
+  ansi7: ThemeColor
+  dark: bool
+  source: String
+
+struct KeyMapping
+  key: String
+  action: String
+  arg: String
+
+struct TriggerRule
+  pattern: String
+  action: String
+  param: String
+  enabled: bool
+
+struct ProfileConfig
+  name: String
+  command_mode: String
+  command: String
+  initial_dir_mode: String
+  directory: String
+  theme_mode: String
+  theme: String
+  theme_dark: String
+  theme_light: String
+  font_family: String
+  font_size: i64
+  scrollback: i64
+  unlimited_scrollback: bool
+  minimum_contrast: i64
+  cursor_style: String
+  cursor_blink: bool
+  show_marks: bool
+  transparency: i64
+  key_mappings: Array[KeyMapping]
+  triggers: Array[TriggerRule]
+
+struct AiProvider
+  id: String
+  name: String
+  kind: String
+  base_url: String
+  api_key: String
+  local: bool
+
+struct AiSettings
+  providers: Array[AiProvider]
+  inline_model: String
+  chat_model: String
+  assistant_model: String
+  inline_enabled: bool
+  check_enabled: bool
+  hearth: bool
+
+struct TesseraSettings
+  version: i64
+  restore_sessions: bool
+  local_mode: bool
+  confirm_close_multiple: bool
+  copy_on_select: bool
+  copy_trailing_newline: bool
+  clipboard_access: bool
+  always_show_tabs: bool
+  tab_position: String
+  show_tab_numbers: bool
+  tab_close_buttons: bool
+  show_activity: bool
+  stretch_tabs: bool
+  pane_titles: bool
+  dim_inactive: bool
+  dim_amount_pct: i64
+  middle_click_pastes: bool
+  right_click: String
+  focus_follows_mouse: bool
+  input_editor: bool
+  editor_keys: String
+  editor_prompt: bool
+  prompt_engine: String
+  markdown_style: String
+  notebook_kernel: String
+  new_tab_view: String
+  terminal_editor: String
+  default_profile: String
+  profiles: Array[ProfileConfig]
+  ai: AiSettings
+
+def _hex_digit b:i64 -> i64
+  if b >= 48 and b <= 57
+    return b - 48
+  if b >= 65 and b <= 70
+    return 10 + (b - 65)
+  if b >= 97 and b <= 102
+    return 10 + (b - 97)
+  0
+
+def parse_hex_rgb hex:String -> ThemeColor
+  mut s = hex.trim
+  if s.starts_with "#"
+    s = s[1:]
+  if s.length < 6
+    return ThemeColor { r: 215, g: 218, b: 222 }
+  r = (_hex_digit (str_byte_at s 0)) * 16 + (_hex_digit (str_byte_at s 1))
+  g = (_hex_digit (str_byte_at s 2)) * 16 + (_hex_digit (str_byte_at s 3))
+  b = (_hex_digit (str_byte_at s 4)) * 16 + (_hex_digit (str_byte_at s 5))
+  ThemeColor { r, g, b }
+
+def theme_color_to_ui c:ThemeColor -> Color
+  Color { r: c.r, g: c.g, b: c.b, a: 255 }
+
+def color_luma_255 c:ThemeColor -> i64
+  (c.r * 299 + c.g * 587 + c.b * 114) / 1000
+
+def mix_rgb a:ThemeColor b:ThemeColor pct:i64 -> ThemeColor
+  r = a.r + ((b.r - a.r) * pct) / 100
+  g = a.g + ((b.g - a.g) * pct) / 100
+  bl = a.b + ((b.b - a.b) * pct) / 100
+  ThemeColor { r, g, b: bl }
+
+## Contrast adjustment enforcing minimum contrast between fg and bg (from contrast.rs).
+def ensure_contrast fg:ThemeColor bg:ThemeColor min_pct:i64 -> ThemeColor
+  if min_pct <= 0
+    return fg
+  lf = color_luma_255 fg
+  lb = color_luma_255 bg
+  mut diff = lf - lb
+  if diff < 0
+    diff = 0 - diff
+  req = (min_pct * 255) / 100
+  if diff >= req
+    return fg
+  if lb < 128
+    return mix_rgb fg (ThemeColor { r: 255, g: 255, b: 255 }) 55
+  mix_rgb fg (ThemeColor { r: 0, g: 0, b: 0 }) 55
+
+def config_dir -> String
+  xdg = env.get_env_or "XDG_CONFIG_HOME" ""
+  if not xdg.is_empty
+    return "$xdg/tessera"
+  home = env.get_env_or "HOME" "/tmp"
+  "$home/.config/tessera"
+
+def state_dir -> String
+  xdg = env.get_env_or "XDG_STATE_HOME" ""
+  if not xdg.is_empty
+    return "$xdg/tessera"
+  home = env.get_env_or "HOME" "/tmp"
+  "$home/.local/state/tessera"
+
+def cache_dir -> String
+  xdg = env.get_env_or "XDG_CACHE_HOME" ""
+  if not xdg.is_empty
+    return "$xdg/tessera"
+  home = env.get_env_or "HOME" "/tmp"
+  "$home/.cache/tessera"
+
+def settings_path -> String
+  "${config_dir}/settings.json"
+
+def themes_dir -> String
+  "${config_dir}/themes"
+
+def make_theme name:String bg_hex:String fg_hex:String cur_hex:String sel_hex:String a0:String a1:String a2:String a3:String a4:String a5:String a6:String a7:String src:String -> TesseraTheme
+  bg = parse_hex_rgb bg_hex
+  fg = parse_hex_rgb fg_hex
+  ac = parse_hex_rgb a4
+  is_dk = (color_luma_255 bg) < 128
+  TesseraTheme {
+    name, bg_hex, fg_hex, cursor_hex: cur_hex, sel_hex,
+    bg, fg, accent: ac,
+    ansi0: parse_hex_rgb a0,
+    ansi1: parse_hex_rgb a1,
+    ansi2: parse_hex_rgb a2,
+    ansi3: parse_hex_rgb a3,
+    ansi4: ac,
+    ansi5: parse_hex_rgb a5,
+    ansi6: parse_hex_rgb a6,
+    ansi7: parse_hex_rgb a7,
+    dark: is_dk,
+    source: src
+  }
+
+def builtin_themes -> Array[TesseraTheme]
+  [
+    make_theme "Tessera OLED" "#000000" "#d3d6db" "#eef0f3" "#253248" "#000000" "#ff5f6d" "#7ee081" "#ffd166" "#5eb0ff" "#d38cff" "#4fd6d6" "#c9ccd1" "builtin",
+    make_theme "Tessera Dark" "#1b1d20" "#d7dade" "#e8eaed" "#36404d" "#2a2d32" "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" "#c9ccd1" "builtin",
+    make_theme "Tessera Light" "#fbfbfa" "#2b2f36" "#2b2f36" "#cfe0f7" "#2b2f36" "#c8323c" "#3d8a2c" "#a67c00" "#2862c9" "#9a3fb5" "#1e8a8f" "#c4c7cc" "builtin",
+    make_theme "Catppuccin Mocha" "#1e1e2e" "#cdd6f4" "#f5e0dc" "#45475a" "#45475a" "#f38ba8" "#a6e3a1" "#f9e2af" "#89b4fa" "#f5c2e7" "#94e2d5" "#bac2de" "builtin",
+    make_theme "Catppuccin Latte" "#eff1f5" "#4c4f69" "#dc8a78" "#ccd0da" "#5c5f77" "#d20f39" "#40a02b" "#df8e1d" "#1e66f5" "#ea76cb" "#179299" "#acb0be" "builtin",
+    make_theme "Dracula" "#282a36" "#f8f8f2" "#f8f8f2" "#44475a" "#21222c" "#ff5555" "#50fa7b" "#f1fa8c" "#bd93f9" "#ff79c6" "#8be9fd" "#f8f8f2" "builtin",
+    make_theme "Nord" "#2e3440" "#d8dee9" "#d8dee9" "#434c5e" "#3b4252" "#bf616a" "#a3be8c" "#ebcb8b" "#81a1c1" "#b48ead" "#88c0d0" "#e5e9f0" "builtin",
+    make_theme "Gruvbox Dark" "#282828" "#ebdbb2" "#ebdbb2" "#504945" "#282828" "#cc241d" "#98971a" "#d79921" "#458588" "#b16286" "#689d6a" "#a89984" "builtin",
+    make_theme "Tokyo Night" "#1a1b26" "#c0caf5" "#c0caf5" "#33467c" "#15161e" "#f7768e" "#9ece6a" "#e0af68" "#7aa2f7" "#bb9af7" "#7dcfff" "#a9b1d6" "builtin",
+    make_theme "Solarized Dark" "#002b36" "#839496" "#93a1a1" "#073642" "#073642" "#dc322f" "#859900" "#b58900" "#268bd2" "#d33682" "#2aa198" "#eee8d5" "builtin",
+    make_theme "Solarized Light" "#fdf6e3" "#657b83" "#586e75" "#eee8d5" "#073642" "#dc322f" "#859900" "#b58900" "#268bd2" "#d33682" "#2aa198" "#eee8d5" "builtin",
+    make_theme "One Dark" "#282c34" "#abb2bf" "#528bff" "#3e4451" "#282c34" "#e06c75" "#98c379" "#e5c07b" "#61afef" "#c678dd" "#56b6c2" "#abb2bf" "builtin",
+    make_theme "Tango Light" "#ffffff" "#2e3436" "#2e3436" "#c6dcf5" "#2e3436" "#cc0000" "#4e9a06" "#c4a000" "#3465a4" "#75507b" "#06989a" "#d3d7cf" "builtin"
+  ]
+
+def _extract_json_array_items raw:String -> Array[String]
+  mut items: Array[String] = []
+  n = raw.length
+  mut depth: i64 = 0
+  mut in_str = false
+  mut esc = false
+  mut start: i64 = -1
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at raw i
+    if in_str
+      if esc
+        esc = false
+      elif b == 92
+        esc = true
+      elif b == 34
+        in_str = false
+    else
+      if b == 34
+        in_str = true
+      elif b == 123
+        if depth == 0
+          start = i
+        depth += 1
+      elif b == 125
+        depth -= 1
+        if depth == 0 and start >= 0
+          items.push raw[start:(i + 1)]
+          start = -1
+    i += 1
+  items
+
+def _extract_ansi_array obj:String -> Array[String]
+  mut out: Array[String] = []
+  idx = string.index_of obj "\"ansi\""
+  if idx < 0
+    return out
+  sub = obj[idx:]
+  lb = string.index_of sub "["
+  rb = string.index_of sub "]"
+  if lb < 0 or rb <= lb
+    return out
+  inner = sub[(lb + 1):rb]
+  for part in inner.split ","
+    mut t = part.trim
+    if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
+      t = t[1:(t.length - 1)]
+    out.push t
+  out
+
+## Loads all 285+ iTerm2-Color-Schemes plus built-in & user themes.
+def load_all_themes -> Array[TesseraTheme]
+  mut all = builtin_themes
+  mut pack_path = "/home/ben/src/tessera-ben/themes/iterm2-color-schemes.json"
+  if not (fs.path_exists pack_path)
+    pack_path = "/home/ben/src/tessera/themes/iterm2-color-schemes.json"
+  if fs.path_exists pack_path
+    raw = (fs.read_text pack_path) ?? ""
+    if not raw.is_empty
+      objs = _extract_json_array_items raw
+      for obj in objs
+        j = json.parse obj
+        name = (j.get "name").as_str ?? ""
+        bgh = (j.get "background").as_str ?? ""
+        fgh = (j.get "foreground").as_str ?? ""
+        if not name.is_empty and not bgh.is_empty and not fgh.is_empty
+          curh = (j.get "cursor").as_str ?? fgh
+          selh = (j.get "selection_background").as_str ?? "#36404d"
+          ans = _extract_ansi_array obj
+          mut a0 = "#2a2d32"
+          mut a1 = "#ef6b73"
+          mut a2 = "#8fcf7a"
+          mut a3 = "#e8c46b"
+          mut a4 = "#62a8f0"
+          mut a5 = "#c792ea"
+          mut a6 = "#5cc8c8"
+          mut a7 = "#c9ccd1"
+          if ans.length >= 8
+            a0 = ans[0]
+            a1 = ans[1]
+            a2 = ans[2]
+            a3 = ans[3]
+            a4 = ans[4]
+            a5 = ans[5]
+            a6 = ans[6]
+            a7 = ans[7]
+          all.push (make_theme name bgh fgh curh selh a0 a1 a2 a3 a4 a5 a6 a7 "iTerm2-Color-Schemes")
+  tdir = themes_dir
+  if fs.path_exists tdir
+    for fname in fs.list_dir tdir
+      if fname.ends_with ".json"
+        raw = (fs.read_text "$tdir/$fname") ?? ""
+        if not raw.is_empty
+          j = json.parse raw
+          name = (j.get "name").as_str ?? ""
+          bgh = (j.get "background").as_str ?? ""
+          fgh = (j.get "foreground").as_str ?? ""
+          if not name.is_empty and not bgh.is_empty and not fgh.is_empty
+            all.push (make_theme name bgh fgh fgh "#36404d" bgh "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" fgh "user")
+  all
+
+def find_theme themes:Array[TesseraTheme] name:String -> TesseraTheme
+  for t in themes
+    if t.name == name
+      return t
+  for t in themes
+    if t.name == "Tessera OLED"
+      return t
+  themes[0]
+
+def _plist_real_after body:String tag:String -> i64
+  p = string.index_of body tag
+  if p < 0
+    return 128
+  sub = body[p:]
+  r0 = string.index_of sub "<real>"
+  r1 = string.index_of sub "</real>"
+  if r0 < 0 or r1 <= r0 + 6
+    return 128
+  num_s = sub[(r0 + 6):r1].trim
+  ## Parse 0.xxx float into 0..255
+  if num_s.starts_with "1"
+    return 255
+  dot = string.index_of num_s "."
+  if dot < 0
+    return 0
+  mut frac_s = num_s[(dot + 1):]
+  if frac_s.length > 4
+    frac_s = frac_s[0:4]
+  while frac_s.length < 4
+    frac_s = "${frac_s}0"
+  v = string.parse_i64 frac_s 0
+  mut px = (v * 255 + 5000) / 10000
+  if px < 0
+    px = 0
+  if px > 255
+    px = 255
+  px
+
+def _to_hex2 v:i64 -> String
+  hex = "0123456789abcdef"
+  hi = (v / 16) % 16
+  lo = v % 16
+  "${hex[hi:(hi + 1)]}${hex[lo:(lo + 1)]}"
+
+def _plist_color_hex xml:String key_name:String fallback:String -> String
+  k = "<key>$key_name</key>"
+  pos = string.index_of xml k
+  if pos < 0
+    return fallback
+  sub = xml[pos:]
+  d1 = string.index_of sub "</dict>"
+  mut block = sub
+  if d1 > 0
+    block = sub[0:d1]
+  r = _plist_real_after block "Red Component"
+  g = _plist_real_after block "Green Component"
+  b = _plist_real_after block "Blue Component"
+  "#${_to_hex2 r}${_to_hex2 g}${_to_hex2 b}"
+
+## Imports an .itermcolors XML plist file into a TesseraTheme.
+def import_itermcolors path:String -> Option[TesseraTheme]
+  xml = (fs.read_text path) ?? ""
+  if xml.is_empty or (not (xml.contains "Background Color"))
+    return None
+  mut name = fs.basename path
+  if name.ends_with ".itermcolors"
+    name = name[0:(name.length - 12)]
+  bg = _plist_color_hex xml "Background Color" "#1b1d20"
+  fg = _plist_color_hex xml "Foreground Color" "#d7dade"
+  cur = _plist_color_hex xml "Cursor Color" fg
+  sel = _plist_color_hex xml "Selection Color" "#36404d"
+  a0 = _plist_color_hex xml "Ansi 0 Color" "#2a2d32"
+  a1 = _plist_color_hex xml "Ansi 1 Color" "#ef6b73"
+  a2 = _plist_color_hex xml "Ansi 2 Color" "#8fcf7a"
+  a3 = _plist_color_hex xml "Ansi 3 Color" "#e8c46b"
+  a4 = _plist_color_hex xml "Ansi 4 Color" "#62a8f0"
+  a5 = _plist_color_hex xml "Ansi 5 Color" "#c792ea"
+  a6 = _plist_color_hex xml "Ansi 6 Color" "#5cc8c8"
+  a7 = _plist_color_hex xml "Ansi 7 Color" "#c9ccd1"
+  Some (make_theme name bg fg cur sel a0 a1 a2 a3 a4 a5 a6 a7 "itermcolors")
+
+def default_profile -> ProfileConfig
+  ProfileConfig {
+    name: "Default",
+    command_mode: "login",
+    command: "",
+    initial_dir_mode: "recycle",
+    directory: "",
+    theme_mode: "fixed",
+    theme: "Tessera OLED",
+    theme_dark: "Catppuccin Mocha",
+    theme_light: "Tango Light",
+    font_family: "UbuntuMono Nerd Font",
+    font_size: 11,
+    scrollback: 10000,
+    unlimited_scrollback: false,
+    minimum_contrast: 10,
+    cursor_style: "block",
+    cursor_blink: false,
+    show_marks: true,
+    transparency: 0,
+    key_mappings: [
+      KeyMapping { key: "Ctrl+Shift+T", action: "new_tab", arg: "terminal" },
+      KeyMapping { key: "Ctrl+Shift+J", action: "new_tab", arg: "notebook" },
+      KeyMapping { key: "Ctrl+Shift+D", action: "split_v", arg: "" },
+      KeyMapping { key: "Ctrl+Shift+E", action: "split_h", arg: "" },
+      KeyMapping { key: "Ctrl+F", action: "find", arg: "" },
+      KeyMapping { key: "Ctrl+,", action: "prefs", arg: "general" }
+    ],
+    triggers: [
+      TriggerRule { pattern: "error:|FATAL:", action: "highlight", param: "red", enabled: true },
+      TriggerRule { pattern: "warning:", action: "highlight", param: "yellow", enabled: true }
+    ]
+  }
+
+def default_settings -> TesseraSettings
+  TesseraSettings {
+    version: 2,
+    restore_sessions: true,
+    local_mode: false,
+    confirm_close_multiple: true,
+    copy_on_select: true,
+    copy_trailing_newline: false,
+    clipboard_access: true,
+    always_show_tabs: true,
+    tab_position: "top",
+    show_tab_numbers: false,
+    tab_close_buttons: false,
+    show_activity: true,
+    stretch_tabs: false,
+    pane_titles: false,
+    dim_inactive: true,
+    dim_amount_pct: 22,
+    middle_click_pastes: true,
+    right_click: "menu",
+    focus_follows_mouse: false,
+    input_editor: true,
+    editor_keys: "emacs",
+    editor_prompt: true,
+    prompt_engine: "auto",
+    markdown_style: "rich",
+    notebook_kernel: "bensh",
+    new_tab_view: "terminal",
+    terminal_editor: "emacs -nw",
+    default_profile: "Default",
+    profiles: [default_profile],
+    ai: AiSettings {
+      providers: [
+        AiProvider { id: "ollama", name: "Ollama", kind: "openai", base_url: "http://localhost:11434/v1", api_key: "", local: true }
+      ],
+      inline_model: "ollama/qwen3.5:4b",
+      chat_model: "hearth/default",
+      assistant_model: "hearth/default",
+      inline_enabled: true,
+      check_enabled: true,
+      hearth: true
+    }
+  }
+
+def load_settings -> TesseraSettings
+  mut s = default_settings
+  p = settings_path
+  if not (fs.path_exists p)
+    return s
+  raw = (fs.read_text p) ?? ""
+  if raw.is_empty
+    return s
+  j = json.parse raw
+  s.restore_sessions = (j.get "restore_sessions").as_bool ?? s.restore_sessions
+  s.local_mode = (j.get "local_mode").as_bool ?? s.local_mode
+  s.confirm_close_multiple = (j.get "confirm_close_multiple").as_bool ?? s.confirm_close_multiple
+  s.copy_on_select = (j.get "copy_on_select").as_bool ?? s.copy_on_select
+  s.copy_trailing_newline = (j.get "copy_trailing_newline").as_bool ?? s.copy_trailing_newline
+  s.clipboard_access = (j.get "clipboard_access").as_bool ?? s.clipboard_access
+  s.always_show_tabs = (j.get "always_show_tabs").as_bool ?? s.always_show_tabs
+  s.tab_position = (j.get "tab_position").as_str ?? s.tab_position
+  s.show_tab_numbers = (j.get "show_tab_numbers").as_bool ?? s.show_tab_numbers
+  s.tab_close_buttons = (j.get "tab_close_buttons").as_bool ?? s.tab_close_buttons
+  s.show_activity = (j.get "show_activity").as_bool ?? s.show_activity
+  s.stretch_tabs = (j.get "stretch_tabs").as_bool ?? s.stretch_tabs
+  s.pane_titles = (j.get "pane_titles").as_bool ?? s.pane_titles
+  s.dim_inactive = (j.get "dim_inactive").as_bool ?? s.dim_inactive
+  s.middle_click_pastes = (j.get "middle_click_pastes").as_bool ?? s.middle_click_pastes
+  s.right_click = (j.get "right_click").as_str ?? s.right_click
+  s.focus_follows_mouse = (j.get "focus_follows_mouse").as_bool ?? s.focus_follows_mouse
+  s.input_editor = (j.get "input_editor").as_bool ?? s.input_editor
+  s.editor_keys = (j.get "editor_keys").as_str ?? s.editor_keys
+  s.editor_prompt = (j.get "editor_prompt").as_bool ?? s.editor_prompt
+  s.prompt_engine = (j.get "prompt_engine").as_str ?? s.prompt_engine
+  s.markdown_style = (j.get "markdown_style").as_str ?? s.markdown_style
+  s.notebook_kernel = (j.get "notebook_kernel").as_str ?? s.notebook_kernel
+  s.new_tab_view = (j.get "new_tab_view").as_str ?? s.new_tab_view
+  s.terminal_editor = (j.get "terminal_editor").as_str ?? s.terminal_editor
+  s.default_profile = (j.get "default_profile").as_str ?? s.default_profile
+  ## Read first profile's theme & font if present in JSON
+  pidx = string.index_of raw "\"profiles\""
+  if pidx >= 0
+    psub = raw[pidx:]
+    objs = _extract_json_array_items psub
+    if objs.length > 0
+      pj = json.parse objs[0]
+      mut prof = s.profiles[0]
+      prof.name = (pj.get "name").as_str ?? prof.name
+      prof.command_mode = (pj.get "command_mode").as_str ?? prof.command_mode
+      prof.command = (pj.get "command").as_str ?? prof.command
+      prof.theme_mode = (pj.get "theme_mode").as_str ?? prof.theme_mode
+      prof.theme = (pj.get "theme").as_str ?? prof.theme
+      prof.theme_dark = (pj.get "theme_dark").as_str ?? prof.theme_dark
+      prof.theme_light = (pj.get "theme_light").as_str ?? prof.theme_light
+      prof.font_family = (pj.get "font_family").as_str ?? prof.font_family
+      prof.cursor_style = (pj.get "cursor_style").as_str ?? prof.cursor_style
+      prof.cursor_blink = (pj.get "cursor_blink").as_bool ?? prof.cursor_blink
+      prof.show_marks = (pj.get "show_marks").as_bool ?? prof.show_marks
+      prof.scrollback = (pj.get "scrollback").as_i64 ?? prof.scrollback
+      prof.unlimited_scrollback = (pj.get "unlimited_scrollback").as_bool ?? prof.unlimited_scrollback
+      s.profiles.set 0 prof
+  s
+
+def _bstr b:bool -> String
+  if b
+    return "true"
+  "false"
+
+def save_settings s:TesseraSettings -> bool
+  dir = config_dir
+  _ = fs.mkdir_p dir
+  prof = s.profiles[0]
+  mut lines: Array[String] = [
+    "{",
+    "  \"version\": ${s.version},",
+    "  \"restore_sessions\": ${_bstr s.restore_sessions},",
+    "  \"local_mode\": ${_bstr s.local_mode},",
+    "  \"confirm_close_multiple\": ${_bstr s.confirm_close_multiple},",
+    "  \"copy_on_select\": ${_bstr s.copy_on_select},",
+    "  \"copy_trailing_newline\": ${_bstr s.copy_trailing_newline},",
+    "  \"clipboard_access\": ${_bstr s.clipboard_access},",
+    "  \"always_show_tabs\": ${_bstr s.always_show_tabs},",
+    "  \"tab_position\": ${json.quote s.tab_position},",
+    "  \"show_tab_numbers\": ${_bstr s.show_tab_numbers},",
+    "  \"tab_close_buttons\": ${_bstr s.tab_close_buttons},",
+    "  \"show_activity\": ${_bstr s.show_activity},",
+    "  \"stretch_tabs\": ${_bstr s.stretch_tabs},",
+    "  \"pane_titles\": ${_bstr s.pane_titles},",
+    "  \"dim_inactive\": ${_bstr s.dim_inactive},",
+    "  \"middle_click_pastes\": ${_bstr s.middle_click_pastes},",
+    "  \"right_click\": ${json.quote s.right_click},",
+    "  \"focus_follows_mouse\": ${_bstr s.focus_follows_mouse},",
+    "  \"input_editor\": ${_bstr s.input_editor},",
+    "  \"editor_keys\": ${json.quote s.editor_keys},",
+    "  \"editor_prompt\": ${_bstr s.editor_prompt},",
+    "  \"prompt_engine\": ${json.quote s.prompt_engine},",
+    "  \"markdown_style\": ${json.quote s.markdown_style},",
+    "  \"notebook_kernel\": ${json.quote s.notebook_kernel},",
+    "  \"new_tab_view\": ${json.quote s.new_tab_view},",
+    "  \"terminal_editor\": ${json.quote s.terminal_editor},",
+    "  \"default_profile\": ${json.quote s.default_profile},",
+    "  \"profiles\": [",
+    "    {",
+    "      \"name\": ${json.quote prof.name},",
+    "      \"command_mode\": ${json.quote prof.command_mode},",
+    "      \"command\": ${json.quote prof.command},",
+    "      \"theme_mode\": ${json.quote prof.theme_mode},",
+    "      \"theme\": ${json.quote prof.theme},",
+    "      \"theme_dark\": ${json.quote prof.theme_dark},",
+    "      \"theme_light\": ${json.quote prof.theme_light},",
+    "      \"font_family\": ${json.quote prof.font_family},",
+    "      \"font_size\": ${prof.font_size},",
+    "      \"cursor_style\": ${json.quote prof.cursor_style},",
+    "      \"cursor_blink\": ${_bstr prof.cursor_blink},",
+    "      \"show_marks\": ${_bstr prof.show_marks},",
+    "      \"scrollback\": ${prof.scrollback},",
+    "      \"unlimited_scrollback\": ${_bstr prof.unlimited_scrollback}",
+    "    }",
+    "  ]",
+    "}"
+  ]
+  body = "${lines.join "\n"}\n"
+  res = fs.write_text settings_path body
+  res.is_ok

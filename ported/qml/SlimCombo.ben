@@ -1,0 +1,54 @@
+## Auto-ported from SlimCombo.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Templates as T
+# qml:SlimCombo.qml:7 (T.ComboBox)
+ui.T.ComboBox
+  id = control
+  implicitWidth = 200
+  implicitHeight = 26
+  leftPadding = 9
+  rightPadding = 24
+  font.pixelSize = 12
+  tint: String = Theme.mix(Theme.panel, Theme.accent, 0.3)
+  clipped: bool = contentItem.contentWidth > contentItem.width + 0.5
+  ToolTip.visible = hovered and clipped and !popup.visible
+  ToolTip.delay = 500
+  ToolTip.text = displayText
+  # qml:SlimCombo.qml:23 (TextMetrics)
+  ui.TextMetrics
+    id = rowMetrics
+    font.pixelSize = 12
+    font.weight = Font.DemiBold
+  # qml:SlimCombo.qml:24
+  def widest -> Any
+    { let w = 0 for(let i = 0; i < control.count; + + i) { rowMetrics.text = control.textAt(i); w = Math.max(w, rowMetrics.advanceWidth) } return Math.ceil(w) + 8 + 8 + 8 + 14 }
+  background:
+    # qml:SlimCombo.qml:30 (Rectangle)
+    ui.Rect
+      radius = 6
+      color = control.hovered and !control.editable ? Theme.mix(Theme.field, Theme.text, 0.05) : Theme.field
+      border.color = control.activeFocus or control.popup.visible ? Theme.accent : Theme.divider
+  indicator:
+    # qml:SlimCombo.qml:36 (Text)
+    ui.Label
+      x = control.width - width - 8
+      anchors.verticalCenter = parent.verticalCenter
+      anchors.verticalCenterOffset = 0.001
+      text = "\u25be"
+      color = Theme.textDim
+      font.pixelSize = 11
+      renderType = Text.NativeRendering
+  contentItem = T.TextField { leftPadding : 0 rightPadding : 0 verticalAlignment : Text.AlignVCenter text : control.editable ? control.editText : control.displayText enabled : control.editable readOnly : !control.editable autoScroll : control.editable inputMethodHints : control.inputMethodHints validator : control.validator selectByMouse : control.selectTextByMouse font : control.font color : Theme.text selectionColor : Theme.accent selectedTextColor : Theme.bg renderType : Text.NativeRendering topPadding : 0.001 }
+  delegate:
+    # qml:SlimCombo.qml:68 (MacComboItem)
+    ui.MacComboItem
+      combo = control
+  popup:
+    # qml:SlimCombo.qml:69 (MacComboPopup)
+    ui.MacComboPopup
+      combo = control
+      dark = Theme.dark
+      accent = Theme.accent

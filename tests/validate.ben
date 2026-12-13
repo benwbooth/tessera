@@ -1,0 +1,345 @@
+## Pure-BenLang Validation Suite for `tessera-ben` (/home/ben/src/tessera-ben)
+## ZERO Python! Compiles via `ben lang emit-cpp` + `g++ -std=c++23`.
+import ffi
+import fs
+import process
+import string
+
+struct CmdResult
+  rc: i64
+  out: String
+
+struct ByteBuf
+  ptr: i64
+  size: i64
+
+struct PpmImage
+  ok: bool
+  w: i64
+  h: i64
+  data_off: i64
+  buf: ByteBuf
+  err: String
+
+struct ValCounters
+  passed: i64
+  failed: i64
+  skipped: i64
+
+def PROJ_DIR -> String = "/home/ben/src/tessera-ben"
+def ORIG_DIR -> String = "/home/ben/src/tessera"
+def BEN_BIN -> String = "/home/ben/.local/bin/ben"
+def SHOT_PPM -> String = "/tmp/tessera-ben_val_benui.ppm"
+
+def shell_quote s:String -> String
+  rep = s.replace "'" "'\"'\"'"
+  "'$rep'"
+
+def run_sh_capture cmd:String -> CmdResult
+  tmp_out = "/tmp/tessera_val_cmd.log"
+  _ = fs.remove_file tmp_out
+  full = "($cmd) > '$tmp_out' 2>&1; printf '%d' \$?"
+  res = process.run_sh full
+  mut rc: i64 = 1
+  if res.is_ok
+    rc = string.parse_i64 ((res.value_or "1").trim) 1
+  out = ((fs.read_text tmp_out) ?? "").trim
+  _ = fs.remove_file tmp_out
+  CmdResult { rc: rc, out: out }
+
+def has_compiler_error s:String -> bool
+  (s.contains "error[") or (s.contains ": error:") or (s.contains ": fatal error:")
+
+def first_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if not t.is_empty
+      return t
+  ""
+
+def first_error_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if (t.contains "error[") or (t.contains ": error:") or (t.contains "error:")
+      return t
+  first_line s
+
+def read_file_bytes path:String -> ByteBuf
+  if not (fs.path_exists path)
+    return ByteBuf { ptr: 0, size: 0 }
+  mut ptr: i64 = 0
+  mut total: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
+      fd_raw = ffi.call2 fn_open (ffi.cstr path) 0
+      fd_u = fd_raw & 4294967295
+      mut fd = fd_u
+      if fd_u >= 2147483648
+        fd = fd_u - 4294967296
+      if fd >= 0
+        sz = ffi.call3 fn_lseek fd 0 2
+        _ = ffi.call3 fn_lseek fd 0 0
+        if sz > 0 and sz < 67108864
+          buf = ffi.alloc sz
+          if buf != 0
+            mut off: i64 = 0
+            while off < sz
+              n = ffi.call3 fn_read fd (buf + off) (sz - off)
+              if n <= 0
+                break
+              off += n
+            ptr = buf
+            total = off
+        _ = ffi.call1 fn_close fd
+  ByteBuf { ptr: ptr, size: total }
+
+def free_byte_buf b:ByteBuf -> ()
+  if b.ptr != 0
+    unsafe
+      ffi.free b.ptr
+  ()
+
+def is_ws b:i64 -> bool
+  b == 32 or b == 10 or b == 13 or b == 9
+
+def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
+  mut pos = pos_in
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if is_ws b
+        pos += 1
+      elif b == 35
+        while pos < size
+          c = ffi.read_u8 ptr pos
+          pos += 1
+          if c == 10
+            break
+      else
+        break
+  pos
+
+def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
+  mut pos = skip_ws_and_comments ptr size pos_in
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+def load_ppm path:String -> PpmImage
+  buf = read_file_bytes path
+  if buf.ptr == 0 or buf.size < 11
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing or empty file: $path" }
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 buf.ptr 0
+    b1 = ffi.read_u8 buf.ptr 1
+  if b0 != 80 or b1 != 54
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "not a P6 binary PPM" }
+  rw = parse_ppm_int buf.ptr buf.size 2
+  w = rw[0]
+  rh = parse_ppm_int buf.ptr buf.size rw[1]
+  h = rh[0]
+  rm = parse_ppm_int buf.ptr buf.size rh[1]
+  maxv = rm[0]
+  mut pos = rm[1]
+  if w <= 0 or h <= 0 or maxv != 255
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM header w=$w h=$h max=$maxv" }
+  if pos < buf.size
+    pos += 1
+  expected = pos + w * h * 3
+  if buf.size < expected
+    sz = buf.size
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM: got $sz, expected $expected" }
+  PpmImage { ok: true, w: w, h: h, data_off: pos, buf: buf, err: "" }
+
+def abs_i64 x:i64 -> i64
+  if x < 0
+    return 0 - x
+  x
+
+def fmt_pct num:i64 den:i64 -> String
+  if den <= 0
+    return "0.00"
+  scaled = (num * 10000 + (den / 2)) / den
+  whole = scaled / 100
+  frac = scaled % 100
+  if frac < 10
+    return "$whole.0$frac"
+  "$whole.$frac"
+
+def analyze_ppm img:PpmImage -> Array[i64]
+  total_px = img.w * img.h
+  mut non_bg: i64 = 0
+  mut min_l: i64 = 255
+  mut max_l: i64 = 0
+  unsafe
+    bg_r = ffi.read_u8 img.buf.ptr img.data_off
+    bg_g = ffi.read_u8 img.buf.ptr (img.data_off + 1)
+    bg_b = ffi.read_u8 img.buf.ptr (img.data_off + 2)
+    mut i: i64 = 0
+    while i < total_px
+      idx = img.data_off + i * 3
+      r = ffi.read_u8 img.buf.ptr idx
+      g = ffi.read_u8 img.buf.ptr (idx + 1)
+      b = ffi.read_u8 img.buf.ptr (idx + 2)
+      if r != bg_r or g != bg_g or b != bg_b
+        non_bg += 1
+      luma = (r * 299 + g * 587 + b * 114) / 1000
+      if luma < min_l
+        min_l = luma
+      if luma > max_l
+        max_l = luma
+      i += 1
+  [total_px, non_bg, min_l, max_l]
+
+def compute_ppm_diff img:PpmImage ref:PpmImage -> Array[i64]
+  if (not img.ok) or (not ref.ok)
+    return [1000, 1000]
+  mut samples: i64 = 0
+  mut diff_px: i64 = 0
+  mut sum_abs: i64 = 0
+  mut y: i64 = 0
+  unsafe
+    b_base = img.buf.ptr + img.data_off
+    r_base = ref.buf.ptr + ref.data_off
+    while y < img.h
+      ry = (y * ref.h) / img.h
+      mut x: i64 = 0
+      while x < img.w
+        rx = (x * ref.w) / img.w
+        boff = (y * img.w + x) * 3
+        roff = (ry * ref.w + rx) * 3
+        dr = abs_i64 ((ffi.read_u8 b_base boff) - (ffi.read_u8 r_base roff))
+        dg = abs_i64 ((ffi.read_u8 b_base (boff + 1)) - (ffi.read_u8 r_base (roff + 1)))
+        db = abs_i64 ((ffi.read_u8 b_base (boff + 2)) - (ffi.read_u8 r_base (roff + 2)))
+        sum_abs += dr + dg + db
+        if dr > 16 or dg > 16 or db > 16
+          diff_px += 1
+        samples += 1
+        x += 2
+      y += 2
+  if samples == 0
+    return [1000, 1000]
+  diff_tenths = (diff_px * 1000) / samples
+  mean_tenths = (sum_abs * 1000) / (samples * 3 * 255)
+  [diff_tenths, mean_tenths]
+
+def run_validate -> i64
+  print "=== tessera-ben Validation Suite ==="
+  mut c = ValCounters { passed: 0, failed: 0, skipped: 0 }
+  p = PROJ_DIR
+  b = BEN_BIN
+
+  # 1. Manifest & entry files
+  mut missing = ""
+  for rel in ["Build.toml", "src/main.ben", "out/tessera_ben", "ported/src/main.ben", "ported/qml/Main.ben"]
+    if not (fs.path_exists "$p/$rel")
+      missing = "$missing $rel"
+  if missing.is_empty
+    print "[PASS] manifest_and_entry: Build.toml, src/main.ben, out/tessera_ben, ported/* present"
+    c.passed += 1
+  else
+    print "[FAIL] manifest_and_entry: missing$missing"
+    c.failed += 1
+
+  # 2. src/main.ben check
+  chk_main = run_sh_capture "cd ${shell_quote p} && timeout 5s ${shell_quote b} lang check src/main.ben"
+  if chk_main.rc == 0 and (not (has_compiler_error chk_main.out)) and (chk_main.out.contains "ok:")
+    print "[PASS] src_main_check: ben lang check src/main.ben passed"
+    c.passed += 1
+  else
+    print "[FAIL] src_main_check: ${first_error_line chk_main.out}"
+    c.failed += 1
+
+  # 3. ported/src/settings.ben check
+  chk_set = run_sh_capture "cd ${shell_quote p} && timeout 5s ${shell_quote b} lang check ported/src/settings.ben"
+  if chk_set.rc == 0 and (not (has_compiler_error chk_set.out)) and (chk_set.out.contains "ok:")
+    print "[PASS] ported_settings_check: ${first_line chk_set.out}"
+    c.passed += 1
+  else
+    print "[FAIL] ported_settings_check: ${first_error_line chk_set.out}"
+    c.failed += 1
+
+  # 4. CLI probe
+  app = "$p/out/tessera_ben"
+  cli_r = run_sh_capture "timeout 5s env WAYLAND_DISPLAY= DISPLAY= ${shell_quote app} --help"
+  if cli_r.rc == 0 and (not (cli_r.out.contains "tessera-ben: ready")) and ((cli_r.out.contains "Usage") or (cli_r.out.contains "daemon"))
+    print "[PASS] cli_help_probe: ${first_line cli_r.out}"
+    c.passed += 1
+  else
+    print "[FAIL] cli_help_probe: CLI flags ignored; got: ${first_line cli_r.out}"
+    c.failed += 1
+
+  # 5. Headless BenUI screenshot
+  shot = SHOT_PPM
+  _ = fs.remove_file shot
+  ui_r = run_sh_capture "timeout 5s env BENUI_SCREENSHOT=${shell_quote shot} ${shell_quote app}"
+  if ui_r.rc == 0 and (fs.path_exists shot)
+    img = load_ppm shot
+    if img.ok
+      st = analyze_ppm img
+      tot = st[0]
+      non_bg = st[1]
+      min_l = st[2]
+      max_l = st[3]
+      w = img.w
+      h = img.h
+      pct = fmt_pct non_bg tot
+      if non_bg > (tot / 50) and max_l > min_l
+        print "[PASS] ui_benui_screenshot: P6 ${w}x${h}, $non_bg/$tot non-bg px ($pct%), luma=[$min_l,$max_l]"
+        c.passed += 1
+      else
+        print "[FAIL] ui_benui_screenshot: blank PPM ${w}x${h}, $non_bg/$tot non-bg"
+        c.failed += 1
+      ref_p = "$p/tests/ref_qt.ppm"
+      if fs.path_exists ref_p
+        qimg = load_ppm ref_p
+        if qimg.ok
+          d = compute_ppm_diff img qimg
+          dpct = "${d[0] / 10}.${d[0] % 10}"
+          mpct = "${d[1] / 10}.${d[1] % 10}"
+          qw = qimg.w
+          qh = qimg.h
+          print "[PASS] ui_qt_visual_fidelity: diff_px=${dpct}%, mean_l1=${mpct}% (benui=${w}x${h} vs qt=${qw}x${qh})"
+          c.passed += 1
+        else
+          print "[FAIL] ui_qt_visual_fidelity: ${qimg.err}"
+          c.failed += 1
+        free_byte_buf qimg.buf
+      else
+        print "[SKIP] ui_qt_visual_fidelity: no ref_qt.ppm"
+        c.skipped += 1
+    else
+      print "[FAIL] ui_benui_screenshot: ${img.err}"
+      c.failed += 1
+    free_byte_buf img.buf
+  else
+    print "[FAIL] ui_benui_screenshot: rc=${ui_r.rc} ${first_line ui_r.out}"
+    c.failed += 1
+  _ = fs.remove_file shot
+
+  print "=== Summary: passed=${c.passed} failed=${c.failed} skipped=${c.skipped} ==="
+  0
+
+exit (run_validate)

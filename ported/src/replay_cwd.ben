@@ -1,0 +1,228 @@
+## Auto-ported from replay_cwd.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## Observe a replayed program before it exits. Reading cwd after wait()
+## cannot work: /proc no longer has the program's directory then.
+# use std::io
+# use std::process::{Command,Output}
+# rs:replay_cwd.rs:7
+def output inout cmd:Command _language:String _cwd:String started:Any -> Result[Tuple[Output, Option[String]]]
+  mut child = ((cmd.stdout piped).stderr piped).spawn?
+  started child.id
+  child.wait_with_output |> map (fn (o) = [o, None])
+
+# rs:replay_cwd.rs:14
+def output inout cmd:Command language:String cwd:String started:Any -> Result[Tuple[Output, Option[String]]]
+  cmd.pre_exec fn ()
+    if libc.ptrace libc.PTRACE_TRACEME 0 0 0 == -1
+      return Err io_Error_last_os_error
+    Ok 
+  mut child = ((cmd.stdout Stdio_piped).stderr Stdio_piped).spawn?
+  mut root = child.id
+  started child.id
+  mut out = child.stdout.take.unwrap
+  mut err = child.stderr.take.unwrap
+  mut read = fn (pipe) = +
+  Send > fn (thread.spawnmove)
+    fn ()
+      mut bytes = []
+      (pipe.read_to_end bytes) |> map (fn (_) = bytes)
+  )
+  mut stdout = read (Box_new out)
+  mut stderr = read (Box_new err)
+  mut tasks = HashMap_from [[root, 0]]
+  mut candidates: Map[i64, Tuple[i64, i64, String]] = Dict {}
+  mut status = None
+  mut options = ((((libc.PTRACE_O_TRACEFORK | libc.PTRACE_O_TRACEVFORK) | libc.PTRACE_O_TRACECLONE) | libc.PTRACE_O_TRACEEXEC) | libc.PTRACE_O_TRACEEXIT) | libc.PTRACE_O_EXITKILL
+  mut result = fn ()
+    mut closing = false
+    mut initial_trap = true
+    while not tasks.is_empty
+      if status.is_some and not closing
+        closing = true
+        for pid in tasks.keys
+          libc.kill pid libc.SIGSTOP
+      mut st = 0
+      mut pid = libc.waitpid -1 st (libc.__WALL | libc.__WNOTHREAD)
+      if pid < 0
+        mut e = io_Error_last_os_error
+        if e.kind == io_ErrorKind_Interrupted
+          continue
+        if e.raw_os_error == Some libc.ECHILD
+          break
+        return Err e
+      if libc.WIFEXITED st or libc.WIFSIGNALED st
+        tasks.remove pid
+        if pid == root
+          status = Some (ExitStatus_from_raw st)
+        continue
+      if not (libc.WIFSTOPPED st)
+        continue
+      libc.ptrace libc.PTRACE_SETOPTIONS pid 0 options
+      mut event = st >> 16
+      if rs_compat.matches_pat event
+        mut next: c_ulong = 0
+        if libc.ptrace libc.PTRACE_GETEVENTMSG pid 0 next != -1
+          tasks.insert next ((tasks.get pid) ?? 0 + 1)
+      elif event == libc.PTRACE_EVENT_EXEC
+        mut former: c_ulong = 0
+        libc.ptrace libc.PTRACE_GETEVENTMSG pid 0 former
+        if (former != pid) and (former != 0)
+          tasks.remove former
+        candidates.remove pid
+      elif event == libc.PTRACE_EVENT_EXIT
+        mut process = (read_to_string "/proc/$pid/status").unwrap_or_default
+        mut leader = (process.lines.find_map (fn (s) = s.rs_compat.str_strip_prefix "Tgid:")).and_then (fn (s) = s.trim.parse.ok)
+        if leader == Some pid
+          mut exe = (read_link "/proc/$pid/exe").unwrap_or_default
+          mut args = (read "/proc/$pid/cmdline").unwrap_or_default
+          mut rank = runtime_rank language exe args cwd
+          mut dir = crate_procinfo_cwd pid
+          if (var_os "TESSERA_CWD_DEBUG").is_some
+            print "cwd observer $language: ${exe.display} rank=$rank depth=${(tasks.get pid) ?? 0} cwd=$dir"
+          if (rank > 0) and not dir.is_empty
+            candidates.insert pid [rank, (tasks.get pid) ?? 0, dir]
+      if closing
+        libc.ptrace libc.PTRACE_DETACH pid 0 0
+        tasks.remove pid
+        continue
+      mut sig = libc.WSTOPSIG st
+      mut first = (initial_trap and (pid == root)) and (sig == libc.SIGTRAP)
+      if first
+        initial_trap = false
+      mut deliver = rs_compat.if_else (((event != 0) or first) or (sig == libc.SIGSTOP)) 0 sig
+      libc.ptrace libc.PTRACE_CONT pid 0 deliver
+    Ok 
+  if result.is_none
+    for pid in tasks.keys
+      libc.ptrace libc.PTRACE_CONT pid 0 0
+    while libc.waitpid -1 null_mut (libc.__WALL | libc.__WNOTHREAD) > 0
+      0
+  result?
+  mut best = (candidates.values |> map (fn (rank, depth, _) = [rank, Reverse depth])).max
+  mut dirs = (candidates.values |> filter (fn (rank, depth, _) = Some [rank, Reverse depth] == best)) |> map (fn (_, _, dir) = dir)
+  mut report = dirs.next |> filter (fn (first) = dirs.all (fn (dir) = dir == first))
+  Ok [Output { status: (status.ok_or_else (fn () = io_Error_other "The replay process did not report an exit status")?), stdout: (stdout.join.map_err (fn (_) = io_Error_other "stdout reader stopped")??), stderr: (stderr.join.map_err (fn (_) = io_Error_other "stderr reader stopped")??) }, report]
+
+# rs:replay_cwd.rs:125
+def runtime_rank lang:String exe:Path args:Array[i64] _cwd:String -> i64
+  mut name = (((exe.file_name.and_then (fn (s) = s.to_str)) ?? "").trim_start_matches ".").trim_end_matches "-wrapped"
+  mut arg = fn (value) = (args.split (fn (b) = b == 0)).any (fn (a) = a == value)
+  _m0 = lang
+  match _m0
+    "swift" ->
+      if (name == "swift-frontend") or (name.starts_with "swift" and arg "-interpret")
+        8
+    "dart" ->
+      if (name == "dartvm") or (name == "dartaotruntime")
+        8
+    "dart" ->
+      if (name == "dart") and not (arg "run")
+        7
+    "forth" ->
+      if name.starts_with "gforth"
+        8
+    "lean" ->
+      if name == "lean"
+        8
+    "luau" ->
+      if name == "luau"
+        8
+    "koto" ->
+      if name == "koto"
+        8
+    "nim" ->
+      if name == "nim"
+        8
+    "koka" ->
+      if name == "_main"
+        8
+    "gleam" ->
+      if (name == "beam.smp") and arg "app:main(), halt()."
+        8
+    "c-sharp" ->
+      if name.starts_with "dotnet-script"
+        8
+    "c-sharp" ->
+      if (name == "dotnet") and (rs_compat.if_else ((((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default) == "exec") ((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default (((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default)).ends_with "/app.dll" or (rs_compat.if_else ((((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default) == "exec") ((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default (((args.split (fn (b) = b == 0)).skip 1).next.unwrap_or_default)).ends_with ".csx"
+        8
+    "crystal" ->
+      if name.starts_with "crystal-run-"
+        6
+    "d" ->
+      if (name.rs_compat.str_strip_prefix "snippet-").is_some_and (fn (suffix) = not suffix.is_empty and suffix.rs_compat.str_chars.all (fn (c) = c.is_ascii_hexdigit))
+        6
+    "hare" ->
+      if name.ends_with ".bin" and exe.to_string_lossy.contains "/.cache/hare/"
+        6
+    "v" ->
+      if name.ends_with ".exe"
+        6
+    "amber" ->
+      if rs_compat.matches_pat name and not ((String_from_utf8_lossy args).contains "TESSERA_END")
+        8
+    _ -> 0
+  .
+  max (rs_compat.if_else (name == "snippet") 6 0)
+
+# --- mod tests (rs:replay_cwd.rs:156) ---
+# use super::*
+# use std::os::unix::process::{CommandExt,ExitStatusExt}
+# rs:replay_cwd.rs:160
+def run code:String -> Tuple[Output, Option[String]]
+  (output ((((Command_new "/bin/sh").args ["-c", code]).current_dir "/").process_group 0) "amber" "/" (fn (_) = 0)).unwrap
+
+# rs:replay_cwd.rs:165
+def reports_directory_even_on_failure -> i64
+  _tup1 = run "cd /tmp; printf retained; exit 7"
+  mut out = _tup1[0]
+  mut dir = _tup1[1]
+  assert_eq_macro out.status.code (Some 7)
+  assert_eq_macro out.stdout "retained"
+  assert_eq_macro dir.as_deref (Some "/tmp")
+
+# rs:replay_cwd.rs:173
+def child_directory_does_not_replace_parent_directory -> i64
+  _tup2 = run "(cd /tmp; pwd); pwd"
+  mut out = _tup2[0]
+  mut dir = _tup2[1]
+  assert_macro out.status.success
+  assert_eq_macro dir.as_deref (Some "/")
+
+# rs:replay_cwd.rs:180
+def delivers_program_signals -> i64
+  _tup3 = run "ulimit -c 0; kill -TRAP \$\$; echo should-not-run"
+  mut out = _tup3[0]
+  assert_eq_macro out.status.signal (Some libc.SIGTRAP)
+  assert_macro out.stdout.is_empty
+
+# rs:replay_cwd.rs:187
+def detached_child_does_not_hold_cell_open -> i64
+  mut t = now
+  _tup4 = run "sleep 30 </dev/null >/dev/null 2>&1 & echo \$!; cd /tmp"
+  mut out = _tup4[0]
+  mut dir = _tup4[1]
+  mut pid = (String_from_utf8 out.stdout).unwrap.trim.parse.unwrap
+  mut alive = libc.kill pid 0 == 0
+  libc.kill pid libc.SIGKILL
+  assert_macro alive
+  assert_macro (t.elapsed.as_secs < 10)
+  assert_eq_macro dir.as_deref (Some "/tmp")
+
+# rs:replay_cwd.rs:199
+def concurrent_observers_keep_their_own_children -> i64
+  mut handles = (0..8) |> map fn (i)
+    spawn fn ()
+      _tup5 = run "cd /tmp; sleep 0.05; exit $i"
+      mut out = _tup5[0]
+      mut dir = _tup5[1]
+      assert_eq_macro out.status.code (Some i)
+      assert_eq_macro dir.as_deref (Some "/tmp")
+  for handle in handles
+    handle.join.unwrap
+

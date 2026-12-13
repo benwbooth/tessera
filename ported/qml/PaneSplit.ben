@@ -1,0 +1,33 @@
+## Auto-ported from PaneSplit.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml:PaneSplit.qml:7 (SplitView)
+ui.Split
+  id = split
+  mut host: Any = null
+  mut isRoot: bool = false
+  mut tab: Any = null
+  mut prefW: i64 = - 1
+  mut prefH: i64 = - 1
+  SplitView.preferredWidth = prefW
+  SplitView.preferredHeight = prefH
+  handle:
+    # qml:PaneSplit.qml:17 (Rectangle)
+    ui.Rect
+      id = grip
+      implicitWidth = 1
+      implicitHeight = 1
+      color = SplitHandle.pressed or SplitHandle.hovered ? Theme.accent : Theme.divider
+      # qml:PaneSplit.qml:23 (HoverHandler)
+      ui.HoverHandler
+        cursorShape = split.orientation == = Qt.Horizontal ? Qt.SplitHCursor : Qt.SplitVCursor
+      containmentMask:
+        # qml:PaneSplit.qml:25 (Item)
+        ui.Box
+          x = split.orientation == = Qt.Horizontal ? - 4 : 0
+          y = split.orientation == = Qt.Horizontal ? 0 : - 4
+          width = split.orientation == = Qt.Horizontal ? 9 : grip.width
+          height = split.orientation == = Qt.Horizontal ? grip.height : 9

@@ -1,0 +1,161 @@
+## Auto-ported from SplitButton.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml:SplitButton.qml:9 (Item)
+ui.Box
+  id = sb
+  mut terminalTip: String = ""
+  mut notebookTip: String = ""
+  mut menuTip: String = ""
+  mut menuOpen: bool = false
+  # signal terminalClicked()
+  # signal notebookClicked()
+  # signal menuClicked()
+  menuAnchor: Item = menuPane
+  r: i64 = 5
+  paneW: i64 = 24
+  menuW: i64 = 16
+  implicitWidth = paneW * 2 + menuW
+  implicitHeight = 20
+  frame: String = Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.16 : 0.18)
+  base: String = Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.04 : 0.03)
+  lit: String = Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.10 : 0.07)
+  down: String = Theme.mix(Theme.chrome, Theme.fg, Theme.dark ? 0.16 : 0.12)
+  # qml:SplitButton.qml:34 (Rectangle)
+  ui.Rect
+    anchors.fill = parent
+    radius = sb.r
+    color = sb.base
+    border.width = 1
+    border.color = sb.frame
+  PaneFill:
+    # qml:SplitButton.qml:44 (Item)
+    ui.Box
+      id = pf
+      mut side: String = "middle"
+      mut fill: String = "transparent"
+      anchors.fill = parent
+      anchors.topMargin = 1
+      anchors.bottomMargin = 1
+      anchors.leftMargin = side == = "left" ? 1 : 0
+      anchors.rightMargin = side == = "right" ? 1 : 0
+      # qml:SplitButton.qml:53 (Rectangle)
+      ui.Rect
+        anchors.fill = parent
+        radius = pf.side == = "middle" ? 0 : sb.r - 1
+        color = pf.fill
+      # qml:SplitButton.qml:58 (Rectangle)
+      ui.Rect
+        visible = pf.side != = "middle"
+        width = sb.r
+        height = parent.height
+        x = pf.side == = "left" ? parent.width - width : 0
+        color = pf.fill
+  Glyph:
+    # qml:SplitButton.qml:67 (Canvas)
+    ui.Canvas
+      id = g
+      mut kind: String = "plus"
+      mut ink: String = Theme.textDim
+      width = 12
+      height = 12
+      renderStrategy = Canvas.Immediate
+      onInkChanged = requestPaint()
+      onKindChanged = requestPaint()
+      onPaint = { const c = getContext("2d") c.reset() c.strokeStyle = ink c.lineWidth = 1.4 c.scale(12 / 14, 12 / 14) c.lineCap = "round" c.lineJoin = "round" c.beginPath() if(kind == = "plus") { c.moveTo(7, 2.5); c.lineTo(7, 11.5) c.moveTo(2.5, 7); c.lineTo(11.5, 7) } else if(kind == = "terminal") { c.moveTo(2.5, 4); c.lineTo(6, 7); c.lineTo(2.5, 10) c.moveTo(7.5, 11); c.lineTo(12, 11) } else if(kind == = "notebook") { c.rect(2.5, 2, 9, 10.5) c.moveTo(4.5, 5.5); c.lineTo(9.5, 5.5) c.moveTo(4.5, 9); c.lineTo(9.5, 9) } else { c.moveTo(4, 5.5); c.lineTo(7, 8.5); c.lineTo(10, 5.5) } c.stroke() }
+  # qml:SplitButton.qml:104 (Item)
+  ui.Box
+    id = terminalPane
+    x = 0
+    y = 0
+    width = sb.paneW
+    height = sb.height
+    # qml:SplitButton.qml:109 (PaneFill)
+    ui.PaneFill
+      side = "left"
+      fill = termTap.pressed ? sb.down :(termHover.hovered ? sb.lit : sb.base)
+    # qml:SplitButton.qml:113 (Glyph)
+    ui.Glyph
+      anchors.centerIn = parent
+      kind = "terminal"
+      ink = termHover.hovered ? Theme.text : Theme.textDim
+    # qml:SplitButton.qml:118 (HoverHandler)
+    ui.HoverHandler
+      id = termHover
+    # qml:SplitButton.qml:119 (TapHandler)
+    ui.MouseArea
+      id = termTap
+      onTapped = sb.terminalClicked()
+    ToolTip.visible = termHover.hovered and sb.terminalTip != = ""
+    ToolTip.text = sb.terminalTip
+    ToolTip.delay = 700
+  # qml:SplitButton.qml:126 (Rectangle)
+  ui.Rect
+    x = sb.paneW - 0.5
+    y = 4
+    width = 1
+    height = sb.height - 8
+    color = sb.frame
+  # qml:SplitButton.qml:135 (Item)
+  ui.Box
+    id = notebookPane
+    x = sb.paneW
+    y = 0
+    width = sb.paneW
+    height = sb.height
+    # qml:SplitButton.qml:140 (PaneFill)
+    ui.PaneFill
+      side = "middle"
+      fill = nbTap.pressed ? sb.down :(nbHover.hovered ? sb.lit : sb.base)
+    # qml:SplitButton.qml:144 (Glyph)
+    ui.Glyph
+      anchors.centerIn = parent
+      kind = "notebook"
+      ink = nbHover.hovered ? Theme.text : Theme.textDim
+    # qml:SplitButton.qml:149 (HoverHandler)
+    ui.HoverHandler
+      id = nbHover
+    # qml:SplitButton.qml:150 (TapHandler)
+    ui.MouseArea
+      id = nbTap
+      onTapped = sb.notebookClicked()
+    ToolTip.visible = nbHover.hovered and sb.notebookTip != = ""
+    ToolTip.text = sb.notebookTip
+    ToolTip.delay = 700
+  # qml:SplitButton.qml:157 (Rectangle)
+  ui.Rect
+    x = sb.paneW * 2 - 0.5
+    y = 4
+    width = 1
+    height = sb.height - 8
+    color = sb.frame
+  # qml:SplitButton.qml:166 (Item)
+  ui.Box
+    id = menuPane
+    x = sb.paneW * 2
+    y = 0
+    width = sb.menuW
+    height = sb.height
+    # qml:SplitButton.qml:171 (PaneFill)
+    ui.PaneFill
+      side = "right"
+      fill = menuTap.pressed or sb.menuOpen ? sb.down :(menuHover.hovered ? sb.lit : sb.base)
+    # qml:SplitButton.qml:175 (Glyph)
+    ui.Glyph
+      anchors.centerIn = parent
+      anchors.horizontalCenterOffset = - 0.5
+      kind = "chevron"
+      ink = menuHover.hovered or sb.menuOpen ? Theme.text : Theme.textDim
+    # qml:SplitButton.qml:181 (HoverHandler)
+    ui.HoverHandler
+      id = menuHover
+    # qml:SplitButton.qml:182 (TapHandler)
+    ui.MouseArea
+      id = menuTap
+      onTapped = sb.menuClicked()
+    ToolTip.visible = menuHover.hovered and sb.menuTip != = "" and !sb.menuOpen
+    ToolTip.text = sb.menuTip
+    ToolTip.delay = 700

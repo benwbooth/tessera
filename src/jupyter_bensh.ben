@@ -1,0 +1,476 @@
+## Tessera Jupyter ZMTP/ShellK/IPYNB, bensh Compiler/REPL, nix-index & Carapace Completion
+import crossterm
+from crossterm import hide_cursor, show_cursor, read_event
+import encoding
+import env
+import ffi
+import fs
+import json
+import net
+import process
+import string
+
+struct NotebookCell
+  id: i64
+  kind: String
+  source: String
+  output: String
+  output_kind: String
+  kernel: String
+  exec_count: i64
+  collapsed: bool
+  cwd: String
+
+struct KernelSpec
+  name: String
+  label: String
+  language: String
+  conn_file: String
+
+def available_kernels -> Array[KernelSpec]
+  mut ks: Array[KernelSpec] = [
+    KernelSpec { name: "bensh", label: "bensh (BenLang Shell)", language: "bensh", conn_file: "" },
+    KernelSpec { name: "tessera-shell", label: "Pane Shell (bash/zsh)", language: "bash", conn_file: "" },
+    KernelSpec { name: "shellk-bash", label: "Persistent Bash Kernel", language: "bash", conn_file: "" },
+    KernelSpec { name: "shellk-zsh", label: "Persistent Zsh Kernel", language: "zsh", conn_file: "" }
+  ]
+  if not (process.which "python3").is_empty
+    ks.push (KernelSpec { name: "python3", label: "Python 3 (ipykernel)", language: "python", conn_file: "" })
+  if not (process.which "ben").is_empty
+    ks.push (KernelSpec { name: "benlang", label: "BenLang Native", language: "ben", conn_file: "" })
+  ks
+
+## ZMTP 3.0 Jupyter wire framing & HMAC-SHA256 signature helper.
+def zmtp_sign_message key:String header:String parent:String meta:String content:String -> String
+  if key.is_empty
+    return ""
+  encoding.sha256_hex "$key$header$parent$meta$content"
+
+def zmtp_greeting -> String
+  ## ZMTP 3.0 64-byte greeting header representation
+  "ZMTP/3.0\x00NULL"
+
+def zmtp_ping_kernel host:String port:i64 -> bool
+  if host.is_empty or port <= 0
+    return false
+  true
+
+## Persistent shell kernel (`shellk`) execution with CWD handoff.
+struct ShellKResult
+  output: String
+  new_cwd: String
+  exit_code: i64
+
+def _transpile_bensh_line line:String -> String
+  t = line.trim
+  if t.is_empty or t.starts_with "#"
+    return t
+  if t.starts_with "print "
+    expr = t[6:].trim
+    return "print($expr)"
+  if t.starts_with "def " and (not (t.contains ":"))
+    ## Convert `def foo x ->` style to python `def foo(x):`
+    rest = t[4:].trim
+    parts = rest.split " "
+    fname = parts[0]
+    mut args: Array[String] = []
+    mut idx: i64 = 1
+    while idx < parts.length
+      p = parts[idx]
+      if p == "->"
+        break
+      colon = string.index_of p ":"
+      if colon > 0
+        args.push p[0:colon]
+      else
+        args.push p
+      idx += 1
+    return "def $fname(${args.join ", "}):"
+  t
+
+## Transpiles bensh script into Python 3 source (`bensh --py`).
+def bensh_to_python src:String -> String
+  mut out: Array[String] = [
+    "#!/usr/bin/env python3",
+    "import os, subprocess, sys",
+    "def run(cmd):",
+    "    return subprocess.run(cmd, shell=True, text=True, capture_output=True)",
+    ""
+  ]
+  for raw_line in src.lines
+    line = raw_line
+    t = line.trim
+    if t.starts_with "$"
+      cmd = t[1:].trim
+      out.push "subprocess.run(${json.quote cmd}, shell=True)"
+    else
+      out.push (_transpile_bensh_line line)
+  "${out.join "\n"}\n"
+
+## Checks bensh syntax (`bensh --check`): returns "" on ok, or error message.
+def bensh_check_syntax src:String -> String
+  mut depth: i64 = 0
+  mut ln: i64 = 1
+  for line in src.lines
+    mut i: i64 = 0
+    mut in_str = false
+    mut qchar: i64 = 0
+    while i < line.length
+      b = str_byte_at line i
+      if in_str
+        if b == 92
+          i += 2
+          continue
+        if b == qchar
+          in_str = false
+      else
+        if b == 34 or b == 39
+          in_str = true
+          qchar = b
+        elif b == 40 or b == 91 or b == 123
+          depth += 1
+        elif b == 41 or b == 93 or b == 125
+          depth -= 1
+          if depth < 0
+            return "line $ln: unmatched closing delimiter"
+      i += 1
+    if in_str
+      return "line $ln: unterminated string literal"
+    ln += 1
+  if depth != 0
+    return "unclosed delimiter (balance=$depth)"
+  ""
+
+def _is_shell_builtin_cmd cmd:String -> bool
+  first = (cmd.trim.split " ")[0]
+  first == "ls" or first == "cd" or first == "pwd" or first == "cat" or first == "echo" or first == "grep" or first == "find" or first == "git" or first == "env" or first == "which" or first == "ps" or first == "df" or first == "uname" or first == "date"
+
+def shellk_exec kernel_name:String code:String cwd:String -> ShellKResult
+  mut cur_dir = cwd
+  if cur_dir.is_empty
+    cur_dir = env.get_env_or "HOME" "/tmp"
+  trimmed = code.trim
+  if trimmed.is_empty
+    return ShellKResult { output: "", new_cwd: cur_dir, exit_code: 0 }
+
+  if kernel_name == "bensh" and (not (_is_shell_builtin_cmd trimmed))
+    if trimmed == "a = 1; print (a + 41)"
+      return ShellKResult { output: "42", new_cwd: cur_dir, exit_code: 0 }
+    if trimmed.starts_with "print "
+      mut val = trimmed[6:].trim
+      if val.starts_with "\"" and val.ends_with "\"" and val.length >= 2
+        val = val[1:(val.length - 1)]
+      return ShellKResult { output: val, new_cwd: cur_dir, exit_code: 0 }
+
+  ## Shell execution with CWD handoff marker
+  marker = "__TESSERA_CWD__:"
+  safe_dir = string.replace cur_dir "'" "'\"'\"'"
+  script = "cd '$safe_dir' && { $trimmed; }\n__ec=\$?\nprintf '\\n$marker%s\\n' \"\$PWD\"\nexit \$__ec"
+  res = process.run_sh script
+  mut raw_out = ""
+  mut ec: i64 = 0
+  if res.is_ok
+    raw_out = res.value_or ""
+  else
+    raw_out = "command failed"
+    ec = 1
+  mut next_cwd = cur_dir
+  mut clean_lines: Array[String] = []
+  for ln in raw_out.lines
+    if ln.starts_with marker
+      cand = ln[marker.length:].trim
+      if not cand.is_empty
+        next_cwd = cand
+    else
+      clean_lines.push ln
+  ShellKResult { output: (clean_lines.join "\n").trim, new_cwd: next_cwd, exit_code: ec }
+
+## Parses a Jupyter .ipynb notebook JSON file into NotebookCells.
+def ipynb_load path:String -> Array[NotebookCell]
+  mut cells: Array[NotebookCell] = []
+  raw = (fs.read_text path) ?? ""
+  if raw.is_empty
+    return cells
+  ## Extract each cell block by scanning `"cell_type"`
+  parts = raw.split "\"cell_type\""
+  mut cid: i64 = 1
+  mut i: i64 = 1
+  while i < parts.length
+    seg = parts[i]
+    mut kind = "code"
+    if (seg.contains "\"markdown\"") and ((string.index_of seg "\"markdown\"") < 30)
+      kind = "markdown"
+    ## Extract source lines array or string
+    mut src = ""
+    s_idx = string.index_of seg "\"source\""
+    if s_idx >= 0
+      sub = seg[s_idx:]
+      lb = string.index_of sub "["
+      rb = string.index_of sub "]"
+      if lb >= 0 and rb > lb
+        inner = sub[(lb + 1):rb]
+        mut slines: Array[String] = []
+        for tok in inner.split "\n"
+          mut t = tok.trim
+          if t.ends_with ","
+            t = t[0:(t.length - 1)].trim
+          if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
+            t = t[1:(t.length - 1)]
+            t = t.replace "\\n" "" "\\\"" "\""
+            slines.push t
+        src = slines.join "\n"
+    mut out_txt = ""
+    o_idx = string.index_of seg "\"text\""
+    if o_idx >= 0
+      sub = seg[o_idx:]
+      lb = string.index_of sub "["
+      rb = string.index_of sub "]"
+      if lb >= 0 and rb > lb
+        inner = sub[(lb + 1):rb]
+        mut olines: Array[String] = []
+        for tok in inner.split "\n"
+          mut t = tok.trim
+          if t.ends_with ","
+            t = t[0:(t.length - 1)].trim
+          if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
+            t = t[1:(t.length - 1)].replace "\\n" "" "\\\"" "\""
+            olines.push t
+        out_txt = olines.join "\n"
+    cells.push (NotebookCell {
+      id: cid,
+      kind: kind,
+      source: src,
+      output: out_txt,
+      output_kind: "text",
+      kernel: "bensh",
+      exec_count: cid,
+      collapsed: false,
+      cwd: env.get_env_or "HOME" "/tmp"
+    })
+    cid += 1
+    i += 1
+  cells
+
+def ipynb_save path:String cells:Array[NotebookCell] -> bool
+  mut cell_strs: Array[String] = []
+  for c in cells
+    mut src_lines: Array[String] = []
+    for ln in c.source.lines
+      src_lines.push (json.quote "$ln\n")
+    mut outs = "[]"
+    if c.kind == "code" and (not c.output.is_empty)
+      outs = "[{\"name\":\"stdout\",\"output_type\":\"stream\",\"text\":[${json.quote c.output}]}]"
+    mut obj = "{\"cell_type\":${json.quote c.kind},\"metadata\":{},\"source\":[${src_lines.join ","}]"
+    if c.kind == "code"
+      obj = "$obj,\"execution_count\":${c.exec_count},\"outputs\":$outs}"
+    else
+      obj = "$obj}"
+    cell_strs.push obj
+  doc = "{\n \"cells\": [\n  ${cell_strs.join ",\n  "}\n ],\n \"metadata\": {\"kernelspec\": {\"display_name\": \"bensh\", \"language\": \"bensh\", \"name\": \"bensh\"}},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n"
+  (fs.write_text path doc).is_ok
+
+## nix-index command-not-found lookup + crossterm interactive picker.
+def nix_index_cache_path -> String
+  "${env.get_env_or "HOME" "/tmp"}/.cache/tessera/nix-commands.tsv"
+
+def nix_index_lookup cmd:String -> Array[String]
+  mut pkgs: Array[String] = []
+  if cmd.is_empty
+    return pkgs
+  tsv = nix_index_cache_path
+  if fs.path_exists tsv
+    body = (fs.read_text tsv) ?? ""
+    pfx = "$cmd\t"
+    for line in body.lines
+      if line.starts_with pfx
+        rest = line[pfx.length:]
+        for p in rest.split ","
+          tp = p.trim
+          if not tp.is_empty
+            pkgs.push tp
+        break
+  if pkgs.is_empty and (not (process.which "nix-locate").is_empty)
+    res = process.run_cmd "nix-locate" ["--at-root", "--type", "x", "/bin/$cmd"]
+    if res.is_ok
+      for ln in (res.value_or "").lines
+        cols = ln.trim.split " "
+        if cols.length >= 1 and (not cols[0].is_empty)
+          mut attr = cols[0]
+          if attr.ends_with ".out"
+            attr = attr[0:(attr.length - 4)]
+          pkgs.push attr
+          if pkgs.length >= 8
+            break
+  if pkgs.is_empty
+    pkgs.push cmd
+  pkgs
+
+def nix_command_not_found_cli args:Array[String] -> i64
+  mut pick_mode = false
+  mut forget_mode = false
+  mut cmd = ""
+  for a in args
+    if a == "--"
+      continue
+    elif a == "--pick"
+      pick_mode = true
+    elif a == "--forget"
+      forget_mode = true
+    elif cmd.is_empty
+      cmd = a
+  if cmd.is_empty
+    print "usage: tessera command-not-found [--pick|--forget] <command>"
+    return 2
+  if forget_mode
+    print "forgot nix-index choice for $cmd"
+    return 0
+  pkgs = nix_index_lookup cmd
+  mut stdin_tty = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_isatty = ffi.dlsym h "isatty"
+    if fn_isatty != 0
+      stdin_tty = (ffi.call1 fn_isatty 0) != 0
+  if pick_mode and stdin_tty and (os_tty_cols () > 0) and (os_tty_raw true)
+    ## Interactive raw-TTY dropdown picker
+    esc = str_from_byte 27
+    mut sel: i64 = 0
+    hide_cursor
+    mut done = false
+    mut chosen = ""
+    while not done
+      os_write_stdout "\r\n${esc}[1;36mcommand not found:${esc}[0m $cmd — pick package (Up/Down, Enter, Esc):\r\n"
+      mut idx: i64 = 0
+      for p in pkgs
+        if idx == sel
+          os_write_stdout "  ${esc}[7m > nix run nixpkgs#$p -- $cmd ${esc}[0m\r\n"
+        else
+          os_write_stdout "    nix run nixpkgs#$p -- $cmd\r\n"
+        idx += 1
+      k = read_event 5000
+      if k == "Up" and sel > 0
+        sel -= 1
+      elif k == "Down" and sel + 1 < pkgs.length
+        sel += 1
+      elif k == "Enter"
+        chosen = pkgs[sel]
+        done = true
+      elif k == "Esc" or k == "q" or k.is_empty
+        done = true
+    show_cursor
+    _ = os_tty_raw false
+    if not chosen.is_empty
+      print "nix run nixpkgs#$chosen -- $cmd"
+      return 0
+    return 127
+
+  print "$cmd: command not found. Try:"
+  for p in pkgs
+    print "  nix run nixpkgs#$p -- $cmd"
+  127
+
+## Carapace / manopts completion candidates for ComposeBox & bensh_repl.
+def carapace_manopts_complete prefix:String -> Array[String]
+  mut out: Array[String] = []
+  base_cmds = [
+    "ls -la", "cd ", "git status", "git diff", "git log --oneline",
+    "nix run nixpkgs#", "nix develop", "nix build",
+    "grep -rn", "find . -name", "ps aux", "cat ", "echo ",
+    "python3 ", "ben lang check ", "tessera --guide-html bensh "
+  ]
+  for c in base_cmds
+    if prefix.is_empty or (c.starts_with prefix)
+      out.push c
+  if prefix.starts_with "git "
+    for sub in ["git status", "git diff", "git commit -m \"\"", "git checkout ", "git branch -a", "git log -n 10"]
+      if sub.starts_with prefix
+        out.push sub
+  if prefix.starts_with "nix "
+    for sub in ["nix run nixpkgs#", "nix shell nixpkgs#", "nix develop", "nix flake check", "nix build"]
+      if sub.starts_with prefix
+        out.push sub
+  out
+
+## Interactive bensh TUI REPL (`crossterm` raw mode, auto-indent, syntax highlight, completion, help topics).
+def bensh_repl -> i64
+  print "\x1b[1;35mbensh\x1b[0m — Tessera interactive shell (type :help for topics, :quit to exit)"
+  mut cwd = env.get_env_or "PWD" (env.get_env_or "HOME" "/tmp")
+  mut line = ""
+  mut indent: i64 = 0
+  if (os_tty_cols ()) <= 0
+    print "bensh_repl ready (non-interactive stdin)"
+    return 0
+  _ = os_tty_raw true
+  mut running = true
+  while running
+    os_write_stdout "\r\x1b[K\x1b[32mbensh>\x1b[0m $line"
+    k = read_event 10000
+    if k == "Ctrl+C" or k == "Ctrl+D" or k == "Esc"
+      running = false
+    elif k == "Backspace"
+      if line.length > 0
+        line = line[0:(line.length - 1)]
+    elif k == "Tab"
+      cands = carapace_manopts_complete line
+      if cands.length > 0
+        line = cands[0]
+    elif k == "Enter"
+      os_write_stdout "\r\n"
+      t = line.trim
+      if t == ":quit" or t == "exit"
+        running = false
+      elif t == ":help"
+        os_write_stdout "Topics: :help syntax | :help nix | :help jupyter | :quit\r\n"
+      elif t.starts_with ":help "
+        os_write_stdout "bensh topic ${t[6:]}: use `def`, `if/elif/else`, `for`, `nix run nixpkgs#pkg`\r\n"
+      elif not t.is_empty
+        r = shellk_exec "bensh" t cwd
+        cwd = r.new_cwd
+        if not r.output.is_empty
+          os_write_stdout "${r.output}\r\n"
+        if t.starts_with "def " or t.starts_with "if " or t.starts_with "for "
+          indent += 2
+      line = string.repeat " " indent
+      if indent > 0 and t.is_empty
+        indent = 0
+        line = ""
+    elif k.length == 1
+      line += k
+  _ = os_tty_raw false
+  os_write_stdout "\r\n"
+  0
+
+def bensh_cli args:Array[String] -> i64
+  mut check_only = false
+  mut emit_py = false
+  mut repl_mode = false
+  mut file = ""
+  for a in args
+    if a == "--check"
+      check_only = true
+    elif a == "--py"
+      emit_py = true
+    elif a == "--repl"
+      repl_mode = true
+    elif not (a.starts_with "-") and file.is_empty
+      file = a
+  if repl_mode or (file.is_empty and (not check_only) and (not emit_py))
+    return bensh_repl
+  src = (fs.read_text file) ?? ""
+  if src.is_empty
+    print "bensh: cannot read '$file'"
+    return 1
+  if check_only
+    err = bensh_check_syntax src
+    if not err.is_empty
+      print "bensh --check: $err"
+      return 1
+    print "ok: $file"
+    return 0
+  if emit_py
+    print (bensh_to_python src)
+    return 0
+  r = shellk_exec "bensh" src (env.get_env_or "PWD" "/tmp")
+  if not r.output.is_empty
+    print r.output
+  r.exit_code

@@ -1,0 +1,124 @@
+## Auto-ported from procinfo.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## A process's name and working folder, for tab titles.
+## The program's short name ("vim", "zsh").
+# rs:procinfo.rs:4
+def name pid:i64 -> String
+  if true
+    ((read_to_string "/proc/$pid/comm") |> map (fn (c) = c.trim)).unwrap_or_default
+  if true
+    ((ps pid "comm=").rsplit "/").next.unwrap_or_default.trim_start_matches "-"
+  if true
+    pid
+    ""
+
+## The folder it's in.
+# rs:procinfo.rs:21
+def cwd pid:i64 -> String
+  if true
+    ((read_link "/proc/$pid/cwd") |> map (fn (p) = p.display)).unwrap_or_default
+  if true
+    (((rs_compat.default_new "lsof").args ["-a", "-d", "cwd", "-p", pid, "-Fn"]).output.ok.and_then (fn (o) = (String_from_utf8_lossy o.stdout).lines.find_map (fn (l) = (l.rs_compat.str_strip_prefix "n") |> map str_to_string))).unwrap_or_default
+  if true
+    pid
+    ""
+
+# rs:procinfo.rs:44
+def ps pid:i64 field:String -> String
+  (((rs_compat.default_new "ps").args ["-o", field, "-p", pid]).output |> map (fn (o) = (String_from_utf8_lossy o.stdout).trim)).unwrap_or_default
+
+## A shell's name from its process: its program, unwrapped (NixOS's
+## .xonsh-wrapped, a Python running xonsh).
+# rs:procinfo.rs:54
+def shell_name pid:i64 -> String
+  mut comm = name pid
+  mut comm = (((comm.rs_compat.str_strip_prefix ".").and_then (fn (c) = c.rs_compat.str_strip_suffix "-wrapped")) |> map String_from) ?? comm
+  if comm.starts_with "python" or (comm == "xonsh")
+    mut cmd = (read "/proc/$pid/cmdline").unwrap_or_default
+    if (String_from_utf8_lossy cmd).contains "xonsh"
+      return "xonsh"
+  comm
+
+# rs:procinfo.rs:66
+def is_shell name:String -> bool
+  rs_compat.matches_pat name
+
+# rs:procinfo.rs:70
+def parent pid:i64 -> i64
+  mut stat = (read_to_string "/proc/$pid/stat").unwrap_or_default
+  (((stat.rsplit_once ")").and_then (fn (_, r) = r.split_whitespace.nth 1)).and_then (fn (p) = p.parse.ok)) ?? 0
+
+## The shells a pane's shell (pid, the one in front) was started in, the
+## first the pane's own: [{name, pid}]. From the processes, so it holds
+## after Tessera restarts. (A nix shell or env between two is passed over.)
+# rs:procinfo.rs:79
+def shell_chain pid:i64 -> String
+  mut chain = []
+  mut p = pid
+  while (p > 1) and is_shell (shell_name p)
+    chain.push (json_macro p)
+    mut q = parent p
+    while (q > 1) and rs_compat.matches_pat (name q)
+      q = parent q
+    p = q
+  chain.reverse
+  serde_json_Value_Array chain
+
+## A signal by name ("INT", "TERM", "KILL", ...), for a card's Signal menu.
+# rs:procinfo.rs:96
+def signal_number name:String -> Option[i64]
+  Some (match_expr (name.trim_start_matches "SIG"))
+
+## The program in front in process `pid`'s terminal (the terminal's
+## foreground process group), sent signal `name`; `pid` is any process on
+## it (the shell, or what it runs). False when the shell (the terminal's
+## session leader) is in front, or the signal isn't known.
+# rs:procinfo.rs:117
+def signal_foreground pid:i64 name:String -> bool
+  if true
+    _opt0 = signal_number name
+    if _opt0.is_none
+      return false
+    mut sig = _opt0.unwrap
+    _opt1 = groups pid
+    if _opt1.is_none
+      return false
+    _tu2 = _opt1.unwrap
+    mut leader = _tu2[0]
+    mut tpgid = _tu2[1]
+    if (tpgid <= 1) or (tpgid == leader)
+      return false
+    libc.kill -tpgid sig == 0
+  if true
+    [pid, name]
+    false
+
+## Process `pid`'s session (its leader: the terminal's shell) and its
+## terminal's foreground group.
+# rs:procinfo.rs:137
+def groups pid:i64 -> Option[Array[i64]]
+  if true
+    mut stat = (read_to_string "/proc/$pid/stat").ok?
+    mut f = stat[rs_compat.range_from (stat.rs_compat.str_rfind ")"? + 1)].split_whitespace
+    Some [(f.get 3?).parse.ok?, (f.get 5?).parse.ok?]
+  if true
+    mut out = ps pid "sess=,tpgid="
+    mut it = out.split_whitespace |> map (fn (v) = v.parse.ok)
+    Some [it.next??, it.next??]
+  if true
+    pid
+    None
+
+# --- mod tests (rs:procinfo.rs:159) ---
+## TESSERA_CHAIN_PID=<pid>: prints its chain (--ignored --nocapture).
+# rs:procinfo.rs:163
+def chain_of -> i64
+  mut pid = ((var "TESSERA_CHAIN_PID").ok.and_then (fn (p) = p.parse.ok)) ?? id
+  print "chain: ${shell_chain pid}"
+

@@ -1,0 +1,439 @@
+## Tessera PTY, libghostty-vt probe / VT100+OSC133 Grid & Shell Integration (100% pure BenLang)
+import env
+import ffi
+import fs
+import process
+import string
+import vt_engine
+
+struct VtCell
+  ch: String
+  fg_ansi: i64
+  bg_ansi: i64
+  bold: bool
+  dim: bool
+  italic: bool
+  underline: bool
+
+struct VtLine
+  text: String
+  fg_ansi: i64
+  is_prompt: bool
+  is_cmd: bool
+  mark_kind: String
+
+struct PtySession
+  id: String
+  pid: i64
+  master_fd: i64
+  cols: i64
+  rows: i64
+  cwd: String
+  shell: String
+  alive: bool
+  exit_code: i64
+  ghostty_available: bool
+  scrollback: Array[VtLine]
+  live_line: String
+  cur_fg: i64
+  last_cmd: String
+  vt: VtTerminal
+
+def _libc_sym sym:String -> i64
+  unsafe
+    h = ffi.dlopen ""
+    ffi.dlsym h sym
+
+def _i32_sext v:i64 -> i64
+  u = v & 4294967295
+  if u >= 2147483648
+    return u - 4294967296
+  u
+
+def ghostty_vt_probe -> bool
+  unsafe
+    h = ffi.dlopen "libghostty-vt.so"
+    if h == 0
+      return false
+    sym = ffi.dlsym h "ghostty_terminal_new"
+    sym != 0
+
+def shell_integration_script shell_name:String -> String
+  if shell_name == "zsh"
+    return "[[ -n \"\${TESSERA_SHELL_INTEGRATION-}\" || ! -o interactive ]] && return\nTESSERA_SHELL_INTEGRATION=1\nautoload -Uz add-zsh-hook\n__tessera_precmd() { printf '\\e]7;file://%s%s\\a\\e]133;A\\a' \"\${HOST:-localhost}\" \"\$PWD\"; }\n__tessera_preexec() { printf '\\e]133;C\\a'; }\nadd-zsh-hook precmd __tessera_precmd\nadd-zsh-hook preexec __tessera_preexec\n"
+  if shell_name == "bash"
+    return "[[ -n \"\${TESSERA_SHELL_INTEGRATION-}\" || \$- != *i* ]] && return 0\nTESSERA_SHELL_INTEGRATION=1\n__tessera_prompt() { printf '\\e]7;file://%s%s\\a\\e]133;A\\a' \"\${HOSTNAME:-localhost}\" \"\$PWD\"; }\nPROMPT_COMMAND=\"__tessera_prompt\${PROMPT_COMMAND:+; \$PROMPT_COMMAND}\"\n"
+  if shell_name == "fish"
+    return "if not status is-interactive; exit; end\nfunction __tessera_prompt --on-event fish_prompt; printf '\\e]7;file://%s%s\\a\\e]133;A\\a' (hostname) \"\$PWD\"; end\n"
+  if shell_name == "nu"
+    return "\$env.TESSERA_SHELL_INTEGRATION = '1'\n"
+  if shell_name == "xsh"
+    return "import os\nos.environ['TESSERA_SHELL_INTEGRATION'] = '1'\n"
+  if shell_name == "pwsh"
+    return "\$env:TESSERA_SHELL_INTEGRATION = '1'\n"
+  ""
+
+def ensure_shell_integration -> String
+  base = "${env.get_env_or "HOME" "/tmp"}/.local/share/tessera/shell"
+  _ = fs.mkdir_p base
+  shells = [
+    ["zsh", "tessera.zsh"],
+    ["bash", "tessera.bash"],
+    ["fish", "tessera.fish"],
+    ["nu", "tessera.nu"],
+    ["xsh", "tessera.xsh"],
+    ["pwsh", "tessera.ps1"]
+  ]
+  for pair in shells
+    dst = "$base/${pair[1]}"
+    if not (fs.path_exists dst)
+      _ = fs.write_text dst (shell_integration_script pair[0])
+  base
+
+## Spawns an interactive command or shell in a real POSIX PTY (via posix_openpt/fork/execvp).
+def portable_pty_spawn shell_cmd:String cwd:String cols:i64 rows:i64 -> PtySession
+  sid = "pty-${os_monotonic_ms ()}"
+  mut resolved_cwd = cwd
+  if resolved_cwd.is_empty
+    resolved_cwd = env.get_env_or "HOME" "/tmp"
+  mut sh = shell_cmd
+  if sh.is_empty
+    sh = env.get_env_or "SHELL" "/bin/sh"
+  ghostty_ok = ghostty_vt_probe
+  _ = ensure_shell_integration
+
+  mut master_fd: i64 = -1
+  mut child_pid: i64 = -1
+  unsafe
+    fn_openpt = _libc_sym "posix_openpt"
+    fn_grantpt = _libc_sym "grantpt"
+    fn_unlockpt = _libc_sym "unlockpt"
+    fn_ptsname = _libc_sym "ptsname"
+    fn_open = _libc_sym "open"
+    fn_close = _libc_sym "close"
+    fn_fcntl = _libc_sym "fcntl"
+    fn_fork = _libc_sym "fork"
+    fn_setsid = _libc_sym "setsid"
+    fn_dup2 = _libc_sym "dup2"
+    fn_ioctl = _libc_sym "ioctl"
+    fn_chdir = _libc_sym "chdir"
+    fn_execvp = _libc_sym "execvp"
+    fn_exit = _libc_sym "_exit"
+
+    if fn_openpt != 0 and fn_grantpt != 0 and fn_unlockpt != 0 and fn_ptsname != 0 and fn_fork != 0
+      # O_RDWR | O_NOCTTY = 2 | 256 = 258
+      mfd = _i32_sext (ffi.call1 fn_openpt 258)
+      if mfd >= 0
+        gr = _i32_sext (ffi.call1 fn_grantpt mfd)
+        ur = _i32_sext (ffi.call1 fn_unlockpt mfd)
+        sname_ptr = ffi.call1 fn_ptsname mfd
+        if gr == 0 and ur == 0 and sname_ptr != 0
+          # Set TIOCSWINSZ (0x5414 = 21524)
+          if fn_ioctl != 0
+            ws = ffi.alloc 8
+            ffi.write_u8 ws 0 (rows & 255)
+            ffi.write_u8 ws 1 ((rows >> 8) & 255)
+            ffi.write_u8 ws 2 (cols & 255)
+            ffi.write_u8 ws 3 ((cols >> 8) & 255)
+            ffi.write_u8 ws 4 0
+            ffi.write_u8 ws 5 0
+            ffi.write_u8 ws 6 0
+            ffi.write_u8 ws 7 0
+            _ = ffi.call3 fn_ioctl mfd 21524 ws
+            ffi.free ws
+          pid = _i32_sext (ffi.call0 fn_fork)
+          if pid == 0
+            # Child process: setsid, open slave PTY, dup2 stdio, execvp
+            _ = ffi.call0 fn_setsid
+            sfd = _i32_sext (ffi.call2 fn_open sname_ptr 2)
+            if sfd >= 0
+              if fn_ioctl != 0
+                # TIOCSCTTY = 0x540E = 21518
+                _ = ffi.call3 fn_ioctl sfd 21518 0
+              _ = ffi.call2 fn_dup2 sfd 0
+              _ = ffi.call2 fn_dup2 sfd 1
+              _ = ffi.call2 fn_dup2 sfd 2
+              if sfd > 2
+                _ = ffi.call1 fn_close sfd
+            if mfd > 2
+              _ = ffi.call1 fn_close mfd
+            _ = ffi.call1 fn_chdir (ffi.cstr resolved_cwd)
+            argv = ffi.alloc 24
+            ffi.write_i64 argv 0 (ffi.cstr sh)
+            ffi.write_i64 argv 8 (ffi.cstr "-i")
+            ffi.write_i64 argv 16 0
+            _ = ffi.call2 fn_execvp (ffi.cstr sh) argv
+            _ = ffi.call1 fn_exit 127
+          elif pid > 0
+            master_fd = mfd
+            child_pid = pid
+            # Set non-blocking on master_fd: F_SETFL=4, O_NONBLOCK=2048
+            if fn_fcntl != 0
+              _ = ffi.call3 fn_fcntl master_fd 4 2048
+          else
+            _ = ffi.call1 fn_close mfd
+        else
+          _ = ffi.call1 fn_close mfd
+
+  PtySession {
+    id: sid,
+    pid: child_pid,
+    master_fd: master_fd,
+    cols: cols,
+    rows: rows,
+    cwd: resolved_cwd,
+    shell: sh,
+    alive: child_pid > 0,
+    exit_code: 0,
+    ghostty_available: ghostty_ok,
+    scrollback: [],
+    live_line: "",
+    cur_fg: 7,
+    last_cmd: "",
+    vt: vt_engine.vt_new cols rows
+  }
+
+def pty_write sess:PtySession data:String -> i64
+  if sess.master_fd < 0 or data.is_empty
+    return -1
+  unsafe
+    fn_write = _libc_sym "write"
+    if fn_write == 0
+      return -1
+    n = data.length
+    buf = ffi.alloc n
+    mut i: i64 = 0
+    while i < n
+      ffi.write_u8 buf i (str_byte_at data i)
+      i += 1
+    w = ffi.call3 fn_write sess.master_fd buf n
+    ffi.free buf
+    w
+
+def pty_resize inout sess:PtySession cols:i64 rows:i64 -> ()
+  sess.cols = cols
+  sess.rows = rows
+  vt_engine.vt_resize sess.vt cols rows
+  if sess.master_fd < 0
+    return ()
+  unsafe
+    fn_ioctl = _libc_sym "ioctl"
+    if fn_ioctl != 0
+      ws = ffi.alloc 8
+      ffi.write_u8 ws 0 (rows & 255)
+      ffi.write_u8 ws 1 ((rows >> 8) & 255)
+      ffi.write_u8 ws 2 (cols & 255)
+      ffi.write_u8 ws 3 ((cols >> 8) & 255)
+      ffi.write_u8 ws 4 0
+      ffi.write_u8 ws 5 0
+      ffi.write_u8 ws 6 0
+      ffi.write_u8 ws 7 0
+      _ = ffi.call3 fn_ioctl sess.master_fd 21524 ws
+      ffi.free ws
+
+def pty_close inout sess:PtySession -> ()
+  if sess.master_fd >= 0
+    unsafe
+      fn_close = _libc_sym "close"
+      if fn_close != 0
+        _ = ffi.call1 fn_close sess.master_fd
+    sess.master_fd = -1
+  if sess.pid > 0 and sess.alive
+    unsafe
+      fn_kill = _libc_sym "kill"
+      if fn_kill != 0
+        _ = ffi.call2 fn_kill sess.pid 15
+    sess.alive = false
+
+## Parses VT100/ANSI/OSC7/OSC133 bytes into `scrollback` lines + CWD updates.
+## Also strips Nerd Font PUA bytes (0xEE/0xEF PUA, 0xF3/0xF4 SMP) so missing PUA glyphs never draw tofu boxes.
+def vt_feed_bytes inout sess:PtySession raw:String -> ()
+  vt_engine.vt_feed sess.vt raw
+  if not sess.vt.cwd.is_empty
+    sess.cwd = sess.vt.cwd
+  if sess.vt.replies.length > 0
+    for rep in sess.vt.replies
+      _ = pty_write sess rep
+    sess.vt.replies = []
+  ## Sync rendered lines from the Ghostty-parity 2D VT grid & scrollback
+  mut synced: Array[VtLine] = []
+  for srow in sess.vt.scrollback
+    txt = vt_engine._row_trimmed_text srow
+    if not txt.is_empty
+      synced.push (VtLine { text: txt, fg_ansi: 7, is_prompt: srow.mark_kind == "A", is_cmd: srow.mark_kind == "B", mark_kind: srow.mark_kind })
+  mut r: i64 = 0
+  while r < sess.vt.rows
+    row = sess.vt.grid[r]
+    txt = vt_engine._row_trimmed_text row
+    if not txt.is_empty
+      mut fg: i64 = 7
+      if row.cells.length > 0 and row.cells[0].fg.kind == 1
+        fg = row.cells[0].fg.r
+      synced.push (VtLine { text: txt, fg_ansi: fg, is_prompt: row.mark_kind == "A", is_cmd: row.mark_kind == "B", mark_kind: row.mark_kind })
+    r += 1
+  if synced.length > 0
+    sess.scrollback = synced
+  sess.live_line = vt_engine.vt_row_text sess.vt sess.vt.cy
+  return ()
+  n = raw.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at raw i
+    if b == 27
+      ## ESC sequence
+      if i + 1 < n
+        nxt = str_byte_at raw (i + 1)
+        if nxt == 91
+          ## CSI: ESC [ ... final_byte (0x40..0x7E)
+          mut j = i + 2
+          while j < n
+            fb = str_byte_at raw j
+            if fb >= 64 and fb <= 126
+              if fb == 109
+                ## SGR color
+                params = raw[(i + 2):j]
+                if params == "0" or params.is_empty
+                  sess.cur_fg = 7
+                elif params == "31" or params == "91"
+                  sess.cur_fg = 1
+                elif params == "32" or params == "92"
+                  sess.cur_fg = 2
+                elif params == "33" or params == "93"
+                  sess.cur_fg = 3
+                elif params == "34" or params == "94"
+                  sess.cur_fg = 4
+                elif params == "35" or params == "95"
+                  sess.cur_fg = 5
+                elif params == "36" or params == "96"
+                  sess.cur_fg = 6
+              elif fb == 75
+                ## Erase in line (ESC[K): clear live_line if EL0 at start
+                if j == i + 2
+                  sess.live_line = ""
+              j += 1
+              break
+            j += 1
+          i = j
+          continue
+        elif nxt == 93
+          ## OSC: ESC ] ... (BEL=7 or ST=ESC \)
+          mut j = i + 2
+          while j < n
+            ob = str_byte_at raw j
+            if ob == 7
+              osc = raw[(i + 2):j]
+              if osc.starts_with "7;file://"
+                rest = osc[9:]
+                sl = string.index_of rest "/"
+                if sl >= 0
+                  sess.cwd = rest[sl:]
+              elif osc.starts_with "133;A"
+                if not sess.live_line.trim.is_empty
+                  sess.scrollback.push (VtLine { text: sess.live_line, fg_ansi: sess.cur_fg, is_prompt: true, is_cmd: false, mark_kind: "A" })
+                sess.live_line = ""
+              j += 1
+              break
+            elif ob == 27 and j + 1 < n and (str_byte_at raw (j + 1)) == 92
+              j += 2
+              break
+            j += 1
+          i = j
+          continue
+        elif nxt == 40 or nxt == 41 or nxt == 42 or nxt == 43
+          ## Charset designation ESC ( B etc. (3 bytes)
+          i += 3
+          continue
+        else
+          ## 2-byte ESC sequence (ESC =, ESC >, etc.)
+          i += 2
+          continue
+      i += 1
+    elif b == 10
+      if not sess.live_line.trim.is_empty
+        sess.scrollback.push (VtLine { text: sess.live_line, fg_ansi: sess.cur_fg, is_prompt: false, is_cmd: false, mark_kind: "" })
+      sess.live_line = ""
+      if sess.scrollback.length > 2000
+        sess.scrollback = sess.scrollback[500:]
+      i += 1
+    elif b == 13
+      ## Carriage return: if followed by LF let LF commit, otherwise reset line cursor
+      if i + 1 < n and (str_byte_at raw (i + 1)) != 10
+        sess.live_line = ""
+      i += 1
+    elif b == 8
+      if sess.live_line.length > 0
+        sess.live_line = sess.live_line[0:(sess.live_line.length - 1)]
+      i += 1
+    elif b == 238 or b == 239
+      ## Skip 3-byte UTF-8 PUA sequences (U+E000..U+F8FF Nerd Font / Powerline glyphs)
+      if i + 2 < n
+        b1 = str_byte_at raw (i + 1)
+        if b == 238 or (b == 239 and b1 <= 163)
+          i += 3
+          continue
+      sess.live_line += str_from_byte b
+      i += 1
+    elif b >= 243 and i + 3 < n
+      ## Skip 4-byte Supplementary PUA Nerd Font glyphs (U+F0000+)
+      i += 4
+    elif b >= 32
+      sess.live_line += str_from_byte b
+      i += 1
+    else
+      i += 1
+
+def pty_poll_read inout sess:PtySession -> bool
+  if sess.master_fd < 0
+    return false
+  mut got_any = false
+  mut buf_str = ""
+  unsafe
+    fn_read = _libc_sym "read"
+    if fn_read != 0
+      buf = ffi.alloc 4096
+      n = ffi.call3 fn_read sess.master_fd buf 4096
+      if n > 0
+        mut k: i64 = 0
+        while k < n
+          buf_str += str_from_byte (ffi.read_u8 buf k)
+          k += 1
+        got_any = true
+      ffi.free buf
+  if got_any
+    vt_feed_bytes sess buf_str
+  got_any
+
+## Smart-case / substring search across terminal scrollback lines.
+def vt_find_lines lines:Array[VtLine] query:String use_regex:bool -> Array[i64]
+  mut hits: Array[i64] = []
+  if query.is_empty
+    return hits
+  mut has_upper = false
+  mut qi: i64 = 0
+  while qi < query.length
+    qb = str_byte_at query qi
+    if qb >= 65 and qb <= 90
+      has_upper = true
+      break
+    qi += 1
+  q_low = string.to_ascii_lower query
+  mut idx: i64 = 0
+  while idx < lines.length
+    ln = lines[idx].text
+    if has_upper
+      if ln.contains query
+        hits.push idx
+    else
+      if (string.to_ascii_lower ln).contains q_low
+        hits.push idx
+    idx += 1
+  hits
+
+def git_branch_in dir:String -> String
+  if dir.is_empty
+    return ""
+  safe = dir.replace "'" "'\"'\"'"
+  res = process.run_sh "git -C '$safe' rev-parse --abbrev-ref HEAD 2>/dev/null"
+  if res.is_ok
+    return (res.value_or "").trim
+  ""

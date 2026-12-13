@@ -1,0 +1,1000 @@
+## Auto-ported from AssistantPanel.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml_import Tessera
+# qml_import Tessera . Native
+# qml:AssistantPanel.qml:12 (Rectangle)
+ui.Rect
+  id = panel
+  mut controller: Any = null
+  mut pane: Any = null
+  # signal closeRequested()
+  color = Theme.mix(Theme.bg, Theme.chrome, 0.5)
+  mut messages: Any = []
+  mut busy: bool = false
+  mut testRan: bool = false
+  mut includeTerminal: bool = true
+  mut sendBack: bool = true
+  key: String = "chat-" + Math.random().toString(36).slice(2)
+  mut chatId: String = newId()
+  mut chatTitle: String = ""
+  # qml:AssistantPanel.qml:31
+  def newId -> Any
+    { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) }
+  aiSet: Any = { controller ? controller.revision : 0 try { return JSON.parse(controller.settings()).ai or { } } catch(e) { return { } } }
+  pickedModel: String = aiSet.assistant_model or ""
+  ready: bool = controller != = null and controller.revision >= 0 and(pickedModel != = "" or controller.aiReady("chat"))
+  mut modelGroups: Any = []
+  mut modelsLoading: bool = false
+  modelLabels: Any = { const m = { } for(const g of modelGroups) for(const it of g.items) m[it.ref] = it.label +(g.group.indexOf("Hearth") == = 0 ? " (Hearth)" : " · " + g.group) return m }
+  defaultName: String = { if(aiSet.hearth != = false) { for(const g of modelGroups) for(const it of g.items) if(it.ref == = "hearth/default") return it.label.replace(/ ^ Default — /, "") + " via Hearth" } return aiSet.chat_model or "" }
+  modelName: String = pickedModel != = "" ?(modelLabels[pickedModel] or pickedModel) : "Default" +(defaultName != = "" ? " · " + defaultName : "")
+  # qml:AssistantPanel.qml:57
+  def loadModels -> Any
+    { if(!controller or modelsLoading) return modelsLoading = true controller.aiAssistantModels() }
+  # qml:AssistantPanel.qml:62
+  def pickModel ref:Any -> Any
+    { let a = { } try { a = JSON.parse(controller.settings()).ai } catch(e) { return } a.assistant_model = ref controller.setSetting("ai", JSON.stringify(a)) }
+  # qml:AssistantPanel.qml:69
+  def context -> Any
+    { const v = pane ? pane.view : null let cwd = v ?(v.pwd != = "" ? v.pwd : pane.procCwd) : "" cwd = cwd.replace(/ ^ file : \ / \ /[^ /] * /, "") try { cwd = decodeURIComponent(cwd) } catch(e) { } return { cwd : cwd, shell : pane and pane.shellName ? pane.shellName : "bash" } }
+  # qml:AssistantPanel.qml:76
+  def terminalTail n:Any -> Any
+    { if(!pane or !pane.view) return "" const lines = pane.view.contentsText().split("\n") while(lines.length and lines[lines.length - 1].trim() == = "") lines.pop() return lines.slice(- n).join("\n") }
+  # qml:AssistantPanel.qml:82
+  def push m:Any -> Any
+    { const a = messages.slice(); a.push(m); messages = a; Qt.callLater(list.positionViewAtEnd) }
+  # qml:AssistantPanel.qml:83
+  def setLast content:Any -> Any
+    { const a = messages.slice(); a[a.length - 1] = Object.assign({ }, a[a.length - 1], { content : content }); messages = a }
+  # qml:AssistantPanel.qml:85
+  def send text:Any -> Any
+    { if(text.trim() == = "" or !ready) return let content = text if(includeTerminal and pane) { const tail = terminalTail(40) if(tail != = "") content += "\n\n(The terminal's last lines:)\n```\n" + tail + "\n```" } push({ role : "user", content : content, shown : text }) ask() }
+  # qml:AssistantPanel.qml:95
+  def ask -> Any
+    { const msgs = messages.filter(m => m.role != = "error").map(m =>({ role : m.role == = "assistant" ? "assistant" : "user", content : m.content })) push({ role : "assistant", content : "" }) busy = true const ctx = context() if(pickedModel != = "") ctx.model = pickedModel controller.aiRun(key, "chat", JSON.stringify(msgs), JSON.stringify(ctx)) }
+  # qml:AssistantPanel.qml:105
+  def stop -> Any
+    { controller.aiCancel(key); busy = false }
+  # qml:AssistantPanel.qml:106
+  def clear -> Any
+    { stop(); saveNow(); openSeq + +; messages =[]; chatId = newId(); chatTitle = "" }
+  # qml:AssistantPanel.qml:110 (Timer)
+  ui.Timer
+    id = saveTimer
+    interval = 400
+    onTriggered = panel.saveNow()
+  onMessagesChanged = saveTimer.restart()
+  # qml:AssistantPanel.qml:112
+  def saveNow -> Any
+    { saveTimer.stop() if(!controller) return const keep = messages.filter(m => !(m.role == = "assistant" and m.content == = "")) controller.chatSave(chatId, JSON.stringify(keep)) if(keep.length > 0 and chatTitle == = "") { const first = keep.find(m => m.role == = "user") if(first) chatTitle =(first.shown or first.content).split("\n")[0].trim() } }
+  # qml:AssistantPanel.qml:122
+  def open id:Any title:Any -> Any
+    { if(id == = chatId) return stop(); saveNow() const s = + + openSeq Async.call(controller, k => controller.chatLoad(k, id), r => { if(s != = openSeq) return let msgs =[] try { msgs = JSON.parse(r) } catch(e) { } chatId = id chatTitle = title or "" messages = msgs saveTimer.stop() Qt.callLater(list.positionViewAtEnd) }) }
+  mut openSeq: i64 = 0
+  # signal confirmRequested(string title , string text , var yes)
+  # qml:AssistantPanel.qml:140
+  def askRemove id:Any title:Any then:Any -> Any
+    { confirmRequested("Delete Conversation",(title ? "\u201c" + title + "\u201d" : "This conversation") + " will be deleted. This can't be undone.", function() { panel.remove(id); if(then) then() }) }
+  # qml:AssistantPanel.qml:145
+  def remove id:Any -> Any
+    { controller.chatDelete(id) if(id == = chatId) { stop(); openSeq + +; messages =[]; chatId = newId(); chatTitle = ""; saveTimer.stop() } }
+  # qml:AssistantPanel.qml:150
+  def when secs:Any -> Any
+    { const d = new Date(secs * 1000), now = new Date() const day =(x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime() const days = Math.round((day(now) - day(d)) / 86400000) if(days == = 0) return d.toLocaleTimeString(Qt.locale(), "HH:mm") if(days == = 1) return "Yesterday" if(days < 7) return d.toLocaleDateString(Qt.locale(), "ddd") if(d.getFullYear() == = now.getFullYear()) return d.toLocaleDateString(Qt.locale(), "d MMM") return d.toLocaleDateString(Qt.locale(), "d MMM yyyy") }
+  onVisibleChanged = { if(visible and modelGroups.length == = 0) loadModels() if(visible and controller and controller.testEnv("MODELS") != = "" and !testPicked) { testPicked = true Qt.callLater(() => { models.openIt(); modelSearch.text = controller.testEnv("MODELS") == = "1" ? "" : controller.testEnv("MODELS") }) } }
+  mut testPicked: bool = false
+  Component.onCompleted = Qt.callLater(() => { if(!controller) return if(visible) loadModels() Async.call(controller, k => controller.chatsList(k), r => { let all =[] try { all = JSON.parse(r) } catch(e) { } if(all.length > 0 and openSeq == = 0 and messages.length == = 0) open(all[0].id, all[0].title) }) if(controller.testEnv("CHAT_HISTORY") != = "" or controller.testEnv("CHAT_SEARCH") != = "") historyTest.start() }
+  # qml:AssistantPanel.qml:184 (Timer)
+  ui.Timer
+    id = historyTest
+    interval = 6000
+    onTriggered = { history.openIt() const q = panel.controller.testEnv("CHAT_SEARCH") if(q != = "") search.text = q if(panel.controller.testEnv("CHAT_CHOOSE") != = "") history.refresh(() => history.choose(0)) }
+  # qml:AssistantPanel.qml:196 (Connections)
+  ui.Connections
+    target = panel.controller
+    # qml:AssistantPanel.qml:198
+    def onAiDelta k:Any text:Any -> Any
+      { if(k != = panel.key) return panel.setLast(panel.messages[panel.messages.length - 1].content + text) Qt.callLater(list.positionViewAtEnd) }
+    # qml:AssistantPanel.qml:203
+    def onAiAssistantModelsReady json:Any -> Any
+      { panel.modelsLoading = false try { panel.modelGroups = JSON.parse(json) } catch(e) { panel.modelGroups =[] } if(models.opened) models.refresh() }
+    # qml:AssistantPanel.qml:208
+    def onAiDone k:Any reply:Any error:Any -> Any
+      { if(k != = panel.key) return panel.busy = false if(error) { panel.setLast(""); const a = panel.messages.slice(0, - 1); a.push({ role : "error", content : error }); panel.messages = a } else if(reply != = "") panel.setLast(reply) if(!error and panel.controller.testEnv("ASSISTANT_RUN") != = "" and !panel.testRan) { const c = panel.parts(reply).find(p => p.code) if(c) { panel.testRan = true; panel.run(c.text, c.lang) } } }
+  mut waitingFor: String = ""
+  mut waitingView: Any = null
+  notRunnable: Any = ["text", "txt", "plain", "plaintext", "json", "jsonc", "yaml", "yml", "toml", "ini", "xml", "html", "css", "diff", "patch", "markdown", "md", "log", "output", "csv", "conf", "nix", "dockerfile", "sql"]
+  shellLangs: Any = ["", "bash", "sh", "zsh", "shell", "console", "terminal"]
+  # qml:AssistantPanel.qml:231
+  def highlightLang lang:Any -> Any
+    { const L =(lang or "").toLowerCase() if(["text", "txt", "plain", "plaintext", "output", "log", "console", "terminal"].indexOf(L) >= 0) return "" if(shellLangs.indexOf(L) >= 0) return(pane and pane.shellName) or "bash" return L }
+  codeColors: Any = { const a = Theme.term.ansi or[] const c =(n, d) => a[n] or d return { keyword : c(5, "#c678dd"), string : c(2, "#98c379"), comment : Theme.textDim, number : c(3, "#d19a66"), constant : c(3, "#d19a66"), function : c(4, "#61afef"), operator : c(6, "#56b6c2"), property : c(6, "#56b6c2"), variable : Theme.text, embedded : c(13, "#c678dd"), type : c(3, "#e5c07b"), constructor : c(3, "#e5c07b"), punctuation : Theme.textDim, escape : c(6, "#56b6c2"), attribute : c(3, "#e5c07b"), tag : c(1, "#e06c75") } }
+  # qml:AssistantPanel.qml:250
+  def runnable lang:Any -> Any
+    { return notRunnable.indexOf((lang or "").toLowerCase()) < 0 }
+  # qml:AssistantPanel.qml:255
+  def run cmd:Any lang:Any -> Any
+    { if(!pane or !pane.view) return let L =(lang or "").toLowerCase() const shell = pane.shellName or "bash" if(shellLangs.indexOf(L) >= 0) L = shell const nb = pane.viewMode == = "notebook" ? pane.notebookView : null if(nb) { if(nb.sameLang(L, nb.runsIn)) nb.submit(cmd) else nb.submitLang(cmd, L) waitingFor = cmd waitingCid = nb.lastCid() waitingNb = nb cardPoll.start() if(pane.controller) pane.controller.historyAdd(cmd, context().cwd, L) return } const v = pane.view const type =(t) => { waitingFor = cmd waitingView = v startLine = v.contentsText().split("\n").length if(t.indexOf("\n") < 0) v.sendText(t + "\r") else { v.pasteText(t); v.sendText("\r") } v.scrollToBottom() } if(L == = shell or !controller) type(cmd) else { const ctx = context() Async.call(controller, k => controller.snippetCommand(k, L, cmd, ctx.cwd, shell, pane.sshHost), line => { if(line != = "") type(line) else push({ role : "error", content : "Tessera has no way to run " + L + " here." }) }) } if(pane.controller) pane.controller.historyAdd(cmd, context().cwd, L) }
+  mut waitingCid: String = ""
+  mut waitingNb: Any = null
+  # qml:AssistantPanel.qml:294 (Timer)
+  ui.Timer
+    id = cardPoll
+    interval = 300
+    repeat = true
+    onTriggered = { const st = panel.waitingNb ? panel.waitingNb.cellState(panel.waitingCid) : null if(st == = null) { stop(); panel.waitingFor = ""; panel.waitingCid = ""; return } if(st.running or st.ended == = 0) return stop() const cmd = panel.waitingFor const status = st.failed and st.status == = 0 ? 1 : st.status panel.waitingFor = "" panel.waitingCid = "" panel.push({ role : "output", content : "I ran `" + cmd + "` in a notebook card (exit status " + status + "). Output:\n```\n" + st.output.slice(- 6000) + "\n```", shown : cmd, status : status }) if(panel.sendBack and panel.ready) panel.ask() }
+  mut startLine: i64 = 0
+  # qml:AssistantPanel.qml:312
+  def textMenuFor t:Any pos:Any -> Any
+    { textMenu.target = t textMenu.popup(t, pos.x, pos.y) }
+  # qml:AssistantPanel.qml:316
+  def insert cmd:Any -> Any
+    { if(!pane) return pane.compose.setText(cmd) pane.compose.focusEditor() }
+  # qml:AssistantPanel.qml:321 (Connections)
+  ui.Connections
+    target = panel.waitingView
+    # qml:AssistantPanel.qml:323
+    def onCommandFinished -> Any
+      { if(panel.waitingFor == = "") return const v = panel.waitingView const all = v.contentsText().split("\n") while(all.length and all[all.length - 1].trim() == = "") all.pop() const out = all.slice(Math.max(panel.startLine - 2, all.length - 120)).join("\n") const cmd = panel.waitingFor panel.waitingFor = "" panel.push({ role : "output", content : "I ran `" + cmd + "` (exit status " + v.lastStatus + "). Output:\n```\n" + out.slice(- 6000) + "\n```", shown : cmd, status : v.lastStatus }) if(panel.sendBack and panel.ready) panel.ask() }
+  # qml:AssistantPanel.qml:342
+  def dedent code:Any -> Any
+    { const lines = code.replace(/ \ s + $ /, "").split("\n") while(lines.length and lines[0].trim() == = "") lines.shift() let ind = Infinity for(const l of lines) if(l.trim() != = "") ind = Math.min(ind, l.match(/ ^[\ t] * /)[0].length) if(!isFinite(ind) or ind == = 0) return lines.join("\n") return lines.map(l => l.slice(Math.min(ind, l.match(/ ^[\ t] * /)[0].length))).join("\n") }
+  # qml:AssistantPanel.qml:350
+  def parts text:Any -> Any
+    { const out =[] const re = / ` ` `([^ \ n `] *) \ n([\ s \ S] * ?)(` ` ` | $) / g let last = 0, m while((m = re.exec(text)) != = null) { if(m.index > last) out.push({ code : false, text : text.substring(last, m.index) }) out.push({ code : true, lang : m[1].trim(), text : dedent(m[2]) }) last = re.lastIndex if(m[3] == = "") break } if(last < text.length) out.push({ code : false, text : text.substring(last) }) return out }
+  # qml:AssistantPanel.qml:365 (Rectangle)
+  ui.Rect
+    width = 1
+    height = parent.height
+    color = Theme.divider
+  # qml:AssistantPanel.qml:367 (ColumnLayout)
+  ui.Column
+    anchors.fill = parent
+    anchors.leftMargin = 1
+    spacing = 0
+    # qml:AssistantPanel.qml:373 (RowLayout)
+    ui.Row
+      Layout.fillWidth = true
+      Layout.margins = 10
+      spacing = 8
+      # qml:AssistantPanel.qml:377 (Text)
+      ui.Label
+        text = "✦"
+        color = Theme.accent
+        font.pixelSize = 15
+      # qml:AssistantPanel.qml:379 (Rectangle)
+      ui.Rect
+        id = titleButton
+        Layout.fillWidth = true
+        Layout.preferredHeight = titleCol.implicitHeight + 6
+        radius = 6
+        color = titleHover.hovered or history.opened ? Theme.mix(Theme.bg, Theme.fg, 0.07) : "transparent"
+        # qml:AssistantPanel.qml:385 (ColumnLayout)
+        ui.Column
+          id = titleCol
+          anchors.left = parent.left
+          anchors.right = parent.right
+          anchors.leftMargin = 4
+          anchors.rightMargin = 4
+          anchors.verticalCenter = parent.verticalCenter
+          spacing = 0
+          # qml:AssistantPanel.qml:393 (RowLayout)
+          ui.Row
+            spacing = 4
+            Layout.fillWidth = true
+            # qml:AssistantPanel.qml:396 (Text)
+            ui.Label
+              text = panel.chatTitle != = "" ? panel.chatTitle : "Assistant"
+              color = Theme.text
+              font.pixelSize = 13
+              font.weight = Font.DemiBold
+              elide = Text.ElideRight
+              Layout.maximumWidth = titleCol.width - 20
+            # qml:AssistantPanel.qml:402 (Text)
+            ui.Label
+              text = "\u2304"
+              color = Theme.textDim
+              font.pixelSize = 13
+              font.bold = true
+              Layout.alignment = Qt.AlignTop
+            # qml:AssistantPanel.qml:403 (Item)
+            ui.Box
+              Layout.fillWidth = true
+        # qml:AssistantPanel.qml:406 (HoverHandler)
+        ui.HoverHandler
+          id = titleHover
+          cursorShape = Qt.PointingHandCursor
+        # qml:AssistantPanel.qml:407 (TapHandler)
+        ui.MouseArea
+          onTapped = history.opened ? history.close() : history.openIt()
+        ToolTip.visible = titleHover.hovered and !history.opened
+        ToolTip.delay = 600
+        ToolTip.text = "Past conversations"
+      # qml:AssistantPanel.qml:413 (BarButton)
+      ui.BarButton
+        icon = "trash"
+        tip = enabled ? "Delete this conversation" : "Delete this conversation (it's empty)"
+        enabled = panel.messages.length > 0
+        opacity = enabled ? 1 : 0.35
+        onClicked = panel.askRemove(panel.chatId, panel.chatTitle)
+      # qml:AssistantPanel.qml:420 (BarButton)
+      ui.BarButton
+        icon = "plus"
+        tip = "New conversation"
+        onClicked = panel.clear()
+      # qml:AssistantPanel.qml:421 (BarButton)
+      ui.BarButton
+        icon = "close"
+        tip = "Close (Ctrl+Shift+I)"
+        onClicked = panel.closeRequested()
+    # qml:AssistantPanel.qml:424 (Rectangle)
+    ui.Rect
+      id = modelChip
+      Layout.fillWidth = true
+      Layout.leftMargin = 10
+      Layout.rightMargin = 10
+      Layout.bottomMargin = 8
+      Layout.preferredHeight = 24
+      radius = 6
+      color = chipHover.hovered or models.opened ? Theme.mix(Theme.bg, Theme.fg, 0.09) : Theme.mix(Theme.bg, Theme.fg, 0.04)
+      border.color = models.opened ? Theme.accent : Theme.divider
+      # qml:AssistantPanel.qml:434 (RowLayout)
+      ui.Row
+        anchors.fill = parent
+        anchors.leftMargin = 8
+        anchors.rightMargin = 6
+        spacing = 6
+        # qml:AssistantPanel.qml:439 (Text)
+        ui.Label
+          text = "Model"
+          color = Theme.textDim
+          font.pixelSize = 11
+        # qml:AssistantPanel.qml:440 (Text)
+        ui.Label
+          Layout.fillWidth = true
+          text = panel.ready ? panel.modelName : "None set up — pick one"
+          color = panel.ready ? Theme.text : Theme.textDim
+          font.pixelSize = 11
+          elide = Text.ElideRight
+        # qml:AssistantPanel.qml:447 (Text)
+        ui.Label
+          text = "\u2304"
+          color = Theme.textDim
+          font.pixelSize = 12
+          font.bold = true
+          Layout.alignment = Qt.AlignTop
+      # qml:AssistantPanel.qml:449 (HoverHandler)
+      ui.HoverHandler
+        id = chipHover
+        cursorShape = Qt.PointingHandCursor
+      # qml:AssistantPanel.qml:450 (TapHandler)
+      ui.MouseArea
+        onTapped = models.opened ? models.close() : models.openIt()
+      ToolTip.visible = chipHover.hovered and !models.opened
+      ToolTip.delay = 600
+      ToolTip.text = "The assistant's model: Hearth's AI hub, Claude Code, Codex, Gemini CLI, OpenCode, or a local or cloud model"
+    # qml:AssistantPanel.qml:455 (Rectangle)
+    ui.Rect
+      Layout.fillWidth = true
+      height = 1
+      color = Theme.divider
+    # qml:AssistantPanel.qml:457 (ListView)
+    ui.List
+      id = list
+      Layout.fillWidth = true
+      Layout.fillHeight = true
+      clip = true
+      spacing = 10
+      topMargin = 10
+      bottomMargin = 10
+      model = panel.messages
+      boundsBehavior = Flickable.StopAtBounds
+      ScrollBar.vertical:
+        # qml:AssistantPanel.qml:467 (ScrollBar)
+        ui.ScrollBar
+      # qml:AssistantPanel.qml:468 (MomentumWheel)
+      ui.MomentumWheel
+        flick = list
+      delegate:
+        # qml:AssistantPanel.qml:469 (Item)
+        ui.Box
+          id = msg
+          mut modelData: Any = None
+          mut index: i64 = None
+          width = list.width
+          height = body.implicitHeight
+          mine: bool = modelData.role == = "user"
+          # qml:AssistantPanel.qml:476 (Column)
+          ui.Column
+            id = body
+            x = 12
+            width = msg.width - 24
+            spacing = 6
+            # qml:AssistantPanel.qml:482 (Rectangle)
+            ui.Rect
+              visible = msg.mine
+              anchors.right = parent.right
+              width = Math.min(parent.width * 0.9, youText.implicitWidth + 20)
+              height = youText.implicitHeight + 14
+              radius = 10
+              color = Theme.mix(Theme.bg, Theme.accent, 0.25)
+              # qml:AssistantPanel.qml:490 (TextEdit)
+              ui.TextEdit
+                id = youText
+                anchors.centerIn = parent
+                width = Math.min(body.width * 0.9 - 20, implicitWidth)
+                text = msg.modelData.shown or msg.modelData.content
+                readOnly = true
+                selectByMouse = true
+                # qml:AssistantPanel.qml:497 (MouseArea)
+                ui.MouseArea
+                  anchors.fill = parent
+                  acceptedButtons = Qt.RightButton
+                  onPressed = (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y))
+                selectionColor = Theme.accent
+                selectedTextColor = Theme.bg
+                wrapMode = TextEdit.Wrap
+                color = Theme.text
+                font.pixelSize = 13
+                textFormat = Text.PlainText
+            # qml:AssistantPanel.qml:507 (Text)
+            ui.Label
+              visible = msg.modelData.role == = "output"
+              width = parent.width
+              text = (msg.modelData.status == = 0 ? "✓ " : "✘ ") + "ran " +(msg.modelData.shown or "") +(msg.modelData.status == = 0 ? "" : "  (exit " + msg.modelData.status + ")") color : msg.modelData.status == = 0 ? Theme.textDim : "#e06c75" font.pixelSize : 11 elide : Text.ElideRight
+            # qml:AssistantPanel.qml:515 (TextEdit)
+            ui.TextEdit
+              visible = msg.modelData.role == = "error"
+              width = parent.width
+              text = "⚠ " + msg.modelData.content
+              color = "#e06c75"
+              readOnly = true
+              selectByMouse = true
+              # qml:AssistantPanel.qml:522 (MouseArea)
+              ui.MouseArea
+                anchors.fill = parent
+                acceptedButtons = Qt.RightButton
+                onPressed = (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y))
+              selectionColor = Theme.accent
+              selectedTextColor = Theme.bg
+              wrapMode = TextEdit.Wrap
+              font.pixelSize = 12
+            # qml:AssistantPanel.qml:529 (Repeater)
+            ui.List
+              model = msg.modelData.role == = "assistant" ? panel.parts(msg.modelData.content) :[]
+              delegate:
+                # qml:AssistantPanel.qml:531 (Item)
+                ui.Box
+                  id = part
+                  mut modelData: Any = None
+                  width = body.width
+                  height = modelData.code ? codeBox.height : mdText.implicitHeight
+                  # qml:AssistantPanel.qml:536 (TextEdit)
+                  ui.TextEdit
+                    id = mdText
+                    visible = !part.modelData.code
+                    width = parent.width
+                    text = part.modelData.text.trim()
+                    textFormat = TextEdit.MarkdownText
+                    readOnly = true
+                    selectByMouse = true
+                    # qml:AssistantPanel.qml:544 (MouseArea)
+                    ui.MouseArea
+                      anchors.fill = parent
+                      acceptedButtons = Qt.RightButton
+                      onPressed = (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y))
+                    selectionColor = Theme.accent
+                    selectedTextColor = Theme.bg
+                    wrapMode = TextEdit.Wrap
+                    color = Theme.text
+                    palette.link = Theme.accent
+                    font.pixelSize = 13
+                    onLinkActivated = (l) => Qt.openUrlExternally(l)
+                    # qml:AssistantPanel.qml:552 (HoverHandler)
+                    ui.HoverHandler
+                      cursorShape = mdText.hoveredLink != = "" ? Qt.PointingHandCursor : Qt.IBeamCursor
+                  # qml:AssistantPanel.qml:554 (Rectangle)
+                  ui.Rect
+                    id = codeBox
+                    visible = part.modelData.code
+                    width = parent.width
+                    height = code.implicitHeight + 16 +(actions.visible ? actions.height + 6 : 0)
+                    radius = 8
+                    color = Theme.bg
+                    border.color = Theme.divider
+                    # qml:AssistantPanel.qml:562 (TextEdit)
+                    ui.TextEdit
+                      id = code
+                      x = 10
+                      y = 8
+                      width = parent.width - 20
+                      text = part.modelData.text
+                      readOnly = true
+                      selectByMouse = true
+                      # qml:AssistantPanel.qml:569 (MouseArea)
+                      ui.MouseArea
+                        anchors.fill = parent
+                        acceptedButtons = Qt.RightButton
+                        onPressed = (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y))
+                      wrapMode = TextEdit.Wrap
+                      color = Theme.text
+                      font.family = panel.pane and panel.pane.view ? panel.pane.view.fontFamily : "monospace"
+                      font.pointSize = 10
+                      renderType = Text.NativeRendering
+                      # qml:AssistantPanel.qml:577 (SyntaxHighlighter)
+                      ui.SyntaxHighlighter
+                        id = codeHl
+                        document = code.textDocument
+                        errorColor = "transparent"
+                        colors = panel.codeColors
+                      hlLang: String = panel.highlightLang(part.modelData.lang)
+                      # qml:AssistantPanel.qml:584
+                      def highlight -> Any
+                        { if(!panel.controller or code.hlLang == = "" or code.text.length > 200000) return const t = code.text Async.call(panel.controller, k => panel.controller.codeSyntax(k, code.hlLang, t), r => { if(code.text != = t) return try { const a = JSON.parse(r); a.errors =[]; codeHl.analysis = JSON.stringify(a) } catch(e) { } }) }
+                      # qml:AssistantPanel.qml:592 (Timer)
+                      ui.Timer
+                        id = hlTimer
+                        interval = 150
+                        onTriggered = code.highlight()
+                      onTextChanged = hlTimer.restart()
+                      onHlLangChanged = hlTimer.restart()
+                      Component.onCompleted = code.highlight()
+                    # qml:AssistantPanel.qml:597 (Row)
+                    ui.Row
+                      id = actions
+                      canRun: bool = panel.runnable(part.modelData.lang)
+                      inNotebook: bool = panel.pane != = null and panel.pane.viewMode == = "notebook"
+                      anchors.right = parent.right
+                      anchors.rightMargin = 8
+                      anchors.bottom = parent.bottom
+                      anchors.bottomMargin = 6
+                      spacing = 6 component
+                      Act:
+                        # qml:AssistantPanel.qml:606 (Rectangle)
+                        ui.Rect
+                          id = act
+                          mut label: String = None
+                          mut primary: bool = false
+                          mut enabledAct: bool = true
+                          # signal clicked()
+                          width = actText.implicitWidth + 16
+                          height = 22
+                          radius = 6
+                          opacity = enabledAct ? 1 : 0.4
+                          color = primary ?(actHover.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent) :(actHover.hovered ? Theme.tabHover : Theme.mix(Theme.bg, Theme.fg, 0.06))
+                          # qml:AssistantPanel.qml:618 (Text)
+                          ui.Label
+                            id = actText
+                            anchors.centerIn = parent
+                            text = act.label
+                            color = act.primary ? Theme.bg : Theme.text
+                            font.pixelSize = 11
+                            font.weight = Font.DemiBold
+                          # qml:AssistantPanel.qml:619 (HoverHandler)
+                          ui.HoverHandler
+                            id = actHover
+                          # qml:AssistantPanel.qml:620 (TapHandler)
+                          ui.MouseArea
+                            onTapped = if(act.enabledAct) act.clicked()
+                      # qml:AssistantPanel.qml:622 (Act)
+                      ui.Act
+                        label = "Copy"
+                        onClicked = { clip.text = part.modelData.text; clip.selectAll(); clip.copy() }
+                      # qml:AssistantPanel.qml:623 (Act)
+                      ui.Act
+                        label = "Insert"
+                        visible = actions.canRun
+                        enabledAct = panel.pane != = null
+                        onClicked = panel.insert(part.modelData.text)
+                      # qml:AssistantPanel.qml:624 (Act)
+                      ui.Act
+                        visible = actions.canRun
+                        label = panel.waitingFor != = "" ? "Running…" : actions.inNotebook ? "▶ Add card" : "▶ Run"
+                        primary = true
+                        enabledAct = panel.pane != = null and panel.waitingFor == = "" and(actions.inNotebook or panel.pane.view.atPrompt or panel.pane.idleShell)
+                        onClicked = panel.run(part.modelData.text, part.modelData.lang)
+            # qml:AssistantPanel.qml:638 (Text)
+            ui.Label
+              visible = msg.modelData.role == = "assistant" and msg.modelData.content == = "" and panel.busy
+              text = "thinking…"
+              color = Theme.textDim
+              font.pixelSize = 12
+              font.italic = true
+      # qml:AssistantPanel.qml:647 (Text)
+      ui.Label
+        anchors.centerIn = parent
+        width = parent.width - 40
+        visible = panel.messages.length == = 0
+        horizontalAlignment = Text.AlignHCenter
+        wrapMode = Text.Wrap
+        text = panel.ready ?
+        Ask anything about your terminal. The assistant sees the folder you're in and the terminal's last lines; commands it suggests run when you press Run, and their output comes back to it. = "Set up a model in Preferences › AI (a local one with Ollama, or Claude, OpenAI, Gemini, ...)."
+        color = Theme.textDim
+        font.pixelSize = 12
+    # qml:AssistantPanel.qml:660 (TextEdit)
+    ui.TextEdit
+      id = clip
+      visible = false
+    # qml:AssistantPanel.qml:663 (MacMenu)
+    ui.MacMenu
+      id = textMenu
+      mut target: Any = null
+      dark = Theme.dark
+      accent = Theme.accent
+      # qml:AssistantPanel.qml:668 (MacMenuItem)
+      ui.MacMenuItem
+        text = textMenu.target and textMenu.target.selectedText != = "" ? "Copy" : "Copy All"
+        icon.name = "edit-copy"
+        shortcutText = "Ctrl+C"
+        onTriggered = { const t = textMenu.target; if(t.selectedText != = "") t.copy(); else { t.selectAll(); t.copy(); t.deselect() } }
+      # qml:AssistantPanel.qml:673 (MacMenuItem)
+      ui.MacMenuItem
+        text = "Paste"
+        icon.name = "edit-paste"
+        shortcutText = "Ctrl+V"
+        visible = !!textMenu.target and !textMenu.target.readOnly
+        height = visible ? implicitHeight : 0
+        onTriggered = { textMenu.target.forceActiveFocus(); textMenu.target.paste() }
+      # qml:AssistantPanel.qml:679 (MacMenuItem)
+      ui.MacMenuItem
+        text = "Select All"
+        icon.name = "edit-select-all"
+        shortcutText = "Ctrl+A"
+        onTriggered = { textMenu.target.forceActiveFocus(); textMenu.target.selectAll() }
+    # qml:AssistantPanel.qml:682 (Rectangle)
+    ui.Rect
+      Layout.fillWidth = true
+      height = 1
+      color = Theme.divider
+    # qml:AssistantPanel.qml:684 (RowLayout)
+    ui.Row
+      Layout.fillWidth = true
+      Layout.leftMargin = 10
+      Layout.rightMargin = 10
+      Layout.topMargin = 6
+      spacing = 12 component
+      Opt:
+        # qml:AssistantPanel.qml:690 (Row)
+        ui.Row
+          id = opt
+          mut label: String = None
+          mut on: bool = None
+          # signal toggled()
+          spacing = 6
+          # qml:AssistantPanel.qml:696 (Rectangle)
+          ui.Rect
+            width = 26
+            height = 14
+            radius = 7
+            anchors.verticalCenter = parent.verticalCenter
+            color = opt.on ? Theme.accent : Theme.mix(Theme.bg, Theme.fg, 0.18)
+            # qml:AssistantPanel.qml:700 (Rectangle)
+            ui.Rect
+              width = 10
+              height = 10
+              radius = 5
+              y = 2
+              x = opt.on ? 14 : 2
+              color = Theme.bg
+              x:
+                duration = 90
+      # qml:AssistantPanel.qml:702 (Text)
+      ui.Label
+        text = opt.label
+        color = Theme.textDim
+        font.pixelSize = 11
+        anchors.verticalCenter = parent.verticalCenter
+      # qml:AssistantPanel.qml:703 (TapHandler)
+      ui.MouseArea
+        onTapped = opt.toggled()
+    # qml:AssistantPanel.qml:705 (Opt)
+    ui.Opt
+      label = "Include terminal"
+      on = panel.includeTerminal
+      onToggled = panel.includeTerminal = !panel.includeTerminal
+    # qml:AssistantPanel.qml:706 (Opt)
+    ui.Opt
+      label = "Send results back"
+      on = panel.sendBack
+      onToggled = panel.sendBack = !panel.sendBack
+    # qml:AssistantPanel.qml:707 (Item)
+    ui.Box
+      Layout.fillWidth = true
+  # qml:AssistantPanel.qml:710 (Rectangle)
+  ui.Rect
+    Layout.fillWidth = true
+    Layout.margins = 10
+    Layout.preferredHeight = Math.min(160, Math.max(38, input.contentHeight + 16))
+    radius = 8
+    color = Theme.bg
+    border.color = input.activeFocus ? Theme.accent : Theme.divider
+    # qml:AssistantPanel.qml:717 (Flickable)
+    ui.Scroll
+      id = inFlick
+      anchors.fill = parent
+      anchors.margins = 8
+      anchors.rightMargin = 40
+      contentHeight = input.contentHeight
+      clip = true
+      # qml:AssistantPanel.qml:724 (TextEdit)
+      ui.TextEdit
+        id = input
+        width = inFlick.width
+        selectByMouse = true
+        # qml:AssistantPanel.qml:728 (MouseArea)
+        ui.MouseArea
+          anchors.fill = parent
+          acceptedButtons = Qt.RightButton
+          onPressed = (m) => panel.textMenuFor(parent, Qt.point(m.x, m.y))
+        wrapMode = TextEdit.Wrap
+        color = Theme.text
+        selectionColor = Theme.accent
+        selectedTextColor = Theme.bg
+        font.pixelSize = 13
+        mut shiftRight: bool = false
+        mut shiftAt: f64 = 0
+        Keys.onReleased = (e) => { if(e.key == = Qt.Key_Shift and shiftRight and Date.now() - shiftAt < 450) { remove(selectionStart, selectionEnd) insert(cursorPosition, "\n") e.accepted = true } if(e.key == = Qt.Key_Shift) shiftRight = false }
+        Keys.onPressed = (e) => { if(e.key == = Qt.Key_Shift and !e.isAutoRepeat) { shiftRight = e.nativeScanCode == = 62 or e.nativeScanCode == = 54 or e.nativeVirtualKey == = 60 or e.nativeVirtualKey == = 0xffe2 shiftAt = Date.now() } else shiftRight = false if((e.key == = Qt.Key_Return or e.key == = Qt.Key_Enter) and !(e.modifiers & Qt.ShiftModifier)) { if(!panel.busy) { panel.send(text); text = "" } e.accepted = true } else if(e.key == = Qt.Key_Escape and panel.busy) { panel.stop(); e.accepted = true } }
+      # qml:AssistantPanel.qml:757 (Text)
+      ui.Label
+        visible = input.text == = ""
+        text = panel.busy ? "Esc stops it" : "Ask, or describe what you want to do…"
+        color = Theme.textDim
+        opacity = 0.7
+        font.pixelSize = 13
+    # qml:AssistantPanel.qml:765 (Rectangle)
+    ui.Rect
+      anchors.right = parent.right
+      anchors.rightMargin = 6
+      anchors.verticalCenter = parent.verticalCenter
+      width = 28
+      height = 28
+      radius = 6
+      color = sendHover.hovered ? Theme.tabHover : "transparent"
+      # qml:AssistantPanel.qml:771 (Text)
+      ui.Label
+        anchors.centerIn = parent
+        text = panel.busy ? "■" : "↑"
+        color = panel.busy ? "#e06c75" : Theme.accent
+        font.pixelSize = 15
+        font.weight = Font.Bold
+      # qml:AssistantPanel.qml:772 (HoverHandler)
+      ui.HoverHandler
+        id = sendHover
+      # qml:AssistantPanel.qml:773 (TapHandler)
+      ui.MouseArea
+        onTapped = { if(panel.busy) panel.stop(); else { panel.send(input.text); input.text = "" } }
+# qml:AssistantPanel.qml:781 (MouseArea)
+ui.MouseArea
+  anchors.fill = parent
+  visible = history.opened or models.opened
+  z = 9
+  onPressed = { history.close(); models.close() }
+  onWheel = (w) => w.accepted = true
+# qml:AssistantPanel.qml:788 (Rectangle)
+ui.Rect
+  id = history
+  mut opened: bool = false
+  # qml:AssistantPanel.qml:791
+  def open -> Any
+    { opened = true }
+  # qml:AssistantPanel.qml:792
+  def close -> Any
+    { opened = false }
+  visible = opened
+  z = 10
+  mut rows: Any = []
+  mut current: i64 = 0
+  mut seq: i64 = 0
+  # qml:AssistantPanel.qml:798
+  def refresh then:Any -> Any
+    { panel.saveNow() const s = + + seq, q = search.text Async.call(panel.controller, k => q.trim() == = "" ? panel.controller.chatsList(k) : panel.controller.chatsSearch(k, q), r => { if(s != = seq) return try { rows = JSON.parse(r) } catch(e) { rows =[] } current = 0 if(then) then() }) }
+  # qml:AssistantPanel.qml:808
+  def openIt -> Any
+    { const g = titleButton.mapToItem(null, 0, titleButton.height + 4), o = panel.mapToItem(null, 0, 0) x = Math.round(o.x + Math.max(8, Math.min(g.x - o.x, panel.width - width - 8))) - o.x + 0.001 y = Math.round(g.y) - o.y + 0.001 search.text = "" refresh() open() search.forceActiveFocus() }
+  # qml:AssistantPanel.qml:819
+  def choose i:Any -> Any
+    { if(i < 0 or i >= rows.length) return panel.open(rows[i].id, rows[i].title) close() panel.focusInput() }
+  width = Math.min(panel.width - 16, 420)
+  height = Math.min(panel.height - y - 10, header.implicitHeight + Math.max(rowsView.contentHeight, 40) + 16)
+  radius = 8
+  color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.03)
+  border.color = Theme.divider
+  # qml:AssistantPanel.qml:830 (MouseArea)
+  ui.MouseArea
+    anchors.fill = parent
+    onWheel = (w) => w.accepted = true
+  # qml:AssistantPanel.qml:831 (ColumnLayout)
+  ui.Column
+    anchors.fill = parent
+    anchors.margins = 6
+    spacing = 4
+    # qml:AssistantPanel.qml:835 (ColumnLayout)
+    ui.Column
+      id = header
+      spacing = 4
+      Layout.fillWidth = true
+      # qml:AssistantPanel.qml:839 (Rectangle)
+      ui.Rect
+        Layout.fillWidth = true
+        Layout.preferredHeight = 30
+        radius = 6
+        color = Theme.bg
+        border.color = search.activeFocus ? Theme.accent : Theme.divider
+        # qml:AssistantPanel.qml:845 (RowLayout)
+        ui.Row
+          anchors.fill = parent
+          anchors.leftMargin = 8
+          anchors.rightMargin = 4
+          spacing = 4
+          # qml:AssistantPanel.qml:850 (Text)
+          ui.Label
+            text = "⌕"
+            color = Theme.textDim
+            font.pixelSize = 14
+          # qml:AssistantPanel.qml:851 (TextField)
+          ui.TextField
+            id = search
+            Layout.fillWidth = true
+            placeholderText = "Search conversations"
+            placeholderTextColor = Theme.textDim
+            color = Theme.text
+            font.pixelSize = 12
+            selectByMouse = true
+            background:
+              # qml:AssistantPanel.qml:859 (Item)
+              ui.Box
+            onTextChanged = if(history.opened) history.refresh()
+            Keys.onDownPressed = history.current = Math.min(history.rows.length - 1, history.current + 1)
+            Keys.onUpPressed = history.current = Math.max(0, history.current - 1)
+            Keys.onReturnPressed = history.choose(history.current)
+            Keys.onEnterPressed = history.choose(history.current)
+            Keys.onEscapePressed = { history.close(); panel.focusInput() }
+      # qml:AssistantPanel.qml:870 (Rectangle)
+      ui.Rect
+        Layout.fillWidth = true
+        Layout.preferredHeight = 26
+        visible = search.text == = ""
+        radius = 5
+        color = newHover.hovered ? Theme.tabHover : "transparent"
+        # qml:AssistantPanel.qml:876 (Text)
+        ui.Label
+          x = 8
+          anchors.verticalCenter = parent.verticalCenter
+          text = "+  New conversation"
+          color = Theme.accent
+          font.pixelSize = 12
+        # qml:AssistantPanel.qml:877 (HoverHandler)
+        ui.HoverHandler
+          id = newHover
+          cursorShape = Qt.PointingHandCursor
+        # qml:AssistantPanel.qml:878 (TapHandler)
+        ui.MouseArea
+          onTapped = { panel.clear(); history.close(); panel.focusInput() }
+    # qml:AssistantPanel.qml:881 (ListView)
+    ui.List
+      id = rowsView
+      Layout.fillWidth = true
+      Layout.fillHeight = true
+      clip = true
+      model = history.rows
+      boundsBehavior = Flickable.StopAtBounds
+      currentIndex = history.current
+      onCurrentIndexChanged = positionViewAtIndex(currentIndex, ListView.Contain)
+      ScrollBar.vertical:
+        # qml:AssistantPanel.qml:890 (ScrollBar)
+        ui.ScrollBar
+      delegate:
+        # qml:AssistantPanel.qml:891 (Rectangle)
+        ui.Rect
+          id = row
+          mut modelData: Any = None
+          mut index: i64 = None
+          width = rowsView.width
+          height = rowCol.implicitHeight + 10
+          radius = 5
+          here: bool = modelData.id == = panel.chatId
+          color = index == = history.current or rowHover.hovered ? Theme.tabHover : "transparent"
+          # qml:AssistantPanel.qml:900 (ColumnLayout)
+          ui.Column
+            id = rowCol
+            x = 8
+            y = 5
+            width = row.width - 16 -(rowHover.hovered ? 26 : 0)
+            spacing = 1
+            # qml:AssistantPanel.qml:906 (RowLayout)
+            ui.Row
+              Layout.fillWidth = true
+              spacing = 8
+              # qml:AssistantPanel.qml:909 (Text)
+              ui.Label
+                Layout.fillWidth = true
+                text = (row.here ? "✓ " : "") +(row.modelData.title or "New conversation")
+                color = Theme.text
+                font.pixelSize = 12
+                font.weight = row.here ? Font.DemiBold : Font.Normal
+                elide = Text.ElideRight
+              # qml:AssistantPanel.qml:917 (Text)
+              ui.Label
+                text = panel.when(row.modelData.updated or 0)
+                color = Theme.textDim
+                font.pixelSize = 11
+            # qml:AssistantPanel.qml:919 (Text)
+            ui.Label
+              Layout.fillWidth = true
+              visible = text != = ""
+              text = row.modelData.snippet or ""
+              color = Theme.textDim
+              font.pixelSize = 11
+              elide = Text.ElideRight
+              textFormat = Text.PlainText
+          # qml:AssistantPanel.qml:929 (HoverHandler)
+          ui.HoverHandler
+            id = rowHover
+            cursorShape = Qt.PointingHandCursor
+          # qml:AssistantPanel.qml:930 (TapHandler)
+          ui.MouseArea
+            onTapped = history.choose(row.index)
+          # qml:AssistantPanel.qml:932 (BarButton)
+          ui.BarButton
+            visible = rowHover.hovered
+            anchors.right = parent.right
+            anchors.rightMargin = 2
+            anchors.verticalCenter = parent.verticalCenter
+            icon = "trash"
+            tip = "Delete this conversation"
+            onClicked = panel.askRemove(row.modelData.id, row.modelData.title,() => history.refresh())
+      # qml:AssistantPanel.qml:942 (Text)
+      ui.Label
+        anchors.centerIn = parent
+        visible = history.rows.length == = 0
+        text = search.text == = "" ? "No past conversations" : "Nothing matches"
+        color = Theme.textDim
+        font.pixelSize = 12
+# qml:AssistantPanel.qml:954 (Rectangle)
+ui.Rect
+  id = models
+  mut opened: bool = false
+  # qml:AssistantPanel.qml:957
+  def close -> Any
+    { opened = false }
+  visible = opened
+  z = 10
+  mut rows: Any = []
+  mut current: i64 = 0
+  # qml:AssistantPanel.qml:963
+  def refresh -> Any
+    { const q = modelSearch.text.trim().toLowerCase() const out =[] if(q == = "" or "default".indexOf(q) >= 0) out.push({ ref : "", label : "Default" +(panel.defaultName != = "" ? " · " + panel.defaultName : "") }) for(const g of panel.modelGroups) { const items = g.items.filter(it => q == = "" or it.label.toLowerCase().indexOf(q) >= 0 or it.ref.toLowerCase().indexOf(q) >= 0 or g.group.toLowerCase().indexOf(q) >= 0) if(items.length == = 0) continue out.push({ header : true, text : g.group }) for(const it of items) out.push(it) } rows = out current = Math.max(0, out.findIndex(r => !r.header and r.ref == = panel.pickedModel)) if(current >= 0) Qt.callLater(() => modelList.positionViewAtIndex(models.current, ListView.Contain)) }
+  # qml:AssistantPanel.qml:978
+  def step d:Any -> Any
+    { let i = current do { i += d } while(i >= 0 and i < rows.length and rows[i].header) if(i >= 0 and i < rows.length) current = i }
+  # qml:AssistantPanel.qml:983
+  def openIt -> Any
+    { history.close() const g = modelChip.mapToItem(null, 0, modelChip.height + 4), o = panel.mapToItem(null, 0, 0) x = Math.round(o.x + Math.max(8, Math.min(g.x - o.x, panel.width - width - 8))) - o.x + 0.001 y = Math.round(g.y) - o.y + 0.001 modelSearch.text = "" refresh() opened = true panel.loadModels() modelSearch.forceActiveFocus() }
+  # qml:AssistantPanel.qml:994
+  def choose i:Any -> Any
+    { if(i < 0 or i >= rows.length or rows[i].header) return panel.pickModel(rows[i].ref) close() panel.focusInput() }
+  width = Math.min(panel.width - 16, 420)
+  height = Math.min(panel.height - y - 10, 40 + Math.max(modelList.contentHeight +(models.rows.length <= 1 ? 30 : 0), 40) + 16)
+  radius = 8
+  color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.03)
+  border.color = Theme.divider
+  # qml:AssistantPanel.qml:1006 (MouseArea)
+  ui.MouseArea
+    anchors.fill = parent
+    onWheel = (w) => w.accepted = true
+  # qml:AssistantPanel.qml:1007 (ColumnLayout)
+  ui.Column
+    anchors.fill = parent
+    anchors.margins = 6
+    spacing = 4
+    # qml:AssistantPanel.qml:1011 (Rectangle)
+    ui.Rect
+      Layout.fillWidth = true
+      Layout.preferredHeight = 30
+      radius = 6
+      color = Theme.bg
+      border.color = modelSearch.activeFocus ? Theme.accent : Theme.divider
+      # qml:AssistantPanel.qml:1017 (RowLayout)
+      ui.Row
+        anchors.fill = parent
+        anchors.leftMargin = 8
+        anchors.rightMargin = 8
+        spacing = 4
+        # qml:AssistantPanel.qml:1022 (Text)
+        ui.Label
+          text = "⌕"
+          color = Theme.textDim
+          font.pixelSize = 14
+        # qml:AssistantPanel.qml:1023 (TextField)
+        ui.TextField
+          id = modelSearch
+          Layout.fillWidth = true
+          placeholderText = "Search models"
+          placeholderTextColor = Theme.textDim
+          color = Theme.text
+          font.pixelSize = 12
+          selectByMouse = true
+          background:
+            # qml:AssistantPanel.qml:1031 (Item)
+            ui.Box
+          onTextChanged = if(models.opened) models.refresh()
+          Keys.onDownPressed = models.step(1)
+          Keys.onUpPressed = models.step(- 1)
+          Keys.onReturnPressed = models.choose(models.current)
+          Keys.onEnterPressed = models.choose(models.current)
+          Keys.onEscapePressed = { models.close(); panel.focusInput() }
+        # qml:AssistantPanel.qml:1039 (BusyIndicator)
+        ui.BusyIndicator
+          visible = panel.modelsLoading
+          running = visible
+          Layout.preferredWidth = 16
+          Layout.preferredHeight = 16
+    # qml:AssistantPanel.qml:1042 (ListView)
+    ui.List
+      id = modelList
+      Layout.fillWidth = true
+      Layout.fillHeight = true
+      clip = true
+      model = models.rows
+      boundsBehavior = Flickable.StopAtBounds
+      currentIndex = models.current
+      onCurrentIndexChanged = positionViewAtIndex(currentIndex, ListView.Contain)
+      ScrollBar.vertical:
+        # qml:AssistantPanel.qml:1051 (ScrollBar)
+        ui.ScrollBar
+      delegate:
+        # qml:AssistantPanel.qml:1052 (Rectangle)
+        ui.Rect
+          id = mrow
+          mut modelData: Any = None
+          mut index: i64 = None
+          width = modelList.width
+          height = modelData.header ? 24 : 26
+          radius = 5
+          here: bool = !modelData.header and modelData.ref == = panel.pickedModel
+          color = !modelData.header and(index == = models.current or mrowHover.hovered) ? Theme.tabHover : "transparent"
+          # qml:AssistantPanel.qml:1061 (Text)
+          ui.Label
+            x = 8
+            width = parent.width - 16
+            anchors.verticalCenter = parent.verticalCenter
+            anchors.verticalCenterOffset = mrow.modelData.header ? 3 : 0
+            text = mrow.modelData.header ? mrow.modelData.text :(mrow.here ? "✓ " : "\u2003") + mrow.modelData.label
+            color = mrow.modelData.header ? Theme.textDim : Theme.text
+            font.pixelSize = mrow.modelData.header ? 10 : 12
+            font.weight = mrow.modelData.header or mrow.here ? Font.DemiBold : Font.Normal
+            font.capitalization = mrow.modelData.header ? Font.AllUppercase : Font.MixedCase
+            elide = Text.ElideRight
+            textFormat = Text.PlainText
+          # qml:AssistantPanel.qml:1074 (HoverHandler)
+          ui.HoverHandler
+            id = mrowHover
+            enabled = !mrow.modelData.header
+            cursorShape = Qt.PointingHandCursor
+          # qml:AssistantPanel.qml:1075 (TapHandler)
+          ui.MouseArea
+            enabled = !mrow.modelData.header
+            onTapped = models.choose(mrow.index)
+      # qml:AssistantPanel.qml:1077 (Text)
+      ui.Label
+        x = Math.round((parent.width - width) / 2) + 0.001
+        y = Math.round(modelList.contentHeight) + 8.001
+        visible = models.rows.length <= 1
+        text = panel.modelsLoading ? "Looking for models…" : modelSearch.text == = "" ? "No other models found" : "Nothing matches"
+        color = Theme.textDim
+        font.pixelSize = 12
+# qml:AssistantPanel.qml:1089 (function)
+ui.function
+# qml:AssistantPanel.qml:1089 (focusInput)
+ui.focusInput
+# qml:AssistantPanel.qml:1089 (()
+ui.(
+# qml:AssistantPanel.qml:1089 ())
+ui.)
+# qml:AssistantPanel.qml:1090 (})
+ui.}

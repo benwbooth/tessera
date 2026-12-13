@@ -1,0 +1,22 @@
+## Auto-ported from ViBlock.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:ViBlock.qml:6 (Item)
+ui.Box
+  id = vb
+  mut vi: Any = null
+  mut color: String = "#5080c0"
+  anchors.fill = parent
+  # qml:ViBlock.qml:11 (Repeater)
+  ui.List
+    model = vb.vi ? vb.vi.blockRects :[]
+    # qml:ViBlock.qml:13 (Rectangle)
+    ui.Rect
+      mut modelData: Any = None
+      x = modelData.x
+      y = modelData.y
+      width = modelData.w
+      height = modelData.h
+      color = vb.color
+      opacity = 0.45

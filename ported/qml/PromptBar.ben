@@ -1,0 +1,987 @@
+## Auto-ported from PromptBar.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml:PromptBar.qml:14 (Item)
+ui.Box
+  id = bar
+  mut view: Any = null
+  mut controller: Any = null
+  mut cwd: String = ""
+  mut themeData: Any = ({ }
+  mut segments: Any = ["dir", "git", "venv", "nix", "status", "duration", "|", "kube", "aws", "gcloud", "host", "time"]
+  mut fontFamily: String = "monospace"
+  # qml:PromptBar.qml:25
+  def glyphs t:Any -> Any
+    { const esc = String(t).replace(/ & / g, "&amp;").replace(/ < / g, "&lt;").replace(/ > / g, "&gt;") if(!/[\ ue000 - \ uf8ff \ udb80 - \ udbff] /.test(esc)) return "<span style='white-space:pre'>" + esc + "</span>" const gPt = Math.max(7, Math.round(bar.fontSize * 0.82)) return "<span style='white-space:pre'>" + esc.replace(/([\ ue000 - \ uf8ff] |[\ udb80 - \ udbff][\ udc00 - \ udfff]) + / g,(m) => "<span style=\"font-family:'Symbols Nerd Font Mono';font-size:" + gPt + "pt\">" + m + "</span>") + "</span>" }
+  mut fontSize: i64 = 11
+  mut shellPid: i64 = 0
+  mut sshHost: String = ""
+  mut home: String = ""
+  # qml:PromptBar.qml:39
+  def refreshHome -> Any
+    { if(!controller) return if(sshHost == = "") { home = controller.homeDir(); return } const host = sshHost Async.call(controller, k => controller.hostHome(k, host), r => { if(bar and bar.sshHost == = host) bar.home = r }) }
+  mut engine: String = "auto"
+  mut starshipThere: bool = false
+  # qml:PromptBar.qml:48
+  def refreshStarship -> Any
+    { if(!controller) return const host = sshHost const c = bar.cache() if(c and c["star:" + host] != = undefined) bar.starshipThere = c["star:" + host] Async.call(controller, k => controller.hasStarshipOn(k, host), r => { if(!bar or bar.sshHost != = host) return bar.starshipThere = r == = "true" const c2 = bar.cache() if(c2) c2["star:" + host] = bar.starshipThere }) }
+  # qml:PromptBar.qml:64
+  def cache -> Any
+    { const w = bar.Window.window; return w and w.promptCache != = undefined ? w.promptCache : null }
+  # qml:PromptBar.qml:65
+  def cachedPrompt -> Any
+    { const c = cache(), j = c ? c["prompt:" + sshHost + ":" + cwd] : undefined if(j == = undefined or starLines.length > 0) return try { const r = JSON.parse(j); starLines = r.lines; starRight = r.right } catch(e) { } }
+  onSshHostChanged = { refreshHome(); refreshStarship() }
+  onControllerChanged = { refreshHome(); refreshStarship() }
+  Component.onCompleted = { refreshHome(); refreshStarship(); cachedPrompt() }
+  useStarship: bool = controller != = null and(engine == = "starship" or(engine == = "auto" and starshipThere))
+  # signal runRequested(string command)
+  # signal fixRequested()
+  settings: Any = { if(!controller) return { }; controller.revision; try { return JSON.parse(controller.settings()) } catch(e) { return { } } }
+  layout: Any = { const l = settings.prompt_layout or[] if(l.length > 0) return l return useStarship ?["starship", "|", "starship_right"] : segments }
+  styles: Any = settings.prompt_styles or({ }
+  # qml:PromptBar.qml:85
+  def saveLayout l:Any -> Any
+    { if(controller) controller.setSetting("prompt_layout", JSON.stringify(l)) }
+  # qml:PromptBar.qml:86
+  def saveStyle name:Any st:Any -> Any
+    { const all = JSON.parse(JSON.stringify(styles)) if(st == = null) delete all[name]; else all[name] = st if(controller) controller.setSetting("prompt_styles", JSON.stringify(all)) }
+  # qml:PromptBar.qml:91
+  def withDivider l:Any -> Any
+    { return l.indexOf("|") >= 0 ? l.slice() : l.concat(["|"]) }
+  # qml:PromptBar.qml:92
+  def addWidget name:Any -> Any
+    { const l = withDivider(layout) if(name == = "|") return const at = l.indexOf("|") l.splice(at, 0, name) saveLayout(l) }
+  # qml:PromptBar.qml:99
+  def removeWidget i:Any -> Any
+    { const l = layout.slice(); l.splice(i, 1); saveLayout(l) }
+  # qml:PromptBar.qml:100
+  def moveWidget from:Any to:Any -> Any
+    { const l = layout.slice() const x = l.splice(from, 1)[0] l.splice(to > from ? to - 1 : to, 0, x) saveLayout(l) }
+  # qml:PromptBar.qml:106
+  def otherSide i:Any -> Any
+    { const l = withDivider(layout) const d = l.indexOf("|") const x = l.splice(i, 1)[0] const nd = l.indexOf("|") if(i < d) l.push(x); else l.splice(nd, 0, x) saveLayout(l) }
+  # qml:PromptBar.qml:115
+  def splitStarship -> Any
+    { let mods =[] try { mods = JSON.parse(controller.promptFormatModules()) } catch(e) { } if(mods.length == = 0) return const l =[] for(const w of layout) { if(w == = "starship") { for(const m of mods) { if(m == = "|") break; l.push(m) } } else if(w == = "starship_right") { const i = mods.indexOf("|"); if(i >= 0) for(const m of mods.slice(i + 1)) l.push(m) } else l.push(w) } saveLayout(l) }
+  builtins: Any = [["dir", "Folder", "The current folder; click for folders to go to"],["git", "Git", "Branch and changes; click to switch branches"],["status", "Exit status", "The last command's, when it failed; click to fix"],["duration", "Command time", "How long the last command took (over 2 s)"],["venv", "Python virtualenv", ""],["nix", "Nix shell", ""],["kube", "Kubernetes context", "Click to switch"],["aws", "AWS profile", "Click to switch"],["gcloud", "gcloud account", "Click to switch configuration"],["host", "user@host (over SSH)", ""],["user", "User", ""],["time", "Clock", ""],["starship", "Starship's whole prompt", "As your starship.toml draws it"],["starship_right", "Starship's right prompt", ""]]
+  # qml:PromptBar.qml:138
+  def title name:Any -> Any
+    { if(name.startsWith("star:")) return name.substring(5).replace(/ _ / g, " ") const b = builtins.find(x => x[0] == = name) return b ? b[1] : name }
+  implicitHeight = Math.max(24, Math.max(leftRow.implicitHeight, rightRow.implicitHeight) + 6)
+  # qml:PromptBar.qml:145 (FontMetrics)
+  ui.FontMetrics
+    id = sfm
+    font.family = bar.fontFamily
+    font.pointSize = bar.fontSize
+  # qml:PromptBar.qml:147
+  def ansi i:Any fallback:Any -> Any
+    { const a = bar.themeData and bar.themeData.ansi return a and a[i] ? a[i] : fallback }
+  mut info: Any = ({ }
+  mut starLines: Any = []
+  mut starRight: Any = []
+  key: String = "prompt-" + Math.random().toString(36).slice(2)
+  mut starMods: Any = ({ }
+  # qml:PromptBar.qml:162
+  def fillCols -> Any
+    { const d = layout.indexOf("|"), i = layout.indexOf("starship") if(i < 0 or(d >= 0 and i > d)) return 1 let others = 0 for(let k = 0; k < leftRow.children.length; k + +) { const c = leftRow.children[k] if(c.wd != = undefined and c.wd.name != = "starship" and c.visible) others += c.width + leftRow.spacing } const room = bar.width - 8 - others - addButton.width - 12 - 18 -(rightRow.width > 0 ? rightRow.width + 16 : 0) return Math.max(1, Math.floor(room / Math.max(1, sfm.averageCharacterWidth)) - 2) }
+  mut lastCols: i64 = 0
+  # qml:PromptBar.qml:178
+  def roomChanged -> Any
+    { if(layout.indexOf("starship") >= 0 and dragFrom < 0 and fillCols() != = lastCols) resizeRefresh.restart() }
+  mut refreshHeld: bool = false
+  mut heldStar: Any = null
+  mut heldMods: Any = null
+  # qml:PromptBar.qml:182
+  def refresh -> Any
+    { if(!controller or !visible) return if(dragFrom >= 0) { refreshHeld = true; return } const st = bar.view ? bar.view.lastStatus : 0, du = bar.view ? bar.view.lastDuration : 0 if(layout.indexOf("starship") >= 0 or layout.indexOf("starship_right") >= 0) { lastCols = fillCols() cachedPrompt() controller.requestStarship(key, bar.cwd, st, du, lastCols, bar.shellPid, bar.sshHost) } const mods = layout.filter(w => w.startsWith("star:")).map(w => w.substring(5)) if(mods.length > 0) controller.requestPromptModules(key, JSON.stringify(mods), bar.cwd, st, du, bar.shellPid, bar.sshHost) controller.requestPromptInfo(key + "#" +(+ + infoSeq), bar.cwd, bar.shellPid, bar.sshHost) }
+  mut infoSeq: i64 = 0
+  onLayoutChanged = Qt.callLater(refresh)
+  # qml:PromptBar.qml:201 (Connections)
+  ui.Connections
+    target = bar.controller
+    # qml:PromptBar.qml:203
+    def onStarshipReady k:Any json:Any -> Any
+      { if(k != = bar.key) return if(bar.dragFrom >= 0) { bar.heldStar = json; return } try { const r = JSON.parse(json); bar.starLines = r.lines; bar.starRight = r.right } catch(e) { } const c = bar.cache() if(c) c["prompt:" + bar.sshHost + ":" + bar.cwd] = json }
+    # qml:PromptBar.qml:210
+    def onPromptInfoReady k:Any json:Any -> Any
+      { if(k != = bar.key + "#" + bar.infoSeq) return try { bar.info = JSON.parse(json) } catch(e) { bar.info = { } } }
+    # qml:PromptBar.qml:214
+    def onPromptModulesReady k:Any json:Any -> Any
+      { if(k != = bar.key) return if(bar.dragFrom >= 0) { bar.heldMods = json; return } try { bar.starMods = JSON.parse(json) } catch(e) { } }
+  onWidthChanged = roomChanged()
+  # qml:PromptBar.qml:221 (Timer)
+  ui.Timer
+    id = resizeRefresh
+    interval = 200
+    onTriggered = bar.refresh()
+  onShellPidChanged = { refresh(); refreshHome() }
+  # qml:PromptBar.qml:224 (Connections)
+  ui.Connections
+    target = bar.controller
+    # qml:PromptBar.qml:224
+    def onRevisionChanged -> Any
+      { bar.refresh() }
+  # qml:PromptBar.qml:225
+  def color c:Any fallback:Any -> Any
+    { if(!c) return fallback return c[0] == = "p" ? ansi(parseInt(c.slice(1)), fallback) : c }
+  onCwdChanged = { refresh(); noteVisit() }
+  mut visited: Any = []
+  # qml:PromptBar.qml:233
+  def noteVisit -> Any
+    { if(cwd == = "") return const v = visited.filter(p => p != = cwd) v.unshift(cwd) visited = v.slice(0, 30) }
+  # qml:PromptBar.qml:239
+  def shQuote s:Any -> Any
+    { return / ^[A - Za - z0 - 9 \ /._ + ~ : @ -] + $ /.test(s) ? s : "'" + s.replace(/ ' / g, "'\\''") + "'" }
+  onVisibleChanged = refresh()
+  # qml:PromptBar.qml:241 (Connections)
+  ui.Connections
+    target = bar.view
+    # qml:PromptBar.qml:243
+    def onCommandFinished -> Any
+      { bar.refresh() }
+  mut now: date = new Date()
+  # qml:PromptBar.qml:246 (Timer)
+  ui.Timer
+    interval = 15000
+    running = bar.visible
+    repeat = true
+    onTriggered = { if(bar.dragFrom >= 0) return; bar.now = new Date(); bar.refresh() }
+  # qml:PromptBar.qml:248
+  def path -> Any
+    { let p = bar.cwd.replace(/ ^ file : \ / \ /[^ /] * /, "") try { p = decodeURIComponent(p) } catch(e) { } const home = bar.home if(home != = "" and(p == = home or p.startsWith(home + "/"))) p = "~" + p.substring(home.length) return p }
+  # qml:PromptBar.qml:256
+  def seconds ms:Any -> Any
+    { if(ms < 60000) return(ms / 1000).toFixed(ms < 10000 ? 1 : 0) + "s" const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000) return m < 60 ? m + "m " + s + "s" : Math.floor(m / 60) + "h " +(m % 60) + "m" }
+  # qml:PromptBar.qml:264
+  def segment name:Any -> Any
+    { const i = bar.info switch(name) { case "dir" : return { text : "  " + path(), fg : Theme.bg, bg : ansi(5, "#c678dd") } case "git" : { if(!i.branch) return null let t =(i.detached ? "➦ " : "") + i.branch const marks =[] if(i.conflicts) marks.push("=" + i.conflicts) if(i.staged) marks.push("+" + i.staged) if(i.modified) marks.push("!" + i.modified) if(i.untracked) marks.push("?" + i.untracked) if(i.ahead) marks.push("⇡" + i.ahead) if(i.behind) marks.push("⇣" + i.behind) if(marks.length) t += "  " + marks.join(" ") const dirty = i.staged or i.modified or i.untracked or i.conflicts return { text : t, fg : dirty ? ansi(3, "#e5c07b") : ansi(2, "#98c379"), bg : Theme.mix(Theme.bg, Theme.fg, 0.12), icon : i.detached ? "" : "branch" } } case "status" : if(!bar.view or bar.view.lastStatus == = 0) return null return { text : "✘ " + bar.view.lastStatus, fg : ansi(1, "#e06c75"), bg : "" } case "duration" : if(!bar.view or bar.view.lastDuration < 2000) return null return { text : "took " + seconds(bar.view.lastDuration), fg : ansi(3, "#e5c07b"), bg : "" } case "host" : return i.ssh ? { text : i.user + "@" + i.host, fg : ansi(6, "#56b6c2"), bg : "" } : null case "gcloud" : { const g = i.cloud and i.cloud.gcloud if(!g) return null const who =(g.account or "").replace(/ @.* /, "") return { text : "\u2601 " + who +(g.project ? "(" + g.project + ")" : ""), fg : ansi(6, "#89dceb"), bg : Theme.mix(Theme.bg, Theme.fg, 0.12) } } case "aws" : { const a = i.cloud and i.cloud.aws return a ? { text : "\uf270 " + a.profile +(a.region ? " (" + a.region + ")" : ""), fg : ansi(3, "#fab387"), bg : "" } : null } case "kube" : return i.cloud and i.cloud.kube ? { text : "\u2388 " + i.cloud.kube, fg : ansi(4, "#89b4fa"), bg : "" } : null case "venv" : return i.cloud and i.cloud.venv ? { text : "\ue73c " + i.cloud.venv, fg : ansi(3, "#f9e2af"), bg : "" } : null case "nix" : return i.cloud and i.cloud.nix ? { text : "\uf313 " + i.cloud.nix, fg : ansi(4, "#89b4fa"), bg : "" } : null case "user" : return i.user ? { text : i.user, fg : ansi(6, "#56b6c2"), bg : "" } : null case "time" : return { text : Qt.formatTime(bar.now, "hh:mm"), fg : Theme.textDim, bg : "" } } return null }
+  # qml:PromptBar.qml:320
+  def pathParts t:Any -> Any
+    { if(!controller) return[] let cwd = bar.cwd.replace(/ ^ file : \ / \ /[^ /] * /, "") try { cwd = decodeURIComponent(cwd) } catch(e) { } if(cwd == = "") return[] const ws =(c) => / \ s /.test(c) for(let s = 0; s < t.length; s + +) { if(ws(t[s]) or(s > 0 and !ws(t[s - 1]))) continue for(let e = t.length; e > s; e - -) { if(ws(t[e - 1]) or(e < t.length and !ws(t[e]))) continue const p = bar.pathAt(t, s, e, cwd) if(p) return p } } return[] }
+  # qml:PromptBar.qml:341
+  def pathAt t:Any s:Any e:Any cwd:Any -> Any
+    { const home = bar.home const tok = t.substring(s, e) if(tok.indexOf("/") < 0 and tok != = "~" and tok != = cwd.replace(/.* \ const comps = tok.split("/") let dir = cwd.replace(/ \ / + $ /, "") or "/" const parts =[] let pos = e for(let j = comps.length - 1; j >= 0; j - -) { const c = comps[j] const start = pos - c.length if(c == = "" and j == = 0 and dir == = "/") { parts.unshift({ start : s, end : s + 1, path : "/" }); break } if(c == = "~") { if(dir != = home) return null; parts.unshift({ start : start, end : pos, path : home }); break } if(c == = "…" or c == = "...") break if(c != = dir.replace(/.* \ if(c != = "") parts.unshift({ start : start, end : pos, path : dir }) dir = dir.substring(0, dir.lastIndexOf("/")) or "/" pos = start - 1 } if(parts.length == = 0) return null parts[parts.length - 1].last = true return parts }
+  # qml:PromptBar.qml:370 (FontMetrics)
+  ui.FontMetrics
+    id = boldMetrics
+    font.family = bar.fontFamily
+    font.pointSize = bar.fontSize
+    font.bold = true
+  # qml:PromptBar.qml:371
+  def isCap t:Any -> Any
+    { return t.length == = 1 and "\ue0b0\ue0b2\ue0b4\ue0b6\ue0bc\ue0be\ue0b8\ue0ba".indexOf(t) >= 0 }
+  # qml:PromptBar.qml:372
+  def runWidth r:Any t:Any -> Any
+    { if(isCap(r.t)) return Math.ceil((Math.ceil(sfm.height) + 2) / 2) return Math.ceil((r.b ? boldMetrics : sfm).advanceWidth(t != = undefined ? t : r.t)) }
+  # qml:PromptBar.qml:376
+  def wrapLines lines:Any room:Any -> Any
+    { if(!(room > 40)) return lines const out =[] for(const line of lines) { let cur =[], w = 0 for(let i = 0; i < line.length; i + +) { const r = line[i] const rw = r.fill ? 0 : runWidth(r) if(w + rw <= room or isCap(r.t)) { cur.push(r); w += rw; continue } if(r.t.trim() == = "") { let n = r.t.length while(n > 0 and w + runWidth(r, r.t.substring(0, n)) > room) n - - if(n > 0) { cur.push(Object.assign({ }, r, { t : r.t.substring(0, n) })); w += runWidth(r, r.t.substring(0, n)) } continue } let open = null, close = null if(r.bg) { for(let j = i - 1; j >= 0; j - -) if(isCap(line[j].t)) { open = line[j]; break } for(let j = i + 1; j < line.length; j + +) if(isCap(line[j].t)) { close = line[j]; break } } const capW = close ? runWidth(close) : 0 const full = r.full != = undefined ? r.full : r.t let off = r.off or 0, rest = r.t while(rest.length > 0) { const left = room - w - capW let cut = - 1 for(let k = 1; k <= rest.length; k + +) { if(k < rest.length and rest[k - 1] != = "/" and rest[k - 1] != = " ") continue if(runWidth(r, rest.substring(0, k)) <= left) cut = k; else break } if(cut < 0 and cur.length <=(open ? 1 : 0)) { cut = 1 while(cut < rest.length and runWidth(r, rest.substring(0, cut + 1)) <= left) cut + + } if(cut > 0 and cut < rest.length and rest.substring(cut).trim() == = "") rest = rest.substring(0, cut) if(cut >= rest.length) { cur.push(Object.assign({ }, r, { t : rest, full : full, off : off })); w += runWidth(r, rest); break } if(cut > 0) cur.push(Object.assign({ }, r, { t : rest.substring(0, cut), full : full, off : off })) if(close and cut > 0) cur.push(close) out.push(cur) cur = open ?[open] :[] w = open ? runWidth(open) : 0 off += Math.max(0, cut) rest = rest.substring(Math.max(0, cut)) } } out.push(cur) } return out }
+  # qml:PromptBar.qml:432 (TextMetrics)
+  ui.TextMetrics
+    id = choiceMetrics
+    font.family = bar.fontFamily
+    font.pixelSize = 12
+  choiceWidth: i64 = { let w = 0; for(const c of choices) { choiceMetrics.text = c.label; w = Math.max(w, choiceMetrics.advanceWidth) } return w }
+  mut cdTapAt: f64 = 0
+  mut popupLift: i64 = 0
+  mut choicesClosedAt: f64 = 0
+  mut choicesClosedFor: String = ""
+  mut choicesFor: String = ""
+  mut hoverPath: String = "" component
+  PathHits:
+    # qml:PromptBar.qml:443 (Item)
+    ui.Box
+      id = ph
+      mut t: String = ""
+      mut font: Any = None
+      mut ink: String = None
+      mut off: i64 = 0
+      mut len: i64 = - 1
+      parts: Any = { bar.cwd const all = bar.pathParts(t) if(off == = 0 and len < 0) return all const end = len < 0 ? t.length : off + len return all.filter(p => p.end > off and p.start < end).map(p => Object.assign({ }, p, { start : Math.max(p.start, off), end : Math.min(p.end, end) })) }
+      # qml:PromptBar.qml:459 (Repeater)
+      ui.List
+        model = ph.parts
+        delegate:
+          # qml:PromptBar.qml:461 (Item)
+          ui.Box
+            mut modelData: Any = None
+            # qml:PromptBar.qml:463 (Text)
+            ui.Label
+              topPadding = 0.001
+              id = m0
+              visible = false
+              text = bar.glyphs(ph.t.substring(ph.off, modelData.start))
+              textFormat = Text.RichText
+              font = ph.font
+            # qml:PromptBar.qml:464 (Text)
+            ui.Label
+              topPadding = 0.001
+              id = m1
+              visible = false
+              text = bar.glyphs(ph.t.substring(ph.off, modelData.end))
+              textFormat = Text.RichText
+              font = ph.font
+            x = m0.implicitWidth
+            width = m1.implicitWidth - m0.implicitWidth
+            height = ph.height
+            # qml:PromptBar.qml:468 (Rectangle)
+            ui.Rect
+              visible = hh.hovered
+              anchors.bottom = parent.bottom
+              anchors.bottomMargin = 1
+              width = parent.width
+              height = 1
+              color = ph.ink
+            # qml:PromptBar.qml:477 (HoverHandler)
+            ui.HoverHandler
+              id = hh
+              cursorShape = Qt.PointingHandCursor
+              onHoveredChanged = { const v = modelData.last ? "@here" : modelData.path bar.hoverPath = hovered ? v :(bar.hoverPath == = v ? "" : bar.hoverPath) }
+            ToolTip.visible = hh.hovered
+            ToolTip.delay = 600
+            ToolTip.text = modelData.last ? "Recent and frequent folders, and this one's" : "cd " + modelData.path
+  Seg:
+    # qml:PromptBar.qml:493 (Item)
+    ui.Box
+      id = seg
+      mut s: Any = None
+      mut hot: bool = false
+      implicitWidth = label.implicitWidth +(icon.visible ? icon.width + 4 : 0) +(s.bg != = "" ? 18 : 2)
+      height = 18
+      anchors.verticalCenter = parent.verticalCenter
+      # qml:PromptBar.qml:500 (Rectangle)
+      ui.Rect
+        anchors.fill = parent
+        visible = seg.s.bg != = ""
+        radius = height / 2
+        color = seg.s.bg
+      # qml:PromptBar.qml:507 (Canvas)
+      ui.Canvas
+        id = icon
+        visible = seg.s.icon == = "branch"
+        width = 8
+        height = 12
+        anchors.verticalCenter = parent.verticalCenter
+        x = (seg.width - label.implicitWidth - width - 4) / 2
+        mut ink: String = seg.s.fg
+        onInkChanged = requestPaint()
+        onPaint = { const c = getContext("2d") c.reset() c.strokeStyle = ink c.fillStyle = ink c.lineWidth = 1.3 c.beginPath(); c.moveTo(2, 2.5); c.lineTo(2, 9.5); c.stroke() c.beginPath(); c.moveTo(6.2, 4); c.bezierCurveTo(6.2, 7, 2, 6.5, 2, 9); c.stroke() for(const p of[[2, 2],[2, 10],[6.2, 3.2]]) { c.beginPath(); c.arc(p[0], p[1], 1.6, 0, Math.PI * 2); c.fill() } }
+      # qml:PromptBar.qml:527 (Text)
+      ui.Label
+        id = label
+        anchors.centerIn = parent
+        anchors.horizontalCenterOffset = (icon.visible ?(icon.width + 4) / 2 : 0) + 0.001
+        anchors.verticalCenterOffset = 0.001
+        text = bar.glyphs(seg.s.text)
+        textFormat = Text.RichText
+        color = seg.s.fg
+        font.family = bar.fontFamily
+        font.pointSize = bar.fontSize
+        font.weight = seg.s.bold != = undefined ?(seg.s.bold ? Font.Bold : Font.Normal) : seg.s.bg != = "" ? Font.DemiBold : Font.Normal
+        font.underline = seg.hot
+        renderType = Text.NativeRendering
+        # qml:PromptBar.qml:541 (PathHits)
+        ui.PathHits
+          anchors.fill = parent
+          t = seg.s.text
+          font = label.font
+          ink = label.color
+  Run:
+    # qml:PromptBar.qml:549 (Rectangle)
+    ui.Rect
+      id = run
+      mut r: Any = None
+      mut hot: bool = false
+      cap: String = r.t.length == = 1 and "\ue0b0\ue0b2\ue0b4\ue0b6\ue0bc\ue0be\ue0b8\ue0ba".indexOf(r.t) >= 0 ? r.t : ""
+      ink: String = bar.color(r.fg, Theme.fg)
+      mut fillWidth: i64 = - 1
+      stretch: bool = !!r.fill and fillWidth >= 0
+      clip = stretch
+      width = cap != = "" ? Math.ceil(height / 2) : stretch ? Math.floor(fillWidth) : Math.ceil(rt.implicitWidth)
+      height = Math.ceil(sfm.height) + 2
+      color = "transparent"
+      # qml:PromptBar.qml:566 (Rectangle)
+      ui.Rect
+        visible = run.r.bg ? true : false
+        x = - 0.75
+        width = parent.width + 1.5
+        height = parent.height
+        color = run.r.bg ? bar.color(run.r.bg, "transparent") : "transparent"
+      # qml:PromptBar.qml:573 (Text)
+      ui.Label
+        id = rt
+        visible = run.cap == = ""
+        x = 0.001
+        anchors.verticalCenter = parent.verticalCenter
+        anchors.verticalCenterOffset = 0.001
+        text = bar.glyphs(run.stretch ? run.r.t.repeat(Math.max(1, Math.ceil(run.fillWidth / Math.max(1, sfm.averageCharacterWidth * run.r.t.length)) + 1)) : run.r.t)
+        textFormat = Text.RichText
+        color = run.ink
+        font.family = bar.fontFamily
+        font.pointSize = bar.fontSize
+        font.bold = run.r.b
+        font.underline = run.hot and run.r.t.trim() != = ""
+        renderType = Text.NativeRendering
+        # qml:PromptBar.qml:587 (PathHits)
+        ui.PathHits
+          anchors.fill = parent
+          t = run.cap == = "" ?(run.r.full != = undefined ? run.r.full : run.r.t) : ""
+          off = run.r.off or 0
+          len = run.r.full != = undefined ? run.r.t.length : - 1
+          font = rt.font
+          ink = rt.color
+      # qml:PromptBar.qml:589 (CapShape)
+      ui.CapShape
+        visible = run.cap != = ""
+        x = flatRight ? 0 : - 1
+        width = parent.width + 1
+        height = parent.height
+        cap = run.cap
+        ink = run.ink
+        seam = true
+  # qml:PromptBar.qml:602
+  def styled name:Any x:Any -> Any
+    { const st = styles[name] if(!x or !st) return x const y = Object.assign({ }, x) if(st.fg) y.fg = color(st.fg, y.fg) if(st.bg == = "none") y.bg = "" else if(st.bg) y.bg = color(st.bg, y.bg) if(st.prefix) y.text = st.prefix + y.text if(st.suffix) y.text = y.text + st.suffix if(st.bold != = undefined) y.bold = st.bold return y }
+  # qml:PromptBar.qml:614
+  def styledRuns name:Any runs:Any -> Any
+    { const st = styles[name] if(!st) return runs let r = runs.map(x => { const y = Object.assign({ }, x) if(st.fg) y.fg = st.fg if(st.bg == = "none") y.bg = "" else if(st.bg) y.bg = st.bg if(st.bold != = undefined) y.b = st.bold return y }) const edge = r.length ? r[0] : { } if(st.prefix) r =[{ t : st.prefix, fg : st.fg or edge.fg or "", bg : st.bg and st.bg != = "none" ? st.bg : "", b : !!st.bold }].concat(r) if(st.suffix) r = r.concat([{ t : st.suffix, fg : st.fg or edge.fg or "", bg : st.bg and st.bg != = "none" ? st.bg : "", b : !!st.bold }]) return r }
+  # qml:PromptBar.qml:631
+  def widgets right:Any -> Any
+    { bar.info; bar.now; bar.starMods; bar.starLines; bar.starRight; bar.styles const out =[] const d = layout.indexOf("|") layout.forEach((w, i) => { if(w == = "|" or(right ?(d < 0 or i < d) :(d >= 0 and i > d))) return if(w == = "starship") { if(bar.starLines.length) out.push({ name : w, i : i, kind : "lines", lines : bar.starLines.map(l => styledRuns(w, l)) }) } else if(w == = "starship_right") { if(bar.starRight.length) out.push({ name : w, i : i, kind : "runs", runs : styledRuns(w, bar.starRight) }) } else if(w.startsWith("star:")) { const r = bar.starMods[w.substring(5)]; if(r and r.length) out.push({ name : w, i : i, kind : "runs", runs : styledRuns(w, r) }) } else { const x = styled(w, segment(w)); if(x) out.push({ name : w, i : i, kind : "seg", seg : x }) } }) return out }
+  leftWidgets: Any = widgets(false)
+  rightWidgets: Any = widgets(true)
+  mut dragFrom: i64 = - 1
+  mut dragX: i64 = 0
+  mut dragY: i64 = 0
+  dragOff: bool = dragFrom >= 0 and Math.abs(dragY - height / 2) > height / 2 + 56
+  mut dropAt: Any = - 1
+  mut dropX: i64 = 0
+  # qml:PromptBar.qml:657
+  def dropTarget -> Any
+    { const right = bar.dragX > bar.width / 2 const row = right ? rightRow : leftRow const marks =[] for(let k = 0; k < row.children.length; k + +) { const c = row.children[k] if(c.wd == = undefined or !c.visible) continue const p = c.mapToItem(bar, 0, 0) marks.push({ i : c.wi, x : p.x + c.width / 2, left : p.x - 4, right : p.x + c.width + 4 }) } marks.sort((a, b) => a.x - b.x) for(const m of marks) if(bar.dragX < m.x) { bar.dropX = m.left; return m.i } const d = layout.indexOf("|") if(marks.length) bar.dropX = marks[marks.length - 1].right else bar.dropX = right ? rightRow.x + rightRow.width - 2 : leftRow.x return right ? layout.length :(d >= 0 ? d : layout.length) }
+  # qml:PromptBar.qml:676
+  def releaseHeld -> Any
+    { if(heldStar != = null) { try { const r = JSON.parse(heldStar); starLines = r.lines; starRight = r.right } catch(e) { } heldStar = null } if(heldMods != = null) { try { starMods = JSON.parse(heldMods) } catch(e) { } heldMods = null } if(refreshHeld) { refreshHeld = false; Qt.callLater(refresh) } }
+  # qml:PromptBar.qml:681
+  def finishDrag -> Any
+    { if(dragFrom < 0) return const from = dragFrom dragFrom = - 1 Qt.callLater(releaseHeld) if(dragOff) { removeWidget(from); return } const right = dragX > width / 2 const l = withDivider(layout) let to = dropAt if(layout.indexOf("|") < 0 and right) to = l.length if(to == = from or to == = from + 1) return const x = l.splice(from, 1)[0] l.splice(to > from ? to - 1 : to, 0, x) saveLayout(l) }
+  Widget:
+    # qml:PromptBar.qml:699 (Item)
+    ui.Box
+      id = w
+      mut modelData: Any = None
+      wd: Any = modelData
+      wi: i64 = wd.i
+      implicitWidth = body.implicitWidth
+      implicitHeight = body.implicitHeight
+      width = implicitWidth
+      height = implicitHeight
+      anchors.verticalCenter = parent ? parent.verticalCenter : undefined
+      opacity = bar.dragFrom == = wi ? 0.35 : 1
+      hot: bool = hover.hovered and bar.hoverPath == = "" and bar.dragFrom < 0
+      # qml:PromptBar.qml:712 (Loader)
+      ui.Loader
+        id = body
+        x = 0
+        sourceComponent = w.wd.kind == = "seg" ? segBody : w.wd.kind == = "lines" ? linesBody : runsBody
+        mut wd: Any = w.wd
+        mut hot: bool = w.hot
+        room: i64 = w.parent == = leftRow ? bar.width - leftRow.x - w.x - body.x - addButton.width - 30 -(rightRow.width > 0 ? rightRow.width + 16 : 0) : 0
+      # qml:PromptBar.qml:721 (Rectangle)
+      ui.Rect
+        anchors.fill = parent
+        anchors.margins = - 2
+        radius = 6
+        color = "transparent"
+        border.color = Theme.accent
+        border.width = 1
+        opacity = hover.hovered and bar.dragFrom < 0 and(w.choicesFor != = "") ? 0.6 : 0
+      choicesFor: String = w.wd.name == = "status" ? "fix" : w.wd.name
+      # qml:PromptBar.qml:731 (HoverHandler)
+      ui.HoverHandler
+        id = hover
+        cursorShape = Qt.PointingHandCursor
+      # qml:PromptBar.qml:732 (TapHandler)
+      ui.MouseArea
+        acceptedButtons = Qt.LeftButton
+        onTapped = { const p = bar.hoverPath if(Date.now() - bar.cdTapAt < 300) return if(p == = "@here") Qt.callLater(() => bar.openChoices("dir", w)) else if(p != = "") bar.runRequested("cd " +(/ ^[A - Za - z0 - 9 \ /.~ + : @ -] + $ /.test(p) ? p : "'" + p.replace(/ ' / g, "'\\''") + "'")) else Qt.callLater(() => bar.openChoices(w.wd.name, w)) }
+      # qml:PromptBar.qml:743 (TapHandler)
+      ui.MouseArea
+        acceptedButtons = Qt.RightButton
+        onTapped = (pt) => bar.openWidgetMenu(w.wi, w.wd.name, w)
+      # qml:PromptBar.qml:747 (DragHandler)
+      ui.DragHandler
+        id = drag
+        target = null
+        dragThreshold = 6
+        onActiveChanged = { if(active) { bar.dragFrom = w.wi; ghost.text = bar.title(w.wd.name) } else bar.finishDrag() }
+        onCentroidChanged = { if(!active) return const p = w.mapToItem(bar, centroid.position.x, centroid.position.y) bar.dragX = p.x bar.dragY = p.y bar.dropAt = bar.dropTarget() }
+      ToolTip.visible = hover.hovered and bar.hoverPath == = "" and bar.dragFrom < 0 and !choicesPop.opened and !widgetMenu.opened
+      ToolTip.delay = 900
+      ToolTip.text = bar.title(w.wd.name) + " — click for choices, drag to move, right-click to style"
+  # qml:PromptBar.qml:767 (Component)
+  ui.Component
+    id = segBody
+    # qml:PromptBar.qml:767 (Seg)
+    ui.Seg
+      s = parent.wd.seg
+      hot = parent ? parent.hot : false
+  # qml:PromptBar.qml:768 (Component)
+  ui.Component
+    id = runsBody
+    # qml:PromptBar.qml:770 (Column)
+    ui.Column
+      id = rr
+      wd: Any = parent ? parent.wd : null
+      spacing = 2
+      # qml:PromptBar.qml:774 (Repeater)
+      ui.List
+        model = rr.wd ? bar.wrapLines([rr.wd.runs], rr.parent ? rr.parent.room : 0) :[]
+        delegate:
+          # qml:PromptBar.qml:776 (Row)
+          ui.Row
+            mut modelData: Any = None
+            # qml:PromptBar.qml:778 (Repeater)
+            ui.List
+              model = modelData
+              delegate:
+                # qml:PromptBar.qml:778 (Run)
+                ui.Run
+                  mut modelData: Any = None
+                  r = modelData
+                  hot = rr.parent ? rr.parent.hot : false
+  # qml:PromptBar.qml:783 (Component)
+  ui.Component
+    id = linesBody
+    # qml:PromptBar.qml:785 (Column)
+    ui.Column
+      id = lc
+      wd: Any = parent ? parent.wd : null
+      spacing = 2
+      # qml:PromptBar.qml:789 (Repeater)
+      ui.List
+        model = lc.wd ? bar.wrapLines(lc.wd.lines, lc.parent ? lc.parent.room : 0) :[]
+        delegate:
+          # qml:PromptBar.qml:791 (Row)
+          ui.Row
+            id = lineRow
+            mut modelData: Any = None
+            fixedW: i64 = { let s = 0; for(let k = 0; k < children.length; k + +) { const c = children[k]; if(c.r != = undefined and !c.r.fill) s += c.width } return s }
+            # qml:PromptBar.qml:796 (Repeater)
+            ui.List
+              model = modelData
+              delegate:
+                # qml:PromptBar.qml:796 (Run)
+                ui.Run
+                  mut modelData: Any = None
+                  r = modelData
+                  hot = lc.parent ? lc.parent.hot : false
+                  fillWidth = (lc.parent ? lc.parent.room : 0) - lineRow.fixedW - 2
+  # qml:PromptBar.qml:802 (Row)
+  ui.Row
+    id = leftRow
+    onImplicitWidthChanged = bar.roomChanged()
+    anchors.left = parent.left
+    anchors.leftMargin = 8
+    anchors.verticalCenter = parent.verticalCenter
+    spacing = 8
+    # qml:PromptBar.qml:809 (Repeater)
+    ui.List
+      model = bar.leftWidgets
+      delegate:
+        # qml:PromptBar.qml:809 (Widget)
+        ui.Widget
+  # qml:PromptBar.qml:811 (Row)
+  ui.Row
+    id = rightRow
+    onImplicitWidthChanged = bar.roomChanged()
+    anchors.right = addButton.left
+    anchors.rightMargin = 6
+    anchors.verticalCenter = parent.verticalCenter
+    spacing = 10
+    # qml:PromptBar.qml:818 (Repeater)
+    ui.List
+      model = bar.rightWidgets
+      delegate:
+        # qml:PromptBar.qml:818 (Widget)
+        ui.Widget
+  # qml:PromptBar.qml:821 (Rectangle)
+  ui.Rect
+    visible = bar.dragFrom >= 0 and !bar.dragOff
+    x = bar.dropX - 1
+    width = 2
+    height = bar.height - 4
+    y = 2
+    radius = 1
+    color = Theme.accent
+  # qml:PromptBar.qml:830 (Rectangle)
+  ui.Rect
+    visible = bar.dragFrom >= 0
+    x = bar.dragX - width / 2
+    y = bar.dragY - height / 2
+    z = 10
+    width = ghost.implicitWidth + 16
+    height = 20
+    radius = 10
+    color = bar.dragOff ? ansi(1, "#e06c75") : Theme.accent
+    opacity = 0.9
+    # qml:PromptBar.qml:840 (Text)
+    ui.Label
+      id = ghost
+      anchors.centerIn = parent
+      anchors.verticalCenterOffset = 0.001
+      text = ""
+      color = Theme.bg
+      font.pixelSize = 11
+      font.weight = Font.DemiBold
+      renderType = Text.NativeRendering
+    # qml:PromptBar.qml:850 (Text)
+    ui.Label
+      topPadding = 0.001
+      visible = bar.dragOff
+      anchors.top = parent.bottom
+      anchors.horizontalCenter = parent.horizontalCenter
+      text = "Let go to remove"
+      color = ansi(1, "#e06c75")
+      font.pixelSize = 10
+      renderType = Text.NativeRendering
+  # qml:PromptBar.qml:862 (HoverHandler)
+  ui.HoverHandler
+    id = barHover
+  # qml:PromptBar.qml:863 (Rectangle)
+  ui.Rect
+    id = addButton
+    anchors.right = parent.right
+    anchors.rightMargin = 6
+    anchors.verticalCenter = parent.verticalCenter
+    width = 18
+    height = 18
+    radius = 9
+    color = addHover.hovered ? Theme.mix(Theme.bg, Theme.accent, 0.35) : Theme.mix(Theme.bg, Theme.fg, 0.08)
+    opacity = barHover.hovered or addPop.opened or bar.layout.length == = 0 ? 1 : 0.35
+    # qml:PromptBar.qml:873 (Text)
+    ui.Label
+      anchors.centerIn = parent
+      anchors.verticalCenterOffset = 0.001
+      text = "+"
+      color = Theme.text
+      font.pixelSize = 13
+      renderType = Text.NativeRendering
+    # qml:PromptBar.qml:881 (HoverHandler)
+    ui.HoverHandler
+      id = addHover
+      cursorShape = Qt.PointingHandCursor
+    # qml:PromptBar.qml:882 (TapHandler)
+    ui.MouseArea
+      onTapped = { addPop.x = Math.max(0, bar.width - addPop.width - 4); addPop.open() }
+    ToolTip.visible = addHover.hovered and !addPop.opened
+    ToolTip.delay = 500
+    ToolTip.text = "Add a widget to the prompt"
+  # qml:PromptBar.qml:887 (Popup)
+  ui.Dialog
+    id = addPop
+    y = - height - 4 - bar.popupLift
+    width = 300
+    height = Math.min(420, addList.contentHeight + addFilter.height + 22)
+    padding = 6
+    topPadding = 6.001
+    background:
+      # qml:PromptBar.qml:894 (Rectangle)
+      ui.Rect
+        radius = 8
+        color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.04)
+        border.color = Theme.divider
+    mut star: Any = []
+    onOpened = { addFilter.text = ""; addFilter.forceActiveFocus(); try { star = JSON.parse(bar.controller.promptStarModules()) } catch(e) { star =[] } }
+    options: Any = { const o =[{ head : "Tessera" }] for(const b of bar.builtins) o.push({ name : b[0], label : b[1], note : b[2] }) o.push({ head : "Starship modules" +(star.length ? " (" + star.length + ")" : "") }) if(star.length == = 0) o.push({ name : "", label : "Getting Starship from nixpkgs…", note : "Open this again in a moment" }) for(const m of star) o.push({ name : "star:" + m, label : m.replace(/ _ / g, " "), note : "" }) const f = addFilter.text.toLowerCase() return f == = "" ? o : o.filter(x => !x.head and(x.label + " " + x.name + " " + x.note).toLowerCase().indexOf(f) >= 0) }
+    contentItem:
+      # qml:PromptBar.qml:906 (Column)
+      ui.Column
+        spacing = 4
+        # qml:PromptBar.qml:908 (TextField)
+        ui.TextField
+          id = addFilter
+          width = parent.width
+          placeholderText = "Search widgets"
+          color = Theme.text
+          font.pixelSize = 12
+          background:
+            # qml:PromptBar.qml:914 (Rectangle)
+            ui.Rect
+              radius = 6
+              color = Theme.bg
+              border.color = addFilter.activeFocus ? Theme.accent : Theme.divider
+          Keys.onReturnPressed = { const x = addPop.options.find(o => !o.head and o.name); if(x) { bar.addWidget(x.name); addPop.close() } }
+          Keys.onEscapePressed = addPop.close()
+        # qml:PromptBar.qml:918 (ListView)
+        ui.List
+          id = addList
+          width = parent.width
+          height = Math.min(370, contentHeight)
+          clip = true
+          model = addPop.options
+          ScrollBar.vertical:
+            # qml:PromptBar.qml:924 (ScrollBar)
+            ui.ScrollBar
+              policy = addList.contentHeight > addList.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+          # qml:PromptBar.qml:925 (MomentumWheel)
+          ui.MomentumWheel
+            flick = addList
+          delegate:
+            # qml:PromptBar.qml:926 (Rectangle)
+            ui.Rect
+              mut modelData: Any = None
+              on: bool = !modelData.head and bar.layout.indexOf(modelData.name) >= 0
+              width = addList.width
+              height = modelData.head ? 22 :(modelData.note ? 34 : 24)
+              radius = 4
+              color = !modelData.head and ah.hovered ? Theme.tabHover : "transparent"
+              # qml:PromptBar.qml:933 (Column)
+              ui.Column
+                anchors.verticalCenter = parent.verticalCenter
+                anchors.left = parent.left
+                anchors.leftMargin = 8
+                anchors.right = parent.right
+                # qml:PromptBar.qml:938 (Text)
+                ui.Label
+                  topPadding = 0.001
+                  text = modelData.head ? modelData.head :(parent.parent.on ? "✓ " : "") + modelData.label
+                  color = modelData.head ? Theme.textDim : Theme.text
+                  font.pixelSize = modelData.head ? 10 : 12
+                  font.underline = !modelData.head and ah.hovered
+                  font.weight = modelData.head ? Font.DemiBold : Font.Normal
+                  renderType = Text.NativeRendering
+                # qml:PromptBar.qml:946 (Text)
+                ui.Label
+                  topPadding = 0.001
+                  visible = !!modelData.note
+                  width = parent.width
+                  text = modelData.note or ""
+                  color = Theme.textDim
+                  font.pixelSize = 10
+                  elide = Text.ElideRight
+                  renderType = Text.NativeRendering
+              # qml:PromptBar.qml:956 (HoverHandler)
+              ui.HoverHandler
+                id = ah
+              # qml:PromptBar.qml:957 (TapHandler)
+              ui.MouseArea
+                enabled = !modelData.head and modelData.name != = ""
+                onTapped = { bar.addWidget(modelData.name); addPop.close() }
+  mut choices: Any = []
+  # qml:PromptBar.qml:967
+  def toggleCdHistory item:Any -> Any
+    { if(choicesPop.opened and choicesFor == = "dir") { choicesPop.close(); return } if(choicesClosedFor == = "dir" and Date.now() - choicesClosedAt < 500) return cdTapAt = Date.now() Qt.callLater(() => openChoices("dir", item)) }
+  # qml:PromptBar.qml:973
+  def openChoices name:Any item:Any -> Any
+    { if(name == = "status") { bar.fixRequested(); return } const seq = + + choicesSeq Async.call(controller, k => controller.promptChoices(k, name, bar.cwd, bar.shellPid, bar.sshHost), r => { if(!bar or !item or seq != = bar.choicesSeq) return let c =[] try { c = JSON.parse(r) } catch(e) { } bar.showChoices(name, item, c) }) }
+  mut choicesSeq: i64 = 0
+  # qml:PromptBar.qml:985
+  def showChoices name:Any item:Any c:Any -> Any
+    { if(c.length == = 0) { openWidgetMenu(layout.indexOf(name), name, item); return } if(c.some(o => o.section and o.label == = "Up") and visited.length > 1) { const home = bar.home const mine = visited.filter(p => p != = cwd).map(p =>({ label : home != = "" and(p == = home or p.startsWith(home + "/")) ? "~" + p.substring(home.length) : p, cmd : "cd " + shQuote(p), current : false })) const cmds = new Set(mine.map(o => o.cmd)) c =[{ label : "This tab", cmd : "", section : true }].concat(mine, c.filter(o => o.section or !cmds.has(o.cmd))) c = c.filter((o, i) => !o.section or(i + 1 < c.length and !c[i + 1].section)) } choices = c choicesFor = name choiceFilter.text = "" const p = item.mapToItem(bar, 0, 0) choicesPop.x = Math.min(Math.max(0, p.x), bar.width - choicesPop.width) choicesPop.open() }
+  shownChoices: Any = { const f = choiceFilter.text.toLowerCase() if(f == = "") return choices return choices.filter(c => !c.section and c.label.toLowerCase().indexOf(f) >= 0) }
+  # qml:PromptBar.qml:1012 (Popup)
+  ui.Dialog
+    id = choicesPop
+    y = - height - 4 - bar.popupLift
+    closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    onClosed = { bar.choicesClosedAt = Date.now(); bar.choicesClosedFor = bar.choicesFor }
+    onOpened = if(bar.choices.length > 8) choiceFilter.forceActiveFocus()
+    width = Math.min(640, Math.max(280, bar.choiceWidth + 40))
+    height = Math.min(420, choiceList.contentHeight + 12 +(choiceFilter.visible ? choiceFilter.height + 6 : 0))
+    padding = 6
+    topPadding = 6.001
+    background:
+      # qml:PromptBar.qml:1023 (Rectangle)
+      ui.Rect
+        radius = 8
+        color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.04)
+        border.color = Theme.divider
+    contentItem:
+      # qml:PromptBar.qml:1024 (Column)
+      ui.Column
+        spacing = 6
+        # qml:PromptBar.qml:1026 (TextField)
+        ui.TextField
+          id = choiceFilter
+          visible = bar.choices.length > 8
+          width = parent.width
+          height = visible ? implicitHeight : 0
+          placeholderText = "Search"
+          color = Theme.text
+          font.pixelSize = 12
+          background:
+            # qml:PromptBar.qml:1034 (Rectangle)
+            ui.Rect
+              radius = 6
+              color = Theme.bg
+              border.color = choiceFilter.activeFocus ? Theme.accent : Theme.divider
+          Keys.onReturnPressed = { const c = bar.shownChoices.find(x => !x.section); if(c) { choicesPop.close(); bar.runRequested(c.cmd) } }
+          Keys.onEscapePressed = choicesPop.close()
+        # qml:PromptBar.qml:1038 (ListView)
+        ui.List
+          id = choiceList
+          width = parent.width
+          height = Math.min(380, contentHeight)
+          clip = true
+          model = bar.shownChoices
+          ScrollBar.vertical:
+            # qml:PromptBar.qml:1045 (ScrollBar)
+            ui.ScrollBar
+              policy = choiceList.contentHeight > choiceList.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+          # qml:PromptBar.qml:1046 (MomentumWheel)
+          ui.MomentumWheel
+            flick = choiceList
+          delegate:
+            # qml:PromptBar.qml:1047 (Rectangle)
+            ui.Rect
+              mut modelData: Any = None
+              width = choiceList.width
+              height = modelData.section ? 22 : 24
+              radius = 4
+              color = !modelData.section and ch.hovered ? Theme.tabHover : "transparent"
+              # qml:PromptBar.qml:1053 (Text)
+              ui.Label
+                anchors.verticalCenter = parent.verticalCenter
+                anchors.verticalCenterOffset = 0.001
+                x = 8
+                width = parent.width - 16
+                text = (modelData.current ? "✓ " : "") + modelData.label
+                color = modelData.section ? Theme.textDim : Theme.text
+                font.pixelSize = modelData.section ? 10 : 12
+                font.weight = modelData.section or modelData.current ? Font.DemiBold : Font.Normal
+                font.family = modelData.section ? Qt.application.font.family : bar.fontFamily
+                font.underline = !modelData.section and ch.hovered
+                elide = Text.ElideMiddle
+                renderType = Text.NativeRendering
+              # qml:PromptBar.qml:1067 (HoverHandler)
+              ui.HoverHandler
+                id = ch
+                cursorShape = modelData.section ? Qt.ArrowCursor : Qt.PointingHandCursor
+              # qml:PromptBar.qml:1068 (TapHandler)
+              ui.MouseArea
+                enabled = !modelData.section
+                onTapped = { choicesPop.close(); bar.runRequested(modelData.cmd) }
+  mut menuFor: i64 = - 1
+  mut menuName: String = ""
+  # qml:PromptBar.qml:1077
+  def openWidgetMenu i:Any name:Any item:Any -> Any
+    { menuFor = i menuName = name const p = item.mapToItem(bar, 0, 0) widgetMenu.x = Math.min(Math.max(0, p.x), bar.width - widgetMenu.width) widgetMenu.open() }
+  # qml:PromptBar.qml:1084 (SlimMenu)
+  ui.SlimMenu
+    id = widgetMenu
+    y = - height - 4 - bar.popupLift
+    # qml:PromptBar.qml:1087 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Style…"
+      onTriggered = bar.openStyle(bar.menuName)
+    # qml:PromptBar.qml:1088 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = bar.layout.indexOf("|") >= 0 and bar.menuFor > bar.layout.indexOf("|") ? "Move to the left" : "Move to the right"
+      onTriggered = bar.otherSide(bar.menuFor)
+    # qml:PromptBar.qml:1092 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Split into Starship modules"
+      visible = bar.menuName == = "starship"
+      height = visible ? implicitHeight : 0
+      onTriggered = bar.splitStarship()
+    # qml:PromptBar.qml:1093 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Add a widget…"
+      onTriggered = { addPop.x = Math.max(0, bar.width - addPop.width - 4); addPop.open() }
+    # qml:PromptBar.qml:1094 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Remove"
+      onTriggered = bar.removeWidget(bar.menuFor)
+    # qml:PromptBar.qml:1095 (SlimMenuItem)
+    ui.SlimMenuItem
+      text = "Reset the prompt"
+      onTriggered = { bar.saveLayout([]); if(bar.controller) bar.controller.setSetting("prompt_styles", "{}") }
+  mut styleDraft: Any = ({ }
+  # qml:PromptBar.qml:1098
+  def openStyle name:Any -> Any
+    { styleDraft = Object.assign({ }, styles[name] or { }) stylePop.name = name stylePop.x = Math.max(0, Math.min(bar.width - stylePop.width, 40)) stylePop.open() }
+  # qml:PromptBar.qml:1104
+  def setStyle k:Any v:Any -> Any
+    { const d = Object.assign({ }, styleDraft) if(v == = undefined or v == = "") delete d[k]; else d[k] = v styleDraft = d saveStyle(stylePop.name, Object.keys(d).length ? d : null) }
+  # qml:PromptBar.qml:1110 (Popup)
+  ui.Dialog
+    id = stylePop
+    y = - height - 4 - bar.popupLift
+    mut name: String = ""
+    width = 300
+    padding = 10
+    topPadding = 10.001
+    background:
+      # qml:PromptBar.qml:1117 (Rectangle)
+      ui.Rect
+        radius = 8
+        color = Theme.mix(Theme.bg, Theme.fg, Theme.dark ? 0.08 : 0.04)
+        border.color = Theme.divider
+    Swatches:
+      # qml:PromptBar.qml:1118 (Flow)
+      ui.Flow
+        id = sw
+        mut key: String = None
+        width = parent.width
+        spacing = 4
+        # qml:PromptBar.qml:1123 (Repeater)
+        ui.List
+          model = ["", "none"].concat([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 0, 8].map(n => "p" + n))
+          delegate:
+            # qml:PromptBar.qml:1125 (Rectangle)
+            ui.Rect
+              mut modelData: Any = None
+              picked: bool = (bar.styleDraft[sw.key] or "") == = modelData
+              visible = modelData != = "none" or sw.key == = "bg"
+              width = 18
+              height = 18
+              radius = 9
+              color = modelData == = "" or modelData == = "none" ? "transparent" : bar.color(modelData, "transparent")
+              border.color = picked ? Theme.text : Theme.divider
+              border.width = picked ? 2 : 1
+              # qml:PromptBar.qml:1133 (Text)
+              ui.Label
+                topPadding = 0.001
+                anchors.centerIn = parent
+                visible = modelData == = "" or modelData == = "none"
+                text = modelData == = "" ? "A" : "∅"
+                color = Theme.textDim
+                font.pixelSize = 9
+                renderType = Text.NativeRendering
+              # qml:PromptBar.qml:1141 (TapHandler)
+              ui.MouseArea
+                onTapped = bar.setStyle(sw.key, modelData)
+              # qml:PromptBar.qml:1142 (HoverHandler)
+              ui.HoverHandler
+                cursorShape = Qt.PointingHandCursor
+    contentItem:
+      # qml:PromptBar.qml:1146 (Column)
+      ui.Column
+        spacing = 6
+        # qml:PromptBar.qml:1148 (Text)
+        ui.Label
+          topPadding = 0.001
+          text = bar.title(stylePop.name)
+          color = Theme.text
+          font.pixelSize = 13
+          font.weight = Font.DemiBold
+          renderType = Text.NativeRendering
+        # qml:PromptBar.qml:1149 (Text)
+        ui.Label
+          topPadding = 0.001
+          text = "Text color"
+          color = Theme.textDim
+          font.pixelSize = 10
+          renderType = Text.NativeRendering
+        # qml:PromptBar.qml:1150 (Swatches)
+        ui.Swatches
+          key = "fg"
+        # qml:PromptBar.qml:1151 (Text)
+        ui.Label
+          topPadding = 0.001
+          text = "Background (∅ plain, A its own)"
+          color = Theme.textDim
+          font.pixelSize = 10
+          renderType = Text.NativeRendering
+        # qml:PromptBar.qml:1152 (Swatches)
+        ui.Swatches
+          key = "bg"
+        # qml:PromptBar.qml:1153 (Row)
+        ui.Row
+          spacing = 6
+          width = parent.width
+          # qml:PromptBar.qml:1156 (TextField)
+          ui.TextField
+            width = (parent.width - 6) / 2
+            placeholderText = "Before (icon, text)"
+            text = bar.styleDraft.prefix or ""
+            color = Theme.text
+            font.pixelSize = 11
+            background:
+              # qml:PromptBar.qml:1162 (Rectangle)
+              ui.Rect
+                radius = 5
+                color = Theme.bg
+                border.color = parent.activeFocus ? Theme.accent : Theme.divider
+            onEditingFinished = bar.setStyle("prefix", text)
+          # qml:PromptBar.qml:1165 (TextField)
+          ui.TextField
+            width = (parent.width - 6) / 2
+            placeholderText = "After"
+            text = bar.styleDraft.suffix or ""
+            color = Theme.text
+            font.pixelSize = 11
+            background:
+              # qml:PromptBar.qml:1171 (Rectangle)
+              ui.Rect
+                radius = 5
+                color = Theme.bg
+                border.color = parent.activeFocus ? Theme.accent : Theme.divider
+            onEditingFinished = bar.setStyle("suffix", text)
+        # qml:PromptBar.qml:1175 (Row)
+        ui.Row
+          spacing = 12 component
+          Toggle:
+            # qml:PromptBar.qml:1177 (Rectangle)
+            ui.Rect
+              id = tg
+              mut label: String = None
+              mut on: bool = false
+              # signal clicked()
+              width = tl.implicitWidth + 16
+              height = 22
+              radius = 11
+              color = on ? Theme.mix(Theme.bg, Theme.accent, 0.45) : th.hovered ? Theme.tabHover : Theme.mix(Theme.bg, Theme.fg, 0.06)
+              border.color = Theme.divider
+              # qml:PromptBar.qml:1187 (Text)
+              ui.Label
+                id = tl
+                anchors.centerIn = parent
+                anchors.verticalCenterOffset = 0.001
+                text = tg.label
+                color = Theme.text
+                font.pixelSize = 11
+                font.underline = th.hovered
+                renderType = Text.NativeRendering
+              # qml:PromptBar.qml:1188 (HoverHandler)
+              ui.HoverHandler
+                id = th
+                cursorShape = Qt.PointingHandCursor
+              # qml:PromptBar.qml:1189 (TapHandler)
+              ui.MouseArea
+                onTapped = tg.clicked()
+          # qml:PromptBar.qml:1191 (Toggle)
+          ui.Toggle
+            label = "Bold"
+            on = !!bar.styleDraft.bold
+            onClicked = bar.setStyle("bold", on ? undefined : true)
+          # qml:PromptBar.qml:1192 (Toggle)
+          ui.Toggle
+            label = "Default look"
+            onClicked = { bar.styleDraft = { }; bar.saveStyle(stylePop.name, null) }
+        # qml:PromptBar.qml:1194 (Text)
+        ui.Label
+          topPadding = 0.001
+          width = parent.width
+          visible = stylePop.name.startsWith("star")
+          text = "Starship draws this one: colors here go over its own. Its format is in your starship.toml (or Preferences › Prompt)."
+          wrapMode = Text.Wrap
+          color = Theme.textDim
+          font.pixelSize = 10
+          renderType = Text.NativeRendering
+  # qml:PromptBar.qml:1205 (Timer)
+  ui.Timer
+    id = t2
+    mut cmd: String = None
+    interval = 2500
+    onTriggered = { for(let k = 0; k < leftRow.children.length; k + +) { const c = leftRow.children[k]; if(c.wd and c.wd.name == = cmd.substring(cmd.indexOf(":") + 1)) { if(cmd.startsWith("choices:")) bar.openChoices(c.wd.name, c); else bar.openStyle(c.wd.name) } } }
+  # qml:PromptBar.qml:1207 (Timer)
+  ui.Timer
+    interval = Number(bar.controller ? bar.controller.testEnv("PROMPT_WAIT") or 5000 : 5000)
+    running = bar.controller != = null and bar.visible and bar.controller.testEnv("PROMPT") != = ""
+    onTriggered = { const t = bar.controller.testEnv("PROMPT") if(t == = "add") { addPop.x = Math.max(0, bar.width - addPop.width - 4); addPop.open() } else if(t == = "split") bar.splitStarship() else if(t == = "cdhist") bar.openChoices("dir", leftRow) else if(t.startsWith("run:")) Async.call(bar.controller, k => bar.controller.promptChoices(k, "dir", "/usr", 0, ""), r => { let c =[]; try { c = JSON.parse(r) } catch(e) { } const x = c.find(o => o.cmd == = t.substring(4)); if(x) bar.runRequested(x.cmd) }) else if(t.startsWith("split,")) { bar.splitStarship(); t2.cmd = t.substring(6); t2.start() } else for(const row of[leftRow, rightRow]) for(let k = 0; k < row.children.length; k + +) { const c = row.children[k] if(c.wd == = undefined or c.wd.name != = t.substring(t.indexOf(":") + 1)) continue if(t.startsWith("choices:")) bar.openChoices(c.wd.name, c) else if(t.startsWith("style:")) bar.openStyle(c.wd.name) } }

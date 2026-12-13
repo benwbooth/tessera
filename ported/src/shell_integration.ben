@@ -1,0 +1,152 @@
+## Auto-ported from shell_integration.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The shell integration scripts (shell/tessera.*), loaded into the shells
+## Tessera starts (no startup file is edited).
+# rs:shell_integration.rs:4
+def BASH -> String
+  include_str_macro "../shell/tessera.bash"
+# rs:shell_integration.rs:5
+def ZSH -> String
+  include_str_macro "../shell/tessera.zsh"
+# rs:shell_integration.rs:6
+def FISH -> String
+  include_str_macro "../shell/tessera.fish"
+# rs:shell_integration.rs:7
+def NU -> String
+  include_str_macro "../shell/tessera.nu"
+# rs:shell_integration.rs:8
+def XONSH -> String
+  include_str_macro "../shell/tessera.xsh"
+# rs:shell_integration.rs:9
+def PWSH -> String
+  include_str_macro "../shell/tessera.ps1"
+## Loads the integration into new shells automatically, as Ghostty and
+## iTerm2 do, so prompts are marked without editing any startup file:
+## zsh through a ZDOTDIR whose .zshenv puts the user's ZDOTDIR back, runs
+## their .zshenv and then the script; fish through a vendor_conf.d folder on
+## XDG_DATA_DIRS. (The marks let the terminal clear a prompt that the shell
+## redraws on resize, instead of leaving its old lines behind.)
+# rs:shell_integration.rs:17
+def inject inout cmd:CommandBuilder -> i64
+  if (var_os "TESSERA_NO_SHELL_INTEGRATION").is_some
+    return 0
+  _opt0 = write_auto_scripts
+  if _opt0.is_none
+    return 0
+  mut base = _opt0.unwrap
+  _if1 = app_binary
+  if _if1.is_some
+    mut app = _if1.unwrap
+    cmd.env "TESSERA_COMMAND_NOT_FOUND" app
+  mut zdot = base.join "zsh"
+  _if2 = var_os "ZDOTDIR"
+  if _if2.is_some
+    mut old = _if2.unwrap
+    cmd.env "TESSERA_ZDOTDIR" old
+  cmd.env "ZDOTDIR" zdot
+  mut data = (var "XDG_DATA_DIRS").unwrap_or_else (fn (_) = "/usr/local/share:/usr/share")
+  cmd.env "XDG_DATA_DIRS" "${base.display}:$data"
+  cmd.env "TESSERA_FISH_DATA_DIR" base.display
+  cmd.env "PROMPT_COMMAND" "__tessera_boot"
+  cmd.env "BASH_FUNC___tessera_boot%%" ("() { unset -f __tessera_boot; PROMPT_COMMAND=\"\${PROMPT_COMMAND//__tessera_boot/}\"; PROMPT_COMMAND=\"\${PROMPT_COMMAND#; }\"; export -n PROMPT_COMMAND; [[ \$- == *i* ]] && . " + (shell_words_quote (base.join "bash/tessera.bash").display) + " && __tessera_prompt; }")
+
+# rs:shell_integration.rs:52
+def ZSHENV -> String
+  "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
+# rs:shell_integration.rs:67
+def write_auto_scripts -> Option[Path]
+  mut base = (((var_os "XDG_DATA_HOME") |> map Path).or_else (fn () = (var_os "HOME") |> map (fn (h) = (Path h).join ".local/share"))?).join "tessera/shell-integration"
+  mut files = [["zsh/.zshenv", ZSHENV], ["zsh/tessera.zsh", ZSH], ["fish/vendor_conf.d/tessera.fish", FISH], ["bash/tessera.bash", BASH], ["bash/bashrc", BASHRC], ["nu/tessera.nu", NU], ["xonsh/tessera.xsh", XONSH], ["powershell/tessera.ps1", PWSH]]
+  for _for3 in files
+    mut rel = _for3[0]
+    mut text = _for3[1]
+    mut p = base.join rel
+    if (read_to_string p).ok.as_deref != Some text
+      (create_dir_all p.parent?).ok?
+      (write p text).ok?
+  Some base
+
+## The app's own executable (the window, or beside tesserad when the daemon
+## starts a shell): what `TESSERA_COMMAND_NOT_FOUND` points the shell hooks
+## at, so they run the picker built into it.
+# rs:shell_integration.rs:96
+def app_binary -> Option[Path]
+  mut exe = current_exe.ok?
+  mut name = rs_compat.if_else (cfg_macro windows) "tessera.exe" "tessera"
+  if exe.file_name.is_some_and (fn (n) = n == name)
+    return Some exe
+  mut beside = exe.with_file_name name
+  beside.is_file.then_some beside
+
+## A pane's default shell on Windows: PowerShell (7 when installed, else
+## Windows PowerShell) with Tessera's integration, as Windows Terminal starts
+## it (cmd.exe has no prompt hook to mark). (program, its arguments)
+# rs:shell_integration.rs:109
+def windows_default_shell -> Option[Tuple[String, Array[String]]]
+  mut shell = crate_client_login_shell?
+  if (var_os "TESSERA_NO_SHELL_INTEGRATION").is_some
+    return Some [shell, ["-NoLogo"]]
+  mut base = write_auto_scripts?
+  mut script = (base.join "powershell").join "tessera.ps1"
+  Some [shell, ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '" + (script.display.replace ["'", "''"]) + "'"]]
+
+# rs:shell_integration.rs:120
+def BASHRC -> String
+  "[ -f ~/.bashrc ] && . ~/.bashrc\n. \"\$(dirname \"\${BASH_SOURCE[0]}\")/tessera.bash\"\n"
+## The line that starts `shell` inside the pane's shell (parent: its pid),
+## with Tessera's integration loaded (zsh, bash, fish), the program from Nix
+## when it isn't installed. (A space first: kept out of the history.)
+# rs:shell_integration.rs:125
+def launch_line shell:String parent:i64 -> String
+  _tup4 = match_expr shell
+  mut prog = _tup4[0]
+  mut pkg = _tup4[1]
+  mut on_path = (var_os "PATH").is_some_and (fn (p) = (split_paths p).any (fn (d) = (d.join prog).is_file))
+  mut run = rs_compat.if_else on_path prog (match_expr (crate_jupyter_nix_kept (["nix", "shell", "nixpkgs#$pkg", "-c", prog] |> map (fn (s) = s))))
+  mut q = fn (p) = "'" + (p.display.replace ["'", "'\\''"]) + "'"
+  _opt5 = write_auto_scripts
+  if _opt5.is_none
+    return " $run"
+  mut base = _opt5.unwrap
+  _m6 = shell
+  match _m6
+    "zsh" ->
+      mut user = ((crate_prompt_shell_env parent).and_then (fn (e) = (e.rs_compat.str_find (fn (k, _) = k == "ZDOTDIR")) |> map (fn (_, v) = v))) |> filter (fn (z) = not (z.contains "tessera/shell-integration"))
+      mut back = (user |> map (fn (z) = " TESSERA_ZDOTDIR='" + (z.replace ["'", "'\\''"]) + "'")).unwrap_or_default
+      " env ZDOTDIR=" + (q (base.join "zsh")) + "$back $run"
+    "bash" -> " $run --rcfile " + (q (base.join "bash/bashrc")) + ""
+    "fish" -> " $run --init-command 'source " + ((base.join "fish/vendor_conf.d/tessera.fish").display) + "'"
+    "nu" -> " $run -e " + (q (Path ("source " + ((base.join "nu/tessera.nu").display) + ""))) + ""
+    "xonsh" -> " $run -i --rc " + (q (base.join "xonsh/tessera.xsh")) + ""
+    "powershell" -> " $run -NoLogo -NoExit -Command " + (q (Path (". '" + ((base.join "powershell/tessera.ps1").display) + "'"))) + ""
+    _ -> " $run"
+
+## Leaving a nested shell (pid) for the one it was started from (parent):
+## its folder and what it exported go back down (applied there before its
+## next prompt), so switching shells carries them along.
+# rs:shell_integration.rs:180
+def hand_back child:i64 parent:i64 -> i64
+  if ((child == 0) or (parent == 0)) or (child == parent)
+    return 0
+  _opt7 = [crate_prompt_shell_env child, crate_prompt_shell_env parent]
+  if (_opt7[0].is_none) or (_opt7[1].is_none)
+    return 0
+  mut now = _opt7[0].unwrap
+  mut was = _opt7[1].unwrap
+  mut now = now
+  mut was = was
+  mut own = fn (k) = ((rs_compat.matches_pat k or k.starts_with "BASH") or k.starts_with "ZSH") or k.starts_with "__fish"
+  mut set = (now |> filter (fn (k, v) = not (own k) and (was.get k != Some v))) |> map (fn (k, v) = [k, v])
+  mut unset = was.keys |> filter (fn (k) = not (own k) and not (now.contains_key k))
+  mut cwd = ((read_link "/proc/$child/cwd") |> map (fn (p) = p.to_string_lossy)).unwrap_or_default
+  mut pcwd = ((read_link "/proc/$parent/cwd") |> map (fn (p) = p.to_string_lossy)).unwrap_or_default
+  mut cd = (not cwd.is_empty and (cwd != pcwd)).then_some cwd
+  if (set.is_empty and unset.is_empty) and cd.is_none
+    return 0
+  crate_jupyter_write_apply parent set unset cd
+

@@ -1,0 +1,263 @@
+## Auto-ported from proto.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## The wire protocol between the GUI and the PTY daemon.
+## 
+## Every message is a frame: `u32` little-endian length (of tag + payload),
+## a one-byte tag, then the payload. Terminal bytes travel raw; the few
+## control messages carry JSON.
+## 
+## One connection = one attachment to one session (or a one-shot `List`).
+# use serde::{Deserialize,Serialize}
+# use std::io::{self,Read,Write}
+# use std::path::PathBuf
+# rs:proto.rs:13
+def T_CREATE -> i64
+  1
+# rs:proto.rs:14
+def T_ATTACH -> i64
+  2
+# rs:proto.rs:15
+def T_INPUT -> i64
+  3
+# rs:proto.rs:16
+def T_RESIZE -> i64
+  4
+# rs:proto.rs:17
+def T_KILL -> i64
+  5
+# rs:proto.rs:18
+def T_LIST -> i64
+  6
+# rs:proto.rs:19
+def T_JOB -> i64
+  7
+## End a session by id (Undo Close's grace period ran out).
+# rs:proto.rs:21
+def T_KILL_ID -> i64
+  8
+## What a session is doing: {job, cwd, shell} (T_INFO_REPLY).
+# rs:proto.rs:23
+def T_INFO -> i64
+  9
+## Which build the daemon is (T_VERSION_REPLY: exe_identity()).
+# rs:proto.rs:25
+def T_VERSION -> i64
+  10
+## Swap in another build without ending any shell: payload JSON {exe}.
+# rs:proto.rs:27
+def T_UPGRADE -> i64
+  11
+## tesserad's other requests (rpc.rs): JSON {method, params} → T_RPC_REPLY.
+# rs:proto.rs:29
+def T_RPC -> i64
+  12
+## A window's event connection (kernels' events): T_SUBSCRIBED {id}, then
+## T_EVENT {key, event} frames.
+# rs:proto.rs:32
+def T_SUBSCRIBE -> i64
+  13
+# rs:proto.rs:34
+def T_ATTACHED -> i64
+  101
+# rs:proto.rs:35
+def T_OUTPUT -> i64
+  102
+# rs:proto.rs:36
+def T_EXITED -> i64
+  103
+# rs:proto.rs:37
+def T_SESSIONS -> i64
+  104
+# rs:proto.rs:38
+def T_ERROR -> i64
+  105
+# rs:proto.rs:39
+def T_JOB_REPLY -> i64
+  106
+# rs:proto.rs:40
+def T_INFO_REPLY -> i64
+  108
+# rs:proto.rs:41
+def T_VERSION_REPLY -> i64
+  109
+# rs:proto.rs:42
+def T_UPGRADE_REPLY -> i64
+  110
+## Another window attached the session: this client is no longer it.
+# rs:proto.rs:44
+def T_TAKEN -> i64
+  107
+# rs:proto.rs:45
+def T_RPC_REPLY -> i64
+  111
+# rs:proto.rs:46
+def T_SUBSCRIBED -> i64
+  112
+# rs:proto.rs:47
+def T_EVENT -> i64
+  113
+## The next notebook cell (command) of the attached session gets this id:
+## sent just before the output with its start mark, so the window's cells
+## and tesserad's kept ones are numbered alike.
+# rs:proto.rs:51
+def T_CELL -> i64
+  114
+# rs:proto.rs:54
+struct Create
+  cols: i64
+  rows: i64
+  cwd: String
+  command: String
+  term: String
+  input: String
+  scrollback: i64
+
+def Create_default -> Create
+  Create
+    cols: 0
+    rows: 0
+    cwd: ""
+    command: ""
+    term: ""
+    input: ""
+    scrollback: 0
+
+# rs:proto.rs:73
+struct Attach
+  id: String
+  cols: i64
+  rows: i64
+
+def Attach_default -> Attach
+  Attach
+    id: ""
+    cols: 0
+    rows: 0
+
+# rs:proto.rs:80
+struct Resize
+  cols: i64
+  rows: i64
+
+def Resize_default -> Resize
+  Resize
+    cols: 0
+    rows: 0
+
+# rs:proto.rs:86
+struct SessionInfo
+  id: String
+  attached: bool
+  created: i64
+
+def SessionInfo_default -> SessionInfo
+  SessionInfo
+    id: ""
+    attached: false
+    created: 0
+
+# rs:proto.rs:92
+def write_frame inout w:Write tag:i64 payload:Array[i64] -> Result[i64]
+  mut len = payload.length + 1
+  mut buf = []
+  buf.extend_from_slice len.to_le_bytes
+  buf.push tag
+  buf.extend_from_slice payload
+  w.write_all buf
+
+# rs:proto.rs:101
+def write_json inout w:Write tag:i64 v:Serialize -> Result[i64]
+  write_frame w tag (serde_json_to_vec v).unwrap
+
+## Blocking read of one frame.
+# rs:proto.rs:106
+def read_frame inout r:Read -> Result[Tuple[i64, Array[i64]]]
+  mut len = array_repeat 0 4
+  r.read_exact len?
+  mut len = u32_from_le_bytes len
+  if (len == 0) or (len > (64 << 20))
+    return Err (io_Error_new io_ErrorKind_InvalidData "bad frame length")
+  mut buf = array_repeat 0 len
+  r.read_exact buf?
+  mut tag = buf[0]
+  buf.remove 0
+  Ok [tag, buf]
+
+## Incremental frame decoder for the GUI's non-blocking socket.
+# rs:proto.rs:122
+struct FrameReader
+  buf: Array[i64]
+
+def FrameReader_default -> FrameReader
+  FrameReader
+    buf: []
+
+# --- impl FrameReader (rs:proto.rs:126) ---
+# rs:proto.rs:127
+def FrameReader_push inout self:FrameReader data:Array[i64] -> i64
+  self.buf.extend_from_slice data
+
+# rs:proto.rs:131
+def FrameReader_next inout self:FrameReader -> Option[Tuple[i64, Array[i64]]]
+  if self.buf.length < 5
+    return None
+  mut len = u32_from_le_bytes self.buf[0:4].try_into.unwrap
+  if self.buf.length < (4 + len)
+    return None
+  mut tag = self.buf[4]
+  mut payload = self.buf[5:4 + len].to_vec
+  self.buf.drain (0..(4 + len))
+  Some [tag, payload]
+
+## The administrator window's daemon socket, in a folder only
+## administrators can open (see `daemon::lock_down_admin_dir`).
+# rs:proto.rs:148
+def admin_socket_path -> Path
+  mut base = ((var_os "LOCALAPPDATA") |> map Path).unwrap_or_else temp_dir
+  ((base.join "Tessera").join "admin").join "daemon.sock"
+
+## This build's identity: the executable's size, modification time and
+## inode (devloop and package managers replace it with a new file).
+# rs:proto.rs:155
+def exe_identity -> String
+  _opt0 = current_exe
+  if _opt0.is_none
+    return ""
+  mut exe = _opt0.unwrap
+  exe_identity_of exe
+
+# rs:proto.rs:160
+def exe_identity_of exe:Path -> String
+  _opt1 = metadata exe
+  if _opt1.is_none
+    return ""
+  mut m = _opt1.unwrap
+  mut mtime = ((m.modified.ok.and_then (fn (t) = (t.duration_since UNIX_EPOCH).ok)) |> map (fn (d) = d.as_nanos)) ?? 0
+  mut ino = ino m
+  mut ino = 0
+  "${m.length}:$mtime:$ino"
+
+# rs:proto.rs:170
+def socket_path -> Path
+  _if2 = var_os "TESSERA_SOCKET"
+  if _if2.is_some
+    mut p = _if2.unwrap
+    return Path p
+  if true
+    _if3 = var_os "XDG_RUNTIME_DIR"
+    if _if3.is_some
+      mut dir = _if3.unwrap
+      return (Path dir).join "tessera-daemon.sock"
+    mut uid = libc.getuid
+    Path "/tmp/tessera-$uid.sock"
+  if true
+    mut base = (((var_os "LOCALAPPDATA") |> map Path).unwrap_or_else temp_dir).join "Tessera"
+    create_dir_all base
+    base.join "daemon.sock"
+

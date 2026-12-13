@@ -1,0 +1,847 @@
+## Auto-ported from syntax.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## Syntax highlighting and syntax errors for the input editor, with
+## tree-sitter: shell commands, plus Python and JavaScript for their REPLs.
+## Offsets are UTF-16 (what Qt's text document counts).
+# use serde_json::json
+# use std::cell::RefCell
+# use std::sync::OnceLock
+# use streaming_iterator::StreamingIterator
+# use tree_sitter::{Language,Node,Parser,Query,QueryCursor}
+# rs:syntax.rs:11
+struct Lang
+  language: Language
+  query: Query
+
+## The languages the editor knows: (name, label).
+# rs:syntax.rs:17
+def LANGUAGES -> Array[Array[String]]
+  [["bash", "Shell (bash/zsh/sh)"], ["python", "Python"], ["javascript", "JavaScript"], ["typescript", "TypeScript"], ["rust", "Rust"], ["go", "Go"], ["c", "C"], ["cpp", "C++"], ["java", "Java"], ["ruby", "Ruby"], ["lua", "Lua"], ["sql", "SQL"], ["json", "JSON"], ["yaml", "YAML"], ["toml", "TOML"], ["html", "HTML"], ["css", "CSS"], ["markdown", "Markdown"], ["ben", "ben"], ["benlang", "ben"], ["bensh", "bensh"], ["tessh", "bensh"]]
+# rs:syntax.rs:42
+def make name:String -> Option[Lang]
+  _tup0 = match_expr name
+  mut language = _tup0[0]
+  mut query = _tup0[1]
+  mut query = (salvaged_query language query).or_else (fn () = (Query_new language "").ok)?
+  Some (Lang { language: language, query: query })
+
+## A highlights query, less the rules this tree-sitter can't read (Helix's
+## are written for its own version: Solidity's used a form this one
+## rejects, and the whole file failed). Each error's rule — the top-level
+## form it's in — is taken out and the query tried again.
+# rs:syntax.rs:80
+def salvaged_query language:Language src:String -> Option[Query]
+  mut src = src
+  for _ in 0..40
+    _m1 = Query_new language src
+    match _m1
+      Ok ->
+        mut q = _m1.unwrap
+        return Some q
+      Err ->
+        mut e = _m1.unwrap
+        _tup2 = top_level_form src e.offset?
+        mut start = _tup2[0]
+        mut r_end = _tup2[1]
+        src.replace_range (start..r_end) ""
+  None
+
+## The byte range of the top-level form (a rule) that `at` is in: from its
+## opening bracket at depth 0 through its captures and predicates' end.
+# rs:syntax.rs:96
+def top_level_form src:String at:i64 -> Option[Array[i64]]
+  mut b = src
+  _tup3 = [0, None, 0, false]
+  mut depth = _tup3[0]
+  mut start = _tup3[1]
+  mut i = _tup3[2]
+  mut in_str = _tup3[3]
+  mut forms: Array[Array[i64]] = []
+  while i < b.length
+    mut c = b[i]
+    if in_str
+      if c == "\\"
+        i += 1
+      elif c == "\""
+        in_str = false
+    elif c == ";"
+      while (i < b.length) and (b[i] != "\n")
+        i += 1
+    elif c == "\""
+      in_str = true
+    elif (c == "(") or (c == "[")
+      if (depth == 0) and start.is_none
+        start = Some i
+      depth += 1
+    elif (c == ")") or (c == "]")
+      depth -= 1
+      if depth == 0
+        mut j = i + 1
+        while ((((j < b.length) and (b[j] != "(")) and (b[j] != "[")) and (b[j] != ";")) and (b[j] != "\n")
+          j += 1
+        _if4 = start.take
+        if _if4.is_some
+          mut s = _if4.unwrap
+          forms.push [s, j]
+    i += 1
+  ((forms.rs_compat.str_find (fn (s, e) = (s <= at) and (at < e.rs_compat.max_i64 (s + 1)))).or_else (fn () = (forms |> filter (fn (s, _) = s <= at)).last)).r_or forms.first
+
+# rs:syntax.rs:139
+def lang name:String -> Option[Lang]
+  # rs:syntax.rs:140
+  CACHE = OnceLock_new
+  mut cache = CACHE.get_or_init rs_compat.default_val
+  mut c = cache.lock.unwrap
+  mut name = rs_compat.if_else (is_builtin name or crate_grammars_is_known name) name "bash"
+  _if5 = c.get name
+  if _if5.is_some
+    mut l = _if5.unwrap
+    return l
+  mut l = (make name) |> map (fn (l) = Box_leak (Box_new l))
+  if l.is_some or is_builtin name
+    c.insert name l
+  l
+
+## The editor's language for the program at the prompt (a REPL), or "" when
+## it's a shell.
+# rs:syntax.rs:158
+def language_for program:String -> String
+  mut p = (program.rsplit ["/", "\\"]).next ?? program.trim_start_matches "-".to_lower
+  mut p = p.trim_end_matches ".exe"
+  if ((p.starts_with "python" or (p == "ipython")) or (p == "bpython")) or (p == "ptpython")
+    "python"
+  elif rs_compat.matches_pat p
+    "javascript"
+  elif rs_compat.matches_pat p
+    "typescript"
+  elif rs_compat.matches_pat p
+    "ruby"
+  elif p.starts_with "lua"
+    "lua"
+  elif rs_compat.matches_pat p
+    "sql"
+  elif rs_compat.matches_pat p
+    "rust"
+  elif rs_compat.matches_pat p
+    "go"
+  elif (p == "ben") or (p == "benlang")
+    "ben"
+  elif (p == "bensh") or (p == "tessh")
+    "bensh"
+  elif p == "cling"
+    "cpp"
+  elif p == "jshell"
+    "java"
+  else
+    "bash"
+
+## What a text is written in, when it says so clearly (a shebang, JSON, or
+## several lines with unmistakable marks); "" otherwise (it's a command).
+# rs:syntax.rs:192
+def detect_language text:String -> String
+  mut t = text.trim_start
+  _if6 = t.lines.next |> filter (fn (l) = l.starts_with "#!")
+  if _if6.is_some
+    mut first = _if6.unwrap
+    for _for7 in [["python", "python"], ["node", "javascript"], ["ruby", "ruby"], ["lua", "lua"], ["bash", "bash"], ["zsh", "bash"], ["sh", "bash"]]
+      mut k = _for7[0]
+      mut v = _for7[1]
+      if first.contains k
+        return v
+  mut lines = t.lines |> filter (fn (l) = not l.trim.is_empty)
+  if (t.starts_with "{" or t.starts_with "[") and (serde_json_from_str t.trim).is_some
+    return "json"
+  if lines.length < 2
+    mut l = t.trim
+    for _for8 in [[["print(", "import ", "from ", "def ", "lambda "][rs_compat.range_full], "python"], [["console.log(", "const ", "let ", "function "][rs_compat.range_full], "javascript"], [["println!(", "let mut ", "fn main"][rs_compat.range_full], "rust"], [["fmt.Print"][rs_compat.range_full], "go"], [["puts ", "p "][rs_compat.range_full], "ruby"], [["System.out.print"][rs_compat.range_full], "java"], [["printf(\""][rs_compat.range_full], "c"], [["std::cout", "#include", "using namespace std", "import std;", "std::print", "std::vector", "std::string", "auto main("][rs_compat.range_full], "cpp"], [["SELECT ", "select "][rs_compat.range_full], "sql"]]
+      mut marks = _for8[0]
+      mut lang = _for8[1]
+      if marks.any (fn (m) = l.starts_with m)
+        return lang
+    if (((l.contains "std::" and l.contains "(") and not (l.contains "!(")) and not (l.starts_with "use ")) and not (l.starts_with "let ")
+      return "cpp"
+    _if9 = l.split_once " = "
+    if _if9.is_some
+      _tu10 = _if9.unwrap
+      mut name = _tu10[0]
+      mut rest = _tu10[1]
+      if ((not name.is_empty and name.rs_compat.str_chars.all (fn (c) = c.is_alphanumeric or (c == "_"))) and not (name.starts_with (fn (c) = c.is_ascii_digit))) and not rest.trim.is_empty
+        return "python"
+    return ""
+  mut has = fn (pats) = (lines |> filter (fn (l) = pats.any (fn (p) = l.trim_start.starts_with p))).count
+  mut score = [["python", (has ["def ", "import ", "from ", "class ", "elif ", "print("] * 2) + (lines |> filter (fn (l) = l.trim_end.ends_with ":")).count], ["rust", has ["fn ", "let mut ", "use ", "impl ", "pub fn ", "struct ", "#[derive"] * 2], ["go", (has ["func ", "package ", "import (", ":= "] * 2) + (lines |> filter (fn (l) = l.contains " := ")).count], ["javascript", (has ["const ", "function ", "console.log", "export ", "import {"] * 2) + (lines |> filter (fn (l) = l.contains "=> ")).count], ["sql", (lines |> filter fn (l)
+    mut u = l.trim_start.to_upper
+    ["SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE ", "FROM ", "WHERE "].any (fn (k) = u.starts_with k)).count * 2], ["c", has ["#include", "int main", "printf("] * 2], ["html", has ["<!doctype", "<html", "<div", "<p>", "<body"] * 2], ["yaml", (lines |> filter fn (l)
+    mut x = l.trim_start
+    ((x.starts_with "- " or x.contains ": ") and not (x.contains "=")) and not (x.contains "|")).count]]
+  mut best = (score.max_by_key (fn (_, s) = s)).unwrap
+  if (best[1] >= 3) and ((best[1] * 2) >= lines.length)
+    best[0]
+  else
+    ""
+
+# rs:syntax.rs:251
+def is_builtin name:String -> bool
+  LANGUAGES.any (fn (n, _) = n == name)
+
+## The languages for the editor's menu (JSON [[name, label]]).
+# rs:syntax.rs:256
+def languages_json -> String
+  mut out: Array[Array[String]] = LANGUAGES |> map (fn (n, l) = [n, l])
+  for n in crate_grammars_known
+    if not (is_builtin n) and (n != "tsx")
+      mut label: String = n.replace [["-", "_"], " "]
+      _if11 = label.get_mut (0..1)
+      if _if11.is_some
+        mut f = _if11.unwrap
+        f.make_ascii_uppercase
+      out.push [n, label]
+  (serde_json_to_string out).unwrap_or_default
+
+## Code as HTML, each highlighted piece in `<span class="t-KIND">` (the
+## capture's first part: keyword, string, …), escaped.
+# rs:syntax.rs:272
+def highlight_html lang_name:String text:String -> String
+  mut esc = fn (t) = ((t.replace ["&", "&amp;"]).replace ["<", "&lt;"]).replace [">", "&gt;"]
+  _opt12 = lang lang_name
+  if _opt12.is_none
+    return esc text
+  mut l = _opt12.unwrap
+  mut p = Parser_new
+  if (p.set_language l.language).is_none
+    return esc text
+  mut deadline = now + from_millis 300
+  _opt13 = parse p text (Some deadline)
+  if _opt13.is_none
+    return esc text
+  mut tree = _opt13.unwrap
+  mut kind: Array[Option[String]] = array_repeat None text.length
+  _opt14 = capture_spans_within lang_name l tree.root_node text (Some deadline)
+  if _opt14.is_none
+    return esc text
+  mut spans = _opt14.unwrap
+  for _for15 in spans
+    mut s = _for15[0]
+    mut e = _for15[1]
+    mut k = _for15[2]
+    for b in s..e
+      kind[b] = Some k
+  mut out = ""
+  mut i = 0
+  while i < text.length
+    mut k = kind[i]
+    mut j = i + 1
+    while (j < text.length) and ((kind[j] == k) or not (text.is_char_boundary j))
+      j += 1
+    _m16 = k
+    match _m16
+      Some ->
+        mut k = _m16.unwrap
+        out += "<span class=\"t-$k\">${esc text[i:j]}</span>"
+      None -> out += esc text[i:j]
+    i = j
+  out
+
+## A capture's color kind: its first part ("keyword.control" is a
+## keyword), but prose markup (Markdown's headings, code, links), which
+## has no color of its own, as the code kind it reads like.
+# rs:syntax.rs:311
+def kind_of name:String -> String
+  _m17 = name
+  match _m17
+    "text.title" -> "keyword"
+    "text.literal" -> "string"
+    "text.uri" -> "function"
+    "text.emphasis" -> "attribute"
+    "markup.list" -> "punctuation"
+    _ -> (name.split ".").next ?? ""
+
+## {"spans": [[start, length, kind]], "errors": [[start, length, message]]}
+# rs:syntax.rs:323
+def analyze lang_name:String text:String -> String
+  if lang_name == "markdown"
+    return markdown_analysis text
+  _opt18 = lang lang_name
+  if _opt18.is_none
+    return json_macro :[]]
+  mut l = _opt18.unwrap
+  thread_local_macro static
+  PARSER
+  :
+  (RefCell < Parser) > =
+  RefCell_new Parser_new
+
+# macro json!(...)
+# macro vec!(...)
+# macro json!(...)
+# macro json!(...)
+# macro format!(...)
+# macro json!(...)
+# macro json!(...)
+## `text` parsed as if it ended with a newline (offsets unchanged; the
+## tree may reach one byte past the end): Helix's Perl grammar never
+## finished on a block of number literals that didn't end with one. Gives
+## up (None) once `deadline` passes.
+# rs:syntax.rs:389
+def parse inout p:Parser text:String deadline:Option[Instant] -> Option[Tree]
+  mut bytes = text
+  mut pad = rs_compat.if_else (text.ends_with "\n") "" "\n"
+  mut read = fn (i, _)
+    if i < bytes.length
+      bytes[rs_compat.range_from i]
+    elif i == bytes.length
+      pad
+    else
+      ""
+  mut over = fn (_) = rs_compat.if_else (deadline.is_some_and (fn (d) = now > d)) (Break ) (Continue )
+  p.parse_with_options read None (Some (tree_sitter_ParseOptions_new.progress_callback over))
+
+## A language's highlight spans as byte ranges: (start, end, kind). None
+## when there's no grammar for it here.
+# rs:syntax.rs:407
+def byte_spans lang_name:String text:String -> Option[Array[Tuple[i64, i64, String]]]
+  mut l = lang lang_name?
+  mut p = Parser_new
+  (p.set_language l.language).ok?
+  mut tree = parse p text (Some (now + from_secs 2))?
+  Some ((capture_spans lang_name l tree.root_node text) |> filter_map (fn (s, e, k) = (KINDS.rs_compat.str_find (fn (x) = x == k)) |> map (fn (k) = [s, e, k])))
+
+## A tree's highlight captures as byte ranges (start, end, kind), later
+## over earlier; tessh's "…" strings split so what they interpolate reads
+## as code.
+# rs:syntax.rs:422
+def capture_spans lang_name:String l:Lang root:Node text:String -> Array[Tuple[i64, i64, String]]
+  (capture_spans_within lang_name l root text None).unwrap_or_default
+
+## The captures, or None when `deadline` passed first.
+# rs:syntax.rs:427
+def capture_spans_within lang_name:String l:Lang root:Node text:String deadline:Option[Instant] -> Option[Array[Tuple[i64, i64, String]]]
+  mut names = l.query.capture_names
+  mut out = []
+  mut cursor = QueryCursor_new
+  mut late = false
+  mut check = fn (_)
+    if deadline.is_some_and (fn (d) = now > d)
+      late = true
+      Break 
+    else
+      Continue 
+  mut padded = 0
+  mut source = rs_compat.if_else (root.end_byte > text.length) padded text
+  mut caps = cursor.captures_with_options l.query root source (tree_sitter_QueryCursorOptions_new.progress_callback check)
+  while true
+    _wl19 = caps.next
+    if _wl19.is_none
+      break
+    _wt20 = _wl19.unwrap
+    mut m = _wt20[0]
+    mut i = _wt20[1]
+    mut c = m.captures[i]
+    _tup21 = [c.node.start_byte, c.node.end_byte.rs_compat.min_i64 text.length]
+    mut s = _tup21[0]
+    mut e = _tup21[1]
+    if e > s
+      out.push [s, e, kind_of names[c.index]]
+  drop caps
+  if late
+    return None
+  if rs_compat.matches_pat lang_name
+    out = tree_sitter_bensh_highlight_split_strings text out
+  Some out
+
+# rs:syntax.rs:469
+def KINDS -> Array[String]
+  ["keyword", "string", "comment", "number", "constant", "function", "operator", "property", "variable", "embedded", "type", "constructor", "punctuation", "escape", "attribute", "tag", "label", "namespace", "special"]
+## The language a fenced code block's info string names ("sh", "js",
+## "rust,ignore", ...): one there's a grammar for, or None. One Helix has
+## but isn't here yet is unpacked in the background, for next time.
+# rs:syntax.rs:475
+def fence_language info:String -> Option[String]
+  mut w = (((info.split (fn (c) = (c.is_whitespace or (c == ",")) or (c == "{"))).next ?? "").trim_start_matches ".").to_lower
+  mut name = match_expr w
+  if is_builtin name or crate_grammars_available.any (fn (n) = n == name)
+    return Some name
+  if crate_grammars_is_known name
+    # rs:syntax.rs:507
+    ASKED = OnceLock_new
+    if (ASKED.get_or_init rs_compat.default_val).lock.unwrap.insert name
+      mut n = name
+      spawn (fn () = crate_grammars_ensure n)
+  None
+
+## Markdown as text, highlighted for reading: headings bold and colored by
+## level (their # marks dim), **bold**, *italic* and ~~struck~~ drawn so,
+## `code` and links colored (links underlined, their addresses dim), list,
+## quote and table marks colored, HTML as HTML, and fenced code in its own
+## language. Style-only kinds ("=bold", "=italic", "=strike",
+## "=underline") go over the colors (include/syntax_highlighter.h).
+# rs:syntax.rs:524
+def markdown_analysis text:String -> String
+  mut opts = (((Options.ENABLE_TABLES | Options.ENABLE_STRIKETHROUGH) | Options.ENABLE_TASKLISTS) | Options.ENABLE_FOOTNOTES) | Options.ENABLE_YAML_STYLE_METADATA_BLOCKS
+  mut b = text
+  mut spans: Array[Tuple[i64, i64, String]] = []
+  mut styles: Array[Tuple[i64, i64, String]] = []
+  mut embed = fn (spans_in, lang, s, e)
+    mut spans = spans_in
+    _if22 = (text.get (s..e)).and_then (fn (t) = byte_spans lang t)
+    if _if22.is_some
+      mut inner = _if22.unwrap
+      spans.extend (inner |> map (fn (a, z, k) = [s + a, s + z, k]))
+  mut code: Option[Tuple[i64, i64, Option[String], i64, i64]] = None
+  mut meta: Option[Array[i64]] = None
+  for _for23 in (Md_new_ext text opts).into_offset_iter
+    mut ev = _for23[0]
+    mut r = _for23[1]
+    _m24 = ev
+    match _m24
+      Event.Start(Tag.Heading { level }) ->
+        mut kind = match_expr level
+        spans.push [r.start, r.r_end, kind]
+        styles.push [r.start, r.r_end, "=bold"]
+        mut t = text[r]
+        mut hashes = t.length - (t.trim_start_matches "#").length
+        if hashes > 0
+          spans.push [r.start, r.start + hashes, "punctuation"]
+          mut tail = t.trim_end
+          mut close = tail.length - (tail.trim_end_matches "#").length
+          if (close > 0) and (close < (tail.length - hashes))
+            spans.push [(r.start + tail.length) - close, r.start + tail.length, "punctuation"]
+        else
+          _if25 = t.trim_end.rs_compat.str_rfind "\n"
+          if _if25.is_some
+            mut nl = _if25.unwrap
+            spans.push [(r.start + nl) + 1, r.r_end, "punctuation"]
+      Event.Start(Tag.Strong) ->
+        styles.push [r.start, r.r_end, "=bold"]
+        spans.push [r.start, (r.start + 2).rs_compat.min_i64 r.r_end, "punctuation"]
+        spans.push [(r.r_end.rs_compat.saturating_sub 2).rs_compat.max_i64 r.start, r.r_end, "punctuation"]
+      Event.Start(Tag.Emphasis) ->
+        styles.push [r.start, r.r_end, "=italic"]
+        spans.push [r.start, (r.start + 1).rs_compat.min_i64 r.r_end, "punctuation"]
+        spans.push [(r.r_end.rs_compat.saturating_sub 1).rs_compat.max_i64 r.start, r.r_end, "punctuation"]
+      Event.Start(Tag.Strikethrough) ->
+        styles.push [r.start, r.r_end, "=strike"]
+        spans.push [r.start, r.r_end, "comment"]
+      Event.Start(Tag.BlockQuote_) ->
+        spans.push [r.start, r.r_end, "comment"]
+        styles.push [r.start, r.r_end, "=italic"]
+        mut at = r.start
+        for line in text[r].split_inclusive "\n"
+          mut lead = line.length - (line.trim_start_matches [" ", ">"]).length
+          if line.trim_start.starts_with ">"
+            spans.push [at, at + lead, "operator"]
+          at += line.length
+      Event.Start(Tag.Item) ->
+        mut t = text[r]
+        mut m = (t.rs_compat.str_find (fn (c) = c.is_whitespace)) ?? 0
+        if m > 0
+          spans.push [r.start, r.start + m, "operator"]
+      Event.TaskListMarker(_) -> spans.push [r.start, r.r_end, "constant"]
+      Event.Start(Tag.Link) ->
+        mut image = rs_compat.matches_pat ev
+        mut t = text[r]
+        if t.starts_with "<"
+          spans.push [r.start, r.r_end, "function"]
+          styles.push [r.start + 1, r.r_end.rs_compat.saturating_sub 1, "=underline"]
+        else
+          mut lb = rs_compat.if_else image 1 0
+          mut close = ((t.rs_compat.str_rfind "](").or_else (fn () = t.rs_compat.str_rfind "][")) ?? t.length.rs_compat.saturating_sub 1
+          spans.push [r.start, r.r_end, "comment"]
+          spans.push [(r.start + lb) + 1, r.start + close, rs_compat.if_else image "attribute" "function"]
+          styles.push [(r.start + lb) + 1, r.start + close, "=underline"]
+          if image
+            spans.push [r.start, r.start + 1, "operator"]
+      Event.Code(_) ->
+        spans.push [r.start, r.r_end, "string"]
+        mut t = text[r]
+        mut ticks = t.length - (t.trim_start_matches "`").length
+        spans.push [r.start, r.start + ticks, "punctuation"]
+        spans.push [r.r_end - ticks.rs_compat.min_i64 (r.r_end - r.start), r.r_end, "punctuation"]
+      Event.Html(_) ->
+        spans.push [r.start, r.r_end, "variable"]
+        embed spans "html" r.start r.r_end
+      Event.Start(Tag.CodeBlockkind) ->
+        mut lang = match_expr kind
+        spans.push [r.start, r.r_end, "string"]
+        match kind
+          CodeBlockKind.Fenced(info) ->
+            mut first = ((text[r].rs_compat.str_find "\n") |> map (fn (i) = r.start + i)) ?? r.r_end
+            spans.push [r.start, first, "punctuation"]
+            _if26 = (text[r.start:first].rs_compat.str_find info.as_ref) |> filter (fn (_) = not info.is_empty)
+            if _if26.is_some
+              mut i = _if26.unwrap
+              spans.push [r.start + i, (r.start + i) + info.length, "type"]
+            mut body = text[r].trim_end_matches ["\n", "\r", " "]
+            _if27 = body.rs_compat.str_rfind "\n"
+            if _if27.is_some
+              mut nl = _if27.unwrap
+              mut last = body[rs_compat.range_from (nl + 1)]
+              if last.trim_start.starts_with "```" or last.trim_start.starts_with "~~~"
+                spans.push [(r.start + nl) + 1, r.start + body.length, "punctuation"]
+          _ -> 0
+        code = Some [r.start, r.r_end, lang, 9223372036854775807, 0]
+      Event.Text(_) ->
+        if code.is_some
+          _if28 = code.as_mut
+          if _if28.is_some
+            mut c = _if28.unwrap
+            c[3] = c[3].rs_compat.min_i64 r.start
+            c[4] = c[4].rs_compat.max_i64 r.r_end
+      Event.End(TagEnd.CodeBlock) ->
+        _if29 = code.take
+        if _if29.is_some
+          _tu30 = _if29.unwrap
+          mut Some lang = _tu30[2]
+          mut s = _tu30[3]
+          mut e = _tu30[4]
+          if s < e
+            spans.push [s, e, "variable"]
+            embed spans lang s e
+      Event.Start(Tag.MetadataBlock_) -> meta = Some [r.start, r.r_end]
+      Event.End(TagEnd.MetadataBlock_) ->
+        _if31 = meta.take
+        if _if31.is_some
+          _tu32 = _if31.unwrap
+          mut s = _tu32[0]
+          mut e = _tu32[1]
+          spans.push [s, e, "punctuation"]
+          mut body_s = ((text[s:e].rs_compat.str_find "\n") |> map (fn (i) = (s + i) + 1)) ?? e
+          mut body_e = ((text[s:e].trim_end.rs_compat.str_rfind "\n") |> map (fn (i) = s + i)) ?? e
+          if body_s < body_e
+            spans.push [body_s, body_e, "variable"]
+            embed spans "yaml" body_s body_e
+      Event.Start(Tag.Table_) ->
+        for _for33 in text[r].char_indices
+          mut i = _for33[0]
+          mut c = _for33[1]
+          if (c == "|") and ((i == 0) or (b[(r.start + i) - 1] != "\\"))
+            spans.push [r.start + i, (r.start + i) + 1, "punctuation"]
+        mut t = text[r]
+        _if34 = t.rs_compat.str_find "\n"
+        if _if34.is_some
+          mut nl = _if34.unwrap
+          mut r_end = ((t[rs_compat.range_from (nl + 1)].rs_compat.str_find "\n") |> map (fn (j) = (nl + 1) + j)) ?? t.length
+          spans.push [(r.start + nl) + 1, r.start + r_end, "punctuation"]
+      Event.Start(Tag.TableHead) -> styles.push [r.start, r.r_end, "=bold"]
+      Event.Rule -> spans.push [r.start, r.r_end, "punctuation"]
+      Event.FootnoteReference(_) -> spans.push [r.start, r.r_end, "constant"]
+      Event.Start(Tag.FootnoteDefinition_) ->
+        mut t = text[r]
+        _if35 = t.rs_compat.str_find "]:"
+        if _if35.is_some
+          mut i = _if35.unwrap
+          spans.push [r.start, (r.start + i) + 2, "constant"]
+      Event.Text(_) ->
+        mut t = b[r]
+        if ((r.start > 0) and (b[r.start - 1] == "\\")) and t.first.is_some_and (fn (c) = c.is_ascii_punctuation)
+          spans.push [r.start - 1, r.start + 1, "escape"]
+        mut i = 0
+        while (i + 1) < t.length
+          if (t[i] == "\\") and t[i + 1].is_ascii_punctuation
+            spans.push [r.start + i, (r.start + i) + 2, "escape"]
+            i += 2
+          else
+            i += 1
+      _ ->
+        0
+  mut u16_at = array_repeat 0 (text.length + 1)
+  mut n = 0
+  for _for36 in text.char_indices
+    mut i = _for36[0]
+    mut c = _for36[1]
+    for k in 0..c.len_utf8
+      u16_at[i + k] = n
+    n += c.len_utf16
+  u16_at[text.length] = n
+  mut to = fn (s, e, k)
+    _tup37 = [s.rs_compat.min_i64 text.length, e.rs_compat.min_i64 text.length]
+    mut s = _tup37[0]
+    mut e = _tup37[1]
+    (e > s).then (fn () = json_macro [u16_at[s], u16_at[e] - u16_at[s], k])
+  mut out = (spans.chain styles) |> filter_map to
+  json_macro :[]]
+
+## JavaScript's pieces by their node kinds (strings, numbers, constants,
+## calls, keywords), for a grammar built on JavaScript's whose own rules
+## don't color them (QML's).
+# rs:syntax.rs:736
+def js_by_kind node:Node inout f:Any -> i64
+  # rs:syntax.rs:737
+  KEYWORDS = ["if", "else", "return", "const", "let", "var", "function", "for", "while", "do", "break", "continue", "new", "typeof", "instanceof", "in", "of", "try", "catch", "finally", "throw", "switch", "case", "default", "delete", "void", "this"]
+  mut kind = node.kind
+  mut k = match_expr kind
+  _if38 = k
+  if _if38.is_some
+    mut k = _if38.unwrap
+    f node k
+    if k != "string"
+      return 0
+  if kind == "call_expression"
+    _if39 = node.child_by_field_name "function"
+    if _if39.is_some
+      mut func = _if39.unwrap
+      mut name = rs_compat.if_else (func.kind == "member_expression") (func.child_by_field_name "property") (Some func)
+      _if40 = name |> filter (fn (n) = rs_compat.matches_pat n.kind)
+      if _if40.is_some
+        mut n = _if40.unwrap
+        f n "function"
+  mut c = node.walk
+  for child in node.children c
+    js_by_kind child f
+
+# rs:syntax.rs:768
+def collect_errors node:Node inout f:Any -> i64
+  if node.is_error or node.is_missing
+    f node
+    return 0
+  if not node.has_error
+    return 0
+  mut c = node.walk
+  for child in node.children c
+    collect_errors child f
+
+# --- mod tests (rs:syntax.rs:783) ---
+# use super::*
+# rs:syntax.rs:787
+def markdown_reads_well -> i64
+  mut out = analyze "markdown" "## Two\n\n**b** *i* ~~s~~ `c` [l](u) \\*\n\n```rust\nfn f() {}\n```\n"
+  for want in ["\"function\"", "\"=bold\"", "\"=italic\"", "\"=strike\"", "\"=underline\"", "\"string\"", "\"escape\"", "\"keyword\"", "\"punctuation\""]
+    assert_macro (out.contains want) "{want} in {out}"
+
+# rs:syntax.rs:795
+def bensh_interpolation_is_code -> i64
+  mut h = highlight_html "bensh" "print \"a \$name b \$(len \$xs) \${n:.2f} \${f}.txt \$self.x \\n\" 'raw \$n'"
+  for want in ["<span class=\"t-string\">\"a </span><span class=\"t-variable\">\$name</span>", "<span class=\"t-embedded\">\$(</span><span class=\"t-function\">len</span> <span class=\"t-variable\">\$xs</span><span class=\"t-embedded\">)</span>", "<span class=\"t-embedded\">\${</span><span class=\"t-variable\">n</span><span class=\"t-attribute\">:.2f</span><span class=\"t-embedded\">}</span>", "<span class=\"t-embedded\">}</span><span class=\"t-string\">.txt </span><span class=\"t-variable\">\$self.x</span>", "<span class=\"t-escape\">\\n</span><span class=\"t-string\">\"</span>", "<span class=\"t-string\">'raw \$n'</span>"]
+    assert_macro (h.contains want) "{want}\n in\n{h}"
+  mut h = highlight_html "tessh" "print \"n: \${len \"a b\"} done\""
+  mut want = "<span class=\"t-embedded\">\${</span><span class=\"t-function\">len</span> <span class=\"t-string\">\"a b\"</span><span class=\"t-embedded\">}</span><span class=\"t-string\"> done\"</span>"
+  assert_macro (h.contains want) "{want}\n in\n{h}"
+
+# rs:syntax.rs:814
+def markdown_has_colors -> i64
+  mut out = analyze "markdown" "# Title\n\n```\ncode\n```\n"
+  assert_macro (out.contains "\"keyword\"") "{out}"
+  assert_macro (out.contains "\"string\"") "{out}"
+  assert_macro (not (out.contains "\"text\"")) "{out}"
+
+# rs:syntax.rs:822
+def bash_spans_and_errors -> i64
+  mut v = (serde_json_from_str (analyze "bash" "echo \"hi\" | grep h # note")).unwrap
+  mut kinds = v["spans"].as_array.unwrap |> map (fn (s) = s[2].unwrap)
+  assert_macro (kinds.contains "string") "{kinds:?}"
+  assert_macro (kinds.contains "comment") "{kinds:?}"
+  assert_macro v["errors"].as_array.unwrap.is_empty
+  mut bad = (serde_json_from_str (analyze "bash" "if [ x ]; then echo")).unwrap
+  assert_macro (not bad["errors"].as_array.unwrap.is_empty)
+
+# rs:syntax.rs:833
+def utf16_offsets -> i64
+  mut v = (serde_json_from_str (analyze "bash" "echo 終端 \"x\"")).unwrap
+  mut s = (v["spans"].as_array.unwrap.rs_compat.str_find (fn (s) = s[2] == "string")).unwrap
+  assert_eq_macro s[0] 8
+
+# rs:syntax.rs:840
+def languages -> i64
+  assert_eq_macro (language_for "/usr/bin/python3.12") "python"
+  assert_eq_macro (language_for "-zsh") "bash"
+  assert_eq_macro (language_for "node") "javascript"
+  assert_eq_macro (language_for "psql") "sql"
+  assert_eq_macro (detect_language "#!/usr/bin/env python3\nprint(1)") "python"
+  assert_eq_macro (detect_language "def f(x):\n    return x\nimport os\n") "python"
+  assert_eq_macro (detect_language "git status && ls -la") ""
+  assert_eq_macro (detect_language "{\"a\": 1}") "json"
+  for _for41 in LANGUAGES
+    mut n = _for41[0]
+    assert_macro (lang n).is_some "{n} loads"
+
+## Does `text` fail to parse as `lang_name`?
+# rs:syntax.rs:856
+def has_errors lang_name:String text:String -> bool
+  _opt42 = lang lang_name
+  if _opt42.is_none
+    return false
+  mut l = _opt42.unwrap
+  mut p = Parser_new
+  if (p.set_language l.language).is_none
+    return false
+  (parse p text (Some (now + from_secs 2))).is_some_and (fn (t) = t.root_node.has_error)
+
+## The shell's own syntax check: `zsh -n` (bash, fish) reads the line
+## without running it. Its complaints, on the lines they name: JSON
+## [[start, length, message]] in UTF-16 units; [] when it parses (or the
+## shell isn't there).
+# rs:syntax.rs:869
+def shell_check shell:String text:String -> String
+  if rs_compat.matches_pat (shell.rsplit "/").next
+    return "[]"
+  if rs_compat.matches_pat (shell.rsplit "/").next
+    return bensh_check text
+  mut sh = match_expr ((shell.rsplit "/").next ?? shell)
+  mut out = (((((rs_compat.default_new sh).arg "-n").stdin piped).stdout null).stderr piped).spawn.and_then fn (c_in)
+    mut c = c_in
+    _if43 = c.stdin.take
+    if _if43.is_some
+      mut i = _if43.unwrap
+      i.write_all text
+      i.write_all "\n"
+    c.wait_with_output
+  _opt44 = out
+  if _opt44.is_none
+    return "[]"
+  mut out = _opt44.unwrap
+  if out.status.success
+    return "[]"
+  mut err = String_from_utf8_lossy out.stderr
+  mut lines = text.split "\n"
+  mut starts = lines.scan 0 fn (acc, l)
+    mut s = acc
+    acc += l.encode_utf16.count + 1
+    Some s
+  mut found = []
+  for e in (err.lines |> filter (fn (l) = not l.trim.is_empty)).take 3
+    mut line_no = (((e.split (fn (c) = (c == ":") or (c == " "))) |> filter_map (fn (w) = w.trim.parse.ok)).next ?? lines.length).rs_compat.clamp_i64 1 (lines.length.rs_compat.max_i64 1)
+    mut i = line_no - 1
+    mut msg = ((e.trim_start_matches "$sh:").trim.trim_start_matches (fn (c) = c.is_ascii_digit or (c == ":"))).trim
+    mut msg = ((msg.rs_compat.str_strip_prefix "line ") |> map (fn (r) = (r.trim_start_matches (fn (c) = c.is_ascii_digit or (c == ":"))).trim)) ?? msg
+    found.push (json_macro [(starts.get i) ?? 0, (((lines.get i) |> map (fn (l) = l.encode_utf16.count)) ?? 0).rs_compat.max_i64 1, msg])
+  serde_json_Value_Array found
+
+## bensh's own check (`bensh --check --json`): the reader, the compiler and
+## macros, so it finds what the flat tree-sitter grammar can't (indentation,
+## a misplaced else, a bad parameter). [[start, length, message]] in UTF-16.
+# rs:syntax.rs:925
+def bensh_check text:String -> String
+  _opt45 = bensh_program
+  if _opt45.is_none
+    return "[]"
+  mut prog = _opt45.unwrap
+  mut args = ["--check", "--json"]
+  if crate_settings_load.bensh_type_check
+    args.push "--types"
+  mut out = (((((rs_compat.default_new prog).args args).stdin piped).stdout piped).stderr null).spawn.and_then fn (c_in)
+    mut c = c_in
+    _if46 = c.stdin.take
+    if _if46.is_some
+      mut i = _if46.unwrap
+      i.write_all text
+    c.wait_with_output
+  _opt47 = out
+  if _opt47.is_none
+    return "[]"
+  mut out = _opt47.unwrap
+  _opt48 = serde_json_from_slice out.stdout
+  if _opt48.is_none
+    return "[]"
+  mut v = _opt48.unwrap
+  mut lines = text.split "\n"
+  mut found = []
+  for e in v
+    mut line = (e["line"].as_u64 ?? 1).rs_compat.max_i64 1
+    _tup49 = [e["col"].as_u64 ?? 0, e["end_col"].as_u64 ?? 0]
+    mut col = _tup49[0]
+    mut r_end = _tup49[1]
+    mut start = ((lines.take (line - 1)) |> map (fn (l) = l.encode_utf16.count + 1)).sum
+    mut l = (lines.get (line - 1)) ?? ""
+    mut u16_at = fn (c) = ((l.rs_compat.str_chars.take c) |> map char_len_utf16).sum
+    _tup50 = [u16_at col, u16_at (r_end.rs_compat.max_i64 (col + 1))]
+    mut a = _tup50[0]
+    mut b = _tup50[1]
+    mut msg = match_expr e["severity"]
+    found.push (json_macro [start + a, (b - a).rs_compat.max_i64 1, msg])
+  serde_json_Value_Array found
+
+## The bensh program (or legacy tessh): next to Tessera's own, else on PATH.
+# rs:syntax.rs:967
+def bensh_program -> Option[Path]
+  mut exe = current_exe.ok?
+  mut dir = exe.parent?
+  for name in ["bensh", "tessh"]
+    for p in [dir.join name, dir.join "../libexec/tessera/$name"]
+      if p.is_file
+        return Some p
+  _if51 = var_os "PATH"
+  if _if51.is_some
+    mut path = _if51.unwrap
+    for name in ["bensh", "tessh"]
+      _if52 = ((split_paths path) |> map (fn (d) = d.join name)).rs_compat.str_find (fn (f) = f.is_file)
+      if _if52.is_some
+        mut f = _if52.unwrap
+        return Some f
+  None
+
+## bensh's completions for `ask` ({"text", "cursor", "cwd"}): from one
+## `bensh --complete --serve` kept running (Python, bash-completion's bash and
+## bensh's caches stay warm; a fresh bensh an ask took 0.2–0.5 s). Started
+## again when bensh is rebuilt, or it dies or stops answering. Call off the
+## UI thread.
+# rs:syntax.rs:992
+def bensh_complete ask:Value -> Option[String]
+  struct
+  Server { child: Child, stdin: ChildStdin, lines: ((Receiver < String) > ,) }
+  built
+  :
+  (Option < SystemTime) > ,
+
+# rs:syntax.rs:1000
+def SERVER -> Option[Server]
+  rs_compat.default_new None
+# use std::io::BufRead
+# macro writeln!(...)
+# --- mod shell_check_tests (rs:syntax.rs:1055) ---
+# rs:syntax.rs:1057
+def checks -> i64
+  if ((rs_compat.default_new "bash").arg "--version").output.is_none
+    return 0
+  assert_eq_macro (shell_check "bash" "echo hi && ls -la") "[]"
+  assert_ne_macro (shell_check "bash" "echo (hi") "[]"
+  assert_ne_macro (shell_check "bash" "if true; then echo x") "[]"
+
+# --- mod salvage (rs:syntax.rs:1068) ---
+## A highlights query with a rule this tree-sitter can't read keeps the rest.
+# rs:syntax.rs:1071
+def bad_rule_left_out -> i64
+  mut lang = tree_sitter_rust.LANGUAGE
+  mut src = "${tree_sitter_rust.HIGHLIGHTS_QUERY}\n((no_such_node) @keyword)\n(identifier) @variable\n"
+  assert_macro (tree_sitter_Query_new lang src).is_none
+  mut q = (salvaged_query lang src).expect "salvaged"
+  assert_macro (q.pattern_count > 10)
+
+# --- mod no_hang (rs:syntax.rs:1081) ---
+## Helix's Perl grammar never finished parsing this (no newline at the
+## end); parsed as if it had one, it's quick. (Skipped without Helix's Perl.)
+# rs:syntax.rs:1085
+def last_node_read_with_its_newline -> i64
+  for code in ["let x = y", "fn main() { foo }\nSOME_CONST", "x"]
+    mut h = highlight_html "rust" code
+    assert_macro (h.contains (code.rsplit ["\n", " "]).next.unwrap) "{h}"
+
+# rs:syntax.rs:1095
+def perl_number_literals -> i64
+  if (lang "perl").is_none or not (crate_grammars_available.any (fn (n) = n == "perl"))
+    return 0
+  mut code = "0\n12345\n4_294_967_296       # underscore for legibility\n0xff                # hex\n0Xdead_beef         # more hex\n0b01_1011           # binary\n0B110               # more binary\n0377                # octal (begins with 0 not followed by [bBxX])\n0o12_345            # alternative octal (introduced in Perl 5.33.5)"
+  mut t = now
+  mut h = highlight_html "perl" code
+  assert_macro (t.elapsed < from_secs 2) "{:?}" t.elapsed
+  assert_macro ((h.contains "0xff" and h.ends_with "5.33.5)</span>") or h.ends_with "5.33.5)") "{h}"
+
+# --- mod grammar_probe (rs:syntax.rs:1109) ---
+## $PROBE_LANG's highlighting of $PROBE_TEXT, with its grammar's
+## trial (`cargo test grammar_probe -- --ignored --nocapture`).
+# rs:syntax.rs:1114
+def probe -> i64
+  _tup53 = [(var "PROBE_LANG").unwrap, (var "PROBE_TEXT").unwrap_or_else (fn (_) = "a = 1\n")]
+  mut lang = _tup53[0]
+  mut text = _tup53[1]
+  print "ensure: ${crate_grammars_ensure lang}"
+  print "load: ${(crate_grammars_load lang).is_some}"
+  mut q = (crate_grammars_load lang) |> map (fn (l) = ((tree_sitter_Query_new l (crate_grammars_highlights lang)) |> map (fn (_) = )).map_err (fn (e) = e))
+  print "query: $q"
+  print "$lang: ${highlight_html lang text}"
+

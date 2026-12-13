@@ -1,0 +1,141 @@
+## Auto-ported from ExLine.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import Tessera
+# qml:ExLine.qml:10 (Rectangle)
+ui.Rect
+  id = line
+  mut ex: Any = null
+  mut font: font = None
+  mut errorColor: String = "#e06c75"
+  mut kind: String = ""
+  mut message: String = ""
+  mut error: bool = false
+  mut maxHeight: i64 = 300
+  mut historyAt: i64 = - 1
+  # signal closed()
+  # qml:ExLine.qml:22
+  def open k:Any initial:Any -> Any
+    { kind = k message = "" historyAt = - 1 field.text = initial field.forceActiveFocus() field.cursorPosition = initial.length }
+  # qml:ExLine.qml:30
+  def close -> Any
+    { kind = ""; closed() }
+  # qml:ExLine.qml:31
+  def show t:Any err:Any -> Any
+    { message = t; error = !!err; messageTimer.restart() }
+  # qml:ExLine.qml:32
+  def run -> Any
+    { const k = kind, text = field.text close() if(k == = "/" or k == = "?") { const r = ex.search(text, k == = "?"); if(r != = "") show(r, r.startsWith("E")); return } const out = ex.run(text) if(out != = "") show(out, ex.error) }
+  # qml:ExLine.qml:40
+  def dismiss -> Any
+    { if(kind == = "") message = "" }
+  visible = kind != = "" or message != = ""
+  height = kind != = "" ? 24 : Math.min(maxHeight, msg.implicitHeight + 10)
+  color = Theme.mix(Theme.bg, Theme.fg, 0.08)
+  border.color = Theme.divider
+  # qml:ExLine.qml:46 (Timer)
+  ui.Timer
+    id = messageTimer
+    interval = 6000
+    onTriggered = if(line.message.indexOf("\n") < 0) line.message = ""
+  # qml:ExLine.qml:48 (Text)
+  ui.Label
+    id = prefix
+    visible = line.kind != = ""
+    x = 8.001
+    anchors.verticalCenter = parent.verticalCenter
+    anchors.verticalCenterOffset = 0.001
+    text = line.kind
+    color = Theme.accent
+    font = line.font
+    renderType = Text.NativeRendering
+  # qml:ExLine.qml:59 (TextInput)
+  ui.TextField
+    id = field
+    visible = line.kind != = ""
+    anchors.left = prefix.right
+    anchors.leftMargin = 2
+    anchors.right = parent.right
+    anchors.rightMargin = 8
+    anchors.verticalCenter = parent.verticalCenter
+    anchors.verticalCenterOffset = 0.001
+    font = line.font
+    color = Theme.text
+    selectionColor = Theme.accent
+    clip = true
+    renderType = Text.NativeRendering
+    mut pick: i64 = 0
+    choices: Any = line.kind == = ":" and line.ex ? line.ex.completions(text) :[]
+    onTextChanged = pick = 0
+    # qml:ExLine.qml:76
+    def complete -> Any
+      { const c = choices[Math.min(pick, choices.length - 1)] if(!c) return text = c.head + c.name +(["<", ">", "=", "#"].indexOf(c.name) >= 0 ? "" : " ") cursorPosition = text.length }
+    Keys.onPressed = (e) => { if(e.key == = Qt.Key_Escape or(e.key == = Qt.Key_Backspace and text == = "")) { line.close(); e.accepted = true; return } if(e.key == = Qt.Key_Return or e.key == = Qt.Key_Enter) { line.run(); e.accepted = true; return } if(e.key == = Qt.Key_Tab and choices.length) { complete(); e.accepted = true; return } if((e.key == = Qt.Key_Down or e.key == = Qt.Key_Up) and choices.length > 1 and line.historyAt < 0) { pick =(pick +(e.key == = Qt.Key_Down ? 1 : choices.length - 1)) % choices.length e.accepted = true return } if(e.key == = Qt.Key_Up or e.key == = Qt.Key_Down) { const h = line.ex ? line.ex.history :[] e.accepted = true if(h.length == = 0) return let i = line.historyAt < 0 ? h.length : line.historyAt i = Math.max(0, Math.min(h.length, i +(e.key == = Qt.Key_Up ? - 1 : 1))) line.historyAt = i text = i < h.length ? h[i] : "" } }
+  # qml:ExLine.qml:102 (Text)
+  ui.Label
+    id = msg
+    visible = line.kind == = "" and line.message != = ""
+    x = 8.001
+    y = 5.001
+    width = parent.width - 16
+    text = line.message
+    color = line.error ? line.errorColor : Theme.text
+    font = line.font
+    wrapMode = Text.WrapAnywhere
+    renderType = Text.NativeRendering
+    # qml:ExLine.qml:113 (MouseArea)
+    ui.MouseArea
+      anchors.fill = parent
+      onClicked = { line.message = ""; line.closed() }
+  # qml:ExLine.qml:117 (Rectangle)
+  ui.Rect
+    visible = line.kind == = ":" and field.choices.length > 0
+    anchors.left = parent.left
+    anchors.leftMargin = 4
+    anchors.bottom = parent.top
+    width = Math.min(parent.width - 8, 640)
+    height = Math.min(list.contentHeight, 8 * 20) + 6
+    radius = 6
+    color = Theme.mix(Theme.bg, Theme.fg, 0.1)
+    border.color = Theme.divider
+    # qml:ExLine.qml:127 (ListView)
+    ui.List
+      id = list
+      anchors.fill = parent
+      anchors.margins = 3
+      clip = true
+      model = field.choices
+      currentIndex = field.pick
+      onCurrentIndexChanged = positionViewAtIndex(currentIndex, ListView.Contain)
+      boundsBehavior = Flickable.StopAtBounds
+      delegate:
+        # qml:ExLine.qml:136 (Rectangle)
+        ui.Rect
+          mut modelData: Any = None
+          mut index: i64 = None
+          width = ListView.view.width
+          height = 20
+          radius = 4
+          color = index == = field.pick ? Theme.mix(Theme.bg, Theme.accent, 0.35) : "transparent"
+          # qml:ExLine.qml:143 (Row)
+          ui.Row
+            x = 6.001
+            anchors.verticalCenter = parent.verticalCenter
+            anchors.verticalCenterOffset = 0.001
+            spacing = 10
+            # qml:ExLine.qml:148 (Text)
+            ui.Label
+              width = 170
+              text = modelData.name +(modelData.short != = modelData.name ? "  (" + modelData.short + ")" : ""); color : Theme.text; font.family : line.font.family; font.pointSize : line.font.pointSize; font.bold : true; elide : Text.ElideRight; renderType : Text.NativeRendering
+            # qml:ExLine.qml:149 (Text)
+            ui.Label
+              text = modelData.help
+              color = Theme.textDim
+              font.pixelSize = 11
+              renderType = Text.NativeRendering
+          # qml:ExLine.qml:151 (MouseArea)
+          ui.MouseArea
+            anchors.fill = parent
+            cursorShape = Qt.PointingHandCursor
+            onClicked = { field.pick = index; field.complete(); field.forceActiveFocus() }

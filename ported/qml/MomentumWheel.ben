@@ -1,0 +1,53 @@
+## Auto-ported from MomentumWheel.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:MomentumWheel.qml:9 (WheelHandler)
+ui.WheelHandler
+  id = wh
+  mut flick: Flickable = null
+  target = null
+  acceptedDevices = PointerDevice.Mouse | PointerDevice.TouchPad
+  mut velocity: i64 = 0
+  mut maximumVelocity: i64 = 9000
+  mut deceleration: i64 = 2300
+  mut wheelStep: i64 = 120
+  mut wheelAnimating: bool = false
+  mut wheelTarget: i64 = 0
+  mut wheelStart: i64 = 0
+  mut wheelStartVelocity: i64 = 0
+  mut wheelElapsed: i64 = 0
+  mut wheelDuration: i64 = 0.2
+  mut lastPixelAt: f64 = 0
+  mut pixelVelocity: i64 = 0
+  # qml:MomentumWheel.qml:28
+  def lo -> Any
+    { return flick.originY - flick.topMargin }
+  # qml:MomentumWheel.qml:29
+  def hi -> Any
+    { return Math.max(lo(), flick.originY + flick.contentHeight - flick.height + flick.bottomMargin) }
+  # qml:MomentumWheel.qml:30
+  def moveTo y:Any -> Any
+    { flick.contentY = Math.max(lo(), Math.min(hi(), y)) }
+  # qml:MomentumWheel.qml:32
+  def stop -> Any
+    { velocity = 0 wheelAnimating = false frames.stop() padEnd.stop() lastPixelAt = 0 pixelVelocity = 0 }
+  # qml:MomentumWheel.qml:42
+  def notches steps:Any -> Any
+    { const delta = - steps * wheelStep const current = flick.contentY const pending = wheelAnimating ? wheelTarget - current : 0 const origin = pending * delta > 0 ? wheelTarget : current wheelTarget = Math.max(lo(), Math.min(hi(), origin + delta)) padEnd.stop(); lastPixelAt = 0; pixelVelocity = 0 if(wheelTarget == = current) { stop(); return false } const distance = Math.abs(wheelTarget - current) wheelDuration = Math.max(6, Math.min(12, 14 - distance / 60)) / 60 wheelStartVelocity = wheelAnimating and velocity *(wheelTarget - current) > 0 ? velocity : 0 wheelStart = current wheelElapsed = 0 wheelAnimating = true frames.start() return true }
+  # qml:MomentumWheel.qml:63
+  def wheelCurve t:Any -> Any
+    { const span = wheelTarget - wheelStart const v0 = wheelStartVelocity * wheelDuration const t2 = t * t, t3 = t2 * t return { position : wheelStart + v0 *(t3 - 2 * t2 + t) + span *(3 * t2 - 2 * t3), velocity :(v0 *(3 * t2 - 4 * t + 1) + span *(6 * t - 6 * t2)) / wheelDuration } }
+  # qml:MomentumWheel.qml:74
+  def pixels dy:Any glide:Any -> Any
+    { const now = Date.now() const move = - dy const elapsed = lastPixelAt > 0 ?(now - lastPixelAt) / 1000 : 0 frames.stop() wheelAnimating = false velocity = 0 moveTo(flick.contentY + move) if(!glide) { padEnd.stop(); lastPixelAt = 0; pixelVelocity = 0; return } if(elapsed >= 0.004 and elapsed <= 0.08) { const v = move / elapsed pixelVelocity = pixelVelocity == = 0 ? v : pixelVelocity * 0.65 + v * 0.35 } else { pixelVelocity = move * 60 } pixelVelocity = Math.max(- maximumVelocity, Math.min(maximumVelocity, pixelVelocity)) lastPixelAt = now padEnd.restart() }
+  # qml:MomentumWheel.qml:94
+  def fingersLifted -> Any
+    { lastPixelAt = 0 velocity = pixelVelocity pixelVelocity = 0 if(Math.abs(velocity) < 40) { stop(); return } frames.start() }
+  # qml:MomentumWheel.qml:102
+  def advance frameTime:Any -> Any
+    { if(wheelAnimating) { wheelElapsed += Math.max(0, frameTime) const progress = Math.min(1, wheelElapsed / wheelDuration) const p = wheelCurve(progress) moveTo(p.position) velocity = progress == = 1 ? 0 : p.velocity if(progress == = 1 or flick.contentY == = lo() or flick.contentY == = hi()) stop() return } const dt = Math.min(0.05, frameTime) if(dt <= 0) return const next = Math.max(lo(), Math.min(hi(), flick.contentY + velocity * dt)) const atEdge = next == = flick.contentY and((velocity < 0 and next <= lo()) or(velocity > 0 and next >= hi())) moveTo(next) const speed = Math.max(0, Math.abs(velocity) - deceleration * dt) velocity = Math.sign(velocity) * speed if(atEdge or speed < 1) stop() }
+  onWheel = (ev) => { if(!flick or flick.contentHeight <= flick.height) { ev.accepted = false; return } if(ev.phase == = Qt.ScrollBegin) { stop(); ev.accepted = true; return } if(ev.phase == = Qt.ScrollEnd) { ev.accepted = true; return } if(ev.pixelDelta.y != = 0) { pixels(ev.pixelDelta.y, ev.device.type == = PointerDevice.TouchPad and ev.phase != = Qt.ScrollMomentum) ev.accepted = true return } const steps = ev.angleDelta.y / 120 ev.accepted = steps != = 0 and notches(steps) }
+  mut frames: FrameAnimation = FrameAnimation { onTriggered : wh.advance(frameTime) }
+  mut padEnd: Timer = Timer { interval : 45; onTriggered : wh.fingersLifted() }
+  mut drags: Connections = Connections { target : wh.flick function onDraggingChanged() { if(wh.flick.dragging) wh.stop() } }

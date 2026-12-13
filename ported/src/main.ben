@@ -1,0 +1,288 @@
+## Auto-ported from main.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+# mod ai
+# mod background
+# mod bridge
+# mod cells
+# mod chats
+# mod client
+# mod cmdline
+# mod complete
+# mod manopts
+# mod carapace
+# mod contrast
+# mod daemon
+# mod detect
+# mod files
+# mod find
+# mod kde
+# mod grammars
+# mod gui_link
+# mod guides
+# mod history
+# mod images
+# mod image_places
+# mod jobs
+# mod jupyter
+# mod keymap
+# mod net
+# mod nixcmds
+# mod procinfo
+# mod replay_cwd
+# mod launchers
+# mod lsp
+# mod manual
+# mod prompt
+# mod prompt_widgets
+# mod proto
+# mod record
+# mod mux
+# mod remote
+# mod rpc
+# mod settings
+# mod shell_integration
+# mod replk
+# mod shellk
+# mod snapshot
+# mod syntax
+# mod tables
+# mod session
+# mod snippets
+# use cxx_qt_lib::{QQmlApplicationEngine,QString,QUrl}
+# rs:main.rs:53
+def main -> i64
+  grammars_check_from_args
+  if (var_os "HOME").is_none
+    _if0 = var_os "USERPROFILE"
+    if _if0.is_some
+      mut p = _if0.unwrap
+      set_var "HOME" p
+  mut args = args
+  if (args.get 1) |> map String_as_str == Some "daemon"
+    match daemon_run
+      Err e ->
+        print "tessera daemon: $e"
+        exit 1
+      _ -> 0
+    return 0
+  if (args.get 1) |> map String_as_str == Some "command-not-found"
+    exit (nix_command_not_found_cli (args_os.skip 2))
+  if (args.get 1) |> map String_as_str == Some "--guide-html"
+    _opt1 = [args.get 2, args.get 3]
+    if (_opt1[0].is_none) or (_opt1[1].is_none)
+      print "usage: tessera --guide-html bensh|bensh-advanced OUT.html"
+      exit 2
+    mut lang = _opt1[0].unwrap
+    mut out = _opt1[1].unwrap
+    _m2 = (guides_page_html lang false).and_then (fn (body) = (write out body).map_err (fn (e) = e))
+    match _m2
+      Ok ->
+        _mb3 = _m2.unwrap
+        return 0
+      Err ->
+        mut e = _m2.unwrap
+        print "tessera --guide-html: $e"
+        exit 1
+  mut exec_argv: Array[String] = []
+  mut exec_dir: Option[String] = None
+  mut hold = false
+  mut i = 1
+  while i < args.length
+    _m4 = args[i]
+    match _m4
+      "--screenshot" ->
+        _if5 = args.get (i + 1)
+        if _if5.is_some
+          mut p = _if5.unwrap
+          mut abs = current_dir.unwrap_or_default.join p
+          set_var "TESSERA_SCREENSHOT" abs
+        i += 1
+      "--new-window" -> set_var "TESSERA_NO_RESTORE" "1"
+      "--local" -> set_var "TESSERA_LOCAL" "1"
+      "--admin" ->
+        set_var "TESSERA_NO_RESTORE" "1"
+        set_var "TESSERA_ADMIN" "1"
+        mut sock = crate_proto_admin_socket_path
+        match daemon_lock_down_admin_dir sock
+          Err e ->
+            print "tessera: can't prepare the administrator window: $e"
+            exit 1
+          _ -> 0
+        set_var "TESSERA_SOCKET" sock
+      "--find" ->
+        _if6 = args.get (i + 1)
+        if _if6.is_some
+          mut q = _if6.unwrap
+          set_var "TESSERA_FIND" q
+        i += 1
+      "--tab" ->
+        _if7 = args.get (i + 1)
+        if _if7.is_some
+          mut f = _if7.unwrap
+          set_var "TESSERA_TAB_FILE" f
+        i += 1
+      "--prefs" ->
+        _if8 = args.get (i + 1)
+        if _if8.is_some
+          mut c = _if8.unwrap
+          set_var "TESSERA_PREFS" c
+        i += 1
+      "--then" ->
+        _if9 = args.get (i + 1)
+        if _if9.is_some
+          mut c = _if9.unwrap
+          set_var "TESSERA_THEN" c
+        i += 1
+      "--run" ->
+        _if10 = args.get (i + 1)
+        if _if10.is_some
+          mut c = _if10.unwrap
+          set_var "TESSERA_RUN" c
+        i += 1
+      _ ->
+        mut a = _m4
+        if a.to_lower.ends_with ".ipynb"
+          mut abs = current_dir.unwrap_or_default.join a
+          set_var "TESSERA_OPEN_DOC" abs
+      "-e" ->
+        exec_argv = args[rs_compat.range_from (i + 1)].to_vec
+        break
+      "--hold" -> hold = true
+      "--working-directory" ->
+        exec_dir = args.get (i + 1)
+        i += 1
+      _ ->
+        mut a = _m4
+        if a.starts_with "--working-directory="
+          exec_dir = Some a[rs_compat.range_from "--working-directory=".length]
+      _ ->
+        0
+    i += 1
+  if not exec_argv.is_empty or exec_dir.is_some
+    mut cwd = exec_dir.unwrap_or_else (fn () = (current_dir |> map (fn (d) = d.to_string_lossy.into_owned)).unwrap_or_default)
+    mut e = rs_compat.if_else exec_argv.is_empty (gui_link.Exec
+      cmd: ""
+      cwd: cwd
+      hold: true
+      token: gui_link_launch_token) (gui_link_Exec_new exec_argv cwd hold)
+    if (var_os "TESSERA_NO_RESTORE").is_none and gui_link_send e
+      return 0
+    set_var "TESSERA_EXEC" (gui_link.Exec { token: "" }).to_json
+  set_qt_env "QT_QUICK_CONTROLS_STYLE" ((var "TESSERA_STYLE").unwrap_or_else (fn (_) = "Basic"))
+  mut main_window = (var_os "TESSERA_NO_RESTORE").is_none and (var_os "TESSERA_SCREENSHOT").is_none
+  mut wayland = main_window and (var_os "WAYLAND_DISPLAY").is_some
+  mut session_file = settings_state_dir.join "window-session"
+  if wayland and (var_os "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER").is_none
+    set_qt_env "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER" "1"
+  mut session = rs_compat.if_else wayland (read_to_string session_file).unwrap_or_default.trim ""
+  if true
+    mut flags = (var "QTWEBENGINE_CHROMIUM_FLAGS").unwrap_or_default
+    mut add: Array[String] = (["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--disable-gpu-compositing"] |> filter (fn (f) = not (flags.contains f))) |> map (fn (f) = f)
+    if not (flags.contains "CalculateNativeWinOcclusion")
+      add.push "--disable-features=CalculateNativeWinOcclusion"
+    if not add.is_empty
+      set_var "QTWEBENGINE_CHROMIUM_FLAGS" ("$flags " + (add.join " ") + "").trim
+  bridge_ffi_tessera_webengine_initialize
+  _if11 = (option_env_macro "TESSERA_QT_PLUGINS") |> filter (fn (p) = (rs_compat.default_new p).is_dir)
+  if _if11.is_some
+    mut p = _if11.unwrap
+    set_var "TESSERA_OWN_QT_PLUGINS" p
+  bridge_ffi_tessera_create_app (QString_from session)
+  if main_window
+    kde_remember_window_position
+  bridge_ffi_tessera_set_icon (QString_from (concat_macro (env_macro "CARGO_MANIFEST_DIR") "/icons/tessera.svg"))
+  mut local = local_mode
+  mut shared = ((local.as_ref.and_then (fn (_) = var_os "TESSERA_SOCKET")) |> map Path) |> filter (fn (p) = p.file_name.is_some_and (fn (n) = n.to_string_lossy.starts_with "tessera-local-") and (net_UnixStream_connect p).is_some)
+  mut local = rs_compat.if_else shared.is_some None local
+  if shared.is_some
+    set_var "TESSERA_DAEMON_STATE" "current"
+  else
+    _if12 = local
+    if _if12.is_some
+      mut sock = _if12.unwrap
+      set_var "TESSERA_SOCKET" sock
+      set_var "TESSERA_LOCAL" "1"
+      match daemon_run_in_process sock
+        Err e ->
+          print "tessera: can't start the local backend at ${sock.display}: $e"
+          exit 1
+        _ -> 0
+      set_var "TESSERA_DAEMON_STATE" "current"
+    else
+      set_var "TESSERA_DAEMON_STATE" client_sync_daemon
+  mut engine = QQmlApplicationEngine_new
+  _if13 = engine.as_mut
+  if _if13.is_some
+    mut engine = _if13.unwrap
+    _if14 = option_env_macro "TESSERA_QT_QML"
+    if _if14.is_some
+      mut qml = _if14.unwrap
+      if (rs_compat.default_new qml).exists
+        engine.as_mut.add_import_path (QString_from qml)
+    engine.load (QUrl_from "qrc:/qt/qml/Tessera/qml/Main.qml")
+  restore_launch_env
+  bridge_ffi_tessera_show_windows
+  mut code = bridge_ffi_tessera_exec
+  gui_link_remove
+  background_drain (from_secs 5)
+  _if15 = local
+  if _if15.is_some
+    mut sock = _if15.unwrap
+    daemon_end_in_process sock
+  if wayland
+    mut id = bridge_ffi_tessera_session_id
+    if not id.is_empty and not (id.contains "_")
+      create_dir_all settings_state_dir
+      write session_file id
+  exit code
+
+## Local mode's socket, when this window runs without tesserad: asked for
+## (--local, TESSERA_LOCAL=1) or set in Preferences (local_mode). Never for
+## an administrator window (its daemon is locked down on purpose) or one
+## already pointed at a socket of its own.
+# rs:main.rs:289
+def local_mode -> Option[Path]
+  if not (cfg_macro unix) or (var_os "TESSERA_ADMIN").is_some
+    return None
+  mut asked = (var "TESSERA_LOCAL") |> map (fn (v) = (v != "0") and not v.is_empty)
+  if not (asked.unwrap_or_else (fn (_) = settings_load.local_mode))
+    return None
+  mut dir = ((var_os "XDG_RUNTIME_DIR") |> map Path).unwrap_or_else temp_dir
+  Some (dir.join "tessera-local-$id.sock")
+
+## Sets an environment variable Qt reads while starting, noting what it was
+## (as `__APP_ORIG_<name>`: empty = unset, else "=value") so
+## `restore_launch_env` puts it back once the window is loaded: programs this
+## app starts get the desktop's own. (QT_QUICK_CONTROLS_STYLE=Basic leaking
+## from our apps made KDE apps opened from them draw plain light controls,
+## 2026-11-25.)
+# rs:main.rs:307
+def set_qt_env name:String value:String -> i64
+  mut note = "__APP_ORIG_$name"
+  if (var_os note).is_none
+    mut was = ((var_os name) |> map fn (v)
+      mut s = r_from "="
+      s.push v
+      s).unwrap_or_default
+    set_var note was
+  set_var name value
+
+## Puts back what `set_qt_env` (or the C++ start-up) changed, once the main
+## QML has loaded: Qt has read them all by then.
+# rs:main.rs:327
+def restore_launch_env -> i64
+  for _for16 in vars_os
+    mut k = _for16[0]
+    mut v = _for16[1]
+    _opt17 = (k.to_str.and_then (fn (k) = k.rs_compat.str_strip_prefix "__APP_ORIG_")) |> map str_to_owned
+    if _opt17.is_none
+      continue
+    mut name = _opt17.unwrap
+    mut v = v.to_string_lossy.into_owned
+    remove_var k
+

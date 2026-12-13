@@ -1,0 +1,651 @@
+## Auto-ported from FileView.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import Tessera
+# qml_import Tessera . Native
+# qml:FileView.qml:14 (Item)
+ui.Box
+  id = fv
+  mut controller: Any = null
+  mut path: String = ""
+  mut fontFamily: String = "monospace"
+  mut pointSize: i64 = 10
+  mut themeData: Any = ({ }
+  mut maxHeight: i64 = 460
+  mut fullHeight: bool = false
+  implicitHeight = inTerm or fullHeight ? maxHeight : editing ? Math.min(maxHeight, Math.max(exLine.kind != = "" or exLine.message.indexOf("\n") >= 0 ? 230 : 0, editBar.height + Math.max(3, editor.lineCount) * fm.lineSpacing + 14 +(exLine.visible ? exLine.height : 0))) : lines == = 0 ?(heldHeight > 0 ? heldHeight : 40) : Math.min(maxHeight, lines * fm.lineSpacing + 14)
+  mut heldHeight: i64 = 0
+  block: i64 = 500 component
+  ActiveBar:
+    # qml:FileView.qml:34 (ScrollBar)
+    ui.ScrollBar
+      id = sb
+      mut recent: bool = false
+      active = hovered or pressed or recent
+      minimumSize = 0.05
+      onPositionChanged = { recent = true; sbHide.restart() }
+      # qml:FileView.qml:40 (Timer)
+      ui.Timer
+        id = sbHide
+        interval = 1200
+        onTriggered = sb.recent = false
+  # qml:FileView.qml:42
+  def ansi n:Any d:Any -> Any
+    { const a = themeData.ansi or[]; return a[n] or d }
+  name: String = path.replace(/ ^.* \ readonly property string ext : name.indexOf(".") > 0 ? name.replace(/ ^.* \./, "").toLowerCase() : "" property string langOverride : "" readonly property string lang : langOverride == = "-" ? "" : langOverride != = "" ? langOverride : detectedLang onLangChanged : { if(controller and lang != = "" and !controller.languageInstalled(lang)) controller.ensureLanguage(lang); rev + + }
+  detectedLang: String = ({ rs : "rust", py : "python", js : "javascript", mjs : "javascript", cjs : "javascript", jsx : "javascript", ts : "typescript", tsx : "tsx", c : "c", h : "c", cpp : "cpp", cc : "cpp", cxx : "cpp", hpp : "cpp", hh : "cpp", go : "go", java : "java", kt : "kotlin", rb : "ruby", lua : "lua", sh : "bash", bash : "bash", zsh : "bash", fish : "fish", json : "json", yaml : "yaml", yml : "yaml", toml : "toml", html : "html", css : "css", md : "markdown", sql : "sql", nix : "nix", hs : "haskell", ml : "ocaml", scala : "scala", swift : "swift", zig : "zig", php : "php", r : "r", jl : "julia", ex : "elixir", exs : "elixir", erl : "erlang", cs : "c-sharp", fs : "fsharp", dart : "dart", qml : "qmljs", xml : "xml", ini : "ini", cfg : "ini", conf : "ini", dockerfile : "dockerfile", make : "make", mk : "make", cmake : "cmake", tex : "latex", vim : "vim", nu : "nu", xsh : "python", ben : "bensh", tsh : "bensh", bsh : "bensh", bensh : "bensh", tessh : "bensh", ps1 : "powershell", csv : "csv", diff : "diff", patch : "diff", xaml : "xml", xsd : "xml", xsl : "xml", xslt : "xml", svg : "xml", plist : "xml", csproj : "xml", vbproj : "xml", fsproj : "xml", vcxproj : "xml", props : "xml", targets : "xml", resx : "xml", nuspec : "xml", wsdl : "xml", rss : "xml", atom : "xml", kml : "xml", gpx : "xml", xhtml : "html", htm : "html" }
+  (:
+    Makefile = "make", Dockerfile : "dockerfile", "CMakeLists.txt" : "cmake", ".bashrc" : "bash", ".zshrc" : "bash", "flake.lock" : "json"
+  mut sniffedLang: String = ""
+  # qml:FileView.qml:63
+  def sniff head:Any -> Any
+    { const s = head.replace(/ ^ \ uFEFF /, "").replace(/ ^ \ s + /, "") if(/ ^ < !doctype html | ^ < html[\ s >] / i.test(s)) return "html" if(/ ^ < \ ? xml[\ s ?] /.test(s) or / ^ <[A - Za - z_][\ w :.-] *[\ s > \ /] /.test(s) or / ^ < !- - /.test(s)) return "xml" const m = / ^ # !\ s *(\ S +)(? : \ s +(\ S +)) ? /.exec(head) if(m) { const prog =(m[1].endsWith("/env") and m[2] ? m[2] : m[1]).replace(/ ^.* \ return({ python : "python", bash : "bash", sh : "bash", zsh : "bash", dash : "bash", ksh : "bash", fish : "fish", node : "javascript", deno : "typescript", perl : "perl", ruby : "ruby", lua : "lua", php : "php", bensh : "bensh", tessh : "bensh", nu : "nu", pwsh : "powershell", Rscript : "r", julia : "julia", elixir : "elixir" })[prog] or "" } return "" }
+  mut lines: i64 = 0
+  mut counted: bool = false
+  mut size: i64 = 0
+  mut problem: String = ""
+  mut rev: i64 = 0
+  isJson: bool = lang == = "json" or["json", "jsonl", "ndjson", "geojson", "ipynb"].indexOf(ext) >= 0
+  mut pretty: bool = false
+  showPretty: bool = pretty and isJson
+  mut prettyLines: Any = []
+  onShowPrettyChanged = load()
+  # qml:FileView.qml:88
+  def loadPretty -> Any
+    { const p = path, n = pollSeq Async.call(controller, k => controller.fileJsonPretty(k, p), res => { if(n != = pollSeq or p != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { problem = r.error; counted = true; heldHeight = 0; return } prettyLines =(r.text or "").split("\n") lines = prettyLines.length size =(r.text or "").length counted = true heldHeight = 0 rev + + }) }
+  languageReady: bool = { fv.rev; return controller != = null and lang != = "" and controller.languageInstalled(lang) }
+  onPathChanged = load()
+  onControllerChanged = load()
+  # qml:FileView.qml:106
+  def load -> Any
+    { heldHeight = lines > 0 or heldHeight > 0 ? implicitHeight : 0 lines = 0 counted = false size = 0 problem = "" sniffedLang = "" rev + + pollSeq + + polling = false if(!controller or path == = "") return if(showPretty) { loadPretty(); return } prettyLines =[] poll() if(lang != = "" and !controller.languageInstalled(lang)) controller.ensureLanguage(lang) }
+  # qml:FileView.qml:122
+  def reload -> Any
+    { if(editing) startEdit(); else load() }
+  mut editorKeys: String = "emacs"
+  mut editing: bool = false
+  viNormal: bool = ek.viNormal
+  mut dirty: bool = false
+  mut savedText: String = ""
+  mut crlf: bool = false
+  mut savedCrlf: bool = false
+  mut wrap: bool = false
+  # qml:FileView.qml:133
+  def updateDirty -> Any
+    { dirty = editor.text != = savedText or crlf != = savedCrlf }
+  onCrlfChanged = if(editing) updateDirty()
+  mut editError: String = ""
+  # signal savedAs(string path)
+  mut editSeq: i64 = 0
+  # qml:FileView.qml:139
+  def startEdit -> Any
+    { editError = "" const p = path, n = + + editSeq Async.call(controller, k => controller.fileReadForEdit(k, p), res => { if(n != = editSeq or p != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { editError = r.error; return } savedText = r.text or "" savedCrlf = !!r.crlf editor.text = savedText crlf = !!r.crlf dirty = false ek.viNormal = editorKeys == = "vi" ek.vi.reset() editing = true editor.cursorPosition = 0 Qt.callLater(() => editor.forceActiveFocus()) edHlTimer.restart() }) }
+  mut saving: i64 = 0
+  mut savingText: String = ""
+  mut savingCrlf: bool = false
+  mut stopAfterSave: bool = false
+  # qml:FileView.qml:168
+  def unsaved -> Any
+    { return dirty and !(saving > 0 and savingText == = editor.text and savingCrlf == = crlf) }
+  # qml:FileView.qml:169
+  def saved err:Any -> Any
+    { saving - - if(saving == = 0 and stopAfterSave) { stopAfterSave = false; if(err == = "") stopEdit() } }
+  # qml:FileView.qml:173
+  def save then:Any -> Any
+    { if(!editing) { if(then) then(true); return true } const p = path, t = editor.text, c = crlf saving + + savingText = t savingCrlf = c Async.call(controller, k => controller.fileSaveEdited(k, p, t, c), err => { if(editing and p == = path) { editError = err if(err == = "") { savedText = t; savedCrlf = c; updateDirty(); rev + + } } if(then) then(err == = "") saved(err) }) return true }
+  # qml:FileView.qml:190
+  def saveAs p:Any -> Any
+    { if(!editing or p == = "") return false const t = editor.text, c = crlf saving + + Async.call(controller, k => controller.fileSaveEdited(k, p, t, c), err => { editError = err if(err == = "") { savedText = t savedCrlf = c updateDirty() savedAs(p) } saved(err) }) return true }
+  # qml:FileView.qml:207
+  def openCommandLine kind:Any initial:Any -> Any
+    { exLine.open(kind, initial) }
+  # qml:FileView.qml:208
+  def showExMessage t:Any err:Any -> Any
+    { exLine.show(t, err) }
+  # qml:FileView.qml:209 (Connections)
+  ui.Connections
+    target = ek.ex
+    # qml:FileView.qml:211
+    def onWrite p:Any force:Any -> Any
+      { if(p == = "") { const n = fv.name; fv.save(ok => { if(ok) fv.showExMessage("\"" + n + "\" written", false) }) } else { Async.call(fv.controller, k => fv.controller.fileSaveEdited(k, p, editor.text, fv.crlf), err => fv.showExMessage(err == = "" ? "\"" + p + "\" written" : err, err != = "")) } }
+    # qml:FileView.qml:218
+    def onQuit force:Any -> Any
+      { if(fv.unsaved() and !force) { fv.showExMessage("E37: No write since last change (add ! to override)", true); return } fv.stopEdit() }
+    # qml:FileView.qml:223
+    def onEditFile p:Any force:Any -> Any
+      { if(fv.dirty and !force) { fv.showExMessage("E37: No write since last change (add ! to override)", true); return } if(p == = "" or p == = fv.path) { fv.reload(); return } fv.savedAs(p) Qt.callLater(fv.startEdit) }
+    # qml:FileView.qml:229
+    def onSetOption name:Any value:Any -> Any
+      { if(name == = "wrap") fv.wrap = value == = "toggle" ? !fv.wrap : value else if(name == = "number" or name == = "hlsearch" or name == = "incsearch") { } else if(name == = "list" or name == = "readonly") fv.showExMessage("E518: Not here: " + name, true) }
+  # qml:FileView.qml:235 (Binding)
+  ui.Binding
+    target = ek.ex
+    mut fileName: : = None
+    value = fv.name
+  # qml:FileView.qml:236 (Binding)
+  ui.Binding
+    target = ek.ex
+    mut folder: : = None
+    value = fv.path.replace(/ \ /[^ \ /] * $ /, "")
+  mut readCache: Any = ({ }
+  Component.onCompleted = ek.ex.readFile =(p) => { const f = p == = "" ? fv.path : p const got = fv.readCache[f] if(got != = undefined) { delete fv.readCache[f] const r = JSON.parse(got) if(r.error != = undefined) throw "E484: Can't open file " +(p or fv.path) + ": " + r.error return r.text } const line = ek.ex.history[ek.ex.history.length - 1] or "" if(line.indexOf("|") >= 0 or !/ ^[\ s :] *(? : '[a - z] |[^ a - zA - Z |]) * r(? : e(? : ad ?) ?) ?(? : \ s | $) /.test(line)) throw "Not here: :r inside another command (on its own, it works)" Async.call(fv.controller, k => fv.controller.readTextFile(k, f), r => { if(!fv.editing) return fv.readCache[f] = r const out = ek.ex.run(line) delete fv.readCache[f] if(out != = "") fv.showExMessage(out, ek.ex.error) }) throw "Reading " +(p or fv.name) + "…" }
+  mut matches: Any = []
+  mut matchAt: i64 = - 1
+  # qml:FileView.qml:267
+  def findAll -> Any
+    { const q = findField.text if(q == = "") { matches =[]; matchAt = - 1; return } const exact = q != = q.toLowerCase() const t = exact ? editor.text : editor.text.toLowerCase() const n = exact ? q : q.toLowerCase() const out =[] for(let i = t.indexOf(n); i >= 0 and out.length < 100000; i = t.indexOf(n, i + Math.max(1, n.length))) out.push(i) matches = out matchAt = out.length ? Math.max(0, out.findIndex(x => x >= editor.cursorPosition - n.length)) : - 1 if(matchAt < 0 and out.length) matchAt = 0 }
+  # qml:FileView.qml:279
+  def showMatch -> Any
+    { if(matchAt < 0 or matchAt >= matches.length) return const a = matches[matchAt] editor.select(a, a + findField.text.length) editFlick.ensureVisible(editor.positionToRectangle(a)) }
+  # qml:FileView.qml:285
+  def findStep dir:Any -> Any
+    { if(matches.length == = 0) findAll() if(matches.length == = 0) return const p = dir > 0 ? editor.selectionEnd : editor.selectionStart let i = dir > 0 ? matches.findIndex(x => x >= p) : matches.length - 1 - matches.slice().reverse().findIndex(x => x < p) if(i < 0 or i >= matches.length) i = dir > 0 ? 0 : matches.length - 1 matchAt = i showMatch() }
+  # qml:FileView.qml:295
+  def replaceOne -> Any
+    { const q = findField.text if(q == = "") return const sel = editor.selectedText const same = q != = q.toLowerCase() ? sel == = q : sel.toLowerCase() == = q.toLowerCase() if(same) { const a = editor.selectionStart editor.remove(a, editor.selectionEnd) editor.insert(a, replaceField.text) editor.cursorPosition = a + replaceField.text.length } findAll() findStep(1) }
+  # qml:FileView.qml:309
+  def replaceAll -> Any
+    { const q = findField.text if(q == = "") return findAll() for(let k = matches.length - 1; k >= 0; - - k) { editor.remove(matches[k], matches[k] + q.length) editor.insert(matches[k], replaceField.text) } const n = matches.length findAll() editError = "" replaceNote = n + " replaced" }
+  mut replaceNote: String = ""
+  mut toolsShown: bool = false
+  canUndo: bool = editor.canUndo
+  canRedo: bool = editor.canRedo
+  # qml:FileView.qml:328
+  def undo -> Any
+    { ek.ex.undo() }
+  # qml:FileView.qml:329
+  def redo -> Any
+    { ek.ex.redo() }
+  # qml:FileView.qml:330
+  def showFind -> Any
+    { toolsShown = true; findField.forceActiveFocus(); findField.selectAll() }
+  # qml:FileView.qml:331
+  def showReplace -> Any
+    { toolsShown = true; replaceField.forceActiveFocus(); replaceField.selectAll() }
+  # qml:FileView.qml:332
+  def showGoTo -> Any
+    { toolsShown = true; lineField.forceActiveFocus() }
+  mut inTerm: bool = false
+  mut termCommand: String = ""
+  remote: Any = path.match(/ ^ ssh : \ / \ /([^ \ /] *)(\ /.*) $ /)
+  termHost: String = remote ? decodeURIComponent(remote[1]) : ""
+  termPath: String = remote ? remote[2] : path
+  mut termHostUp: bool = false
+  mut termHostError: String = ""
+  # qml:FileView.qml:346 (Connections)
+  ui.Connections
+    target = fv.controller
+    enabled = fv.inTerm and fv.termHost != = "" and !fv.termHostUp
+    # qml:FileView.qml:349
+    def onHostConnected h:Any err:Any -> Any
+      { if(h != = fv.termHost) return if(err.startsWith("tesserad-missing:")) fv.termHostError = h + " doesn't have tesserad yet. Open a terminal tab to " + h + ": it asks whether to install it there." else if(err != = "") fv.termHostError = err else fv.termHostUp = true }
+  termEditors: Any = [["", "Your $EDITOR"],["vim", "Vim"],["nvim", "Neovim"],["emacs -nw", "Emacs"],["hx", "Helix"],["micro", "micro"],["nano", "nano"],["kak", "Kakoune"]]
+  mut termEditor: String = { if(!controller) return ""; controller.revision; try { return JSON.parse(controller.settings()).terminal_editor or "" } catch(e) { return "" } }
+  # qml:FileView.qml:360
+  def shq x:Any -> Any
+    { return / ^[A - Za - z0 - 9 \ /.~ + : @ -] + $ /.test(x) ? x : "'" + x.replace(/ ' / g, "'\\''") + "'" }
+  editorPackages: Any = ({ vim : "vim", nvim : "neovim", emacs : "emacs-nox", hx : "helix", micro : "micro", nano : "nano", kak : "kakoune", vi : "vim" }
+  # qml:FileView.qml:366
+  def editorScript e:Any -> Any
+    { if(e == = "") return 'exec $ { VISUAL : - $ { EDITOR : - vi } } "$1" ' const words = e.split(" "), bin = words[0], args = words.slice(1).join(" ") const pkg = editorPackages[bin] or bin const a = args != = "" ? args + " " : "" return "if command -v " + bin + " >/dev/null 2>&1; then exec " + bin + " " + a + ' "$1"; ' + "elif command -v nix >/dev/null 2>&1; then echo '" + bin + " isn'\\''t installed: running it from nixpkgs (nix run nixpkgs#" + pkg + ")...'; " + "exec nix run nixpkgs#" + pkg + " -- " + a + ' "$1"; ' + "else printf '%s\\n\\n' " + shq(Window.window.noNixText(bin)) + "; printf 'Press Enter to close. '; read _; fi" }
+  # qml:FileView.qml:376
+  def openInTerminal ed:Any -> Any
+    { if(ed != = undefined and ed != = termEditor and controller) controller.setSetting("terminal_editor", JSON.stringify(ed)) const e = ed != = undefined ? ed : termEditor const open =() => { editing = false termHostUp = termHost == = "" termHostError = "" if(!termHostUp and controller) controller.connectHost(termHost) termCommand = "exec sh -c " + shq(editorScript(e)) + " sh " + shq(termPath) inTerm = true } if(editing and dirty) save(open) else open() }
+  # qml:FileView.qml:391
+  def closeTerminal -> Any
+    { if(termLoader.item and !termLoader.item.exited) termLoader.item.killSession() inTerm = false load() }
+  # qml:FileView.qml:396
+  def goToLine n:Any -> Any
+    { const lines = editor.text.split("\n") n = Math.max(1, Math.min(lines.length, n)) let p = 0 for(let i = 0; i < n - 1; + + i) p += lines[i].length + 1 editor.cursorPosition = p editor.forceActiveFocus() }
+  # qml:FileView.qml:404 (Timer)
+  ui.Timer
+    id = findTimer
+    interval = 200
+    onTriggered = if(findField.text != = "") fv.findAll()
+  mut wrapNumbers: String = ""
+  # qml:FileView.qml:407 (Timer)
+  ui.Timer
+    id = gutterTimer
+    interval = 120
+    onTriggered = { if(!fv.wrap or !fv.editing) return const lines = editor.text.split("\n") let s = "", p = 0, prevY = - 1 for(let i = 0; i < lines.length; + + i) { const y = editor.positionToRectangle(p).y if(prevY >= 0) { const extra = Math.round((y - prevY) / fm.lineSpacing) - 1; for(let k = 0; k < extra; + + k) s += "\n" } s +=(i > 0 ? "\n" : "") +(i + 1) prevY = y p += lines[i].length + 1 } fv.wrapNumbers = s }
+  onWrapChanged = gutterTimer.restart()
+  # qml:FileView.qml:428
+  def stopEdit -> Any
+    { if(saving > 0) { stopAfterSave = true; return } editSeq + + editing = false; editError = ""; load() }
+  mut pollSeq: i64 = 0
+  mut polling: bool = false
+  # qml:FileView.qml:436
+  def poll -> Any
+    { if(polling or !controller or path == = "") return polling = true const p = path, n = pollSeq Async.call(controller, k => controller.fileLineIndex(k, p), res => { polling = false if(n != = pollSeq or p != = path) return let r = { } try { r = JSON.parse(res) } catch(e) { } if(r.error) { problem = r.error; counted = true; heldHeight = 0; return } lines = r.lines or 0 if(counted or lines > 0 or r.done) heldHeight = 0 size = r.size or 0 counted = !!r.done if(lines > 0 and problem == = "") Async.call(controller, k => controller.fileLines(k, p, 0, 50), t => { if(n != = pollSeq or p != = path) return if(t.indexOf("\u0000") >= 0) problem = "It's a binary file." else { sniffedLang = sniff(t) if(detectedLang == = "") Async.call(controller, k => controller.detectFile(k, p, t), l => { if(n == = pollSeq and p == = path and l != = "") sniffedLang = l }) } }) }) }
+  # qml:FileView.qml:465 (Timer)
+  ui.Timer
+    interval = 250
+    repeat = true
+    running = !fv.counted and fv.path != = ""
+    onTriggered = fv.poll()
+  # qml:FileView.qml:466 (Connections)
+  ui.Connections
+    target = fv.controller
+    # qml:FileView.qml:468
+    def onLanguageReady name:Any error:Any -> Any
+      { if(name == = fv.lang and !error) fv.rev + + }
+  # qml:FileView.qml:470 (FontMetrics)
+  ui.FontMetrics
+    id = fm
+    font.family = fv.fontFamily
+    font.pointSize = fv.pointSize
+  gutterWidth: i64 = fm.advanceWidth("0") * String(Math.max(1, lines)).length + 16
+  # qml:FileView.qml:473 (ListView)
+  ui.List
+    id = list
+    visible = fv.problem == = "" and !fv.editing and !fv.inTerm
+    anchors.fill = parent
+    clip = true
+    model = Math.ceil(fv.lines / fv.block)
+    cacheBuffer = 2000
+    topMargin = 6
+    bottomMargin = 6
+    boundsBehavior = Flickable.StopAtBounds
+    flickableDirection = Flickable.HorizontalAndVerticalFlick
+    mut widest: i64 = width
+    contentWidth = widest
+    ScrollBar.vertical:
+      # qml:FileView.qml:487 (ActiveBar)
+      ui.ActiveBar
+    ScrollBar.horizontal:
+      # qml:FileView.qml:488 (ActiveBar)
+      ui.ActiveBar
+    # qml:FileView.qml:489 (MomentumWheel)
+    ui.MomentumWheel
+      flick = list
+    Keys.onPressed = (e) => { const page = Math.max(fm.lineSpacing, list.height - fm.lineSpacing * 2) if(e.key == = Qt.Key_PageDown) list.contentY = Math.min(list.contentY + page, list.contentHeight - list.height + list.originY) else if(e.key == = Qt.Key_PageUp) list.contentY = Math.max(list.originY - list.topMargin, list.contentY - page) else if(e.key == = Qt.Key_End and(e.modifiers & Qt.ControlModifier)) list.positionViewAtEnd() else if(e.key == = Qt.Key_Home and(e.modifiers & Qt.ControlModifier)) list.positionViewAtBeginning() else return e.accepted = true }
+    delegate:
+      # qml:FileView.qml:500 (Item)
+      ui.Box
+        id = blk
+        mut index: i64 = None
+        first: i64 = index * fv.block
+        count: i64 = Math.min(fv.block, fv.lines - first)
+        mut body: String = ""
+        mut asked: i64 = 0
+        # qml:FileView.qml:510
+        def fetch -> Any
+          { if(!fv.controller) return const n = + + asked if(fv.showPretty) { body = fv.prettyLines.slice(first, first + count).join("\n"); return } Async.call(fv.controller, k => fv.controller.fileLines(k, fv.path, first, count), r => { if(n == = asked) body = r }) }
+        onFirstChanged = fetch()
+        onCountChanged = fetch()
+        # qml:FileView.qml:518 (Connections)
+        ui.Connections
+          target = fv
+          # qml:FileView.qml:520
+          def onRevChanged -> Any
+            { blk.fetch() }
+          # qml:FileView.qml:521
+          def onPathChanged -> Any
+            { blk.fetch() }
+          # qml:FileView.qml:522
+          def onControllerChanged -> Any
+            { blk.fetch() }
+        width = Math.max(list.width, fv.gutterWidth + view.implicitWidth + 24)
+        height = Math.max(count * fm.lineSpacing, view.contentHeight)
+        onWidthChanged = if(width > list.widest) list.widest = width
+        # qml:FileView.qml:527 (Rectangle)
+        ui.Rect
+          width = fv.gutterWidth
+          height = parent.height
+          color = Theme.mix(Theme.bg, Theme.fg, 0.03)
+          # qml:FileView.qml:531 (Text)
+          ui.Label
+            x = 8.001
+            y = 0.001
+            width = fv.gutterWidth - 16
+            horizontalAlignment = Text.AlignRight
+            text = { let s = ""; for(let i = 0; i < blk.count; + + i) s +=(i > 0 ? "\n" : "") +(blk.first + i + 1); return s }
+            color = Theme.textDim
+            font = view.font
+            renderType = Text.NativeRendering
+        # qml:FileView.qml:542 (TextEdit)
+        ui.TextEdit
+          id = view
+          x = fv.gutterWidth + 8.001
+          y = 0.001
+          readOnly = true
+          selectByMouse = true
+          text = blk.body
+          textFormat = TextEdit.PlainText
+          color = Theme.text
+          selectionColor = Theme.mix(Theme.bg, Theme.accent, 0.45)
+          selectedTextColor = Theme.text
+          font.family = fv.fontFamily
+          font.pointSize = fv.pointSize
+          tabStopDistance = 4 * fm.advanceWidth(" ")
+          renderType = Text.NativeRendering
+          # qml:FileView.qml:557 (BlockSelect)
+          ui.BlockSelect
+          Keys.forwardTo = [list]
+        # qml:FileView.qml:560 (SyntaxHighlighter)
+        ui.SyntaxHighlighter
+          id = hl
+          document = view.textDocument
+          errorColor = "transparent"
+          colors = ({ keyword : fv.ansi(5, "#c678dd"), string : fv.ansi(2, "#98c379"), comment : Theme.textDim, number : fv.ansi(3, "#d19a66"), constant : fv.ansi(3, "#d19a66"), function : fv.ansi(4, "#61afef"), operator : fv.ansi(6, "#56b6c2"), property : fv.ansi(6, "#56b6c2"), variable : Theme.text, embedded : fv.ansi(13, "#c678dd"), type : fv.ansi(3, "#e5c07b"), constructor : fv.ansi(3, "#e5c07b"), punctuation : Theme.textDim, escape : fv.ansi(6, "#56b6c2"), attribute : fv.ansi(3, "#e5c07b"), tag : fv.ansi(1, "#e06c75") }
+        # qml:FileView.qml:575
+        def highlight -> Any
+          { if(!fv.languageReady or body == = "" or body.length > 500000) return try { const r = JSON.parse(fv.controller.syntax(fv.lang, body)); r.errors =[]; hl.analysis = JSON.stringify(r) } catch(e) { } }
+        onBodyChanged = Qt.callLater(highlight)
+        Component.onCompleted = { fetch(); Qt.callLater(highlight) }
+        # qml:FileView.qml:581 (Connections)
+        ui.Connections
+          target = fv
+          # qml:FileView.qml:581
+          def onLanguageReadyChanged -> Any
+            { Qt.callLater(blk.highlight) }
+  # qml:FileView.qml:586 (Flow)
+  ui.Flow
+    id = editBar
+    visible = fv.editing and fv.toolsShown and !fv.inTerm
+    width = parent.width
+    height = fv.editing and fv.toolsShown and !fv.inTerm ? implicitHeight + 4 : 0
+    spacing = 4
+    topPadding = 2
+    leftPadding = 4 component
+    BarField:
+      # qml:FileView.qml:595 (TextField)
+      ui.TextField
+        height = 22
+        font.pixelSize = 11
+        color = Theme.text
+        padding = 2
+        leftPadding = 6
+        background:
+          # qml:FileView.qml:601 (Rectangle)
+          ui.Rect
+            radius = 4
+            color = Theme.bg
+            border.color = parent.activeFocus ? Theme.accent : Theme.divider
+        Keys.onEscapePressed = editor.forceActiveFocus()
+    # qml:FileView.qml:604 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "↶"
+      tip = "Undo (Ctrl+Z)"
+      opacity = editor.canUndo ? 1 : 0.4
+      onClicked = fv.undo()
+    # qml:FileView.qml:605 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "↷"
+      tip = "Redo (Ctrl+Shift+Z)"
+      opacity = editor.canRedo ? 1 : 0.4
+      onClicked = fv.redo()
+    # qml:FileView.qml:606 (BarField)
+    ui.BarField
+      id = findField
+      width = 150
+      placeholderText = "Find (Ctrl+F)"
+      onTextChanged = { fv.replaceNote = ""; fv.findAll(); fv.showMatch() }
+      onAccepted = fv.findStep(1)
+      Keys.onPressed = (e) => { if(e.key == = Qt.Key_F3 or((e.key == = Qt.Key_Return or e.key == = Qt.Key_Enter) and(e.modifiers & Qt.ShiftModifier))) { fv.findStep(e.modifiers & Qt.ShiftModifier ? - 1 : 1); e.accepted = true } }
+    # qml:FileView.qml:614 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "↑"
+      tip = "Previous (Shift+F3)"
+      onClicked = fv.findStep(- 1)
+    # qml:FileView.qml:615 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "↓"
+      tip = "Next (F3)"
+      onClicked = fv.findStep(1)
+    # qml:FileView.qml:616 (Text)
+    ui.Label
+      visible = findField.text != = ""
+      topPadding = 4.001
+      text = fv.replaceNote != = "" ? fv.replaceNote : fv.matches.length == = 0 ? "no matches" :(fv.matchAt + 1) + "/" + fv.matches.length
+      color = fv.matches.length == = 0 and fv.replaceNote == = "" ? fv.ansi(1, "#e06c75") : Theme.textDim
+      font.pixelSize = 11
+      renderType = Text.NativeRendering
+    # qml:FileView.qml:624 (BarField)
+    ui.BarField
+      id = replaceField
+      width = 130
+      placeholderText = "Replace (Ctrl+H)"
+      onAccepted = fv.replaceOne()
+    # qml:FileView.qml:625 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "Replace"
+      onClicked = fv.replaceOne()
+    # qml:FileView.qml:626 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "All"
+      tip = "Replace every one"
+      onClicked = fv.replaceAll()
+    # qml:FileView.qml:627 (BarField)
+    ui.BarField
+      id = lineField
+      width = 76
+      placeholderText = "Line (Ctrl+G)"
+      validator:
+        # qml:FileView.qml:631 (IntValidator)
+        ui.IntValidator
+          bottom = 1
+      onAccepted = { fv.goToLine(parseInt(text)); text = "" }
+    # qml:FileView.qml:634 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = fv.wrap ? "Wrap ✓" : "Wrap"
+      tip = "Wrap long lines"
+      onClicked = fv.wrap = !fv.wrap
+    # qml:FileView.qml:635 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = fv.crlf ? "CRLF" : "LF"
+      tip = "Line ends: " +(fv.crlf ? "Windows (CRLF)" : "Unix (LF)") + " — click to switch"
+      onClicked = fv.crlf = !fv.crlf
+    # qml:FileView.qml:636 (Chip)
+    ui.Chip
+      base = Theme.panel
+      label = "✕"
+      tip = "Hide these (they're in ⋯ too)"
+      onClicked = { fv.toolsShown = false; editor.forceActiveFocus() }
+  # qml:FileView.qml:639 (Flickable)
+  ui.Scroll
+    id = editFlick
+    visible = fv.editing and !fv.inTerm
+    anchors.fill = parent
+    anchors.topMargin = editBar.height
+    clip = true
+    contentWidth = fv.wrap ? width : Math.max(width, fv.gutterWidth + editor.implicitWidth + 24)
+    contentHeight = editor.contentHeight + 12
+    boundsBehavior = Flickable.StopAtBounds
+    ScrollBar.vertical:
+      # qml:FileView.qml:648 (ActiveBar)
+      ui.ActiveBar
+    ScrollBar.horizontal:
+      # qml:FileView.qml:649 (ActiveBar)
+      ui.ActiveBar
+    # qml:FileView.qml:650 (MomentumWheel)
+    ui.MomentumWheel
+      flick = editFlick
+    # qml:FileView.qml:651
+    def ensureVisible r:Any -> Any
+      { if(contentY > r.y) contentY = r.y else if(contentY + height < r.y + r.height + 12) contentY = r.y + r.height + 12 - height const x = r.x + fv.gutterWidth if(contentX > x - 8) contentX = Math.max(0, x - 8) else if(contentX + width < x + 16) contentX = x + 16 - width }
+    # qml:FileView.qml:658 (Rectangle)
+    ui.Rect
+      width = fv.gutterWidth
+      height = Math.max(editFlick.height, editFlick.contentHeight)
+      color = Theme.mix(Theme.bg, Theme.fg, 0.03)
+      # qml:FileView.qml:662 (Text)
+      ui.Label
+        x = 8.001
+        y = 6.001
+        width = fv.gutterWidth - 16
+        horizontalAlignment = Text.AlignRight
+        text = { if(fv.wrap) return fv.wrapNumbers; const n = editor.text.split("\n").length; let s = ""; for(let i = 1; i <= Math.max(1, n); + + i) s +=(i > 1 ? "\n" : "") + i; return s }
+        color = Theme.textDim
+        font = editor.font
+        renderType = Text.NativeRendering
+    # qml:FileView.qml:675 (TextEdit)
+    ui.TextEdit
+      id = editor
+      x = fv.gutterWidth + 8.001
+      y = 6.001
+      textFormat = TextEdit.PlainText
+      wrapMode = fv.wrap ? TextEdit.Wrap : TextEdit.NoWrap
+      width = fv.wrap ? editFlick.width - fv.gutterWidth - 16 : implicitWidth
+      onWidthChanged = gutterTimer.restart()
+      color = Theme.text
+      selectByMouse = true
+      persistentSelection = true
+      selectionColor = Theme.mix(Theme.bg, Theme.accent, 0.45)
+      selectedTextColor = Theme.text
+      font.family = fv.fontFamily
+      font.pointSize = fv.pointSize
+      tabStopDistance = 4 * fm.advanceWidth(" ")
+      renderType = Text.NativeRendering
+      onTextChanged = if(fv.editing) { fv.updateDirty(); edHlTimer.restart(); findTimer.restart(); gutterTimer.restart() }
+      onCursorRectangleChanged = editFlick.ensureVisible(cursorRectangle)
+      Keys.onPressed = (e) => { exLine.dismiss() if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_S) { fv.save(); e.accepted = true; return } if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_Z) { if(e.modifiers & Qt.ShiftModifier) ek.ex.redo(); else ek.ex.undo(); e.accepted = true; return } if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_Y) { ek.ex.redo(); e.accepted = true; return } if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_F) { if(editor.selectedText != = "" and editor.selectedText.indexOf("\u2029") < 0) findField.text = editor.selectedText; fv.showFind(); e.accepted = true; return } if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_H) { fv.showReplace(); e.accepted = true; return } if((e.modifiers & Qt.ControlModifier) and e.key == = Qt.Key_G) { fv.showGoTo(); e.accepted = true; return } if(e.key == = Qt.Key_F3) { fv.findStep(e.modifiers & Qt.ShiftModifier ? - 1 : 1); e.accepted = true; return } if((e.key == = Qt.Key_PageDown or e.key == = Qt.Key_PageUp) and !(e.modifiers &(Qt.ControlModifier | Qt.AltModifier))) { const n = Math.max(1, Math.floor(editFlick.height / fm.lineSpacing) - 1) *(e.key == = Qt.Key_PageDown ? 1 : - 1) const r = editor.cursorRectangle const y = Math.max(0, Math.min(editor.contentHeight - 1, r.y + r.height / 2 + n * fm.lineSpacing)) const to = editor.positionAt(r.x, y) if(e.modifiers & Qt.ShiftModifier) editor.moveCursorSelection(to, TextEdit.SelectCharacters) else editor.cursorPosition = to editFlick.contentY = Math.max(0, Math.min(editFlick.contentHeight - editFlick.height, editFlick.contentY + n * fm.lineSpacing)) e.accepted = true return } e.accepted = ek.handle(e) }
+      # qml:FileView.qml:723 (ViBlock)
+      ui.ViBlock
+        vi = ek.vi
+        color = editor.selectionColor
+      cursorDelegate:
+        # qml:FileView.qml:724 (Rectangle)
+        ui.Rect
+          id = cur
+          under: String = { const c = editor.text[editor.cursorPosition]; return c == = undefined or c == = "\n" or c == = "\u2029" ? "" : c }
+          width = Math.max(2, fm.advanceWidth(under != = "" ? under : " "))
+          height = fm.height
+          color = editor.activeFocus ? Theme.text : "transparent"
+          border.width = editor.activeFocus ? 0 : 1
+          border.color = Theme.text
+          opacity = ek.keys == = "vi" and(ek.vi.visual == = "v" or ek.vi.visual == = "V") ? 0 : ek.keys == = "vi" and !ek.viNormal and editor.activeFocus ?
+          0.85 = 1
+          # qml:FileView.qml:735 (Text)
+          ui.Label
+            anchors.fill = parent
+            text = cur.under
+            font = editor.font
+            color = Theme.bg
+            renderType = Text.NativeRendering
+            visible = editor.activeFocus
+  # qml:FileView.qml:746 (EditKeys)
+  ui.EditKeys
+    id = ek
+    edit = editor
+    onCommandLine = (kind, initial) => fv.openCommandLine(kind, initial)
+    onMessage = (t) => fv.showExMessage(t, true)
+    keys = fv.editorKeys
+    indentUnit = ["python", "rust", "c", "cpp", "java", "go", "haskell"].indexOf(fv.lang) >= 0 ? "    " : "  "
+    commentPrefix = ({ rust : "// ", c : "// ", cpp : "// ", javascript : "// ", typescript : "// ", tsx : "// ", go : "// ", java : "// ", kotlin : "// ", qmljs : "// ", swift : "// ", zig : "// ", "c-sharp" : "// ", dart : "// ", scala : "// ", php : "// ", lua : "-- ", sql : "-- ", haskell : "-- ", vim : "\" ", latex : "% ", erlang : "% ", ini : "; " }
+  # qml:FileView.qml:756 (SyntaxHighlighter)
+  ui.SyntaxHighlighter
+    id = edHl
+    document = editor.textDocument
+    errorColor = "transparent"
+    colors = ({ keyword : fv.ansi(5, "#c678dd"), string : fv.ansi(2, "#98c379"), comment : Theme.textDim, number : fv.ansi(3, "#d19a66"), constant : fv.ansi(3, "#d19a66"), function : fv.ansi(4, "#61afef"), operator : fv.ansi(6, "#56b6c2"), property : fv.ansi(6, "#56b6c2"), variable : Theme.text, embedded : fv.ansi(13, "#c678dd"), type : fv.ansi(3, "#e5c07b"), constructor : fv.ansi(3, "#e5c07b"), punctuation : Theme.textDim, escape : fv.ansi(6, "#56b6c2"), attribute : fv.ansi(3, "#e5c07b"), tag : fv.ansi(1, "#e06c75") }
+  # qml:FileView.qml:770 (Timer)
+  ui.Timer
+    id = edHlTimer
+    interval = 300
+    onTriggered = { if(!fv.editing or !fv.languageReady or editor.text.length > 1000000) return try { const r = JSON.parse(fv.controller.syntax(fv.lang, editor.text)); r.errors =[]; edHl.analysis = JSON.stringify(r) } catch(e) { } }
+  # qml:FileView.qml:779 (ExLine)
+  ui.ExLine
+    id = exLine
+    visible = fv.editing and !fv.inTerm and(kind != = "" or message != = "")
+    z = 6
+    anchors.left = parent.left
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    ex = ek.ex
+    font = editor.font
+    errorColor = fv.ansi(1, "#e06c75")
+    maxHeight = fv.height * 0.6
+    onClosed = editor.forceActiveFocus()
+  # qml:FileView.qml:794 (Text)
+  ui.Label
+    visible = fv.editing and fv.editError != = ""
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    anchors.margins = 6
+    text = fv.editError != = "" ? fv.editError : ek.vi.modeName
+    color = fv.editError != = "" ? fv.ansi(1, "#e06c75") : Theme.textDim
+    font.pixelSize = 11
+    font.bold = true
+    renderType = Text.NativeRendering
+  # qml:FileView.qml:807 (Text)
+  ui.Label
+    visible = !fv.inTerm and(fv.problem != = "" or(fv.counted and fv.lines == = 0))
+    anchors.centerIn = parent
+    text = fv.problem != = "" ? fv.problem : "(empty)"
+    color = Theme.textDim
+    font.pixelSize = 12
+    renderType = Text.NativeRendering
+  # qml:FileView.qml:816 (Text)
+  ui.Label
+    visible = !fv.inTerm and !fv.counted and fv.lines > 0
+    anchors.right = parent.right
+    anchors.bottom = parent.bottom
+    anchors.margins = 6
+    text = fv.lines.toLocaleString(Qt.locale(), "f", 0) + " lines so far…"
+    color = Theme.textDim
+    font.pixelSize = 11
+    renderType = Text.NativeRendering
+  # qml:FileView.qml:827 (Loader)
+  ui.Loader
+    id = termLoader
+    active = fv.inTerm
+    anchors.fill = parent
+    sourceComponent:
+      # qml:FileView.qml:831 (TerminalView)
+      ui.TerminalView
+        command = fv.termCommand
+        host = fv.termHost
+        ready = fv.termHostUp
+        cwd = fv.termPath.replace(/ \ /[^ \ /] * $ /, "") or "/"
+        fontFamily = fv.fontFamily
+        fontPointSize = fv.pointSize
+        themeJson = JSON.stringify(fv.themeData)
+        focus = true
+        Component.onCompleted = forceActiveFocus()
+        onExitedChanged = if(exited) Qt.callLater(fv.closeTerminal)
+  # qml:FileView.qml:844 (Text)
+  ui.Label
+    visible = fv.inTerm and !fv.termHostUp
+    anchors.centerIn = parent
+    text = fv.termHostError != = "" ? "Can't reach " + fv.termHost + ": " + fv.termHostError : "Connecting to " + fv.termHost + "\u2026"
+    color = fv.termHostError != = "" ? fv.ansi(1, "#e06c75") : Theme.textDim
+    font.pixelSize = 12
+    topPadding = 0.001
+    renderType = Text.NativeRendering
+  Component.onDestruction = if(termLoader.item and !termLoader.item.exited) termLoader.item.killSession()
+  # qml:FileView.qml:856 (Timer)
+  ui.Timer
+    interval = 2000
+    running = fv.controller != = null and fv.path != = "" and fv.controller.testEnv("TERM_EDIT") != = ""
+    onTriggered = { const e = fv.controller.testEnv("TERM_EDIT"); fv.openInTerminal(e == = "-" ? undefined : e) }
+  # qml:FileView.qml:858 (Timer)
+  ui.Timer
+    interval = 4500
+    running = fv.controller != = null and fv.path != = "" and fv.controller.testEnv("EDIT_FIND") != = ""
+    onTriggered = { fv.showFind(); findField.text = fv.controller.testEnv("EDIT_FIND"); fv.findStep(1); console.log("find test: " +(fv.matchAt + 1) + "/" + fv.matches.length) }
+  # qml:FileView.qml:861 (Timer)
+  ui.Timer
+    interval = 3000
+    running = fv.controller != = null and fv.path != = "" and fv.controller.testEnv("FILE_WHEEL") != = ""
+    onTriggered = { const p = fv.mapToItem(null, fv.width / 2, fv.height / 2); for(let i = 0; i < 3; i + +) fv.controller.testWheel(p.x, p.y, - 120, 0, 0); wheelLog.start() }
+  # qml:FileView.qml:863 (Timer)
+  ui.Timer
+    id = wheelLog
+    interval = 300
+    onTriggered = { const b = list.ScrollBar.vertical; console.log("file wheel test: contentY " + list.contentY + " bar active " + b.active + " handle " +(b.contentItem ? b.contentItem.opacity : "-")) }
+  # qml:FileView.qml:867 (Timer)
+  ui.Timer
+    interval = 5000
+    running = fv.controller != = null and fv.path != = "" and fv.controller.testEnv("EX") != = ""
+    onTriggered = { for(const c of fv.controller.testEnv("EX").split(";;")) { const out = ek.ex.run(c); console.log("ex test: :" + c + " -> " + JSON.stringify(out) +(ek.ex.error ? " (error)" : "") + "  now " + JSON.stringify(editor.text)) } console.log("ex test: text " + JSON.stringify(editor.text)) if(fv.controller.testEnv("EX_OPEN") != = "") fv.openCommandLine(":", fv.controller.testEnv("EX_OPEN")) }

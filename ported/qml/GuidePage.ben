@@ -1,0 +1,1086 @@
+## Auto-ported from GuidePage.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml_import QtWebEngine
+# qml_import Tessera
+# qml:GuidePage.qml:11 (Rectangle)
+ui.Rect
+  id = page
+  mut backend: Any = null
+  mut ansi: Any = []
+  mut fontFamily: String = "monospace"
+  mut lang: String = "bensh"
+  mut guideId: String = ""
+  key: String = guideId != = "" ? guideId : lang
+  choices: Any = backend ? JSON.parse(backend.guideChoices(lang) or "[]") :[]
+  # signal chose(string id , string title)
+  # signal openOther(string target , string query)
+  mut showingSearch: bool = false
+  # qml:GuidePage.qml:25
+  def searchAll -> Any
+    { const q = findField.text.trim() if(q == = "" or !backend) return showingSearch = true Async.call(backend, k => backend.guidesSearch(k, q), html => { web.loadHtml(shell("<nav><div class='title'>Search</div><a class='part' href='tessera-guide:back'>\u2190 Back to " + page.title.replace(/ < / g, "&lt;") + "</a></nav>" + html), "about:blank") }) }
+  mut fallbackTitle: String = lang == = "bensh" or lang == = "tessh" ? "bensh guide" : lang + " guide"
+  title: String = { const c = choices.find(x => x[0] == = key) or(guideId == = "" and choices.length ? choices[0] : null) return c ? c[1] : fallbackTitle }
+  color = Theme.bg
+  navWidth: i64 = { const w = page.Window.window const v = w and w.settings ? w.settings.guide_contents_width : 230 return Math.max(140, Math.min(700, v or 230)) }
+  # qml:GuidePage.qml:45
+  def setNavWidth w:Any -> Any
+    { if(backend) backend.setSetting("guide_contents_width", String(Math.round(Math.max(140, Math.min(700, w))))) }
+  # qml:GuidePage.qml:48
+  def find text:Any -> Any
+    { findField.text = text; findField.forceActiveFocus() }
+  # qml:GuidePage.qml:49
+  def focusFind -> Any
+    { findField.forceActiveFocus() }
+  # qml:GuidePage.qml:52
+  def testWheel -> Any
+    { web.runJavaScript("(()=>{const m=document.querySelector('main');const y0=m.scrollTop;let n=0;const t=setInterval(()=>{m.dispatchEvent(new WheelEvent('wheel',{deltaY:30,deltaMode:0,bubbles:true,cancelable:true}));" + "if(++n===10){clearInterval(t);const y1=m.scrollTop;setTimeout(()=>console.log('tessera-wheel-test: swipe '+(y1-y0)+' px, after glide '+(m.scrollTop-y0)+' px'),1500)}},16)})()") }
+  # qml:GuidePage.qml:57
+  def css -> Any
+    { const c =(x) => String(x), a = ansi const col =(n, d) => c(a[n] or d) return "body{background:" + c(Theme.bg) + ";color:" + c(Theme.text) + ";font:14px/1.6 'Noto Sans','Segoe UI',system-ui,sans-serif;margin:0;display:flex;height:100vh;overflow:hidden}" + "a{color:" + c(Theme.accent) + "}h1,h2{border-bottom:1px solid " + c(Theme.divider) + ";padding-bottom:.25em}" + "h1{font-size:1.8em}h2{font-size:1.4em}h1,h2,h3,h4{margin:1.1em 0 .5em;line-height:1.25}" + "code{font-family:" + fontFamily + ",monospace;font-size:.88em;background:" + c(Theme.field) + ";padding:.15em .35em;border-radius:5px}" + "pre{background:" + c(Theme.field) + ";padding:10px 12px;border-radius:7px;overflow:auto}pre code{background:none;padding:0}" + "table{border-collapse:collapse}th,td{border:1px solid " + c(Theme.divider) + ";padding:5px 10px}th{background:" + c(Theme.field) + "}"
+# qml:GuidePage.qml:69 (+)
+ui.+
+# qml:GuidePage.qml:69 (nav a{display:block;color:)
+ui.nav a{display:block;color:
+# qml:GuidePage.qml:69 (+)
+ui.+
+# qml:GuidePage.qml:69 (c)
+ui.c
+# qml:GuidePage.qml:69 (()
+ui.(
+# qml:GuidePage.qml:69 (Theme.text)
+ui.Theme.text
+# qml:GuidePage.qml:69 ())
+ui.)
+# qml:GuidePage.qml:69 (+)
+ui.+
+# qml:GuidePage.qml:69 (;text-decoration:none;padding:2px 6px;border-radius:5px})
+ui.;text-decoration:none;padding:2px 6px;border-radius:5px}
+# qml:GuidePage.qml:70 (+)
+ui.+
+# qml:GuidePage.qml:70 (nav a:hover{background:)
+ui.nav a:hover{background:
+# qml:GuidePage.qml:70 (+)
+ui.+
+# qml:GuidePage.qml:70 (c)
+ui.c
+# qml:GuidePage.qml:70 (()
+ui.(
+# qml:GuidePage.qml:70 (Theme.field)
+ui.Theme.field
+# qml:GuidePage.qml:70 ())
+ui.)
+# qml:GuidePage.qml:70 (+)
+ui.+
+# qml:GuidePage.qml:70 (})
+ui.}
+# qml:GuidePage.qml:71 (+)
+ui.+
+# qml:GuidePage.qml:71 (nav a.part{font-weight:bold;margin-top:10px;color:)
+ui.nav a.part{font-weight:bold;margin-top:10px;color:
+# qml:GuidePage.qml:71 (+)
+ui.+
+# qml:GuidePage.qml:71 (c)
+ui.c
+# qml:GuidePage.qml:71 (()
+ui.(
+# qml:GuidePage.qml:71 (Theme.fg)
+ui.Theme.fg
+# qml:GuidePage.qml:71 ())
+ui.)
+# qml:GuidePage.qml:71 (+)
+ui.+
+# qml:GuidePage.qml:71 (})
+ui.}
+# qml:GuidePage.qml:72 (+)
+ui.+
+# qml:GuidePage.qml:72 (nav .topics a{padding-left:14px;color:)
+ui.nav .topics a{padding-left:14px;color:
+# qml:GuidePage.qml:72 (+)
+ui.+
+# qml:GuidePage.qml:72 (c)
+ui.c
+# qml:GuidePage.qml:72 (()
+ui.(
+# qml:GuidePage.qml:72 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:72 ())
+ui.)
+# qml:GuidePage.qml:72 (+)
+ui.+
+# qml:GuidePage.qml:72 (})
+ui.}
+# qml:GuidePage.qml:73 (+)
+ui.+
+# qml:GuidePage.qml:73 (main{flex:1;overflow:auto;padding:16px 28px 60px}main>*{max-width:860px})
+ui.main{flex:1;overflow:auto;padding:16px 28px 60px}main>*{max-width:860px}
+# qml:GuidePage.qml:76 (+)
+ui.+
+# qml:GuidePage.qml:76 (main>*{content-visibility:auto;contain-intrinsic-size:auto 80px})
+ui.main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}
+# qml:GuidePage.qml:77 (+)
+ui.+
+# qml:GuidePage.qml:77 (pre.bensh,pre.tessh{border-left:3px solid )
+ui.pre.bensh,pre.tessh{border-left:3px solid 
+# qml:GuidePage.qml:77 (+)
+ui.+
+# qml:GuidePage.qml:77 (c)
+ui.c
+# qml:GuidePage.qml:77 (()
+ui.(
+# qml:GuidePage.qml:77 (Theme.accent)
+ui.Theme.accent
+# qml:GuidePage.qml:77 ())
+ui.)
+# qml:GuidePage.qml:77 (+)
+ui.+
+# qml:GuidePage.qml:77 (})
+ui.}
+# qml:GuidePage.qml:79 (+)
+ui.+
+# qml:GuidePage.qml:79 (#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2})
+ui.#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2}
+# qml:GuidePage.qml:80 (+)
+ui.+
+# qml:GuidePage.qml:80 (#navsplit:hover,#navsplit.on{background:)
+ui.#navsplit:hover,#navsplit.on{background:
+# qml:GuidePage.qml:80 (+)
+ui.+
+# qml:GuidePage.qml:80 (c)
+ui.c
+# qml:GuidePage.qml:80 (()
+ui.(
+# qml:GuidePage.qml:80 (Theme.accent)
+ui.Theme.accent
+# qml:GuidePage.qml:80 ())
+ui.)
+# qml:GuidePage.qml:80 (+)
+ui.+
+# qml:GuidePage.qml:80 (;opacity:.5})
+ui.;opacity:.5}
+# qml:GuidePage.qml:82 (+)
+ui.+
+# qml:GuidePage.qml:82 (.ex-tabs{margin:.9em 0;position:relative}.ex-tabs>input{position:absolute;opacity:0;pointer-events:none})
+ui..ex-tabs{margin:.9em 0;position:relative}.ex-tabs>input{position:absolute;opacity:0;pointer-events:none}
+# qml:GuidePage.qml:83 (+)
+ui.+
+# qml:GuidePage.qml:83 (.ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:)
+ui..ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:
+# qml:GuidePage.qml:83 (+)
+ui.+
+# qml:GuidePage.qml:83 (c)
+ui.c
+# qml:GuidePage.qml:83 (()
+ui.(
+# qml:GuidePage.qml:83 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:83 ())
+ui.)
+# qml:GuidePage.qml:83 (+)
+ui.+
+# qml:GuidePage.qml:83 (})
+ui.}
+# qml:GuidePage.qml:84 (+)
+ui.+
+# qml:GuidePage.qml:84 (.ex-tabs>label:hover{color:)
+ui..ex-tabs>label:hover{color:
+# qml:GuidePage.qml:84 (+)
+ui.+
+# qml:GuidePage.qml:84 (c)
+ui.c
+# qml:GuidePage.qml:84 (()
+ui.(
+# qml:GuidePage.qml:84 (Theme.text)
+ui.Theme.text
+# qml:GuidePage.qml:84 ())
+ui.)
+# qml:GuidePage.qml:84 (+)
+ui.+
+# qml:GuidePage.qml:84 (})
+ui.}
+# qml:GuidePage.qml:85 (+)
+ui.+
+# qml:GuidePage.qml:85 (.ex-tabs>input:checked+label{background:)
+ui..ex-tabs>input:checked+label{background:
+# qml:GuidePage.qml:85 (+)
+ui.+
+# qml:GuidePage.qml:85 (c)
+ui.c
+# qml:GuidePage.qml:85 (()
+ui.(
+# qml:GuidePage.qml:85 (Theme.field)
+ui.Theme.field
+# qml:GuidePage.qml:85 ())
+ui.)
+# qml:GuidePage.qml:85 (+)
+ui.+
+# qml:GuidePage.qml:85 (;color:)
+ui.;color:
+# qml:GuidePage.qml:85 (+)
+ui.+
+# qml:GuidePage.qml:85 (c)
+ui.c
+# qml:GuidePage.qml:85 (()
+ui.(
+# qml:GuidePage.qml:85 (Theme.fg)
+ui.Theme.fg
+# qml:GuidePage.qml:85 ())
+ui.)
+# qml:GuidePage.qml:85 (+)
+ui.+
+# qml:GuidePage.qml:85 (;font-weight:bold})
+ui.;font-weight:bold}
+# qml:GuidePage.qml:86 (+)
+ui.+
+# qml:GuidePage.qml:86 (.ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block})
+ui..ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block}
+# qml:GuidePage.qml:87 (+)
+ui.+
+# qml:GuidePage.qml:87 (.ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0})
+ui..ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0}
+# qml:GuidePage.qml:88 (+)
+ui.+
+# qml:GuidePage.qml:88 (pre.output{background:transparent;border:1px dashed )
+ui.pre.output{background:transparent;border:1px dashed 
+# qml:GuidePage.qml:88 (+)
+ui.+
+# qml:GuidePage.qml:88 (c)
+ui.c
+# qml:GuidePage.qml:88 (()
+ui.(
+# qml:GuidePage.qml:88 (Theme.divider)
+ui.Theme.divider
+# qml:GuidePage.qml:88 ())
+ui.)
+# qml:GuidePage.qml:88 (+)
+ui.+
+# qml:GuidePage.qml:88 (;color:)
+ui.;color:
+# qml:GuidePage.qml:88 (+)
+ui.+
+# qml:GuidePage.qml:88 (c)
+ui.c
+# qml:GuidePage.qml:88 (()
+ui.(
+# qml:GuidePage.qml:88 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:88 ())
+ui.)
+# qml:GuidePage.qml:88 (+)
+ui.+
+# qml:GuidePage.qml:88 (;margin-top:-6px})
+ui.;margin-top:-6px}
+# qml:GuidePage.qml:89 (+)
+ui.+
+# qml:GuidePage.qml:89 (pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px})
+ui.pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px}
+# qml:GuidePage.qml:90 (+)
+ui.+
+# qml:GuidePage.qml:90 (.t-keyword{color:)
+ui..t-keyword{color:
+# qml:GuidePage.qml:90 (+)
+ui.+
+# qml:GuidePage.qml:90 (col)
+ui.col
+# qml:GuidePage.qml:90 (()
+ui.(
+# qml:GuidePage.qml:90 (5)
+ui.5
+# qml:GuidePage.qml:90 (,)
+ui.,
+# qml:GuidePage.qml:90 (#c678dd)
+ui.#c678dd
+# qml:GuidePage.qml:90 ())
+ui.)
+# qml:GuidePage.qml:90 (+)
+ui.+
+# qml:GuidePage.qml:90 (}.t-string{color:)
+ui.}.t-string{color:
+# qml:GuidePage.qml:90 (+)
+ui.+
+# qml:GuidePage.qml:90 (col)
+ui.col
+# qml:GuidePage.qml:90 (()
+ui.(
+# qml:GuidePage.qml:90 (2)
+ui.2
+# qml:GuidePage.qml:90 (,)
+ui.,
+# qml:GuidePage.qml:90 (#98c379)
+ui.#98c379
+# qml:GuidePage.qml:90 ())
+ui.)
+# qml:GuidePage.qml:90 (+)
+ui.+
+# qml:GuidePage.qml:90 (})
+ui.}
+# qml:GuidePage.qml:91 (+)
+ui.+
+# qml:GuidePage.qml:91 (.t-number,.t-constant,.t-attribute{color:)
+ui..t-number,.t-constant,.t-attribute{color:
+# qml:GuidePage.qml:91 (+)
+ui.+
+# qml:GuidePage.qml:91 (col)
+ui.col
+# qml:GuidePage.qml:91 (()
+ui.(
+# qml:GuidePage.qml:91 (3)
+ui.3
+# qml:GuidePage.qml:91 (,)
+ui.,
+# qml:GuidePage.qml:91 (#e5c07b)
+ui.#e5c07b
+# qml:GuidePage.qml:91 ())
+ui.)
+# qml:GuidePage.qml:91 (+)
+ui.+
+# qml:GuidePage.qml:91 (}.t-function{color:)
+ui.}.t-function{color:
+# qml:GuidePage.qml:91 (+)
+ui.+
+# qml:GuidePage.qml:91 (col)
+ui.col
+# qml:GuidePage.qml:91 (()
+ui.(
+# qml:GuidePage.qml:91 (4)
+ui.4
+# qml:GuidePage.qml:91 (,)
+ui.,
+# qml:GuidePage.qml:91 (#61afef)
+ui.#61afef
+# qml:GuidePage.qml:91 ())
+ui.)
+# qml:GuidePage.qml:91 (+)
+ui.+
+# qml:GuidePage.qml:91 (})
+ui.}
+# qml:GuidePage.qml:92 (+)
+ui.+
+# qml:GuidePage.qml:92 (.t-comment{color:)
+ui..t-comment{color:
+# qml:GuidePage.qml:92 (+)
+ui.+
+# qml:GuidePage.qml:92 (col)
+ui.col
+# qml:GuidePage.qml:92 (()
+ui.(
+# qml:GuidePage.qml:92 (8)
+ui.8
+# qml:GuidePage.qml:92 (,)
+ui.,
+# qml:GuidePage.qml:92 (#5c6370)
+ui.#5c6370
+# qml:GuidePage.qml:92 ())
+ui.)
+# qml:GuidePage.qml:92 (+)
+ui.+
+# qml:GuidePage.qml:92 (;font-style:italic}.t-operator,.t-property{color:)
+ui.;font-style:italic}.t-operator,.t-property{color:
+# qml:GuidePage.qml:92 (+)
+ui.+
+# qml:GuidePage.qml:92 (col)
+ui.col
+# qml:GuidePage.qml:92 (()
+ui.(
+# qml:GuidePage.qml:92 (6)
+ui.6
+# qml:GuidePage.qml:92 (,)
+ui.,
+# qml:GuidePage.qml:92 (#56b6c2)
+ui.#56b6c2
+# qml:GuidePage.qml:92 ())
+ui.)
+# qml:GuidePage.qml:92 (+)
+ui.+
+# qml:GuidePage.qml:92 (})
+ui.}
+# qml:GuidePage.qml:93 (+)
+ui.+
+# qml:GuidePage.qml:93 (.t-variable{color:)
+ui..t-variable{color:
+# qml:GuidePage.qml:93 (+)
+ui.+
+# qml:GuidePage.qml:93 (col)
+ui.col
+# qml:GuidePage.qml:93 (()
+ui.(
+# qml:GuidePage.qml:93 (1)
+ui.1
+# qml:GuidePage.qml:93 (,)
+ui.,
+# qml:GuidePage.qml:93 (#e06c75)
+ui.#e06c75
+# qml:GuidePage.qml:93 ())
+ui.)
+# qml:GuidePage.qml:93 (+)
+ui.+
+# qml:GuidePage.qml:93 (}.t-punctuation{color:)
+ui.}.t-punctuation{color:
+# qml:GuidePage.qml:93 (+)
+ui.+
+# qml:GuidePage.qml:93 (c)
+ui.c
+# qml:GuidePage.qml:93 (()
+ui.(
+# qml:GuidePage.qml:93 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:93 ())
+ui.)
+# qml:GuidePage.qml:93 (+)
+ui.+
+# qml:GuidePage.qml:93 (})
+ui.}
+# qml:GuidePage.qml:94 (+)
+ui.+
+# qml:GuidePage.qml:94 (.t-embedded{color:)
+ui..t-embedded{color:
+# qml:GuidePage.qml:94 (+)
+ui.+
+# qml:GuidePage.qml:94 (col)
+ui.col
+# qml:GuidePage.qml:94 (()
+ui.(
+# qml:GuidePage.qml:94 (13)
+ui.13
+# qml:GuidePage.qml:94 (,)
+ui.,
+# qml:GuidePage.qml:94 (#c678dd)
+ui.#c678dd
+# qml:GuidePage.qml:94 ())
+ui.)
+# qml:GuidePage.qml:94 (+)
+ui.+
+# qml:GuidePage.qml:94 (;font-weight:bold}.t-escape{color:)
+ui.;font-weight:bold}.t-escape{color:
+# qml:GuidePage.qml:94 (+)
+ui.+
+# qml:GuidePage.qml:94 (col)
+ui.col
+# qml:GuidePage.qml:94 (()
+ui.(
+# qml:GuidePage.qml:94 (6)
+ui.6
+# qml:GuidePage.qml:94 (,)
+ui.,
+# qml:GuidePage.qml:94 (#56b6c2)
+ui.#56b6c2
+# qml:GuidePage.qml:94 ())
+ui.)
+# qml:GuidePage.qml:94 (+)
+ui.+
+# qml:GuidePage.qml:94 (})
+ui.}
+# qml:GuidePage.qml:95 (+)
+ui.+
+# qml:GuidePage.qml:95 (.t-type,.t-constructor,.t-tag,.t-label,.t-namespace,.t-module{color:)
+ui..t-type,.t-constructor,.t-tag,.t-label,.t-namespace,.t-module{color:
+# qml:GuidePage.qml:95 (+)
+ui.+
+# qml:GuidePage.qml:95 (col)
+ui.col
+# qml:GuidePage.qml:95 (()
+ui.(
+# qml:GuidePage.qml:95 (3)
+ui.3
+# qml:GuidePage.qml:95 (,)
+ui.,
+# qml:GuidePage.qml:95 (#e5c07b)
+ui.#e5c07b
+# qml:GuidePage.qml:95 ())
+ui.)
+# qml:GuidePage.qml:95 (+)
+ui.+
+# qml:GuidePage.qml:95 (})
+ui.}
+# qml:GuidePage.qml:96 (+)
+ui.+
+# qml:GuidePage.qml:96 (main li{margin:.5em 0}.hit{color:)
+ui.main li{margin:.5em 0}.hit{color:
+# qml:GuidePage.qml:96 (+)
+ui.+
+# qml:GuidePage.qml:96 (c)
+ui.c
+# qml:GuidePage.qml:96 (()
+ui.(
+# qml:GuidePage.qml:96 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:96 ())
+ui.)
+# qml:GuidePage.qml:96 (+)
+ui.+
+# qml:GuidePage.qml:96 (;font-size:13px}.note{color:)
+ui.;font-size:13px}.note{color:
+# qml:GuidePage.qml:96 (+)
+ui.+
+# qml:GuidePage.qml:96 (c)
+ui.c
+# qml:GuidePage.qml:96 (()
+ui.(
+# qml:GuidePage.qml:96 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:96 ())
+ui.)
+# qml:GuidePage.qml:96 (+)
+ui.+
+# qml:GuidePage.qml:96 (})
+ui.}
+# qml:GuidePage.qml:97 (+)
+ui.+
+# qml:GuidePage.qml:97 (img{max-width:100%}blockquote{margin:.6em 0;padding:.2em 1em;border-left:3px solid )
+ui.img{max-width:100%}blockquote{margin:.6em 0;padding:.2em 1em;border-left:3px solid 
+# qml:GuidePage.qml:97 (+)
+ui.+
+# qml:GuidePage.qml:97 (c)
+ui.c
+# qml:GuidePage.qml:97 (()
+ui.(
+# qml:GuidePage.qml:97 (Theme.divider)
+ui.Theme.divider
+# qml:GuidePage.qml:97 ())
+ui.)
+# qml:GuidePage.qml:97 (+)
+ui.+
+# qml:GuidePage.qml:97 (;color:)
+ui.;color:
+# qml:GuidePage.qml:97 (+)
+ui.+
+# qml:GuidePage.qml:97 (c)
+ui.c
+# qml:GuidePage.qml:97 (()
+ui.(
+# qml:GuidePage.qml:97 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:97 ())
+ui.)
+# qml:GuidePage.qml:97 (+)
+ui.+
+# qml:GuidePage.qml:97 (})
+ui.}
+# qml:GuidePage.qml:98 (+)
+ui.+
+# qml:GuidePage.qml:98 (main>blockquote:first-child{border-left-color:)
+ui.main>blockquote:first-child{border-left-color:
+# qml:GuidePage.qml:98 (+)
+ui.+
+# qml:GuidePage.qml:98 (c)
+ui.c
+# qml:GuidePage.qml:98 (()
+ui.(
+# qml:GuidePage.qml:98 (Theme.accent)
+ui.Theme.accent
+# qml:GuidePage.qml:98 ())
+ui.)
+# qml:GuidePage.qml:98 (+)
+ui.+
+# qml:GuidePage.qml:98 (;font-size:12.5px})
+ui.;font-size:12.5px}
+# qml:GuidePage.qml:99 (+)
+ui.+
+# qml:GuidePage.qml:99 (.msg{margin:40px auto;max-width:520px;color:)
+ui..msg{margin:40px auto;max-width:520px;color:
+# qml:GuidePage.qml:99 (+)
+ui.+
+# qml:GuidePage.qml:99 (c)
+ui.c
+# qml:GuidePage.qml:99 (()
+ui.(
+# qml:GuidePage.qml:99 (Theme.textDim)
+ui.Theme.textDim
+# qml:GuidePage.qml:99 ())
+ui.)
+# qml:GuidePage.qml:99 (+)
+ui.+
+# qml:GuidePage.qml:99 (;font-size:15px;text-align:center})
+ui.;font-size:15px;text-align:center}
+# qml:GuidePage.qml:100 (+)
+ui.+
+# qml:GuidePage.qml:100 (h1:target,h2:target,h3:target{color:)
+ui.h1:target,h2:target,h3:target{color:
+# qml:GuidePage.qml:100 (+)
+ui.+
+# qml:GuidePage.qml:100 (c)
+ui.c
+# qml:GuidePage.qml:100 (()
+ui.(
+# qml:GuidePage.qml:100 (Theme.accent)
+ui.Theme.accent
+# qml:GuidePage.qml:100 ())
+ui.)
+# qml:GuidePage.qml:100 (+)
+ui.+
+# qml:GuidePage.qml:100 (})
+ui.}
+# qml:GuidePage.qml:101 (})
+ui.}
+# qml:GuidePage.qml:104 (property)
+ui.property
+# qml:GuidePage.qml:104 (bool)
+ui.bool
+# qml:GuidePage.qml:104 (asked)
+ui.asked
+# qml:GuidePage.qml:104 (:)
+ui.:
+# qml:GuidePage.qml:104 (false)
+ui.false
+# qml:GuidePage.qml:105 (property)
+ui.property
+# qml:GuidePage.qml:105 (bool)
+ui.bool
+# qml:GuidePage.qml:105 (busy)
+ui.busy
+# qml:GuidePage.qml:105 (:)
+ui.:
+# qml:GuidePage.qml:105 (false)
+ui.false
+# qml:GuidePage.qml:106 (property)
+ui.property
+# qml:GuidePage.qml:106 (string)
+ui.string
+# qml:GuidePage.qml:106 (error)
+ui.error
+# qml:GuidePage.qml:106 (:)
+ui.:
+# qml:GuidePage.qml:106 ()
+ui.
+# qml:GuidePage.qml:108 (property)
+ui.property
+# qml:GuidePage.qml:108 (string)
+ui.string
+# qml:GuidePage.qml:108 (progress)
+ui.progress
+# qml:GuidePage.qml:108 (:)
+ui.:
+# qml:GuidePage.qml:108 ()
+ui.
+# qml:GuidePage.qml:109 (Timer)
+ui.Timer
+  interval = 300
+  repeat = true
+  running = page.busy and page.lang != = "bensh" and page.lang != = "tessh"
+  onTriggered = { const p = page.backend ? page.backend.guideProgress(page.key) : "" if(p == = page.progress) return page.progress = p web.runJavaScript("(()=>{const e=document.getElementById('prog');if(e)e.textContent=" + JSON.stringify(p) + "})()") }
+# qml:GuidePage.qml:118 (function)
+ui.function
+# qml:GuidePage.qml:118 (head)
+ui.head
+# qml:GuidePage.qml:118 (()
+ui.(
+# qml:GuidePage.qml:118 ())
+ui.)
+# qml:GuidePage.qml:133 (readonly)
+ui.readonly
+# qml:GuidePage.qml:133 (property)
+ui.property
+# qml:GuidePage.qml:133 (string)
+ui.string
+# qml:GuidePage.qml:133 (tabSync)
+ui.tabSync
+# qml:GuidePage.qml:133 (:)
+ui.:
+# qml:GuidePage.qml:133 (let exY=null;document.addEventListener('pointerdown',e=>{const l=e.target.closest('.ex-tabs>label');exY=l?l.parentElement.getBoundingClientRect().top:null},true);)
+ui.let exY=null;document.addEventListener('pointerdown',e=>{const l=e.target.closest('.ex-tabs>label');exY=l?l.parentElement.getBoundingClientRect().top:null},true);
+# qml:GuidePage.qml:134 (+)
+ui.+
+# qml:GuidePage.qml:134 (document.addEventListener('change',e=>{const t=e.target;if(!t.matches('.ex-tabs>input'))return;)
+ui.document.addEventListener('change',e=>{const t=e.target;if(!t.matches('.ex-tabs>input'))return;
+# qml:GuidePage.qml:135 (+)
+ui.+
+# qml:GuidePage.qml:135 (const box=t.closest('.ex-tabs'),y=exY!==null?exY:box.getBoundingClientRect().top;exY=null;)
+ui.const box=t.closest('.ex-tabs'),y=exY!==null?exY:box.getBoundingClientRect().top;exY=null;
+# qml:GuidePage.qml:136 (+)
+ui.+
+# qml:GuidePage.qml:136 (document.querySelectorAll('.ex-tabs>input.'+t.className).forEach(i=>{if(i!==t)i.checked=true});)
+ui.document.querySelectorAll('.ex-tabs>input.'+t.className).forEach(i=>{if(i!==t)i.checked=true});
+# qml:GuidePage.qml:137 (+)
+ui.+
+# qml:GuidePage.qml:137 (let sc=box.parentElement;while(sc&&!(sc.scrollHeight>sc.clientHeight&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;)
+ui.let sc=box.parentElement;while(sc&&!(sc.scrollHeight>sc.clientHeight&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;
+# qml:GuidePage.qml:138 (+)
+ui.+
+# qml:GuidePage.qml:138 ((sc||document.scrollingElement).scrollTop+=box.getBoundingClientRect().top-y;console.log('tessera-tabs:'+t.className)}))
+ui.(sc||document.scrollingElement).scrollTop+=box.getBoundingClientRect().top-y;console.log('tessera-tabs:'+t.className)})
+# qml:GuidePage.qml:139 (readonly)
+ui.readonly
+# qml:GuidePage.qml:139 (property)
+ui.property
+# qml:GuidePage.qml:139 (string)
+ui.string
+# qml:GuidePage.qml:139 (navSplit)
+ui.navSplit
+# qml:GuidePage.qml:139 (:)
+ui.:
+# qml:GuidePage.qml:139 (document.addEventListener('DOMContentLoaded',()=>{const nav=document.querySelector('nav');if(!nav)return;)
+ui.document.addEventListener('DOMContentLoaded',()=>{const nav=document.querySelector('nav');if(!nav)return;
+# qml:GuidePage.qml:140 (+)
+ui.+
+# qml:GuidePage.qml:140 (const sp=document.createElement('div');sp.id='navsplit';sp.title='Drag to resize the contents';nav.after(sp);)
+ui.const sp=document.createElement('div');sp.id='navsplit';sp.title='Drag to resize the contents';nav.after(sp);
+# qml:GuidePage.qml:141 (+)
+ui.+
+# qml:GuidePage.qml:141 (sp.addEventListener('mousedown',ev=>{if(ev.button!==0)return;ev.preventDefault();const x0=ev.clientX,w0=nav.getBoundingClientRect().width;sp.classList.add('on');)
+ui.sp.addEventListener('mousedown',ev=>{if(ev.button!==0)return;ev.preventDefault();const x0=ev.clientX,w0=nav.getBoundingClientRect().width;sp.classList.add('on');
+# qml:GuidePage.qml:142 (+)
+ui.+
+# qml:GuidePage.qml:142 (document.body.style.cursor='col-resize';document.body.style.userSelect='none';)
+ui.document.body.style.cursor='col-resize';document.body.style.userSelect='none';
+# qml:GuidePage.qml:143 (+)
+ui.+
+# qml:GuidePage.qml:143 (const mv=e=>{nav.style.width=Math.max(140,Math.min(700,w0+e.clientX-x0))+'px'};)
+ui.const mv=e=>{nav.style.width=Math.max(140,Math.min(700,w0+e.clientX-x0))+'px'};
+# qml:GuidePage.qml:144 (+)
+ui.+
+# qml:GuidePage.qml:144 (const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);sp.classList.remove('on');document.body.style.cursor='';document.body.style.userSelect='';)
+ui.const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);sp.classList.remove('on');document.body.style.cursor='';document.body.style.userSelect='';
+# qml:GuidePage.qml:145 (+)
+ui.+
+# qml:GuidePage.qml:145 (console.log('tessera-navw:'+Math.round(nav.getBoundingClientRect().width))};)
+ui.console.log('tessera-navw:'+Math.round(nav.getBoundingClientRect().width))};
+# qml:GuidePage.qml:146 (+)
+ui.+
+# qml:GuidePage.qml:146 (addEventListener('mousemove',mv);addEventListener('mouseup',up)});)
+ui.addEventListener('mousemove',mv);addEventListener('mouseup',up)});
+# qml:GuidePage.qml:147 (+)
+ui.+
+# qml:GuidePage.qml:147 (sp.addEventListener('dblclick',()=>{nav.style.width='230px';console.log('tessera-navw:230')})}))
+ui.sp.addEventListener('dblclick',()=>{nav.style.width='230px';console.log('tessera-navw:230')})})
+# qml:GuidePage.qml:153 (readonly)
+ui.readonly
+# qml:GuidePage.qml:153 (property)
+ui.property
+# qml:GuidePage.qml:153 (string)
+ui.string
+# qml:GuidePage.qml:153 (momentum)
+ui.momentum
+# qml:GuidePage.qml:153 (:)
+ui.:
+# qml:GuidePage.qml:153 ((()=>{const S=new Map(),DEC=2300,MAXV=9000;)
+ui.(()=>{const S=new Map(),DEC=2300,MAXV=9000;
+# qml:GuidePage.qml:154 (+)
+ui.+
+# qml:GuidePage.qml:154 (function box(t){for(let e=t instanceof Element?t:t.parentElement;e;e=e.parentElement){const cs=getComputedStyle(e);if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+1)return e}return document.scrollingElement})
+ui.function box(t){for(let e=t instanceof Element?t:t.parentElement;e;e=e.parentElement){const cs=getComputedStyle(e);if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+1)return e}return document.scrollingElement}
+# qml:GuidePage.qml:155 (+)
+ui.+
+# qml:GuidePage.qml:155 (function st(e){let s=S.get(e);if(!s){s={pos:e.scrollTop,v:0,anim:false,target:0,start:0,v0:0,t:0,dur:.2,last:0,pv:0,raf:0,pad:0};S.set(e,s)}return s})
+ui.function st(e){let s=S.get(e);if(!s){s={pos:e.scrollTop,v:0,anim:false,target:0,start:0,v0:0,t:0,dur:.2,last:0,pv:0,raf:0,pad:0};S.set(e,s)}return s}
+# qml:GuidePage.qml:156 (+)
+ui.+
+# qml:GuidePage.qml:156 (function hi(e){return Math.max(0,e.scrollHeight-e.clientHeight)})
+ui.function hi(e){return Math.max(0,e.scrollHeight-e.clientHeight)}
+# qml:GuidePage.qml:157 (+)
+ui.+
+# qml:GuidePage.qml:157 (function put(e,s,y){s.pos=Math.max(0,Math.min(hi(e),y));e.scrollTop=s.pos})
+ui.function put(e,s,y){s.pos=Math.max(0,Math.min(hi(e),y));e.scrollTop=s.pos}
+# qml:GuidePage.qml:158 (+)
+ui.+
+# qml:GuidePage.qml:158 (function stop(s){s.v=0;s.anim=false;cancelAnimationFrame(s.raf);s.raf=0;clearTimeout(s.pad);s.last=0;s.pv=0})
+ui.function stop(s){s.v=0;s.anim=false;cancelAnimationFrame(s.raf);s.raf=0;clearTimeout(s.pad);s.last=0;s.pv=0}
+# qml:GuidePage.qml:159 (+)
+ui.+
+# qml:GuidePage.qml:159 (function run(e,s){if(s.raf)return;let prev=performance.now();const f=now=>{const dt=(now-prev)/1000;prev=now;s.raf=0;if(step(e,s,dt))s.raf=requestAnimationFrame(f)};s.raf=requestAnimationFrame(f)})
+ui.function run(e,s){if(s.raf)return;let prev=performance.now();const f=now=>{const dt=(now-prev)/1000;prev=now;s.raf=0;if(step(e,s,dt))s.raf=requestAnimationFrame(f)};s.raf=requestAnimationFrame(f)}
+# qml:GuidePage.qml:160 (+)
+ui.+
+# qml:GuidePage.qml:160 (function step(e,s,dt){if(s.anim){s.t+=Math.max(0,dt);const p=Math.min(1,s.t/s.dur),t2=p*p,t3=t2*p,span=s.target-s.start,v0=s.v0*s.dur;)
+ui.function step(e,s,dt){if(s.anim){s.t+=Math.max(0,dt);const p=Math.min(1,s.t/s.dur),t2=p*p,t3=t2*p,span=s.target-s.start,v0=s.v0*s.dur;
+# qml:GuidePage.qml:161 (+)
+ui.+
+# qml:GuidePage.qml:161 (put(e,s,s.start+v0*(t3-2*t2+p)+span*(3*t2-2*t3));s.v=p>=1?0:(v0*(3*t2-4*p+1)+span*(6*p-6*t2))/s.dur;if(p>=1||s.pos<=0||s.pos>=hi(e)){stop(s);return false}return true})
+ui.put(e,s,s.start+v0*(t3-2*t2+p)+span*(3*t2-2*t3));s.v=p>=1?0:(v0*(3*t2-4*p+1)+span*(6*p-6*t2))/s.dur;if(p>=1||s.pos<=0||s.pos>=hi(e)){stop(s);return false}return true}
+# qml:GuidePage.qml:162 (+)
+ui.+
+# qml:GuidePage.qml:162 (dt=Math.min(.05,dt);if(dt<=0)return true;const want=s.pos+s.v*dt;put(e,s,want);const sp=Math.max(0,Math.abs(s.v)-DEC*dt);s.v=Math.sign(s.v)*sp;)
+ui.dt=Math.min(.05,dt);if(dt<=0)return true;const want=s.pos+s.v*dt;put(e,s,want);const sp=Math.max(0,Math.abs(s.v)-DEC*dt);s.v=Math.sign(s.v)*sp;
+# qml:GuidePage.qml:163 (+)
+ui.+
+# qml:GuidePage.qml:163 (if(sp<1||s.pos!==want){stop(s);return false}return true})
+ui.if(sp<1||s.pos!==want){stop(s);return false}return true}
+# qml:GuidePage.qml:164 (+)
+ui.+
+# qml:GuidePage.qml:164 (function notches(e,s,steps){const d=-steps*120,cur=s.pos,pend=s.anim?s.target-cur:0,origin=pend*d>0?s.target:cur;)
+ui.function notches(e,s,steps){const d=-steps*120,cur=s.pos,pend=s.anim?s.target-cur:0,origin=pend*d>0?s.target:cur;
+# qml:GuidePage.qml:165 (+)
+ui.+
+# qml:GuidePage.qml:165 (s.target=Math.max(0,Math.min(hi(e),origin+d));clearTimeout(s.pad);s.last=0;s.pv=0;if(s.target===cur){stop(s);return})
+ui.s.target=Math.max(0,Math.min(hi(e),origin+d));clearTimeout(s.pad);s.last=0;s.pv=0;if(s.target===cur){stop(s);return}
+# qml:GuidePage.qml:166 (+)
+ui.+
+# qml:GuidePage.qml:166 (const dist=Math.abs(s.target-cur);s.dur=Math.max(6,Math.min(12,14-dist/60))/60;s.v0=s.anim&&s.v*(s.target-cur)>0?s.v:0;s.start=cur;s.t=0;s.anim=true;run(e,s)})
+ui.const dist=Math.abs(s.target-cur);s.dur=Math.max(6,Math.min(12,14-dist/60))/60;s.v0=s.anim&&s.v*(s.target-cur)>0?s.v:0;s.start=cur;s.t=0;s.anim=true;run(e,s)}
+# qml:GuidePage.qml:167 (+)
+ui.+
+# qml:GuidePage.qml:167 (function pixels(e,s,dy){const now=performance.now(),el=s.last>0?(now-s.last)/1000:0;cancelAnimationFrame(s.raf);s.raf=0;s.anim=false;s.v=0;put(e,s,s.pos+dy);)
+ui.function pixels(e,s,dy){const now=performance.now(),el=s.last>0?(now-s.last)/1000:0;cancelAnimationFrame(s.raf);s.raf=0;s.anim=false;s.v=0;put(e,s,s.pos+dy);
+# qml:GuidePage.qml:168 (+)
+ui.+
+# qml:GuidePage.qml:168 (if(el>=.004&&el<=.08){const v=dy/el;s.pv=s.pv===0?v:s.pv*.65+v*.35}else s.pv=dy*60;s.pv=Math.max(-MAXV,Math.min(MAXV,s.pv));s.last=now;)
+ui.if(el>=.004&&el<=.08){const v=dy/el;s.pv=s.pv===0?v:s.pv*.65+v*.35}else s.pv=dy*60;s.pv=Math.max(-MAXV,Math.min(MAXV,s.pv));s.last=now;
+# qml:GuidePage.qml:169 (+)
+ui.+
+# qml:GuidePage.qml:169 (clearTimeout(s.pad);s.pad=setTimeout(()=>{s.last=0;s.v=s.pv;s.pv=0;if(Math.abs(s.v)<40){stop(s);return}run(e,s)},60)})
+ui.clearTimeout(s.pad);s.pad=setTimeout(()=>{s.last=0;s.v=s.pv;s.pv=0;if(Math.abs(s.v)<40){stop(s);return}run(e,s)},60)}
+# qml:GuidePage.qml:170 (+)
+ui.+
+# qml:GuidePage.qml:170 (addEventListener('wheel',ev=>{if(ev.ctrlKey||Math.abs(ev.deltaX)>Math.abs(ev.deltaY))return;const e=box(ev.target);if(!e||hi(e)<=0)return;ev.preventDefault();const s=st(e);)
+ui.addEventListener('wheel',ev=>{if(ev.ctrlKey||Math.abs(ev.deltaX)>Math.abs(ev.deltaY))return;const e=box(ev.target);if(!e||hi(e)<=0)return;ev.preventDefault();const s=st(e);
+# qml:GuidePage.qml:171 (+)
+ui.+
+# qml:GuidePage.qml:171 (if(!s.anim&&!s.raf&&!s.last)s.pos=e.scrollTop;)
+ui.if(!s.anim&&!s.raf&&!s.last)s.pos=e.scrollTop;
+# qml:GuidePage.qml:172 (+)
+ui.+
+# qml:GuidePage.qml:172 (const w=ev.wheelDeltaY||0;if(ev.deltaMode===0&&w!==0&&w%120===0)notches(e,s,w/120);else pixels(e,s,ev.deltaMode===1?ev.deltaY*40:ev.deltaY)},{passive:false});)
+ui.const w=ev.wheelDeltaY||0;if(ev.deltaMode===0&&w!==0&&w%120===0)notches(e,s,w/120);else pixels(e,s,ev.deltaMode===1?ev.deltaY*40:ev.deltaY)},{passive:false});
+# qml:GuidePage.qml:173 (+)
+ui.+
+# qml:GuidePage.qml:173 (addEventListener('keydown',()=>S.forEach(stop));addEventListener('mousedown',()=>S.forEach(s=>{stop(s)}))})();)
+ui.addEventListener('keydown',()=>S.forEach(stop));addEventListener('mousedown',()=>S.forEach(s=>{stop(s)}))})();
+# qml:GuidePage.qml:176 (readonly)
+ui.readonly
+# qml:GuidePage.qml:176 (property)
+ui.property
+# qml:GuidePage.qml:176 (string)
+ui.string
+# qml:GuidePage.qml:176 (liveCss)
+ui.liveCss
+# qml:GuidePage.qml:176 (:)
+ui.:
+# qml:GuidePage.qml:176 (css)
+ui.css
+# qml:GuidePage.qml:176 (()
+ui.(
+# qml:GuidePage.qml:176 ())
+ui.)
+# qml:GuidePage.qml:177 (onLiveCssChanged)
+ui.onLiveCssChanged
+# qml:GuidePage.qml:177 (:)
+ui.:
+# qml:GuidePage.qml:177 (web.runJavaScript)
+ui.web.runJavaScript
+# qml:GuidePage.qml:177 (()
+ui.(
+# qml:GuidePage.qml:177 ((()=>{const s=document.getElementById('tessera-theme');if(s)s.textContent=)
+ui.(()=>{const s=document.getElementById('tessera-theme');if(s)s.textContent=
+# qml:GuidePage.qml:177 (+)
+ui.+
+# qml:GuidePage.qml:177 (JSON.stringify)
+ui.JSON.stringify
+# qml:GuidePage.qml:177 (()
+ui.(
+# qml:GuidePage.qml:177 (liveCss)
+ui.liveCss
+# qml:GuidePage.qml:177 ())
+ui.)
+# qml:GuidePage.qml:177 (+)
+ui.+
+# qml:GuidePage.qml:177 (})())
+ui.})()
+# qml:GuidePage.qml:177 ())
+ui.)
+# qml:GuidePage.qml:178 (function)
+ui.function
+# qml:GuidePage.qml:178 (shell)
+ui.shell
+# qml:GuidePage.qml:178 (()
+ui.(
+# qml:GuidePage.qml:178 (body)
+ui.body
+# qml:GuidePage.qml:178 ())
+ui.)
+# qml:GuidePage.qml:180 (property)
+ui.property
+# qml:GuidePage.qml:180 (string)
+ui.string
+# qml:GuidePage.qml:180 (loadingKey)
+ui.loadingKey
+# qml:GuidePage.qml:180 (:)
+ui.:
+# qml:GuidePage.qml:180 ()
+ui.
+# qml:GuidePage.qml:181 (onKeyChanged)
+ui.onKeyChanged
+# qml:GuidePage.qml:181 (:)
+ui.:
+# qml:GuidePage.qml:181 (if)
+ui.if
+# qml:GuidePage.qml:181 (()
+ui.(
+# qml:GuidePage.qml:181 (asked)
+ui.asked
+# qml:GuidePage.qml:181 ())
+ui.)
+# qml:GuidePage.qml:182 (function)
+ui.function
+# qml:GuidePage.qml:182 (load)
+ui.load
+# qml:GuidePage.qml:182 (()
+ui.(
+# qml:GuidePage.qml:182 (refresh)
+ui.refresh
+# qml:GuidePage.qml:182 ())
+ui.)
+  =>:
+  ):
+# qml:GuidePage.qml:203 ())
+ui.)
+# qml:GuidePage.qml:204 (})
+ui.}
+# qml:GuidePage.qml:205 (onBackendChanged)
+ui.onBackendChanged
+# qml:GuidePage.qml:205 (:)
+ui.:
+# qml:GuidePage.qml:205 (Qt.callLater)
+ui.Qt.callLater
+# qml:GuidePage.qml:205 (()
+ui.(
+# qml:GuidePage.qml:205 (load)
+ui.load
+# qml:GuidePage.qml:205 ())
+ui.)
+# qml:GuidePage.qml:206 (Component.onCompleted)
+ui.Component.onCompleted
+# qml:GuidePage.qml:206 (:)
+ui.:
+# qml:GuidePage.qml:206 (Qt.callLater)
+ui.Qt.callLater
+# qml:GuidePage.qml:206 (()
+ui.(
+# qml:GuidePage.qml:206 (load)
+ui.load
+# qml:GuidePage.qml:206 ())
+ui.)
+# qml:GuidePage.qml:208 (ColumnLayout)
+ui.Column
+  anchors.fill = parent
+  spacing = 0
+  # qml:GuidePage.qml:211 (Rectangle)
+  ui.Rect
+    Layout.fillWidth = true
+    implicitHeight = 40
+    color = Theme.panel
+    # qml:GuidePage.qml:215 (RowLayout)
+    ui.Row
+      anchors.fill = parent
+      anchors.leftMargin = 14
+      anchors.rightMargin = 8
+      spacing = 10
+      # qml:GuidePage.qml:220 (Text)
+      ui.Label
+        topPadding = 0.001
+        text = page.title
+        color = Theme.fg
+        font.pixelSize = 14
+        font.bold = true
+        renderType = Text.NativeRendering
+        elide = Text.ElideRight
+        Layout.maximumWidth = page.width * 0.4
+      # qml:GuidePage.qml:221 (Text)
+      ui.Label
+        topPadding = 0.001
+        text = (page.key == = "bensh-advanced" or page.key == = "tessh-advanced") ? "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it" :(page.lang == = "bensh" or page.lang == = "tessh") ? "help TOPIC in bensh shows one part" : page.busy ?(page.progress or "Fetching…") : "From the language's own documentation; source and license at the top"
+        color = Theme.textDim
+        font.pixelSize = 12
+        renderType = Text.NativeRendering
+        visible = page.width >= 900
+      # qml:GuidePage.qml:226 (Item)
+      ui.Box
+        Layout.fillWidth = true
+      # qml:GuidePage.qml:228 (Repeater)
+      ui.List
+        model = page.choices.length > 1 ? page.choices :[]
+        # qml:GuidePage.qml:230 (Chip)
+        ui.Chip
+          mut modelData: Any = None
+          mut index: i64 = None
+          current: bool = modelData[0] == = page.key or(page.guideId == = "" and index == = 0)
+          base = current ? Theme.mix(Theme.panel, Theme.accent, 0.35) : Theme.panel
+          label = modelData[1]
+          tip = current ? "The guide shown" : "Show " + modelData[1] + " instead (kept apart: each is fetched once)"
+          onClicked = if(!current) page.chose(modelData[0], modelData[1])
+      # qml:GuidePage.qml:240 (Chip)
+      ui.Chip
+        visible = page.lang != = "bensh" and page.lang != = "tessh"
+        base = Theme.panel
+        label = page.error != = "" ? "Retry" : "↻ Refresh"
+        tip = "Fetch the guide again from its site (it's kept, so it isn't fetched every time)"
+        onClicked = page.load(true)
+      # qml:GuidePage.qml:247 (Chip)
+      ui.Chip
+        base = Theme.panel
+        label = "All Guides"
+        tip = "Look for the words in every kept guide, not just this one (Ctrl+Enter in the find box)"
+        onClicked = page.searchAll()
+      # qml:GuidePage.qml:253 (TextField)
+      ui.TextField
+        id = findField
+        Layout.preferredWidth = 240
+        placeholderText = "Find in the guide (Enter: next)"
+        color = Theme.text
+        font.pixelSize = 12
+        background:
+          # qml:GuidePage.qml:259 (Rectangle)
+          ui.Rect
+            radius = 6
+            color = Theme.field
+            border.color = findField.activeFocus ? Theme.accent : Theme.divider
+        onTextChanged = web.findText(text)
+        Keys.onReturnPressed = (e) => { if(e.modifiers & Qt.ControlModifier) page.searchAll() else web.findText(text,(e.modifiers & Qt.ShiftModifier) ? WebEngineView.FindBackward : 0) }
+        Keys.onEscapePressed = { text = ""; web.forceActiveFocus() }
+    # qml:GuidePage.qml:268 (Rectangle)
+    ui.Rect
+      anchors.bottom = parent.bottom
+      width = parent.width
+      height = 1
+      color = Theme.divider
+  # qml:GuidePage.qml:270 (WebEngineView)
+  ui.WebEngineView
+    id = web
+    Layout.fillWidth = true
+    Layout.fillHeight = true
+    # qml:GuidePage.qml:276 (Connections)
+    ui.Connections
+      target = web.Window.window
+      ignoreUnknownSignals = true
+      # qml:GuidePage.qml:279
+      def onReexposed -> Any
+        { Theme.redrawWeb(web); webKick.restart() }
+      # qml:GuidePage.qml:280
+      def onActiveChanged -> Any
+        { if(web.Window.window and web.Window.window.active) { Theme.redrawWeb(web); webKick.restart() } }
+    # qml:GuidePage.qml:282 (Timer)
+    ui.Timer
+      id = webKick
+      interval = 400
+      onTriggered = Theme.redrawWeb(web)
+    backgroundColor = Theme.bg
+    settings.pluginsEnabled = false
+    settings.localContentCanAccessFileUrls = false
+    settings.localContentCanAccessRemoteUrls = true
+    onNewWindowRequested = (req) => { const u = req.requestedUrl.toString() if(u == = "tessera-guide:back") { page.showingSearch = false; page.asked = false; page.load() } else if(u.startsWith("tessera-guide:")) { const rest = u.slice(14), i = rest.indexOf("?q=") const target = i < 0 ? rest : rest.slice(0, i), q = i < 0 ? "" : decodeURIComponent(rest.slice(i + 3)) const[l, id] = target.split("/") const shown = page.guideId != = "" ? page.guideId :(page.choices.length ? page.choices[0][0] : page.lang) if(l == = page.lang and(id or shown) == = shown) { page.showingSearch = false; page.asked = false; page.load(); page.find(q) } else page.openOther(target, q) } else Qt.openUrlExternally(req.requestedUrl) }
+    mut menuSelection: String = ""
+    mut menuLink: String = ""
+    onContextMenuRequested = (req) => { req.accepted = true menuSelection = req.selectedText menuLink = req.linkUrl.toString() guideMenu.popup(web, req.position.x, req.position.y) }
+    # qml:GuidePage.qml:312 (SlimMenu)
+    ui.SlimMenu
+      id = guideMenu
+      # qml:GuidePage.qml:314 (SlimMenuItem)
+      ui.SlimMenuItem
+        text = "Copy"
+        enabled = web.menuSelection != = ""
+        onTriggered = web.triggerWebAction(WebEngineView.Copy)
+      # qml:GuidePage.qml:315 (SlimMenuItem)
+      ui.SlimMenuItem
+        text = "Copy Link"
+        visible = web.menuLink != = ""
+        onTriggered = web.triggerWebAction(WebEngineView.CopyLinkToClipboard)
+      # qml:GuidePage.qml:316 (SlimMenuItem)
+      ui.SlimMenuItem
+        text = "Select All"
+        onTriggered = web.triggerWebAction(WebEngineView.SelectAll)
+    onJavaScriptConsoleMessage = (level, message) => { if(message.startsWith("tessera-navw:")) { page.setNavWidth(Number(message.slice(13))); return } if(message.startsWith("tessera-")) console.log(message) }
+    onNavigationRequested = (req) => { if(req.navigationType == = WebEngineNavigationRequest.LinkClickedNavigation) { req.reject(); Qt.openUrlExternally(req.url) } }
+    onLoadingChanged = (r) => { if(r.status == = WebEngineView.LoadSucceededStatus and findField.text != = "") findText(findField.text) }
+# qml:GuidePage.qml:328 (})
+ui.}

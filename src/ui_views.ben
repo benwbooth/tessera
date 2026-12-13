@@ -1,0 +1,834 @@
+## Tessera BenUI Views — 100% Pure BenLang Declarative UI (`ui.*` DSL)
+## Covers: TabButtonX, SplitButton, PaneSplit, TerminalPane, FindBar, BlockSelect,
+## PromptBar, StarshipLine, ComposeBox, NotebookView, RichViewer, FileBrowser,
+## FileView, CsvTable, Preferences (285+ themes), AppMenu (Liquid Glass),
+## AssistantPanel, GuidePage, and Kernels Modal.
+import ai_rec
+import files_csv
+import jupyter_bensh
+import pty_vt
+import settings
+import string
+import ui
+
+struct TabState
+  id: i64
+  title: String
+  view_mode: String
+  page: String
+  cwd: String
+  git_branch: String
+  split_mode: String
+  maximized: bool
+  kernel: String
+  cells: Array[NotebookCell]
+  vt_lines: Array[VtLine]
+  fb_dir: String
+  fb_view: String
+  fb_hidden: bool
+  fb_folders_first: bool
+  fb_entries: Array[FileEntry]
+  open_file_path: String
+  open_file_lang: String
+  open_file_lines: Array[String]
+  csv_data: CsvTableData
+
+struct AppUiState
+  tabs: Array[TabState]
+  current_tab: i64
+  prefs: TesseraSettings
+  themes: Array[TesseraTheme]
+  active_theme: TesseraTheme
+  theme_filter: String
+  theme_query: String
+  theme_page: i64
+  prefs_page: String
+  active_menu: String
+  assistant_open: bool
+  assistant_input: String
+  assistant_focus: bool
+  assistant_msgs: Array[ChatMsg]
+  find_open: bool
+  find_focus: bool
+  find_query: String
+  find_regex: bool
+  find_hits: Array[i64]
+  kernels_open: bool
+  prompt_collapsed: bool
+  compose_text: String
+  compose_focus: bool
+  compose_completions: Array[String]
+  broadcast_mode: String
+  block_select_idx: i64
+  scroll_y: i64
+  hovered_action: String
+  status_msg: String
+  user_host: String
+
+def _pick_col cond:bool a:Color b:Color -> Color
+  if cond
+    return a
+  b
+
+def _pick_str cond:bool a:String b:String -> String
+  if cond
+    return a
+  b
+
+def _c tc:ThemeColor -> Color
+  Color { r: tc.r, g: tc.g, b: tc.b, a: 255 }
+
+def _ca tc:ThemeColor a:i64 -> Color
+  Color { r: tc.r, g: tc.g, b: tc.b, a }
+
+def _mix c1:Color c2:Color pct:i64 -> Color
+  r = c1.r + ((c2.r - c1.r) * pct) / 100
+  g = c1.g + ((c2.g - c1.g) * pct) / 100
+  b = c1.b + ((c2.b - c1.b) * pct) / 100
+  Color { r, g, b, a: 255 }
+
+def _short_home path:String home:String -> String
+  if path.is_empty
+    return "~"
+  if not home.is_empty and path == home
+    return "~"
+  if not home.is_empty and (path.starts_with "$home/")
+    return "~${path[home.length:]}"
+  path
+
+def build_prompt_bar st:AppUiState tab:TabState home:String compact:bool -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  pill_dir_bg = Color { r: 184, g: 164, b: 227, a: 255 }
+  pill_dir_fg = Color { r: 22, g: 22, b: 28, a: 255 }
+  pill_host_bg = Color { r: 37, g: 50, b: 70, a: 255 }
+  pill_host_fg = Color { r: 165, g: 196, b: 235, a: 255 }
+  pill_btn_bg = _mix bg_col fg_col 12
+  pill_git_bg = Color { r: 42, g: 72, b: 54, a: 255 }
+  pill_git_fg = _c th.ansi2
+  short_dir = _short_home tab.cwd home
+
+  mut collapse_lbl = "▾"
+  if st.prompt_collapsed
+    collapse_lbl = "▸"
+  dir_pill = ui.Row spacing=5 pad=4 height=22 radius=11 has_bg=true bg=pill_dir_bg action="prompt:dir" children=[
+    ui.Icon name="folder-symbolic|folder" width=13 height=13 fg=pill_dir_fg action="prompt:dir",
+    ui.Label text=short_dir size=11 bold=true fg=pill_dir_fg action="prompt:dir"
+  ]
+  mut left_items: Array[El] = [
+    ui.Button text=collapse_lbl width=22 height=22 pad=0 radius=11 size=11 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="prompt:collapse",
+    dir_pill
+  ]
+  if not st.prompt_collapsed
+    if not tab.git_branch.is_empty
+      left_items.push (ui.Row spacing=4 pad=4 height=22 radius=11 has_bg=true bg=pill_git_bg action="prompt:git" children=[
+        ui.Icon name="vcs-branch-symbolic" width=12 height=12 fg=pill_git_fg action="prompt:git",
+        ui.Label text=tab.git_branch size=11 fg=pill_git_fg action="prompt:git"
+      ])
+    if not compact
+      left_items.push (ui.Button text="+" width=22 height=22 pad=0 radius=11 size=12 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="menu:prompt_add")
+
+  left_items.push (ui.Spacer flex=1)
+  left_items.push (ui.Button text="▲ ${st.user_host}" height=22 pad=10 radius=11 size=11 has_bg=true bg=pill_host_bg has_fg=true fg=pill_host_fg action="prompt:host")
+  if compact
+    left_items.push (ui.Button text="+" width=22 height=22 pad=0 radius=11 size=11 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="menu:prompt_add")
+
+  ui.Row spacing=6 pad=0 height=26 children=left_items
+
+def build_titlebar st:AppUiState tab:TabState win_w:i64 -> El
+  th = st.active_theme
+  surf = _c th.bg
+  fg_col = _c th.fg
+  mut chrome_bg = _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 20
+  if th.bg_hex == "#000000"
+    chrome_bg = Color { r: 10, g: 11, b: 14, a: 255 }
+  dim_fg = _mix fg_col chrome_bg 45
+  div_col = _mix chrome_bg fg_col 14
+  acc_col = _c th.accent
+  btn_bg = _mix chrome_bg fg_col 10
+
+  mut bar_children: Array[El] = [
+    ui.Row spacing=0 pad=4 width=26 height=26 radius=6 has_bg=true bg=btn_bg action="menu:app" children=[
+      ui.Icon name="menu" width=18 height=18 fg=fg_col action="menu:app"
+    ]
+  ]
+
+  mut ti: i64 = 0
+  while ti < st.tabs.length
+    tb = st.tabs[ti]
+    is_cur = ti == st.current_tab
+    mut tab_bg = chrome_bg
+    mut tab_fg = dim_fg
+    mut top_acc = Color { r: 0, g: 0, b: 0, a: 0 }
+    if is_cur
+      tab_bg = surf
+      tab_fg = fg_col
+      top_acc = acc_col
+    mut icon_el = ui.Label text=">_" size=11 bold=true mono=true width=18 height=18 fg=(_pick_col is_cur acc_col dim_fg)
+    if tb.view_mode == "notebook"
+      icon_el = ui.Icon name="view-grid-symbolic" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+    elif tb.page == "prefs"
+      icon_el = ui.Icon name="configure" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+    elif tb.page == "guide"
+      icon_el = ui.Icon name="documentation-symbolic|help-about" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+    mut tab_row: Array[El] = [
+      icon_el,
+      ui.Label text=tb.title size=12 bold=is_cur width=104 height=18 fg=tab_fg
+    ]
+    if st.tabs.length > 1 or st.prefs.tab_close_buttons
+      tab_row.push (ui.Button text="×" width=18 height=18 pad=0 radius=9 size=12 has_bg=true bg=(Color { r: 0, g: 0, b: 0, a: 0 }) has_fg=true fg=dim_fg action="tab:close:$ti")
+
+    tab_col = ui.Column spacing=0 pad=0 width=158 height=34 has_bg=true bg=tab_bg children=[
+      ui.Row spacing=0 pad=0 height=2 has_bg=true bg=top_acc,
+      ui.Row spacing=6 pad=8 height=32 action="tab:select:$ti" children=tab_row
+    ]
+    bar_children.push tab_col
+    if not is_cur and ti + 1 < st.tabs.length
+      bar_children.push (ui.Row spacing=0 pad=0 width=1 height=18 has_bg=true bg=div_col)
+    ti += 1
+
+  ## SplitButton (+ >_ | + notebook | v)
+  split_pill = ui.Row spacing=1 pad=2 height=24 radius=6 has_bg=true bg=btn_bg children=[
+    ui.Button text=">_" width=26 height=20 pad=0 radius=4 size=11 bold=true has_bg=true bg=chrome_bg has_fg=true fg=fg_col action="tab:new:terminal",
+    ui.Row spacing=0 pad=2 width=24 height=20 radius=4 has_bg=true bg=chrome_bg action="tab:new:notebook" children=[
+      ui.Icon name="view-grid-symbolic" width=13 height=13 fg=dim_fg action="tab:new:notebook"
+    ],
+    ui.Button text="⌄" width=18 height=20 pad=0 radius=4 size=11 has_bg=true bg=chrome_bg has_fg=true fg=dim_fg action="menu:new_tab"
+  ]
+  bar_children.push split_pill
+
+  ## Draggable empty window title region
+  bar_children.push (ui.Row spacing=0 pad=0 height=34 flex=1 action="window:drag" children=[
+    ui.Spacer flex=1
+  ])
+
+  ## Mode & Split & Broadcast & Kernels pills
+  if tab.page.is_empty
+    mut mode_lbl = "Notebook"
+    if tab.view_mode == "notebook"
+      mode_lbl = "Terminal"
+    bar_children.push (ui.Button text=mode_lbl height=24 pad=10 radius=12 size=11 has_bg=true bg=btn_bg has_fg=true fg=dim_fg action="pane:toggle_mode")
+    bar_children.push (ui.Button text="Split" height=24 pad=10 radius=12 size=11 primary=(tab.split_mode != "single") has_bg=(tab.split_mode == "single") bg=btn_bg has_fg=true fg=fg_col action="pane:toggle_split")
+    if tab.split_mode != "single"
+      bar_children.push (ui.Button text="Max" height=24 pad=10 radius=12 size=11 primary=tab.maximized has_bg=(not tab.maximized) bg=btn_bg has_fg=true fg=fg_col action="pane:maximize")
+    if st.broadcast_mode != "off"
+      bar_children.push (ui.Button text="Broadcast" height=24 pad=10 radius=12 size=11 primary=true action="pane:broadcast")
+    bar_children.push (ui.Button text="Kernel: ${tab.kernel}" height=24 pad=10 radius=12 size=11 has_bg=true bg=btn_bg has_fg=true fg=(_c th.ansi5) action="modal:kernels")
+
+  ## AI Assistant toggle + Native Breeze Window Chrome Buttons
+  bar_children.push (ui.Row spacing=0 pad=4 width=26 height=24 radius=6 has_bg=true bg=(_pick_col st.assistant_open acc_col btn_bg) action="assistant:toggle" children=[
+    ui.Icon name="starred-symbolic|favorite" width=15 height=15 fg=(_pick_col st.assistant_open (Color { r: 255, g: 255, b: 255, a: 255 }) acc_col) action="assistant:toggle"
+  ])
+  bar_children.push ui.ChromeButtons
+
+  ui.Column spacing=0 pad=0 children=[
+    ui.Row spacing=6 pad=4 height=36 has_bg=true bg=chrome_bg children=bar_children,
+    ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col
+  ]
+
+def build_file_browser_card st:AppUiState tab:TabState home:String -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  dim_fg = _mix fg_col bg_col 45
+  acc_col = _c th.accent
+  teal_bg = Color { r: 44, g: 82, b: 74, a: 255 }
+  teal_fg = Color { r: 162, g: 235, b: 214, a: 255 }
+  chip_bg = _mix bg_col fg_col 10
+  short_fb = _short_home tab.fb_dir home
+  total = tab.fb_entries.length
+  mut shown_max: i64 = 12
+  if total < shown_max
+    shown_max = total
+
+  mut view_lbl = "Details"
+  if tab.fb_view == "list"
+    view_lbl = "List"
+
+  toolbar = ui.Row spacing=6 pad=4 height=28 has_bg=true bg=(_mix bg_col fg_col 4) radius=6 children=[
+    ui.Button text="←" width=24 height=22 pad=0 radius=6 size=12 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="fb:up",
+    ui.Button text="↑" width=24 height=22 pad=0 radius=6 size=12 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="fb:up",
+    ui.Icon name="folder-symbolic|folder" width=14 height=14 fg=(_c th.ansi5),
+    ui.Label text=short_fb size=12 bold=true fg=(_c th.ansi5),
+    ui.Button text="cd here" height=22 pad=8 radius=6 size=11 has_bg=true bg=teal_bg has_fg=true fg=teal_fg action="fb:cd_here",
+    ui.Button text=view_lbl height=22 pad=8 radius=6 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="fb:toggle_view",
+    ui.Button text=(_pick_str tab.fb_hidden "Hidden ✓" "Hidden") height=22 pad=8 radius=6 size=11 primary=tab.fb_hidden has_bg=(not tab.fb_hidden) bg=chip_bg has_fg=true fg=fg_col action="fb:toggle_hidden",
+    ui.Button text=(_pick_str tab.fb_folders_first "Folders first ✓" "Folders first") height=22 pad=8 radius=6 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="fb:toggle_folders_first",
+    ui.Spacer flex=1,
+    ui.Label text="1-$shown_max/$total" size=11 fg=dim_fg
+  ]
+
+  mut rows: Array[El] = [toolbar]
+  if tab.fb_view == "details"
+    rows.push (ui.Row spacing=8 pad=4 height=20 children=[
+      ui.Label text="Name ▲" size=11 bold=true mono=true flex=3 fg=dim_fg,
+      ui.Label text="Size" size=11 bold=true mono=true width=72 fg=dim_fg,
+      ui.Label text="Modified" size=11 bold=true mono=true width=140 fg=dim_fg,
+      ui.Label text="Permissions" size=11 bold=true mono=true width=96 fg=dim_fg,
+      ui.Label text="Owner" size=11 bold=true mono=true width=72 fg=dim_fg,
+      ui.Label text="Group" size=11 bold=true mono=true width=72 fg=dim_fg
+    ])
+  mut i: i64 = 0
+  while i < shown_max
+    ent = tab.fb_entries[i]
+    mut icon_name = "text-x-generic"
+    mut name_col = fg_col
+    if ent.is_dir
+      icon_name = "folder-symbolic|folder"
+      name_col = acc_col
+    elif ent.is_link
+      icon_name = "emblem-symbolic-link"
+      name_col = _c th.ansi6
+    elif ent.kind == "code"
+      name_col = _c th.ansi2
+    name_cell = ui.Row spacing=6 pad=0 flex=3 height=18 action="fb:open:$i" children=[
+      ui.Icon name=icon_name width=14 height=14 fg=name_col action="fb:open:$i",
+      ui.Label text=ent.name size=12 mono=true flex=1 fg=name_col action="fb:open:$i"
+    ]
+    if tab.fb_view == "details"
+      rows.push (ui.Row spacing=8 pad=2 height=20 action="fb:open:$i" children=[
+        name_cell,
+        ui.Label text=ent.size_str size=11 mono=true width=72 fg=dim_fg,
+        ui.Label text=ent.modified size=11 mono=true width=140 fg=dim_fg,
+        ui.Label text=ent.perms size=11 mono=true width=96 fg=dim_fg,
+        ui.Label text=ent.owner size=11 mono=true width=72 fg=dim_fg,
+        ui.Label text=ent.group size=11 mono=true width=72 fg=dim_fg
+      ])
+    else
+      rows.push (ui.Row spacing=8 pad=2 height=20 action="fb:open:$i" children=[
+        ui.Icon name=icon_name width=14 height=14 fg=name_col action="fb:open:$i",
+        ui.Label text=ent.name size=12 mono=true flex=1 fg=name_col action="fb:open:$i"
+      ])
+    i += 1
+
+  ui.Column spacing=2 pad=6 has_bg=true bg=bg_col children=rows
+
+def _line_syntax_color ln:String lang:String th:TesseraTheme -> Color
+  t = ln.trim
+  if t.starts_with "#" or t.starts_with "//" or t.starts_with "--"
+    return _mix (_c th.fg) (_c th.bg) 45
+  if t.starts_with "def " or t.starts_with "fn " or t.starts_with "struct " or t.starts_with "import " or t.starts_with "from " or t.starts_with "class "
+    return _c th.ansi5
+  if t.starts_with "if " or t.starts_with "elif " or t.starts_with "else" or t.starts_with "for " or t.starts_with "while " or t.starts_with "return " or t.starts_with "match "
+    return _c th.accent
+  if t.contains "\""
+    return _c th.ansi2
+  _c th.fg
+
+def build_notebook_feed st:AppUiState tab:TabState home:String -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  dim_fg = _mix fg_col bg_col 45
+  acc_col = _c th.accent
+  card_bg = _mix bg_col fg_col 5
+  card_bd = _mix bg_col fg_col 14
+  green_col = _c th.ansi2
+  purp_col = _c th.ansi5
+  chip_bg = _mix bg_col fg_col 10
+
+  mut feed_items: Array[El] = []
+  feed_items.push (build_prompt_bar st tab home false)
+
+  if tab.view_mode == "notebook"
+    feed_items.push (ui.Row spacing=6 pad=4 height=30 has_bg=true bg=card_bg radius=8 children=[
+      ui.Button text="+ Code" height=22 pad=10 radius=11 size=11 primary=true action="nb:add_code",
+      ui.Button text="+ Markdown" height=22 pad=10 radius=11 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="nb:add_md",
+      ui.Button text="▶ Run All" height=22 pad=10 radius=11 size=11 has_bg=true bg=chip_bg has_fg=true fg=green_col action="nb:run_all",
+      ui.Button text="Save .ipynb" height=22 pad=10 radius=11 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="nb:save_ipynb",
+      ui.Spacer flex=1,
+      ui.Button text="Kernel: ${tab.kernel}" height=22 pad=10 radius=11 size=11 has_bg=true bg=chip_bg has_fg=true fg=purp_col action="modal:kernels"
+    ])
+
+  mut ci: i64 = 0
+  while ci < tab.cells.length
+    cell = tab.cells[ci]
+    is_sel = st.block_select_idx == ci
+    mut bd_col = card_bd
+    if is_sel
+      bd_col = acc_col
+    mut cell_children: Array[El] = []
+
+    if cell.kind == "markdown"
+      cell_children.push (ui.Row spacing=8 pad=0 height=22 children=[
+        ui.Label text="RichViewer · Markdown [${cell.id}]" size=11 bold=true fg=acc_col,
+        ui.Spacer flex=1,
+        ui.Button text="Select" height=20 pad=8 radius=10 size=10 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="cell:select:$ci"
+      ])
+      for mln in cell.source.lines
+        if mln.starts_with "## "
+          cell_children.push (ui.Label text=mln[3:] size=15 bold=true fg=acc_col)
+        elif mln.starts_with "# "
+          cell_children.push (ui.Label text=mln[2:] size=17 bold=true fg=fg_col)
+        else
+          cell_children.push (ui.WrapLabel text=mln size=13 fg=fg_col)
+    else
+      ## Code / Shell cell header (`>` + command + kernel badge + Run)
+      cmd_hdr = ui.Row spacing=8 pad=0 height=24 children=[
+        ui.Label text=">" size=13 bold=true mono=true width=14 fg=green_col,
+        ui.Label text=cell.source size=13 bold=true mono=true flex=1 fg=fg_col action="cell:select:$ci",
+        ui.Button text=cell.kernel height=20 pad=8 radius=10 size=10 has_bg=true bg=chip_bg has_fg=true fg=purp_col action="modal:kernels",
+        ui.Button text="▶ Run" height=20 pad=8 radius=10 size=10 has_bg=true bg=(_mix bg_col fg_col 12) has_fg=true fg=fg_col action="cell:run:$ci"
+      ]
+      cell_children.push cmd_hdr
+      if not cell.collapsed
+        if cell.output_kind == "filebrowser"
+          cell_children.push (build_file_browser_card st tab home)
+        elif not cell.output.is_empty
+          mut line_cnt: i64 = 0
+          for out_ln in cell.output.lines
+            if line_cnt < 18
+              cell_children.push (ui.Label text=out_ln size=12 mono=true fg=fg_col)
+            line_cnt += 1
+
+    if cell.output_kind == "filebrowser"
+      ## ls card renders directly without heavy frame (matching Qt Tessera)
+      feed_items.push (ui.Column spacing=4 pad=2 children=cell_children)
+    else
+      feed_items.push (ui.Card pad=10 spacing=6 radius=10 bg=card_bg border=bd_col action="cell:select:$ci" children=cell_children)
+    ci += 1
+
+  ## Open FileView card if a file was clicked
+  if not tab.open_file_path.is_empty
+    mut fv_rows: Array[El] = [
+      ui.Row spacing=8 pad=4 height=26 children=[
+        ui.Icon name="text-x-generic" width=15 height=15 fg=acc_col,
+        ui.Label text=tab.open_file_path size=12 bold=true flex=1 fg=acc_col,
+        ui.Label text="[${tab.open_file_lang}]" size=11 fg=purp_col,
+        ui.Button text="Close" height=22 pad=10 radius=11 size=11 has_bg=true bg=(_mix bg_col fg_col 12) has_fg=true fg=fg_col action="fileview:close"
+      ],
+      ui.Divider
+    ]
+    mut li: i64 = 0
+    while li < tab.open_file_lines.length and li < 24
+      lnum = li + 1
+      line_txt = tab.open_file_lines[li]
+      lcol = _line_syntax_color line_txt tab.open_file_lang th
+      fv_rows.push (ui.Row spacing=8 pad=1 height=18 children=[
+        ui.Label text="$lnum" size=11 mono=true width=32 align=2 fg=dim_fg,
+        ui.Label text=line_txt size=12 mono=true flex=1 fg=lcol
+      ])
+      li += 1
+    feed_items.push (ui.Card pad=10 spacing=4 radius=10 bg=card_bg border=acc_col children=fv_rows)
+
+  ## Open CsvTable card if a CSV/TSV was loaded
+  if not tab.csv_data.path.is_empty
+    mut csv_rows: Array[El] = [
+      ui.Row spacing=8 pad=4 height=26 children=[
+        ui.Label text="CsvTable: ${tab.csv_data.path} (${tab.csv_data.total_rows} rows)" size=12 bold=true flex=1 fg=(_c th.ansi3),
+        ui.Button text="Close" height=22 pad=10 radius=11 size=11 has_bg=true bg=(_mix bg_col fg_col 12) has_fg=true fg=fg_col action="csv:close"
+      ]
+    ]
+    if tab.csv_data.columns.length > 0
+      mut hdr_cells: Array[El] = []
+      for col in tab.csv_data.columns
+        hdr_cells.push (ui.Label text=col size=11 bold=true mono=true flex=1 fg=acc_col)
+      csv_rows.push (ui.Row spacing=6 pad=2 height=20 children=hdr_cells)
+    mut ridx: i64 = 0
+    while ridx < tab.csv_data.rows.length and ridx < 12
+      mut r_cells: Array[El] = []
+      for val in tab.csv_data.rows[ridx]
+        r_cells.push (ui.Label text=val size=11 mono=true flex=1 fg=fg_col)
+      csv_rows.push (ui.Row spacing=6 pad=2 height=18 children=r_cells)
+      ridx += 1
+    feed_items.push (ui.Card pad=10 spacing=4 radius=10 bg=card_bg border=card_bd children=csv_rows)
+
+  ## TerminalPane VT scrollback lines (when in terminal mode or running commands)
+  if tab.view_mode == "terminal" and tab.vt_lines.length > 0
+    mut vt_rows: Array[El] = []
+    mut vi: i64 = 0
+    mut start_v: i64 = 0
+    if tab.vt_lines.length > 24
+      start_v = tab.vt_lines.length - 24
+    vi = start_v
+    while vi < tab.vt_lines.length
+      vl = tab.vt_lines[vi]
+      mut lc = fg_col
+      if vl.fg_ansi == 1
+        lc = _c th.ansi1
+      elif vl.fg_ansi == 2
+        lc = _c th.ansi2
+      elif vl.fg_ansi == 3
+        lc = _c th.ansi3
+      elif vl.fg_ansi == 4
+        lc = _c th.ansi4
+      elif vl.fg_ansi == 5
+        lc = _c th.ansi5
+      elif vl.fg_ansi == 6
+        lc = _c th.ansi6
+      vt_rows.push (ui.Label text=vl.text size=12 mono=true fg=lc)
+      vi += 1
+    feed_items.push (ui.Column spacing=2 pad=4 children=vt_rows)
+
+  ui.Scroll scroll_y=st.scroll_y pad=10 spacing=8 flex=1 children=feed_items
+
+def build_compose_bar st:AppUiState tab:TabState home:String win_w:i64 -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  dim_fg = _mix fg_col bg_col 45
+  green_col = _c th.ansi2
+  purp_col = _c th.ansi5
+  chip_bg = _mix bg_col fg_col 10
+  div_col = _mix bg_col fg_col 14
+
+  mut field_w = win_w - 250
+  if field_w < 240
+    field_w = 240
+  if st.assistant_open
+    field_w = field_w - 340
+    if field_w < 180
+      field_w = 180
+
+  mut rows: Array[El] = []
+  ## Optional completion suggestions strip
+  if st.compose_completions.length > 0 and (not st.compose_text.is_empty)
+    mut comp_btns: Array[El] = []
+    mut ci: i64 = 0
+    while ci < st.compose_completions.length and ci < 5
+      cand = st.compose_completions[ci]
+      comp_btns.push (ui.Button text=cand height=22 pad=8 radius=11 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="compose:complete:$ci")
+      ci += 1
+    rows.push (ui.Row spacing=6 pad=4 height=26 children=comp_btns)
+
+  if st.prefs.editor_prompt
+    rows.push (build_prompt_bar st tab home true)
+
+  mut syn_chip = ui.Label text="" width=0 height=20
+  if not st.compose_text.is_empty
+    syn_err = jupyter_bensh.bensh_check_syntax st.compose_text
+    if syn_err.is_empty
+      syn_chip = ui.Button text="✓ ok" height=22 pad=8 radius=11 size=10 has_bg=true bg=(Color { r: 34, g: 64, b: 44, a: 255 }) has_fg=true fg=green_col action="compose:focus"
+    else
+      syn_chip = ui.Button text="! syntax" height=22 pad=8 radius=11 size=10 has_bg=true bg=(Color { r: 78, g: 34, b: 38, a: 255 }) has_fg=true fg=(_c th.ansi1) action="compose:focus"
+
+  rows.push (ui.Row spacing=8 pad=4 height=36 children=[
+    ui.Label text=">" size=14 bold=true mono=true width=14 fg=green_col,
+    ui.Row spacing=0 pad=0 flex=1 action="compose:focus" children=[
+      ui.TextField text=st.compose_text placeholder="Type a command, or # and a request for the AI" focused=st.compose_focus width=field_w action="compose:focus"
+    ],
+    syn_chip,
+    ui.Button text="${tab.kernel}" height=24 pad=10 radius=12 size=11 has_bg=true bg=chip_bg has_fg=true fg=purp_col action="modal:kernels",
+    ui.Button text="Run" height=24 pad=12 radius=12 size=11 primary=true action="compose:submit"
+  ])
+
+  ui.Column spacing=2 pad=6 has_bg=true bg=bg_col children=[
+    ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col,
+    ui.Column spacing=4 pad=4 children=rows
+  ]
+
+def build_find_bar st:AppUiState -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  panel_bg = _mix bg_col fg_col 8
+  bd_col = _mix bg_col fg_col 18
+  ui.Row spacing=8 pad=6 height=40 has_bg=true bg=panel_bg children=[
+    ui.Label text="Find:" size=12 bold=true fg=fg_col,
+    ui.TextField text=st.find_query placeholder="Search scrollback..." focused=st.find_focus width=260 action="find:focus",
+    ui.Button text=".*" width=32 height=26 pad=0 radius=6 size=12 primary=st.find_regex has_bg=(not st.find_regex) bg=bd_col has_fg=true fg=fg_col action="find:regex",
+    ui.Label text="${st.find_hits.length} matches" size=11 fg=(_mix fg_col bg_col 40),
+    ui.Spacer flex=1,
+    ui.Button text="✕" width=26 height=26 pad=0 radius=13 size=12 has_bg=true bg=bd_col has_fg=true fg=fg_col action="find:close"
+  ]
+
+def build_preferences_view st:AppUiState -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  panel_bg = _mix bg_col fg_col 5
+  card_bg = _mix bg_col fg_col 8
+  bd_col = _mix bg_col fg_col 16
+  acc_col = _c th.accent
+  dim_fg = _mix fg_col bg_col 45
+  p = st.prefs
+  prof = p.profiles[0]
+
+  nav_pages = [
+    ["general", "General"],
+    ["appearance", "Appearance"],
+    ["themes", "Themes (${st.themes.length})"],
+    ["profiles", "Profiles"],
+    ["prompt", "Prompt"],
+    ["ai", "AI"],
+    ["keys", "Keys & Triggers"]
+  ]
+  mut nav_items: Array[El] = [
+    ui.Label text="Preferences" size=15 bold=true fg=fg_col,
+    ui.Divider
+  ]
+  for np in nav_pages
+    is_act = st.prefs_page == np[0]
+    nav_items.push (ui.Button text=np[1] width=170 height=30 pad=10 radius=8 size=12 primary=is_act has_bg=(not is_act) bg=(Color { r: 0, g: 0, b: 0, a: 0 }) has_fg=true fg=(_pick_col is_act (Color { r: 255, g: 255, b: 255, a: 255 }) fg_col) action="prefs:page:${np[0]}")
+  nav_items.push (ui.Spacer flex=1)
+  nav_items.push (ui.Button text="← Back to Terminal" width=170 height=30 pad=10 radius=8 size=12 has_bg=true bg=card_bg has_fg=true fg=fg_col action="prefs:close")
+
+  sidebar = ui.Column spacing=6 pad=14 width=200 has_bg=true bg=panel_bg children=nav_items
+
+  mut body_items: Array[El] = []
+  if st.prefs_page == "general"
+    body_items.push (ui.Label text="General" size=18 bold=true fg=fg_col)
+    body_items.push (ui.Group pad=12 spacing=10 radius=12 bg=card_bg border=bd_col children=[
+      ui.Switch label="Restore previous sessions at startup" checked=p.restore_sessions width=340 action="prefs:toggle:restore_sessions",
+      ui.Switch label="Local mode (no tesserad daemon)" checked=p.local_mode width=340 action="prefs:toggle:local_mode",
+      ui.Switch label="Copy to clipboard on selection" checked=p.copy_on_select width=340 action="prefs:toggle:copy_on_select",
+      ui.Switch label="Enable ComposeBox input editor" checked=p.input_editor width=340 action="prefs:toggle:input_editor",
+      ui.Switch label="Show PromptBar / StarshipLine above editor" checked=p.editor_prompt width=340 action="prefs:toggle:editor_prompt"
+    ])
+  elif st.prefs_page == "appearance"
+    body_items.push (ui.Label text="Appearance" size=18 bold=true fg=fg_col)
+    body_items.push (ui.Group pad=12 spacing=10 radius=12 bg=card_bg border=bd_col children=[
+      ui.Switch label="Always show tab bar" checked=p.always_show_tabs width=340 action="prefs:toggle:always_show_tabs",
+      ui.Switch label="Show close button on tabs" checked=p.tab_close_buttons width=340 action="prefs:toggle:tab_close_buttons",
+      ui.Switch label="Show activity indicator on background tabs" checked=p.show_activity width=340 action="prefs:toggle:show_activity",
+      ui.Switch label="Dim inactive split panes" checked=p.dim_inactive width=340 action="prefs:toggle:dim_inactive"
+    ])
+  elif st.prefs_page == "themes"
+    body_items.push (ui.Row spacing=8 pad=0 height=30 children=[
+      ui.Label text="Color Themes (${st.themes.length} loaded)" size=18 bold=true flex=1 fg=fg_col,
+      ui.Button text="All" height=26 pad=10 radius=13 size=11 primary=(st.theme_filter == "all") action="prefs:tfilter:all",
+      ui.Button text="Dark" height=26 pad=10 radius=13 size=11 primary=(st.theme_filter == "dark") action="prefs:tfilter:dark",
+      ui.Button text="Light" height=26 pad=10 radius=13 size=11 primary=(st.theme_filter == "light") action="prefs:tfilter:light"
+    ])
+    mut filtered: Array[TesseraTheme] = []
+    for t in st.themes
+      if st.theme_filter == "dark" and (not t.dark)
+        continue
+      if st.theme_filter == "light" and t.dark
+        continue
+      filtered.push t
+    mut start_idx = st.theme_page * 14
+    if start_idx >= filtered.length
+      start_idx = 0
+    mut ti: i64 = start_idx
+    while ti < filtered.length and ti < start_idx + 14
+      t = filtered[ti]
+      is_cur = t.name == prof.theme
+      body_items.push (ui.Row spacing=10 pad=8 height=36 has_bg=true bg=card_bg radius=8 action="prefs:set_theme:${t.name}" children=[
+        ui.Row spacing=0 pad=0 width=20 height=20 radius=10 has_bg=true bg=(_c t.bg),
+        ui.Row spacing=0 pad=0 width=14 height=14 radius=7 has_bg=true bg=(_c t.accent),
+        ui.Label text=t.name size=13 bold=is_cur flex=1 fg=fg_col,
+        ui.Label text=t.source size=11 fg=dim_fg,
+        ui.Button text=(_pick_str is_cur "Active" "Apply") height=24 pad=10 radius=12 size=11 primary=is_cur has_bg=(not is_cur) bg=bd_col has_fg=true fg=fg_col action="prefs:set_theme:${t.name}"
+      ])
+      ti += 1
+    body_items.push (ui.Row spacing=8 pad=4 height=32 children=[
+      ui.Button text="Prev Page" height=26 pad=12 radius=13 size=11 has_bg=true bg=card_bg has_fg=true fg=fg_col action="prefs:tpage:prev",
+      ui.Label text="Showing ${start_idx + 1}..${ti} of ${filtered.length}" size=12 flex=1 fg=dim_fg,
+      ui.Button text="Next Page" height=26 pad=12 radius=13 size=11 has_bg=true bg=card_bg has_fg=true fg=fg_col action="prefs:tpage:next"
+    ])
+  elif st.prefs_page == "profiles"
+    body_items.push (ui.Label text="Profile: ${prof.name}" size=18 bold=true fg=fg_col)
+    body_items.push (ui.Group pad=12 spacing=10 radius=12 bg=card_bg border=bd_col children=[
+      ui.Label text="Theme: ${prof.theme}  |  Font: ${prof.font_family} (${prof.font_size} pt)" size=13 fg=fg_col,
+      ui.Label text="Cursor: ${prof.cursor_style}  |  Scrollback: ${prof.scrollback} lines  |  Min contrast: ${prof.minimum_contrast}%" size=13 fg=fg_col,
+      ui.Switch label="Blink cursor" checked=prof.cursor_blink width=340 action="prefs:toggle_cursor_blink",
+      ui.Switch label="Show OSC 133 shell prompt marks" checked=prof.show_marks width=340 action="prefs:toggle_show_marks"
+    ])
+  elif st.prefs_page == "prompt"
+    body_items.push (ui.Label text="Prompt & StarshipLine" size=18 bold=true fg=fg_col)
+    body_items.push (ui.Group pad=12 spacing=10 radius=12 bg=card_bg border=bd_col children=[
+      ui.Row spacing=8 pad=0 height=28 children=[
+        ui.Label text="Prompt Engine: ${p.prompt_engine}" size=13 flex=1 fg=fg_col,
+        ui.Button text="Cycle (auto / starship / builtin)" height=26 pad=12 radius=13 size=11 primary=true action="prefs:cycle_prompt_engine"
+      ],
+      ui.Label text="Left segments: dir, git, venv, nix, status, duration" size=12 fg=dim_fg,
+      ui.Label text="Right segments: kube, aws, gcloud, host, time" size=12 fg=dim_fg
+    ])
+  elif st.prefs_page == "ai"
+    body_items.push (ui.Label text="AI Providers & Models" size=18 bold=true fg=fg_col)
+    body_items.push (ui.Group pad=12 spacing=10 radius=12 bg=card_bg border=bd_col children=[
+      ui.Label text="Inline: ${p.ai.inline_model}  |  Assistant: ${p.ai.assistant_model}" size=13 fg=fg_col,
+      ui.Label text="Ollama endpoint: http://localhost:11434/v1" size=12 fg=dim_fg,
+      ui.Switch label="Enable inline AI suggestions" checked=p.ai.inline_enabled width=340 action="prefs:toggle_ai_inline",
+      ui.Switch label="Enable live syntax check chip" checked=p.ai.check_enabled width=340 action="prefs:toggle_ai_check"
+    ])
+  else
+    body_items.push (ui.Label text="Keymaps & Triggers" size=18 bold=true fg=fg_col)
+    for km in prof.key_mappings
+      body_items.push (ui.Row spacing=8 pad=6 height=28 has_bg=true bg=card_bg radius=6 children=[
+        ui.Label text=km.key size=12 bold=true mono=true width=140 fg=acc_col,
+        ui.Label text="${km.action} ${km.arg}" size=12 flex=1 fg=fg_col
+      ])
+
+  content = ui.Scroll scroll_y=0 pad=20 spacing=12 flex=1 children=body_items
+  ui.Row spacing=0 pad=0 flex=1 has_bg=true bg=bg_col children=[sidebar, ui.Divider, content]
+
+def build_guide_view st:AppUiState -> El
+  th = st.active_theme
+  bg_col = _c th.bg
+  fg_col = _c th.fg
+  card_bg = _mix bg_col fg_col 6
+  bd_col = _mix bg_col fg_col 15
+  acc_col = _c th.accent
+  green_col = _c th.ansi2
+  chaps = ai_rec.bensh_guide_chapters
+  mut items: Array[El] = [
+    ui.Row spacing=8 pad=0 height=30 children=[
+      ui.Label text="bensh Language Guide" size=18 bold=true flex=1 fg=fg_col,
+      ui.Button text="Export HTML" height=26 pad=12 radius=13 size=11 primary=true action="guide:export_html",
+      ui.Button text="Close" height=26 pad=10 radius=13 size=11 has_bg=true bg=card_bg has_fg=true fg=fg_col action="guide:close"
+    ]
+  ]
+  for ch in chaps
+    items.push (ui.Card pad=14 spacing=6 radius=10 bg=card_bg border=bd_col children=[
+      ui.Label text=ch.title size=14 bold=true fg=acc_col,
+      ui.WrapLabel text=ch.summary size=12 fg=fg_col,
+      ui.Label text=ch.code size=12 mono=true fg=(_c th.ansi5),
+      ui.Label text="=> ${ch.output}" size=12 mono=true fg=green_col
+    ])
+  ui.Scroll scroll_y=0 pad=20 spacing=12 flex=1 has_bg=true bg=bg_col children=items
+
+def build_assistant_panel st:AppUiState -> El
+  th = st.active_theme
+  bg_col = _mix (_c th.bg) (_c th.fg) 4
+  fg_col = _c th.fg
+  dim_fg = _mix fg_col bg_col 45
+  card_bg = _mix bg_col fg_col 8
+  bd_col = _mix bg_col fg_col 16
+  acc_col = _c th.accent
+
+  mut msg_els: Array[El] = []
+  for m in st.assistant_msgs
+    mut role_fg = acc_col
+    mut role_lbl = "You"
+    if m.role == "assistant"
+      role_fg = _c th.ansi2
+      role_lbl = "Assistant"
+    msg_els.push (ui.Card pad=10 spacing=4 radius=10 bg=card_bg border=bd_col children=[
+      ui.Label text=role_lbl size=11 bold=true fg=role_fg,
+      ui.WrapLabel text=m.content size=12 fg=fg_col
+    ])
+
+  ui.Column spacing=8 pad=12 width=340 has_bg=true bg=bg_col children=[
+    ui.Row spacing=8 pad=0 height=28 children=[
+      ui.Icon name="starred-symbolic|favorite" width=16 height=16 fg=acc_col,
+      ui.Label text="AI Assistant" size=14 bold=true flex=1 fg=fg_col,
+      ui.Label text=st.prefs.ai.assistant_model size=11 fg=dim_fg,
+      ui.Button text="✕" width=24 height=24 pad=0 radius=12 size=11 has_bg=true bg=card_bg has_fg=true fg=fg_col action="assistant:toggle"
+    ],
+    ui.Divider,
+    ui.Scroll scroll_y=0 pad=4 spacing=8 flex=1 children=msg_els,
+    ui.Row spacing=6 pad=0 height=36 children=[
+      ui.Row spacing=0 pad=0 flex=1 action="assistant:focus" children=[
+        ui.TextField text=st.assistant_input placeholder="Ask about terminal or code..." focused=st.assistant_focus width=220 action="assistant:focus"
+      ],
+      ui.Button text="Ask" height=30 pad=12 radius=15 size=12 primary=true action="assistant:send"
+    ]
+  ]
+
+def build_kernels_sheet st:AppUiState tab:TabState -> El
+  th = st.active_theme
+  fg_col = _c th.fg
+  card_bg = Color { r: 28, g: 30, b: 36, a: 245 }
+  bd_col = Color { r: 255, g: 255, b: 255, a: 42 }
+  ks = jupyter_bensh.available_kernels
+  mut k_rows: Array[El] = [
+    ui.Row spacing=8 pad=0 height=28 children=[
+      ui.Label text="Notebook Kernels & .ipynb" size=15 bold=true flex=1 fg=fg_col,
+      ui.Button text="✕" width=24 height=24 pad=0 radius=12 size=12 has_bg=true bg=(Color { r: 52, g: 56, b: 64, a: 255 }) has_fg=true fg=fg_col action="modal:close"
+    ],
+    ui.Divider
+  ]
+  for k in ks
+    is_cur = tab.kernel == k.name
+    k_rows.push (ui.Row spacing=8 pad=6 height=34 has_bg=true bg=(Color { r: 38, g: 41, b: 48, a: 255 }) radius=8 action="kernel:pick:${k.name}" children=[
+      ui.Label text=k.label size=13 bold=is_cur flex=1 fg=fg_col,
+      ui.Label text=k.language size=11 fg=(_c th.ansi5),
+      ui.Button text=(_pick_str is_cur "Active" "Use") height=24 pad=10 radius=12 size=11 primary=is_cur action="kernel:pick:${k.name}"
+    ])
+  k_rows.push (ui.Row spacing=8 pad=4 height=32 children=[
+    ui.Button text="Save .ipynb" height=28 pad=12 radius=14 size=12 has_bg=true bg=(Color { r: 50, g: 54, b: 62, a: 255 }) has_fg=true fg=fg_col action="nb:save_ipynb",
+    ui.Spacer flex=1,
+    ui.Button text="Done" height=28 pad=14 radius=14 size=12 primary=true action="modal:close"
+  ])
+  ui.Sheet children=[
+    ui.Card pad=16 spacing=8 width=440 radius=14 bg=card_bg border=bd_col children=k_rows
+  ]
+
+def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree
+  th = st.active_theme
+  tab = st.tabs[st.current_tab]
+  home = env.get_env_or "HOME" "/tmp"
+
+  mut main_body_children: Array[El] = []
+  if tab.page == "prefs"
+    main_body_children.push (build_preferences_view st)
+  elif tab.page == "guide"
+    main_body_children.push (build_guide_view st)
+  else
+    ## Normal terminal / notebook pane (optionally split via PaneSplit!)
+    mut pane_els: Array[El] = []
+    mut main_pane_rows: Array[El] = []
+    if st.find_open
+      main_pane_rows.push (build_find_bar st)
+    main_pane_rows.push (build_notebook_feed st tab home)
+    main_pane_rows.push (build_compose_bar st tab home win_w)
+    pane_els.push (ui.Column spacing=0 pad=0 flex=1 children=main_pane_rows)
+
+    if tab.split_mode != "single" and (not tab.maximized)
+      pane_els.push (ui.Divider)
+      pane_els.push (ui.Column spacing=6 pad=10 flex=1 has_bg=true bg=(_mix (_c th.bg) (_c th.fg) 2) children=[
+        build_prompt_bar st tab home true,
+        ui.Label text="PaneSplit — Secondary Shell (${tab.kernel})" size=12 bold=true fg=(_c th.accent),
+        ui.Label text="> Ready in ${tab.cwd}" size=12 mono=true fg=(_c th.fg),
+        ui.Spacer flex=1,
+        ui.Row spacing=8 pad=4 height=28 children=[
+          ui.Button text="Close Split" height=24 pad=10 radius=12 size=11 has_bg=true bg=(_mix (_c th.bg) (_c th.fg) 10) has_fg=true fg=(_c th.fg) action="pane:toggle_split",
+          ui.Button text="Maximize" height=24 pad=10 radius=12 size=11 has_bg=true bg=(_mix (_c th.bg) (_c th.fg) 10) has_fg=true fg=(_c th.fg) action="pane:maximize"
+        ]
+      ])
+
+    main_body_children.push (ui.Row spacing=0 pad=0 flex=1 children=pane_els)
+
+  if st.assistant_open
+    main_body_children.push (ui.Divider)
+    main_body_children.push (build_assistant_panel st)
+
+  mut root_children: Array[El] = [
+    build_titlebar st tab win_w,
+    ui.Row spacing=0 pad=0 flex=1 children=main_body_children
+  ]
+
+  ## Hearth/Arbor Liquid Glass popups & AppMenu
+  if st.active_menu == "app"
+    root_children.push (ui.Menu x=8 y=38 width=240 dismiss_action="menu:close" children=[
+      ui.MenuItem text="New Terminal Tab" action="tab:new:terminal",
+      ui.MenuItem text="New Notebook Tab" action="tab:new:notebook",
+      ui.MenuItem text="Split Horizontally" action="pane:toggle_split",
+      ui.MenuSeparator,
+      ui.MenuItem text="Find in Scrollback..." action="find:toggle",
+      ui.MenuItem text="Select Kernel / .ipynb..." action="modal:kernels",
+      ui.MenuItem text="Save Asciicast (.cast)" action="rec:asciicast",
+      ui.MenuItem text="Export Snapshot" action="rec:snapshot",
+      ui.MenuSeparator,
+      ui.MenuItem text="Broadcast Input" action="pane:broadcast" checked=(st.broadcast_mode != "off"),
+      ui.MenuItem text="AI Assistant" action="assistant:toggle" checked=st.assistant_open,
+      ui.MenuSeparator,
+      ui.MenuItem text="bensh Guide" action="guide:open",
+      ui.MenuItem text="Preferences..." action="prefs:open",
+      ui.MenuSeparator,
+      ui.MenuItem text="Quit Tessera" action="window:close"
+    ])
+  elif st.active_menu == "new_tab"
+    root_children.push (ui.Menu x=220 y=38 width=220 dismiss_action="menu:close" children=[
+      ui.MenuItem text="Default Profile (${st.prefs.default_profile})" action="tab:new:terminal",
+      ui.MenuItem text="bensh Notebook" action="tab:new:notebook",
+      ui.MenuItem text="Python 3 Kernel" action="kernel:pick:python3",
+      ui.MenuSeparator,
+      ui.MenuItem text="Preferences > Profiles..." action="prefs:open"
+    ])
+  elif st.active_menu == "prompt_add"
+    root_children.push (ui.Menu x=140 y=68 width=200 dismiss_action="menu:close" children=[
+      ui.MenuItem text="dir (Folder)" action="prompt:dir" checked=true,
+      ui.MenuItem text="git (Branch)" action="prompt:git" checked=(not tab.git_branch.is_empty),
+      ui.MenuItem text="host (User@Host)" action="prompt:host" checked=true,
+      ui.MenuItem text="Customize Prompt..." action="prefs:open_prompt"
+    ])
+
+  if st.kernels_open
+    root_children.push (build_kernels_sheet st tab)
+
+  root = ui.Column spacing=0 pad=0 has_bg=true bg=(_c th.bg) children=root_children
+  ui.build_themed root ui.hearth_dark win_w win_h

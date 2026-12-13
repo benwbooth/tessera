@@ -1,0 +1,175 @@
+## Tessera AI Client (Ollama/OpenAI/Anthropic/Hearth), Asciicast Recorder, Snapshots & HTML Guides
+import env
+import ffi
+import fs
+import json
+import process
+import string
+import ui
+
+struct ChatMsg
+  role: String
+  content: String
+
+struct GuideChapter
+  id: String
+  title: String
+  summary: String
+  code: String
+  output: String
+
+def _http_post_json url:String body:String auth_header:String -> String
+  mut args: Array[String] = ["-sS", "--max-time", "12", "-H", "Content-Type: application/json"]
+  if not auth_header.is_empty
+    args.push "-H"
+    args.push auth_header
+  args.push "-d"
+  args.push body
+  args.push url
+  res = process.run_cmd "curl" args
+  if res.is_ok
+    return res.value_or ""
+  ""
+
+def ai_ollama_models base_url:String -> Array[String]
+  mut out: Array[String] = []
+  mut root = base_url
+  if root.ends_with "/v1"
+    root = root[0:(root.length - 3)]
+  if root.is_empty
+    root = "http://localhost:11434"
+  res = process.run_cmd "curl" ["-sS", "--max-time", "2", "$root/api/tags"]
+  if res.is_err
+    return out
+  body = res.value_or ""
+  for part in body.split "\"name\":"
+    q0 = string.index_of part "\""
+    if q0 >= 0
+      rest = part[(q0 + 1):]
+      q1 = string.index_of rest "\""
+      if q1 > 0
+        out.push rest[0:q1]
+  out
+
+## Sends a chat completion request to Ollama / OpenAI / Anthropic / Hearth.
+def ai_chat_ask provider:String model:String prompt:String -> String
+  if prompt.trim.is_empty
+    return ""
+  if provider == "ollama" or model.starts_with "ollama/"
+    mut mname = model
+    if mname.starts_with "ollama/"
+      mname = mname[7:]
+    if mname.is_empty
+      mname = "qwen3.5:4b"
+    payload = "{\"model\":${json.quote mname},\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}],\"stream\":false}"
+    resp = _http_post_json "http://localhost:11434/v1/chat/completions" payload ""
+    if not resp.is_empty
+      j = json.parse resp
+      c = (j.get "content").as_str ?? ""
+      if not c.is_empty
+        return c
+  if provider == "anthropic"
+    key = env.get_env_or "ANTHROPIC_API_KEY" ""
+    if key.is_empty
+      return "Configure ANTHROPIC_API_KEY in Preferences > AI to query Anthropic."
+    payload = "{\"model\":\"claude-sonnet-4-20250514\",\"max_tokens\":512,\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
+    resp = _http_post_json "https://api.anthropic.com/v1/messages" payload "x-api-key: $key"
+    if not resp.is_empty
+      return resp
+  if provider == "openai"
+    key = env.get_env_or "OPENAI_API_KEY" ""
+    if key.is_empty
+      return "Configure OPENAI_API_KEY in Preferences > AI to query OpenAI."
+    payload = "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
+    resp = _http_post_json "https://api.openai.com/v1/chat/completions" payload "Authorization: Bearer $key"
+    if not resp.is_empty
+      return resp
+  ## Smart local assistant fallback for terminal commands
+  low = string.to_ascii_lower prompt
+  if low.contains "disk" or low.contains "space"
+    return "Check disk usage with:\n```bash\ndf -h\ndu -sh * | sort -h\n```"
+  if low.contains "git"
+    return "Inspect repository status and recent commits:\n```bash\ngit status -sb && git log -n 5 --oneline\n```"
+  if low.contains "port" or low.contains "listen"
+    return "Show listening sockets:\n```bash\nss -tulpn\n```"
+  "Try running in your shell or configure Ollama (`http://localhost:11434`) in Preferences > AI.\n```bash\nls -la\n```"
+
+## Asciicast v2 (.cast) session recording writer.
+def asciicast_write path:String cols:i64 rows:i64 lines:Array[String] -> bool
+  hdr = "{\"version\":2,\"width\":$cols,\"height\":$rows,\"title\":\"Tessera Recording\"}"
+  mut recs: Array[String] = [hdr]
+  mut t_ms: i64 = 100
+  for ln in lines
+    sec = t_ms / 1000
+    ms = t_ms % 1000
+    recs.push "[$sec.$ms,\"o\",${json.quote "$ln\r\n"}]"
+    t_ms += 150
+  (fs.write_text path "${recs.join "\n"}\n").is_ok
+
+## Saves a canvas snapshot as PPM (and converts to PNG if requested).
+def snapshot_canvas canvas:i64 path:String -> bool
+  if path.ends_with ".png"
+    tmp_ppm = "/tmp/tessera_snap_tmp.ppm"
+    if not (ui.save_ppm canvas tmp_ppm)
+      return false
+    conv = process.which "convert"
+    if not conv.is_empty
+      r = process.run_cmd conv [tmp_ppm, path]
+      _ = fs.remove_file tmp_ppm
+      return r.is_ok
+    ff = process.which "ffmpeg"
+    if not ff.is_empty
+      r = process.run_cmd ff ["-y", "-i", tmp_ppm, path]
+      _ = fs.remove_file tmp_ppm
+      return r.is_ok
+    return false
+  ui.save_ppm canvas path
+
+def bensh_guide_chapters -> Array[GuideChapter]
+  [
+    GuideChapter {
+      id: "basics",
+      title: "1. Variables, Expressions & Printing",
+      summary: "bensh uses clean indentation-based BenLang syntax with integrated shell pipelines and zero boilerplate.",
+      code: "name = \"Tessera\"\ncount = 42\nprint \"\$name v0.4.3 — answer is \$count\"",
+      output: "Tessera v0.4.3 — answer is 42"
+    },
+    GuideChapter {
+      id: "functions",
+      title: "2. Functions, Loops & Control Flow",
+      summary: "Define typed functions with `def`, iterate arrays with `for`, and match patterns cleanly.",
+      code: "def greet who:String -> String\n  \"Hello, \$who!\"\n\nfor item in [\"zsh\", \"bash\", \"bensh\"]\n  print (greet item)",
+      output: "Hello, zsh!\nHello, bash!\nHello, bensh!"
+    },
+    GuideChapter {
+      id: "shell",
+      title: "3. Running Shell Commands & Nix Packages",
+      summary: "Run commands directly or query nixpkgs via nix-index when a tool is not installed yet.",
+      code: "$ git status -sb\n$ nix run nixpkgs#cowsay -- \"Pure BenLang!\"",
+      output: "## main\n< Pure BenLang! >"
+    },
+    GuideChapter {
+      id: "notebooks",
+      title: "4. Notebooks, Cells & SQLite CSV Tables",
+      summary: "Execute code cells, browse `ls` directories interactively, and inspect CSV/TSV files with SQL.",
+      code: "SELECT name, size FROM t WHERE size > 1024 ORDER BY size DESC;",
+      output: "Loaded 133 rows into SQLite table `t`"
+    }
+  ]
+
+def _html_escape s:String -> String
+  s.replace "&" "&amp;" "<" "&lt;" ">" "&gt;"
+
+def guides_page_html lang:String -> String
+  mut title = "bensh Guide"
+  if lang == "bensh-advanced"
+    title = "Advanced bensh Scripting Guide"
+  elif lang != "bensh" and lang != "tessh"
+    title = "$lang Guide"
+  chaps = bensh_guide_chapters
+  mut nav_items: Array[String] = []
+  mut sections: Array[String] = []
+  for ch in chaps
+    nav_items.push "<a href=\"#${ch.id}\">${_html_escape ch.title}</a>"
+    sections.push "<section id=\"${ch.id}\"><h2>${_html_escape ch.title}</h2><p>${_html_escape ch.summary}</p><pre class=\"bensh\">${_html_escape ch.code}</pre><pre class=\"output\">${_html_escape ch.output}</pre></section>"
+  "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>${_html_escape title}</title>\n<style>body{margin:0;display:flex;background:#121418;color:#e4e7ec;font-family:system-ui,sans-serif}nav{width:240px;padding:20px;border-right:1px solid #262932;background:#0b0c0f}nav a{display:block;color:#9eb3d6;text-decoration:none;padding:6px 0}main{flex:1;max-width:860px;padding:32px}pre{background:#181b21;padding:14px;border-radius:8px;overflow:auto;border:1px solid #2a2e38}pre.output{background:#0d0f13;color:#8fcf7a}</style>\n</head>\n<body>\n<nav><h3>${_html_escape title}</h3>\n${nav_items.join "\n"}\n</nav>\n<main><h1>${_html_escape title}</h1>\n${sections.join "\n"}\n</main>\n</body>\n</html>\n"

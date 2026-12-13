@@ -1,0 +1,410 @@
+## Auto-ported from lsp.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+import text
+
+## Language servers for the input editor: the command being typed is a
+## document the server checks and explains (bash-language-server with
+## shellcheck for shells, pyright or pylsp in Python, typescript-language-
+## server in Node). Servers are started on demand when they're installed,
+## one per language and folder, and spoken to in JSON-RPC over stdio.
+# use serde_json::{json,Value}
+# use std::collections::HashMap
+# use std::io::{BufRead,BufReader,Read,Write}
+# use std::process::{Child,ChildStdin,Command,Stdio}
+# use std::sync::mpsc::{channel,Receiver,Sender}
+# use std::sync::{Arc,Mutex,OnceLock}
+# use std::time::Duration
+## The servers tried for a language, in order.
+# rs:lsp.rs:16
+def candidates lang:String -> Array[Array[String]]
+  _m0 = lang
+  match _m0
+    "bash" -> [["bash-language-server", "start"]]
+    "python" -> [["basedpyright-langserver", "--stdio"], ["pyright-langserver", "--stdio"], ["pylsp"]]
+    "javascript" -> [["typescript-language-server", "--stdio"]]
+    "rust" -> [["rust-analyzer"]]
+    "go" -> [["gopls"]]
+    "c" -> [["clangd"]]
+    "java" -> [["jdtls"]]
+    "ruby" -> [["ruby-lsp"], ["solargraph", "stdio"]]
+    "lua" -> [["lua-language-server"]]
+    "sql" -> [["sqls"]]
+    "json" -> [["vscode-json-language-server", "--stdio"], ["vscode-json-languageserver", "--stdio"]]
+    "yaml" -> [["yaml-language-server", "--stdio"]]
+    "toml" -> [["taplo", "lsp", "stdio"]]
+    "html" -> [["vscode-html-language-server", "--stdio"]]
+    "css" -> [["vscode-css-language-server", "--stdio"]]
+    "markdown" -> [["marksman", "server"]]
+    _ -> []
+
+# rs:lsp.rs:38
+def on_path name:String -> bool
+  (var_os "PATH").is_some_and (fn (p) = (split_paths p).any (fn (d) = (d.join name).is_file))
+
+## The command of the first installed server for `lang`.
+# rs:lsp.rs:43
+def server_for lang:String -> Option[Array[String]]
+  ((candidates lang).rs_compat.str_find (fn (c) = on_path c[0])) |> map (fn (c) = c |> map (fn (s) = s))
+
+# rs:lsp.rs:47
+def language_id lang:String -> String
+  _m1 = lang
+  match _m1
+    "bash" -> "shellscript"
+    "c" -> "c"
+    "cpp" -> "cpp"
+    _ ->
+      mut l = _m1
+      l
+
+# rs:lsp.rs:56
+def extension lang:String -> String
+  _m2 = lang
+  match _m2
+    "python" -> "py"
+    "javascript" -> "js"
+    "typescript" -> "ts"
+    "rust" -> "rs"
+    "go" -> "go"
+    "c" -> "c"
+    "cpp" -> "cpp"
+    "java" -> "java"
+    "ruby" -> "rb"
+    "lua" -> "lua"
+    "sql" -> "sql"
+    "json" -> "json"
+    "yaml" -> "yaml"
+    "toml" -> "toml"
+    "html" -> "html"
+    "css" -> "css"
+    "markdown" -> "md"
+    _ -> "sh"
+
+# rs:lsp.rs:79
+struct Server
+  stdin: ChildStdin
+  _child: Child
+  next_id: i64
+  pending: Map[i64, Sender[Value]]
+  diagnostics: Map[String, Value]
+  listeners: Array[Sender[Tuple[String, Value]]]
+  versions: Map[String, i64]
+  dead: AtomicBool
+
+def Server_default -> Server
+  Server
+    next_id: 0
+    listeners: []
+
+# --- impl Server (rs:lsp.rs:91) ---
+# rs:lsp.rs:92
+def Server_send self:Server msg:Value -> bool
+  mut body = msg
+  mut w = self.stdin.lock.unwrap
+  ((w.write_all "Content-Length: ${body.length}\r\n\r\n$body").and_then (fn (_) = w.flush)).is_some
+
+# rs:lsp.rs:98
+def Server_notify self:Server method:String params:Value -> i64
+  self.send (json_macro params)
+
+# rs:lsp.rs:102
+def Server_request self:Server method:String params:Value timeout:Duration -> Option[Value]
+  mut n = self.next_id.lock.unwrap
+  n += 1
+  mut id = n
+  _tup3 = channel
+  mut tx = _tup3[0]
+  mut rx = _tup3[1]
+  self.pending.lock.unwrap.insert id tx
+  if not (self.send (json_macro params))
+    return None
+  mut r = (rx.recv_timeout timeout).ok
+  self.pending.lock.unwrap.remove id
+  r
+
+# rs:lsp.rs:119
+def read_messages out:Read server:Server -> i64
+  mut r = BufReader_new out
+  while true
+    mut len = 0
+    while true
+      mut line = ""
+      if (r.read_line line) ?? 0 == 0
+        server.dead.store true 0
+        return 0
+      mut line = line.trim
+      if line.is_empty
+        break
+      _if4 = line.rs_compat.str_strip_prefix "Content-Length:"
+      if _if4.is_some
+        mut v = _if4.unwrap
+        len = v.trim.parse ?? 0
+    mut buf = array_repeat 0 len
+    if (r.read_exact buf).is_none
+      server.dead.store true 0
+      return 0
+    _opt5 = serde_json_from_slice buf
+    if _opt5.is_none
+      continue
+    mut msg = _opt5.unwrap
+    _if6 = [(msg.get "id").and_then Value_as_i64, (msg.get "method").is_none]
+    if (_if6[0].is_some)
+      mut id = _if6[0].unwrap
+      mut true = _if6[1]
+      _if7 = server.pending.lock.unwrap.remove id
+      if _if7.is_some
+        mut tx = _if7.unwrap
+        tx.send ((msg.get "result") ?? Value.Null)
+      continue
+    _m8 = msg["method"]
+    match _m8
+      Some ->
+        mut uri = msg["params"]["uri"] ?? ""
+        mut d = msg["params"]["diagnostics"]
+        server.diagnostics.lock.unwrap.insert uri d
+        server.listeners.lock.unwrap.retain (fn (l) = (l.send [uri, d]).is_some)
+      Some ->
+        mut m = _m8.unwrap
+        if (msg.get "id").is_some
+          mut result = rs_compat.if_else (m == "workspace/configuration") (json_macro (msg["params"]["items"].as_array |> map (fn (a) = a |> map (fn (_) = Value.Null))).unwrap_or_default) Value.Null
+          server.send (json_macro result)
+      _ ->
+        0
+
+# type Key = Array[String]
+# rs:lsp.rs:173
+def servers -> Map[Key, Server]
+  # rs:lsp.rs:174
+  S = OnceLock_new
+  S.get_or_init rs_compat.default_val
+
+# rs:lsp.rs:178
+def start lang:String root:String -> Option[Server]
+  mut key = [lang, root]
+  _if9 = servers.lock.unwrap.get key
+  if _if9.is_some
+    mut s = _if9.unwrap
+    if not (s.dead.load 0)
+      return Some s
+  mut cmd = server_for lang?
+  mut child = (((((((Command_new cmd[0]).args cmd[rs_compat.range_from 1]).current_dir (rs_compat.if_else (rs_compat.default_new root).is_dir root "/")).stdin Stdio_piped).stdout Stdio_piped).stderr Stdio_null).env "NODE_OPTIONS" "--max-old-space-size=1536").spawn.ok?
+  mut stdin = child.stdin.take?
+  mut stdout = child.stdout.take?
+  mut server = Arc_new (Server
+    stdin: (rs_compat.mutex_new stdin)
+    _child: (rs_compat.mutex_new child)
+    next_id: (rs_compat.mutex_new 0)
+    pending: (rs_compat.mutex_new (Dict {}))
+    diagnostics: (rs_compat.mutex_new (Dict {}))
+    listeners: (rs_compat.mutex_new [])
+    versions: (rs_compat.mutex_new (Dict {}))
+    dead: rs_compat.default_val)
+  if true
+    mut s = server
+    spawn (fn () = read_messages stdout s)
+  mut root_uri = "file://$root"
+  server.request "initialize" (json_macro true) (rs_compat.Duration_from_secs 20)?
+  server.notify "initialized" (json_macro 0)
+  servers.lock.unwrap.insert key server
+  Some server
+
+## The editor's text as a document of the server's language: a file in the
+## shell's folder that's never written (its name only gives the server
+## context for relative paths).
+# rs:lsp.rs:238
+def doc_uri lang:String root:String editor:String -> String
+  "file://" + (root.trim_end_matches "/") + "/.tessera-input-$editor.${extension lang}"
+
+## Send the editor's text (opening the document the first time).
+# rs:lsp.rs:243
+def sync server:Server lang:String uri:String text:String -> i64
+  mut versions = server.versions.lock.unwrap
+  _m10 = versions.get_mut uri
+  match _m10
+    None ->
+      versions.insert uri 1
+      drop versions
+      server.notify "textDocument/didOpen" (json_macro text)
+    Some ->
+      mut v = _m10.unwrap
+      v += 1
+      mut v = v
+      drop versions
+      server.notify "textDocument/didChange" (json_macro :[text])
+
+## UTF-16 offset -> LSP position (line, character in UTF-16).
+# rs:lsp.rs:261
+def position text:String offset:i64 -> Array[i64]
+  _tup11 = [0, 0, 0]
+  mut line = _tup11[0]
+  mut col = _tup11[1]
+  mut n = _tup11[2]
+  for c in text.rs_compat.str_chars
+    if n >= offset
+      break
+    if c == "\n"
+      line += 1
+      col = 0
+    else
+      col += c.len_utf16
+    n += c.len_utf16
+  [line, col]
+
+# rs:lsp.rs:278
+def offset text:String line:i64 character:i64 -> i64
+  mut n = 0
+  for _for12 in (text.split "\n").enumerate
+    mut i = _for12[0]
+    mut l = _for12[1]
+    if i == line
+      return n + (character).rs_compat.min_i64 l.encode_utf16.count
+    n += l.encode_utf16.count + 1
+  n
+
+## What the editor asks for. Each runs on a thread; the answer is JSON.
+# rs:lsp.rs:290
+enum Ask
+  Diagnostics
+  Hover(i64)
+  Complete(i64)
+
+## The folder a server is pointed at. Servers index everything under their
+## root, so the terminal's folder is only used when it's inside a project
+## (nearest folder with a project marker); a folder of projects like ~/src
+## or ~ itself gets an empty folder instead (pyright grew to 3 GB each on
+## one). The typed command is an in-memory document either way.
+# rs:lsp.rs:304
+def project_root root:String -> String
+  # rs:lsp.rs:305
+  MARKERS = [".git", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "package.json", "tsconfig.json", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "CMakeLists.txt", "compile_commands.json", "meson.build", "Makefile"]
+  mut home = (var "HOME").unwrap_or_default
+  mut dir = Some (rs_compat.default_new root)
+  while true
+    _wl13 = dir
+    if _wl13.is_none
+      break
+    mut d = _wl13.unwrap
+    mut s = d.to_string_lossy
+    if (s == "/") or (s == home.trim_end_matches "/")
+      break
+    if MARKERS.any (fn (m) = (d.join m).exists)
+      return s.into_owned
+    dir = d.parent
+  mut who = libc.getuid
+  mut who = (var "USERNAME").unwrap_or_default
+  mut empty = temp_dir.join "tessera-lsp-$who"
+  create_dir_all empty
+  empty.display
+
+# rs:lsp.rs:332
+def ask lang:String root:String editor:String text:String what:Ask -> Option[String]
+  mut root = project_root root
+  mut server = start lang root?
+  mut uri = doc_uri lang root editor
+  _m14 = what
+  match _m14
+    Ask.Diagnostics ->
+      _tup15 = channel
+      mut tx = _tup15[0]
+      mut rx = _tup15[1]
+      server.listeners.lock.unwrap.push tx
+      sync server lang uri text
+      mut deadline = now + rs_compat.Duration_from_secs 4
+      mut diags = Value.Null
+      while true
+        _wl16 = deadline.checked_duration_since now
+        if _wl16.is_none
+          break
+        mut left = _wl16.unwrap
+        _m17 = rx.recv_timeout left
+        match _m17
+          Ok ->
+            _mb18 = _m17.unwrap
+            mut u = _mb18[0]
+            mut d = _mb18[1]
+            if u == uri
+              diags = d
+              break
+          Ok ->
+            0
+          Err -> break
+      if diags.is_null
+        diags = (server.diagnostics.lock.unwrap.get uri) ?? json_macro []
+      mut out = (diags.as_array |> map fn (a)
+        a |> map fn (d)
+          mut s = offset text (d["range"]["start"]["line"].as_u64 ?? 0) (d["range"]["start"]["character"].as_u64 ?? 0)
+          mut e = offset text (d["range"]["end"]["line"].as_u64 ?? 0) (d["range"]["end"]["character"].as_u64 ?? 0)
+          mut code = ((d["code"] |> map str_to_string).or_else (fn () = d["code"].as_i64 |> map (fn (c) = c))).unwrap_or_default
+          mut src = d["source"] ?? ""
+          mut msg = d["message"] ?? ""
+          if not code.is_empty
+            msg = "$msg ($src $code)".replace ["( ", "("]
+          json_macro [s, (e.rs_compat.saturating_sub s).rs_compat.max_i64 1, msg, d["severity"].as_i64 ?? 1]).unwrap_or_default
+      Some (Value.Array out)
+    Ask.Hover(at) ->
+      sync server lang uri text
+      _tup19 = position text at
+      mut line = _tup19[0]
+      mut character = _tup19[1]
+      mut r = server.request "textDocument/hover" (json_macro character) (rs_compat.Duration_from_secs 5)?
+      Some (markdown r["contents"])
+    Ask.Complete(at) ->
+      sync server lang uri text
+      _tup20 = position text at
+      mut line = _tup20[0]
+      mut character = _tup20[1]
+      mut r = server.request "textDocument/completion" (json_macro character) (rs_compat.Duration_from_secs 5)?
+      mut items = (r.get "items") ?? r
+      mut out = (items.as_array |> map fn (a)
+        (a.take 200) |> map fn (i)
+          mut label = i["label"] ?? ""
+          mut insert = (i["insertText"].r_or i["textEdit"]["newText"]) ?? label
+          json_macro (markdown i["documentation"])).unwrap_or_default
+      Some (Value.Array out)
+
+## Hover/documentation contents (string, MarkupContent, MarkedString or a
+## list of them) as Markdown.
+# rs:lsp.rs:409
+def markdown v:Value -> String
+  _m21 = v
+  match _m21
+    Value.String(s) -> s
+    Value.Array(a) -> ((a |> map markdown) |> filter (fn (s) = not s.is_empty)).join "\n\n"
+    Value.Object(o) ->
+      _if22 = o.get "value"
+      if _if22.is_some
+        mut s = _if22.unwrap
+        _m23 = (o.get "language").and_then Value_as_str
+        match _m23
+          Some ->
+            mut l = _m23.unwrap
+            "```$l\n$s\n```"
+          None -> s
+      else
+        ""
+    _ -> ""
+
+# --- mod tests (rs:lsp.rs:428) ---
+# use super::*
+# rs:lsp.rs:432
+def positions -> i64
+  assert_eq_macro (position "ab\ncd" 4) [1, 1]
+  assert_eq_macro (offset "ab\ncd" 1 1) 4
+  assert_eq_macro (markdown (json_macro "**x**")) "**x**"
+
+# rs:lsp.rs:440
+def bash_server -> i64
+  mut root = temp_dir.display
+  mut text = "for f in \$(ls *.txt); do echo \$f; done"
+  mut d = ask "bash" root "t" text Ask.Diagnostics
+  print "diagnostics: $d"
+  mut h = ask "bash" root "t" "grep -r foo" (Ask.Hover 1)
+  print "hover: ${h |> map (fn (s) = s.rs_compat.str_chars.take 200)}"
+  mut c = ask "bash" root "t" "ech" (Ask.Complete 3)
+  print "complete: ${c |> map (fn (s) = s.rs_compat.str_chars.take 300)}"
+

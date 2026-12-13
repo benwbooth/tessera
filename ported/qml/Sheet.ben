@@ -1,0 +1,181 @@
+## Auto-ported from Sheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml_import Tessera
+# qml:Sheet.qml:8 (Popup)
+ui.Dialog
+  id = sheet
+  mut title: String = ""
+  mut message: String = ""
+  mut okText: String = "OK"
+  mut destructive: bool = false
+  mut input: bool = false
+  mut value: Any = field.text
+  mut placeholder: String = ""
+  mut onAccept: Any = null
+  mut infoOnly: bool = false
+  # qml:Sheet.qml:20
+  def ask opts:Any -> Any
+    { title = opts.title or "" message = opts.message or "" okText = opts.okText or "OK" destructive = !!opts.destructive input = !!opts.input placeholder = opts.placeholder or "" field.text = opts.value or "" onAccept = opts.onAccept or null infoOnly = !!opts.infoOnly open() }
+  # qml:Sheet.qml:32
+  def accept -> Any
+    { const f = onAccept onAccept = null close() if(f) f(field.text) }
+  parent = Overlay.overlay
+  anchors.centerIn = parent
+  width = Math.min(420, parent ? parent.width - 40 : 420)
+  modal = true
+  focus = true
+  padding = 0
+  topPadding = 0.001
+  closePolicy = Popup.CloseOnEscape
+  onOpened = { if(input) { field.forceActiveFocus(); field.selectAll() } else okButton.forceActiveFocus() }
+  Overlay.modal:
+    # qml:Sheet.qml:53 (Rectangle)
+    ui.Rect
+      color = Qt.rgba(0, 0, 0, Theme.dark ? 0.45 : 0.25)
+  enter:
+    # qml:Sheet.qml:55 (Transition)
+    ui.Transition
+      # qml:Sheet.qml:56 (NumberAnimation)
+      ui.NumberAnimation
+        mut opacity: : = None
+        from = 0
+        to = 1
+        duration = 120
+      # qml:Sheet.qml:57 (NumberAnimation)
+      ui.NumberAnimation
+        mut scale: : = None
+        from = 0.96
+        to = 1
+        duration = 140
+        easing.type = Easing.OutCubic
+  exit:
+    # qml:Sheet.qml:59 (Transition)
+    ui.Transition
+      # qml:Sheet.qml:59 (NumberAnimation)
+      ui.NumberAnimation
+        mut opacity: : = None
+        to = 0
+        duration = 90
+  background:
+    # qml:Sheet.qml:61 (Rectangle)
+    ui.Rect
+      radius = 12
+      color = Theme.panel
+      border.color = Theme.divider
+      # qml:Sheet.qml:66 (Rectangle)
+      ui.Rect
+        z = - 1
+        anchors.fill = parent
+        anchors.margins = - 1
+        anchors.topMargin = 3
+        radius = 13
+        color = "black"
+        opacity = 0.3
+  contentItem:
+    # qml:Sheet.qml:77 (ColumnLayout)
+    ui.Column
+      spacing = 0
+      Keys.onReturnPressed = sheet.accept()
+      Keys.onEnterPressed = sheet.accept()
+      # qml:Sheet.qml:82 (Text)
+      ui.Label
+        Layout.fillWidth = true
+        Layout.margins = 20
+        Layout.bottomMargin = sheet.message != = "" or sheet.input ? 6 : 16
+        text = sheet.title
+        color = Theme.text
+        font.pixelSize = 15
+        font.weight = Font.DemiBold
+        wrapMode = Text.WordWrap
+      # qml:Sheet.qml:92 (Text)
+      ui.Label
+        visible = sheet.message != = ""
+        Layout.fillWidth = true
+        Layout.leftMargin = 20
+        Layout.rightMargin = 20
+        Layout.bottomMargin = sheet.input ? 10 : 18
+        text = sheet.message
+        textFormat = Text.PlainText
+        color = Theme.textDim
+        font.pixelSize = 13
+        wrapMode = Text.WordWrap
+      # qml:Sheet.qml:104 (TextField)
+      ui.TextField
+        id = field
+        visible = sheet.input
+        Layout.fillWidth = true
+        Layout.leftMargin = 20
+        Layout.rightMargin = 20
+        Layout.bottomMargin = 18
+        placeholderText = sheet.placeholder
+        placeholderTextColor = Theme.textDim
+        color = Theme.text
+        selectByMouse = true
+        font.pixelSize = 13
+        leftPadding = 10
+        background:
+          # qml:Sheet.qml:117 (Rectangle)
+          ui.Rect
+            implicitHeight = 32
+            radius = 7
+            color = Theme.field
+            border.color = field.activeFocus ? Theme.accent : Theme.divider
+        onAccepted = sheet.accept()
+      # qml:Sheet.qml:120 (Rectangle)
+      ui.Rect
+        Layout.fillWidth = true
+        height = 1
+        color = Theme.divider
+        opacity = 0.6
+      # qml:Sheet.qml:121 (RowLayout)
+      ui.Row
+        Layout.fillWidth = true
+        Layout.margins = 12
+        spacing = 8
+        # qml:Sheet.qml:125 (Item)
+        ui.Box
+          Layout.fillWidth = true
+        SheetButton:
+          # qml:Sheet.qml:126 (Rectangle)
+          ui.Rect
+            id = sb
+            mut text: Any = sbt.text
+            mut primary: bool = false
+            mut danger: bool = false
+            # signal hit()
+            implicitWidth = Math.max(84, sbt.implicitWidth + 28)
+            implicitHeight = 30
+            radius = 8
+            color = primary ?(danger ?(sbh.hovered ? "#e0606a" : "#d9474f") :(sbh.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)) :(sbh.hovered ? Theme.tabHover : Theme.field)
+            border.color = primary ? "transparent" : Theme.divider
+            border.width = activeFocus and !primary ? 2 : 1
+            # qml:Sheet.qml:139 (Text)
+            ui.Label
+              id = sbt
+              anchors.centerIn = parent
+              color = sb.primary ? "white" : Theme.text
+              font.pixelSize = 13
+              font.weight = sb.primary ? Font.DemiBold : Font.Normal
+            # qml:Sheet.qml:140 (HoverHandler)
+            ui.HoverHandler
+              id = sbh
+            # qml:Sheet.qml:141 (TapHandler)
+            ui.MouseArea
+              onTapped = sb.hit()
+            Keys.onSpacePressed = sb.hit()
+        # qml:Sheet.qml:144 (SheetButton)
+        ui.SheetButton
+          visible = !sheet.infoOnly
+          text = "Cancel"
+          onHit = sheet.close()
+        # qml:Sheet.qml:145 (SheetButton)
+        ui.SheetButton
+          id = okButton
+          text = sheet.okText
+          primary = true
+          danger = sheet.destructive
+          onHit = sheet.accept()
