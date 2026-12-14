@@ -26,9 +26,9 @@ struct ValCounters
   failed: i64
   skipped: i64
 
-def PROJ_DIR -> String = "/home/ben/src/tessera-ben"
+def PROJ_DIR -> String = "/home/ben/src/tessera"
 def ORIG_DIR -> String = "/home/ben/src/tessera"
-def BEN_BIN -> String = "/home/ben/.local/bin/ben"
+def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
 def SHOT_PPM -> String = "/tmp/tessera-ben_val_benui.ppm"
 
 def shell_quote s:String -> String

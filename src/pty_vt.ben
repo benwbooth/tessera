@@ -274,113 +274,7 @@ def vt_feed_bytes inout sess:PtySession raw:String -> ()
   if synced.length > 0
     sess.scrollback = synced
   sess.live_line = vt_engine.vt_row_text sess.vt sess.vt.cy
-  return ()
-  n = raw.length
-  mut i: i64 = 0
-  while i < n
-    b = str_byte_at raw i
-    if b == 27
-      ## ESC sequence
-      if i + 1 < n
-        nxt = str_byte_at raw (i + 1)
-        if nxt == 91
-          ## CSI: ESC [ ... final_byte (0x40..0x7E)
-          mut j = i + 2
-          while j < n
-            fb = str_byte_at raw j
-            if fb >= 64 and fb <= 126
-              if fb == 109
-                ## SGR color
-                params = raw[(i + 2):j]
-                if params == "0" or params.is_empty
-                  sess.cur_fg = 7
-                elif params == "31" or params == "91"
-                  sess.cur_fg = 1
-                elif params == "32" or params == "92"
-                  sess.cur_fg = 2
-                elif params == "33" or params == "93"
-                  sess.cur_fg = 3
-                elif params == "34" or params == "94"
-                  sess.cur_fg = 4
-                elif params == "35" or params == "95"
-                  sess.cur_fg = 5
-                elif params == "36" or params == "96"
-                  sess.cur_fg = 6
-              elif fb == 75
-                ## Erase in line (ESC[K): clear live_line if EL0 at start
-                if j == i + 2
-                  sess.live_line = ""
-              j += 1
-              break
-            j += 1
-          i = j
-          continue
-        elif nxt == 93
-          ## OSC: ESC ] ... (BEL=7 or ST=ESC \)
-          mut j = i + 2
-          while j < n
-            ob = str_byte_at raw j
-            if ob == 7
-              osc = raw[(i + 2):j]
-              if osc.starts_with "7;file://"
-                rest = osc[9:]
-                sl = string.index_of rest "/"
-                if sl >= 0
-                  sess.cwd = rest[sl:]
-              elif osc.starts_with "133;A"
-                if not sess.live_line.trim.is_empty
-                  sess.scrollback.push (VtLine { text: sess.live_line, fg_ansi: sess.cur_fg, is_prompt: true, is_cmd: false, mark_kind: "A" })
-                sess.live_line = ""
-              j += 1
-              break
-            elif ob == 27 and j + 1 < n and (str_byte_at raw (j + 1)) == 92
-              j += 2
-              break
-            j += 1
-          i = j
-          continue
-        elif nxt == 40 or nxt == 41 or nxt == 42 or nxt == 43
-          ## Charset designation ESC ( B etc. (3 bytes)
-          i += 3
-          continue
-        else
-          ## 2-byte ESC sequence (ESC =, ESC >, etc.)
-          i += 2
-          continue
-      i += 1
-    elif b == 10
-      if not sess.live_line.trim.is_empty
-        sess.scrollback.push (VtLine { text: sess.live_line, fg_ansi: sess.cur_fg, is_prompt: false, is_cmd: false, mark_kind: "" })
-      sess.live_line = ""
-      if sess.scrollback.length > 2000
-        sess.scrollback = sess.scrollback[500:]
-      i += 1
-    elif b == 13
-      ## Carriage return: if followed by LF let LF commit, otherwise reset line cursor
-      if i + 1 < n and (str_byte_at raw (i + 1)) != 10
-        sess.live_line = ""
-      i += 1
-    elif b == 8
-      if sess.live_line.length > 0
-        sess.live_line = sess.live_line[0:(sess.live_line.length - 1)]
-      i += 1
-    elif b == 238 or b == 239
-      ## Skip 3-byte UTF-8 PUA sequences (U+E000..U+F8FF Nerd Font / Powerline glyphs)
-      if i + 2 < n
-        b1 = str_byte_at raw (i + 1)
-        if b == 238 or (b == 239 and b1 <= 163)
-          i += 3
-          continue
-      sess.live_line += str_from_byte b
-      i += 1
-    elif b >= 243 and i + 3 < n
-      ## Skip 4-byte Supplementary PUA Nerd Font glyphs (U+F0000+)
-      i += 4
-    elif b >= 32
-      sess.live_line += str_from_byte b
-      i += 1
-    else
-      i += 1
+  ()
 
 def pty_poll_read inout sess:PtySession -> bool
   if sess.master_fd < 0
@@ -403,11 +297,42 @@ def pty_poll_read inout sess:PtySession -> bool
     vt_feed_bytes sess buf_str
   got_any
 
-## Smart-case / substring search across terminal scrollback lines.
-def vt_find_lines lines:Array[VtLine] query:String use_regex:bool -> Array[i64]
-  mut hits: Array[i64] = []
+def _regex_branch_match text:String pat:String -> bool
+  mut p = pat
+  mut anchor_start = false
+  mut anchor_end = false
+  if p.starts_with "^"
+    anchor_start = true
+    p = p[1:]
+  if p.ends_with "$"
+    anchor_end = true
+    p = p[0:(p.length - 1)]
+  if p.is_empty
+    return true
+  norm = p.replace ".+" ".*"
+  segs = norm.split ".*"
+  mut pos: i64 = 0
+  mut si: i64 = 0
+  while si < segs.length
+    seg = segs[si]
+    if not seg.is_empty
+      sub = text[pos:]
+      idx = string.index_of sub seg
+      if idx < 0
+        return false
+      if si == 0 and anchor_start and idx != 0
+        return false
+      pos = pos + idx + seg.length
+    si += 1
+  if anchor_end
+    last = segs[(segs.length - 1)]
+    if not last.is_empty and (not (text.ends_with last))
+      return false
+  true
+
+def vt_match_text text:String query:String use_regex:bool -> bool
   if query.is_empty
-    return hits
+    return false
   mut has_upper = false
   mut qi: i64 = 0
   while qi < query.length
@@ -416,16 +341,27 @@ def vt_find_lines lines:Array[VtLine] query:String use_regex:bool -> Array[i64]
       has_upper = true
       break
     qi += 1
-  q_low = string.to_ascii_lower query
+  mut hay = text
+  mut q = query
+  if not has_upper
+    hay = string.to_ascii_lower text
+    q = string.to_ascii_lower query
+  if not use_regex
+    return hay.contains q
+  for branch in q.split "|"
+    if _regex_branch_match hay branch
+      return true
+  false
+
+## Smart-case / substring & regex search across terminal scrollback lines.
+def vt_find_lines lines:Array[VtLine] query:String use_regex:bool -> Array[i64]
+  mut hits: Array[i64] = []
+  if query.is_empty
+    return hits
   mut idx: i64 = 0
   while idx < lines.length
-    ln = lines[idx].text
-    if has_upper
-      if ln.contains query
-        hits.push idx
-    else
-      if (string.to_ascii_lower ln).contains q_low
-        hits.push idx
+    if vt_match_text lines[idx].text query use_regex
+      hits.push idx
     idx += 1
   hits
 

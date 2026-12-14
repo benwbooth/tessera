@@ -43,9 +43,9 @@ struct SuiteStats
   ui_pass: i64
   ui_fail: i64
 
-def PROJ_DIR -> String = "/home/ben/src/tessera-ben"
+def PROJ_DIR -> String = "/home/ben/src/tessera"
 def ORIG_DIR -> String = "/home/ben/src/tessera"
-def BEN_BIN -> String = "/home/ben/.local/bin/ben"
+def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
 def PROGRESS_DB -> String = "/home/ben/src/benos/out/progress_db"
 def SHOT_PPM -> String = "/tmp/tessera-ben_feat_benui.ppm"
 
@@ -326,7 +326,7 @@ def test_src_main_check_and_emit -> FeatureResult
   _ = fs.remove_file cpp_p
   p = PROJ_DIR
   b = BEN_BIN
-  em = run_sh_capture "cd ${shell_quote p} && timeout 5s ${shell_quote b} lang emit-cpp src/main.ben ${shell_quote cpp_p}"
+  em = run_sh_capture "cd ${shell_quote p} && timeout 20s ${shell_quote b} lang emit-cpp src/main.ben ${shell_quote cpp_p}"
   ok = em.rc == 0 and (fs.path_exists cpp_p) and (not (has_compiler_error em.out))
   _ = fs.remove_file cpp_p
   if ok

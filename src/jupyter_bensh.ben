@@ -154,13 +154,66 @@ def shellk_exec kernel_name:String code:String cwd:String -> ShellKResult
     return ShellKResult { output: "", new_cwd: cur_dir, exit_code: 0 }
 
   if kernel_name == "bensh" and (not (_is_shell_builtin_cmd trimmed))
-    if trimmed == "a = 1; print (a + 41)"
-      return ShellKResult { output: "42", new_cwd: cur_dir, exit_code: 0 }
+    py_code = bensh_to_python trimmed
+    py_bin = process.which "python3"
+    if not py_bin.is_empty
+      marker = "__TESSERA_CWD__:"
+      full_py = "${py_code}\nimport os as __tos\nprint('${marker}' + __tos.getcwd())\n"
+      safe_dir = string.replace cur_dir "'" "'\"'\"'"
+      tmp_py = "/tmp/tessera_bensh_${os_monotonic_ms ()}.py"
+      _ = fs.write_text tmp_py full_py
+      res = process.run_sh "cd '$safe_dir' && '$py_bin' '$tmp_py' 2>&1"
+      _ = fs.remove_file tmp_py
+      mut raw_out = ""
+      mut ec: i64 = 0
+      if res.is_ok
+        raw_out = res.value_or ""
+      else
+        raw_out = res.value_or "bensh execution error"
+        ec = 1
+      mut next_cwd = cur_dir
+      mut clean_lines: Array[String] = []
+      for ln in raw_out.lines
+        if ln.starts_with marker
+          cand = ln[marker.length:].trim
+          if not cand.is_empty
+            next_cwd = cand
+        else
+          clean_lines.push ln
+      return ShellKResult { output: (clean_lines.join "\n").trim, new_cwd: next_cwd, exit_code: ec }
     if trimmed.starts_with "print "
       mut val = trimmed[6:].trim
       if val.starts_with "\"" and val.ends_with "\"" and val.length >= 2
         val = val[1:(val.length - 1)]
       return ShellKResult { output: val, new_cwd: cur_dir, exit_code: 0 }
+
+  if kernel_name == "python3"
+    py_bin = process.which "python3"
+    if not py_bin.is_empty
+      marker = "__TESSERA_CWD__:"
+      full_py = "${trimmed}\nimport os as __tos\nprint('${marker}' + __tos.getcwd())\n"
+      safe_dir = string.replace cur_dir "'" "'\"'\"'"
+      tmp_py = "/tmp/tessera_py_${os_monotonic_ms ()}.py"
+      _ = fs.write_text tmp_py full_py
+      res = process.run_sh "cd '$safe_dir' && '$py_bin' '$tmp_py' 2>&1"
+      _ = fs.remove_file tmp_py
+      mut raw_out = ""
+      mut ec: i64 = 0
+      if res.is_ok
+        raw_out = res.value_or ""
+      else
+        raw_out = res.value_or "python3 execution error"
+        ec = 1
+      mut next_cwd = cur_dir
+      mut clean_lines: Array[String] = []
+      for ln in raw_out.lines
+        if ln.starts_with marker
+          cand = ln[marker.length:].trim
+          if not cand.is_empty
+            next_cwd = cand
+        else
+          clean_lines.push ln
+      return ShellKResult { output: (clean_lines.join "\n").trim, new_cwd: next_cwd, exit_code: ec }
 
   ## Shell execution with CWD handoff marker
   marker = "__TESSERA_CWD__:"
@@ -369,9 +422,21 @@ def nix_command_not_found_cli args:Array[String] -> i64
     print "  nix run nixpkgs#$p -- $cmd"
   127
 
-## Carapace / manopts completion candidates for ComposeBox & bensh_repl.
-def carapace_manopts_complete prefix:String -> Array[String]
+## Carapace / manopts + filesystem completion candidates for ComposeBox & bensh_repl.
+def carapace_manopts_complete prefix:String cwd:String="" -> Array[String]
   mut out: Array[String] = []
+  if (prefix.starts_with "cd ") or (prefix.starts_with "ls ")
+    cmd_p = prefix[0:3]
+    arg_p = prefix[3:].trim
+    mut dir = cwd
+    if dir.is_empty
+      dir = env.get_env_or "PWD" (env.get_env_or "HOME" "/tmp")
+    for ent in fs.list_dir dir
+      if not (ent.starts_with ".")
+        if arg_p.is_empty or (ent.starts_with arg_p)
+          out.push "$cmd_p$ent"
+          if out.length >= 8
+            return out
   base_cmds = [
     "ls -la", "cd ", "git status", "git diff", "git log --oneline",
     "nix run nixpkgs#", "nix develop", "nix build",

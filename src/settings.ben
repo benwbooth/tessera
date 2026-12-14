@@ -277,7 +277,7 @@ def _extract_ansi_array obj:String -> Array[String]
 ## Loads all 285+ iTerm2-Color-Schemes plus built-in & user themes.
 def load_all_themes -> Array[TesseraTheme]
   mut all = builtin_themes
-  mut pack_path = "/home/ben/src/tessera-ben/themes/iterm2-color-schemes.json"
+  mut pack_path = "themes/iterm2-color-schemes.json"
   if not (fs.path_exists pack_path)
     pack_path = "/home/ben/src/tessera/themes/iterm2-color-schemes.json"
   if fs.path_exists pack_path
@@ -323,7 +323,30 @@ def load_all_themes -> Array[TesseraTheme]
           fgh = (j.get "foreground").as_str ?? ""
           if not name.is_empty and not bgh.is_empty and not fgh.is_empty
             all.push (make_theme name bgh fgh fgh "#36404d" bgh "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" fgh "user")
+      elif fname.ends_with ".itermcolors"
+        imp = import_itermcolors "$tdir/$fname"
+        if imp.is_some
+          all.push (imp.unwrap)
   all
+
+def list_ssh_hosts -> Array[String]
+  mut hosts: Array[String] = []
+  cfg = "${env.get_env_or "HOME" "/tmp"}/.ssh/config"
+  if not (fs.path_exists cfg)
+    return hosts
+  raw = (fs.read_text cfg) ?? ""
+  for raw_ln in raw.lines
+    ln = raw_ln.trim
+    low = string.to_ascii_lower ln
+    if low.starts_with "host "
+      rest = ln[5:].trim
+      for tok in rest.split " "
+        h = tok.trim
+        if not h.is_empty and (not (h.contains "*")) and (not (h.contains "?")) and (not (h.starts_with "!"))
+          hosts.push h
+          if hosts.length >= 12
+            return hosts
+  hosts
 
 def find_theme themes:Array[TesseraTheme] name:String -> TesseraTheme
   for t in themes
@@ -535,6 +558,8 @@ def load_settings -> TesseraSettings
       prof.theme_dark = (pj.get "theme_dark").as_str ?? prof.theme_dark
       prof.theme_light = (pj.get "theme_light").as_str ?? prof.theme_light
       prof.font_family = (pj.get "font_family").as_str ?? prof.font_family
+      prof.font_size = (pj.get "font_size").as_i64 ?? prof.font_size
+      prof.minimum_contrast = (pj.get "minimum_contrast").as_i64 ?? prof.minimum_contrast
       prof.cursor_style = (pj.get "cursor_style").as_str ?? prof.cursor_style
       prof.cursor_blink = (pj.get "cursor_blink").as_bool ?? prof.cursor_blink
       prof.show_marks = (pj.get "show_marks").as_bool ?? prof.show_marks
@@ -592,6 +617,7 @@ def save_settings s:TesseraSettings -> bool
     "      \"theme_light\": ${json.quote prof.theme_light},",
     "      \"font_family\": ${json.quote prof.font_family},",
     "      \"font_size\": ${prof.font_size},",
+    "      \"minimum_contrast\": ${prof.minimum_contrast},",
     "      \"cursor_style\": ${json.quote prof.cursor_style},",
     "      \"cursor_blink\": ${_bstr prof.cursor_blink},",
     "      \"show_marks\": ${_bstr prof.show_marks},",
