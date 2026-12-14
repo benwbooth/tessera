@@ -312,7 +312,9 @@ def build_titlebar st:AppUiState tab:TabState win_w:i64 -> El
   ## Clean separate New Terminal (+ >_), New Notebook, and New Tab Dropdown (⌄) buttons
   tab_actions = ui.Row spacing=4 pad=5 height=33 children=[
     ui.Button text="+ >_" width=44 height=22 pad=0 radius=5 size=11 bold=false has_bg=true bg=(_mix chrome_bg fg_col 8) has_fg=true fg=fg_col action="tab:new:terminal",
-    ui.Button text="⊞" width=26 height=22 pad=0 radius=5 size=12 bold=false has_bg=true bg=(_mix chrome_bg fg_col 8) has_fg=true fg=dim_fg action="tab:new:notebook",
+    ui.Row spacing=0 pad=5 width=26 height=22 radius=5 has_bg=true bg=(_mix chrome_bg fg_col 8) action="tab:new:notebook" children=[
+      ui.Icon name="view-grid-symbolic" width=12 height=12 fg=dim_fg action="tab:new:notebook"
+    ],
     ui.Button text="⌄" width=24 height=22 pad=0 radius=5 size=11 bold=false has_bg=true bg=(_mix chrome_bg fg_col 8) has_fg=true fg=dim_fg action="menu:new_tab"
   ]
   split_wrap = ui.Column spacing=0 pad=0 width=114 height=34 has_bg=true bg=chrome_bg children=[
