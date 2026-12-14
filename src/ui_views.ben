@@ -650,9 +650,9 @@ def build_compose_bar st:AppUiState tab:TabState home:String win_w:i64 -> El
     else
       syn_err = jupyter_bensh.bensh_check_syntax st.compose_text
       if syn_err.is_empty
-        syn_chip = ui.Button text="✓ ok" height=22 pad=8 radius=11 size=10 has_bg=true bg=(Color { r: 34, g: 64, b: 44, a: 255 }) has_fg=true fg=green_col action="compose:focus"
+        syn_chip = ui.Button text="✓ ok" height=22 pad=8 radius=11 size=10 has_bg=true bg=(_mix bg_col green_col 18) has_fg=true fg=green_col action="compose:focus"
       else
-        syn_chip = ui.Button text="! syntax" height=22 pad=8 radius=11 size=10 has_bg=true bg=(Color { r: 78, g: 34, b: 38, a: 255 }) has_fg=true fg=(_c th.ansi1) action="compose:show_syntax"
+        syn_chip = ui.Button text="! syntax" height=22 pad=8 radius=11 size=10 has_bg=true bg=(_mix bg_col (_c th.ansi1) 18) has_fg=true fg=(_c th.ansi1) action="compose:show_syntax"
 
   rows.push (ui.Row spacing=6 pad=4 height=36 children=[
     ui.Label text=">" size=14 bold=true mono=true width=14 fg=green_col,
@@ -915,26 +915,31 @@ def build_assistant_panel st:AppUiState -> El
 
 def build_kernels_sheet st:AppUiState tab:TabState -> El
   th = st.active_theme
+  bg_col = _c th.bg
   fg_col = _c th.fg
-  card_bg = Color { r: 28, g: 30, b: 36, a: 245 }
-  bd_col = Color { r: 255, g: 255, b: 255, a: 42 }
+  min_c = st.prefs.profiles[0].minimum_contrast
+  card_bg = _mix bg_col fg_col 4
+  row_bg = _mix bg_col fg_col 9
+  btn_bg = _mix bg_col fg_col 14
+  bd_col = _mix bg_col fg_col 18
+  lang_fg = _cf th.ansi5 th min_c
   ks = jupyter_bensh.available_kernels
   mut k_rows: Array[El] = [
     ui.Row spacing=8 pad=0 height=28 children=[
       ui.Label text="Notebook Kernels & .ipynb" size=15 bold=true flex=1 fg=fg_col,
-      ui.Button text="×" width=24 height=24 pad=0 radius=12 size=14 has_bg=true bg=(Color { r: 52, g: 56, b: 64, a: 255 }) has_fg=true fg=fg_col action="modal:close"
+      ui.Button text="×" width=24 height=24 pad=0 radius=12 size=14 has_bg=true bg=btn_bg has_fg=true fg=fg_col action="modal:close"
     ],
     ui.Divider
   ]
   for k in ks
     is_cur = tab.kernel == k.name
-    k_rows.push (ui.Row spacing=8 pad=6 height=34 has_bg=true bg=(Color { r: 38, g: 41, b: 48, a: 255 }) radius=8 action="kernel:pick:${k.name}" children=[
+    k_rows.push (ui.Row spacing=8 pad=6 height=34 has_bg=true bg=row_bg radius=8 action="kernel:pick:${k.name}" children=[
       ui.Label text=k.label size=13 bold=is_cur flex=1 fg=fg_col,
-      ui.Label text=k.language size=11 fg=(_c th.ansi5),
-      ui.Button text=(_pick_str is_cur "Active" "Use") height=24 pad=10 radius=12 size=11 primary=is_cur action="kernel:pick:${k.name}"
+      ui.Label text=k.language size=11 fg=lang_fg,
+      ui.Button text=(_pick_str is_cur "Active" "Use") height=24 pad=10 radius=12 size=11 primary=is_cur has_bg=(not is_cur) bg=btn_bg has_fg=(not is_cur) fg=fg_col action="kernel:pick:${k.name}"
     ])
   k_rows.push (ui.Row spacing=8 pad=4 height=32 children=[
-    ui.Button text="Save .ipynb" height=28 pad=12 radius=14 size=12 has_bg=true bg=(Color { r: 50, g: 54, b: 62, a: 255 }) has_fg=true fg=fg_col action="nb:save_ipynb",
+    ui.Button text="Save .ipynb" height=28 pad=12 radius=14 size=12 has_bg=true bg=btn_bg has_fg=true fg=fg_col action="nb:save_ipynb",
     ui.Spacer flex=1,
     ui.Button text="Done" height=28 pad=14 radius=14 size=12 primary=true action="modal:close"
   ])

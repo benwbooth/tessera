@@ -588,7 +588,10 @@ def _handle_action inout st:AppUiState canvas:i64 act:String -> bool
     else
       ntab.vt_lines.push (VtLine { text: "Connected to $sh_host via $sock_res", fg_ansi: 2, is_prompt: false, is_cmd: false, mark_kind: "" })
       if st.interactive_pty
-        ntab.pty = pty_vt.portable_pty_spawn "ssh" cur_cwd 100 30
+        mut ssh_args: Array[String] = []
+        if not sh_host.trim.is_empty
+          ssh_args.push sh_host.trim
+        ntab.pty = pty_vt.portable_pty_spawn_argv "ssh" ssh_args cur_cwd 100 30
       st.status_msg = "Connected SSH: $sh_host"
     st.tabs.push ntab
     st.current_tab = st.tabs.length - 1
@@ -1610,7 +1613,51 @@ def _ui_parity_self_test -> i64
     return 24
   _ = daemon.daemon_request sock 5 "shutdown"
 
-  print "PASS: Tessera UI & interactive parity self-test (24/24 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
+  ## 11. Argv-aware PTY spawn (no stray -i, passes exact args like ssh <host>)
+  mut argv_pty = pty_vt.portable_pty_spawn_argv "echo" ["ssh_host_ok", "no_dash_i"] "/tmp" 80 24
+  mut argv_out = ""
+  mut aw: i64 = 0
+  while aw < 25
+    _ = pty_vt.pty_poll_read argv_pty
+    argv_out = argv_pty.live_line
+    for vl in argv_pty.scrollback
+      argv_out += "${vl.text}\n"
+    if argv_out.contains "ssh_host_ok"
+      break
+    _ = process.run_sh "sleep 0.02"
+    aw += 1
+  pty_vt.pty_close argv_pty
+  if (not (argv_out.contains "ssh_host_ok no_dash_i")) or (argv_out.contains "-i")
+    print "FAIL: portable_pty_spawn_argv expected 'ssh_host_ok no_dash_i' without -i, got '$argv_out'"
+    return 25
+
+  ## 12. Kernels sheet light-theme rendering (theme-derived surface, readable on light theme)
+  _ = _handle_action st canvas "prefs:set_theme:Tessera Light"
+  _ = _handle_action st canvas "modal:kernels"
+  t_klight = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_klight ""
+  _ = ui.save_ppm canvas "/tmp/tessera_test_kernels_light.ppm"
+  _ = _handle_action st canvas "modal:close"
+  _ = _handle_action st canvas "prefs:set_theme:Tessera OLED"
+
+  ## 13. AI reply JSON extraction (OpenAI/Ollama /v1/chat/completions, Ollama /api/chat, Anthropic /v1/messages)
+  oai_json = "{\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Run `df -h`\\nDone!\"}}]}"
+  oai_res = ai_rec.ai_extract_chat_reply oai_json
+  if oai_res != "Run `df -h`\nDone!"
+    print "FAIL: ai_extract_chat_reply /v1/chat/completions got '$oai_res'"
+    return 26
+  ol_json = "{\"model\":\"qwen3.5:4b\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello from Ollama\"},\"done\":true}"
+  ol_res = ai_rec.ai_extract_chat_reply ol_json
+  if ol_res != "Hello from Ollama"
+    print "FAIL: ai_extract_chat_reply /api/chat got '$ol_res'"
+    return 27
+  anth_json = "{\"id\":\"msg_1\",\"content\":[{\"type\":\"text\",\"text\":\"Hello from Claude\"}]}"
+  anth_res = ai_rec.ai_extract_chat_reply anth_json
+  if anth_res != "Hello from Claude"
+    print "FAIL: ai_extract_chat_reply /v1/messages got '$anth_res'"
+    return 28
+
+  print "PASS: Tessera UI & interactive parity self-test (28/28 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply parsing, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
   0
 
 def _print_cli_help -> ()

@@ -51,6 +51,170 @@ def ai_ollama_models base_url:String -> Array[String]
         out.push rest[0:q1]
   out
 
+def _j_is_ws b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
+
+def _j_unescape_str raw:String quote_pos:i64 -> String
+  n = raw.length
+  mut pos = quote_pos + 1
+  mut out = ""
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 34
+      return out
+    if b == 92 and pos + 1 < n
+      pos += 1
+      c = str_byte_at raw pos
+      if c == 110
+        out += "\n"
+      elif c == 114
+        out += "\r"
+      elif c == 116
+        out += "\t"
+      elif c == 34 or c == 92 or c == 47
+        out += str_from_byte c
+      else
+        out += str_from_byte c
+    else
+      out += str_from_byte b
+    pos += 1
+  out
+
+def _j_scan_str_end raw:String quote_pos:i64 -> i64
+  n = raw.length
+  mut pos = quote_pos + 1
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 92
+      pos += 2
+      continue
+    if b == 34
+      return pos + 1
+    pos += 1
+  n
+
+def _j_scan_val_end raw:String start:i64 -> i64
+  n = raw.length
+  if start >= n
+    return n
+  b0 = str_byte_at raw start
+  if b0 == 34
+    return _j_scan_str_end raw start
+  if b0 == 123 or b0 == 91
+    mut depth: i64 = 0
+    mut pos = start
+    while pos < n
+      b = str_byte_at raw pos
+      if b == 34
+        pos = _j_scan_str_end raw pos
+        continue
+      if b == 123 or b == 91
+        depth += 1
+      elif b == 125 or b == 93
+        depth -= 1
+        if depth == 0
+          return pos + 1
+      pos += 1
+    return n
+  mut pos = start
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 44 or b == 125 or b == 93 or (_j_is_ws b)
+      return pos
+    pos += 1
+  n
+
+## Extracts a top-level field from a JSON object string (depth-aware).
+## Returns unescaped string if the value is a JSON string, or raw JSON slice otherwise.
+def _j_get_field raw:String key:String -> String
+  n = raw.length
+  mut pos: i64 = 0
+  while pos < n and (_j_is_ws (str_byte_at raw pos))
+    pos += 1
+  if pos >= n or (str_byte_at raw pos) != 123
+    return ""
+  pos += 1
+  while pos < n
+    while pos < n and ((_j_is_ws (str_byte_at raw pos)) or (str_byte_at raw pos) == 44)
+      pos += 1
+    if pos >= n or (str_byte_at raw pos) == 125
+      return ""
+    if (str_byte_at raw pos) != 34
+      return ""
+    k = _j_unescape_str raw pos
+    pos = _j_scan_str_end raw pos
+    while pos < n and (_j_is_ws (str_byte_at raw pos))
+      pos += 1
+    if pos >= n or (str_byte_at raw pos) != 58
+      return ""
+    pos += 1
+    while pos < n and (_j_is_ws (str_byte_at raw pos))
+      pos += 1
+    if pos >= n
+      return ""
+    val_end = _j_scan_val_end raw pos
+    if k == key
+      if (str_byte_at raw pos) == 34
+        return _j_unescape_str raw pos
+      return raw[pos:val_end]
+    pos = val_end
+  ""
+
+## Extracts element 0 from a JSON array string.
+def _j_array_first raw:String -> String
+  n = raw.length
+  mut pos: i64 = 0
+  while pos < n and (_j_is_ws (str_byte_at raw pos))
+    pos += 1
+  if pos >= n or (str_byte_at raw pos) != 91
+    return ""
+  pos += 1
+  while pos < n and (_j_is_ws (str_byte_at raw pos))
+    pos += 1
+  if pos >= n or (str_byte_at raw pos) == 93
+    return ""
+  if (str_byte_at raw pos) == 34
+    return _j_unescape_str raw pos
+  val_end = _j_scan_val_end raw pos
+  raw[pos:val_end]
+
+## Extracts assistant reply text from OpenAI/Ollama (/v1/chat/completions), Ollama (/api/chat), or Anthropic (/v1/messages) JSON.
+def ai_extract_chat_reply resp:String -> String
+  if resp.trim.is_empty
+    return ""
+  ## 1. OpenAI / Ollama /v1/chat/completions: choices[0].message.content
+  choices = _j_get_field resp "choices"
+  if not choices.is_empty
+    ch0 = _j_array_first choices
+    if not ch0.is_empty
+      msg = _j_get_field ch0 "message"
+      if not msg.is_empty
+        c = _j_get_field msg "content"
+        if not c.is_empty
+          return c
+  ## 2. Ollama /api/chat: message.content
+  msg2 = _j_get_field resp "message"
+  if not msg2.is_empty
+    c2 = _j_get_field msg2 "content"
+    if not c2.is_empty
+      return c2
+  ## 3. Anthropic /v1/messages: content[0].text (or direct string content)
+  cont = _j_get_field resp "content"
+  if not cont.is_empty
+    if cont.starts_with "["
+      blk0 = _j_array_first cont
+      if not blk0.is_empty
+        txt = _j_get_field blk0 "text"
+        if not txt.is_empty
+          return txt
+    else
+      return cont
+  ## 4. Ollama /api/generate: response
+  gen_txt = _j_get_field resp "response"
+  if not gen_txt.is_empty
+    return gen_txt
+  ""
+
 ## Sends a chat completion request to Ollama / OpenAI / Anthropic / Hearth.
 def ai_chat_ask provider:String model:String prompt:String -> String
   if prompt.trim.is_empty
@@ -64,8 +228,7 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     payload = "{\"model\":${json.quote mname},\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}],\"stream\":false}"
     resp = _http_post_json "http://localhost:11434/v1/chat/completions" payload ""
     if not resp.is_empty
-      j = json.parse resp
-      c = (j.get "content").as_str ?? ""
+      c = ai_extract_chat_reply resp
       if not c.is_empty
         return c
   if provider == "anthropic"
@@ -75,6 +238,9 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     payload = "{\"model\":\"claude-sonnet-4-20250514\",\"max_tokens\":512,\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
     resp = _http_post_json "https://api.anthropic.com/v1/messages" payload "x-api-key: $key"
     if not resp.is_empty
+      c = ai_extract_chat_reply resp
+      if not c.is_empty
+        return c
       return resp
   if provider == "openai"
     key = env.get_env_or "OPENAI_API_KEY" ""
@@ -83,6 +249,9 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     payload = "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
     resp = _http_post_json "https://api.openai.com/v1/chat/completions" payload "Authorization: Bearer $key"
     if not resp.is_empty
+      c = ai_extract_chat_reply resp
+      if not c.is_empty
+        return c
       return resp
   ## Smart local assistant fallback for terminal commands
   low = string.to_ascii_lower prompt

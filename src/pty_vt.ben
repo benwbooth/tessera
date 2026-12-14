@@ -90,13 +90,24 @@ def ensure_shell_integration -> String
       _ = fs.write_text dst (shell_integration_script pair[0])
   base
 
-## Spawns an interactive command or shell in a real POSIX PTY (via posix_openpt/fork/execvp).
-def portable_pty_spawn shell_cmd:String cwd:String cols:i64 rows:i64 -> PtySession
+def _alloc_cstr s:String -> i64
+  unsafe
+    n = s.length
+    buf = ffi.alloc (n + 1)
+    mut i: i64 = 0
+    while i < n
+      ffi.write_u8 buf i (str_byte_at s i)
+      i += 1
+    ffi.write_u8 buf n 0
+    buf
+
+## Spawns a program with explicit argv in a real POSIX PTY (via posix_openpt/fork/execvp).
+def portable_pty_spawn_argv program:String args:Array[String] cwd:String cols:i64 rows:i64 -> PtySession
   sid = "pty-${os_monotonic_ms ()}"
   mut resolved_cwd = cwd
   if resolved_cwd.is_empty
     resolved_cwd = env.get_env_or "HOME" "/tmp"
-  mut sh = shell_cmd
+  mut sh = program
   if sh.is_empty
     sh = env.get_env_or "SHELL" "/bin/sh"
   ghostty_ok = ghostty_vt_probe
@@ -158,11 +169,16 @@ def portable_pty_spawn shell_cmd:String cwd:String cols:i64 rows:i64 -> PtySessi
             if mfd > 2
               _ = ffi.call1 fn_close mfd
             _ = ffi.call1 fn_chdir (ffi.cstr resolved_cwd)
-            argv = ffi.alloc 24
-            ffi.write_i64 argv 0 (ffi.cstr sh)
-            ffi.write_i64 argv 8 (ffi.cstr "-i")
-            ffi.write_i64 argv 16 0
-            _ = ffi.call2 fn_execvp (ffi.cstr sh) argv
+            argc = 1 + args.length
+            argv = ffi.alloc ((argc + 1) * 8)
+            prog_c = _alloc_cstr sh
+            ffi.write_i64 argv 0 prog_c
+            mut ai: i64 = 0
+            while ai < args.length
+              ffi.write_i64 argv ((ai + 1) * 8) (_alloc_cstr args[ai])
+              ai += 1
+            ffi.write_i64 argv (argc * 8) 0
+            _ = ffi.call2 fn_execvp prog_c argv
             _ = ffi.call1 fn_exit 127
           elif pid > 0
             master_fd = mfd
@@ -192,6 +208,13 @@ def portable_pty_spawn shell_cmd:String cwd:String cols:i64 rows:i64 -> PtySessi
     last_cmd: "",
     vt: vt_engine.vt_new cols rows
   }
+
+## Spawns an interactive shell in a real POSIX PTY (via posix_openpt/fork/execvp with -i).
+def portable_pty_spawn shell_cmd:String cwd:String cols:i64 rows:i64 -> PtySession
+  mut sh = shell_cmd
+  if sh.is_empty
+    sh = env.get_env_or "SHELL" "/bin/sh"
+  portable_pty_spawn_argv sh ["-i"] cwd cols rows
 
 def pty_write sess:PtySession data:String -> i64
   if sess.master_fd < 0 or data.is_empty
