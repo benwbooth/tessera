@@ -336,8 +336,8 @@ def nix_index_lookup cmd:String -> Array[String]
     pfx = "$cmd\t"
     for line in body.lines
       if line.starts_with pfx
-        rest = line[pfx.length:]
-        for p in rest.split ","
+        rest = (line[pfx.length:]).replace "," " " "\t" " "
+        for p in rest.split " "
           tp = p.trim
           if not tp.is_empty
             pkgs.push tp

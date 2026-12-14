@@ -1,10 +1,11 @@
-## Tessera Daemon (`tesserad`) — Framed AF_UNIX Socket IPC, Session Restore & SSH Mux
+## Tessera Daemon (`tesserad`) — Framed AF_UNIX Socket IPC, Real PTY Sessions, Session Restore & SSH Mux
 import env
 import ffi
 import fs
 import json
 import net
 import process
+import pty_vt
 import string
 
 def T_CREATE -> i64 = 1
@@ -79,7 +80,6 @@ def load_restorable_sessions -> Array[SavedSession]
   raw = (fs.read_text p) ?? ""
   if raw.is_empty
     return out
-  ## Simple object scan
   mut depth: i64 = 0
   mut start: i64 = -1
   mut i: i64 = 0
@@ -166,13 +166,34 @@ def unix_socket_listen path:String -> i64
       return -1
     fd
 
+def _find_session_idx sessions:Array[PtySession] sid:String -> i64
+  mut i: i64 = 0
+  while i < sessions.length
+    if sessions[i].id == sid
+      return i
+    i += 1
+  -1
+
+def _session_to_json s:PtySession -> String
+  mut alive_s = "false"
+  if s.alive
+    alive_s = "true"
+  "{\"id\":${json.quote s.id},\"pid\":${s.pid},\"cwd\":${json.quote s.cwd},\"shell\":${json.quote s.shell},\"cols\":${s.cols},\"rows\":${s.rows},\"alive\":$alive_s}"
+
+def _sessions_list_json sessions:Array[PtySession] -> String
+  mut parts: Array[String] = []
+  for s in sessions
+    parts.push (_session_to_json s)
+  "[${parts.join ","}]"
+
 def daemon_serve sock_path:String -> i64
   lfd = unix_socket_listen sock_path
   if lfd < 0
     print "tesserad: failed to bind unix_socket at $sock_path"
     return 1
   mut running = true
-  mut sessions_json = "[]"
+  mut sessions: Array[PtySession] = []
+  mut next_seq: i64 = 1
   unsafe
     fn_accept = _d_libc "accept"
     while running and fn_accept != 0
@@ -182,18 +203,127 @@ def daemon_serve sock_path:String -> i64
       fr = proto_read_frame cfd
       if fr.ok
         if fr.tag == 10
+          ## T_VERSION
           _ = proto_write_frame cfd 109 "tesserad 0.4.3 (pure-BenLang)"
         elif fr.tag == 6
-          _ = proto_write_frame cfd 104 sessions_json
+          ## T_LIST: return live sessions
+          _ = proto_write_frame cfd 104 (_sessions_list_json sessions)
         elif fr.tag == 1
-          _ = proto_write_frame cfd 101 "{\"id\":\"sess-1\",\"cwd\":\"~\"}"
+          ## T_CREATE: spawn a real PtySession with requested cwd/shell/cols/rows
+          mut cwd = env.get_env_or "HOME" "/tmp"
+          mut sh = env.get_env_or "SHELL" "/bin/sh"
+          mut cols: i64 = 100
+          mut rows: i64 = 30
+          if not fr.payload.trim.is_empty
+            j = json.parse fr.payload
+            c_arg = (j.get "cwd").as_str ?? ""
+            if not c_arg.is_empty
+              cwd = c_arg
+            s_arg = (j.get "shell").as_str ?? ""
+            if not s_arg.is_empty
+              sh = s_arg
+            cols = (j.get "cols").as_i64 ?? cols
+            rows = (j.get "rows").as_i64 ?? rows
+          mut p = pty_vt.portable_pty_spawn sh cwd cols rows
+          p.id = "sess-$next_seq"
+          next_seq += 1
+          sessions.push p
+          _ = proto_write_frame cfd 101 (_session_to_json p)
+        elif fr.tag == 2
+          ## T_ATTACH: attach to session by id and return metadata + current scrollback
+          mut sid = fr.payload.trim
+          if sid.starts_with "{"
+            j = json.parse sid
+            sid = (j.get "id").as_str ?? ""
+          sidx = _find_session_idx sessions sid
+          if sidx >= 0
+            mut s = sessions[sidx]
+            _ = pty_vt.pty_poll_read s
+            sessions.set sidx s
+            mut lines: Array[String] = []
+            for vl in s.scrollback
+              lines.push vl.text
+            out_txt = lines.join "\n"
+            _ = proto_write_frame cfd 101 "{\"id\":${json.quote s.id},\"cwd\":${json.quote s.cwd},\"shell\":${json.quote s.shell},\"pid\":${s.pid},\"output\":${json.quote out_txt}}"
+          else
+            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
+        elif fr.tag == 3
+          ## T_INPUT: write bytes to target session PTY and poll output
+          j = json.parse fr.payload
+          sid = (j.get "id").as_str ?? ""
+          data = (j.get "data").as_str ?? ""
+          sidx = _find_session_idx sessions sid
+          if sidx >= 0
+            mut s = sessions[sidx]
+            w = pty_vt.pty_write s data
+            _ = pty_vt.pty_poll_read s
+            sessions.set sidx s
+            mut lines: Array[String] = []
+            for vl in s.scrollback
+              lines.push vl.text
+            _ = proto_write_frame cfd 102 "{\"id\":${json.quote s.id},\"written\":$w,\"output\":${json.quote (lines.join "\n")}}"
+          else
+            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
+        elif fr.tag == 4
+          ## T_RESIZE: resize target session PTY
+          j = json.parse fr.payload
+          sid = (j.get "id").as_str ?? ""
+          cols = (j.get "cols").as_i64 ?? 100
+          rows = (j.get "rows").as_i64 ?? 30
+          sidx = _find_session_idx sessions sid
+          if sidx >= 0
+            mut s = sessions[sidx]
+            pty_vt.pty_resize s cols rows
+            sessions.set sidx s
+            _ = proto_write_frame cfd 111 "{\"ok\":true,\"cols\":$cols,\"rows\":$rows}"
+          else
+            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
         elif fr.tag == 9
-          _ = proto_write_frame cfd 108 "{\"job\":\"\",\"cwd\":\"~\",\"shell\":\"bensh\"}"
-        elif fr.tag == 12
-          _ = proto_write_frame cfd 111 "{\"ok\":true}"
+          ## T_INFO: return live session info
+          mut sid = fr.payload.trim
+          if sid.starts_with "{"
+            j = json.parse sid
+            sid = (j.get "id").as_str ?? ""
+          sidx = _find_session_idx sessions sid
+          if sidx >= 0
+            mut s = sessions[sidx]
+            _ = pty_vt.pty_poll_read s
+            sessions.set sidx s
+            _ = proto_write_frame cfd 108 (_session_to_json s)
+          elif sessions.length > 0
+            _ = proto_write_frame cfd 108 (_session_to_json sessions[0])
+          else
+            _ = proto_write_frame cfd 105 "{\"error\":\"no active session\"}"
         elif fr.tag == 5
-          _ = proto_write_frame cfd 111 "{\"stopped\":true}"
-          running = false
+          ## T_KILL: kill a single session if id given, or shut down daemon
+          mut sid = fr.payload.trim
+          if sid.starts_with "{"
+            j = json.parse sid
+            sid = (j.get "id").as_str ?? ""
+          if not sid.is_empty and sid != "shutdown"
+            sidx = _find_session_idx sessions sid
+            if sidx >= 0
+              mut s = sessions[sidx]
+              pty_vt.pty_close s
+              mut next_s: Array[PtySession] = []
+              mut ki: i64 = 0
+              while ki < sessions.length
+                if ki != sidx
+                  next_s.push sessions[ki]
+                ki += 1
+              sessions = next_s
+              _ = proto_write_frame cfd 111 "{\"killed\":${json.quote sid}}"
+            else
+              _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
+          else
+            mut ci: i64 = 0
+            while ci < sessions.length
+              mut s = sessions[ci]
+              pty_vt.pty_close s
+              ci += 1
+            sessions = []
+            _ = proto_write_frame cfd 111 "{\"stopped\":true}"
+            running = false
         else
           _ = proto_write_frame cfd 111 "{\"ok\":true}"
       net.unix_close cfd
@@ -201,13 +331,17 @@ def daemon_serve sock_path:String -> i64
   _ = fs.remove_file sock_path
   0
 
-def daemon_ping sock_path:String -> String
-  fd = net.unix_connect sock_path 400
+def daemon_request sock_path:String tag:i64 payload:String -> DaemonFrame
+  fd = net.unix_connect sock_path 1000
   if fd < 0
-    return ""
-  _ = proto_write_frame fd 10 ""
+    return DaemonFrame { ok: false, tag: 0, payload: "" }
+  _ = proto_write_frame fd tag payload
   fr = proto_read_frame fd
   net.unix_close fd
+  fr
+
+def daemon_ping sock_path:String -> String
+  fr = daemon_request sock_path 10 ""
   if fr.ok
     return fr.payload
   ""
@@ -219,7 +353,6 @@ def ssh_connect host:String -> String
   safe_host = host.replace "@" "_" ":" "_" "/" "_"
   local_sock = "$xdg/tessera-ssh-$safe_host.sock"
   _ = fs.remove_file local_sock
-  ## Check remote tesserad availability via SSH mux command
   res = process.run_cmd "ssh" ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "command -v tesserad || echo missing"]
   if res.is_err
     return "error: ssh_connect failed for $host"
@@ -266,8 +399,10 @@ def daemon_cli args:Array[String] -> i64
     if not existing.is_empty
       print sock
       return 0
-    ## Start detached daemon process via /proc/self/exe
-    _ = process.run_sh "\"/proc/self/exe\" tesserad --socket '$sock' serve >/dev/null 2>&1 &"
+    mut exe = "tessera"
+    if cli_args.length > 0 and (not cli_args[0].is_empty)
+      exe = cli_args[0]
+    _ = process.run_sh "'$exe' tesserad --socket '$sock' serve >/dev/null 2>&1 &"
     print sock
     return 0
   daemon_serve sock

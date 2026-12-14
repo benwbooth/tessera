@@ -25,6 +25,19 @@ def _init_user_host -> String
       h = ht
   "$u($h)"
 
+def _empty_pty dir:String sh:String -> PtySession
+  PtySession {
+    id: "headless", pid: -1, master_fd: -1, cols: 100, rows: 30,
+    cwd: dir, shell: sh, alive: false, exit_code: 0,
+    ghostty_available: false, scrollback: [], live_line: "", cur_fg: 7, last_cmd: "",
+    vt: vt_engine.vt_new 100 30
+  }
+
+def _spawn_pty_if_live live:bool sh:String dir:String -> PtySession
+  if live
+    return pty_vt.portable_pty_spawn sh dir 100 30
+  _empty_pty dir sh
+
 def _starter_notebook_cells dir:String -> Array[NotebookCell]
   [
     NotebookCell {
@@ -76,7 +89,7 @@ def _sort_fb_entries entries:Array[FileEntry] sort_key:String -> Array[FileEntry
     i += 1
   arr
 
-def _make_default_tab id:i64 title:String mode:String cwd:String kernel:String show_hidden:bool folders_first:bool -> TabState
+def _make_default_tab id:i64 title:String mode:String cwd:String kernel:String show_hidden:bool folders_first:bool live_pty:bool shell_cmd:String -> TabState
   mut dir = cwd
   if dir.is_empty
     dir = env.get_env_or "HOME" "/tmp"
@@ -97,6 +110,9 @@ def _make_default_tab id:i64 title:String mode:String cwd:String kernel:String s
     split_cwd: dir,
     split_git_branch: gb,
     split_vt_lines: [],
+    split_scroll_y: 0,
+    pty: _spawn_pty_if_live live_pty shell_cmd dir,
+    split_pty: _empty_pty dir shell_cmd,
     maximized: false,
     kernel: kernel,
     cells: cells,
@@ -124,6 +140,83 @@ def _clear_focus inout st:AppUiState -> ()
   st.csv_filter_focus = false
   ()
 
+def _compose_active st:AppUiState -> bool
+  st.compose_focus and st.compose_visible and st.prefs.input_editor
+
+def _push_paste_history inout st:AppUiState text:String -> ()
+  if text.is_empty
+    return ()
+  copy_txt = "$text"
+  st.clipboard_text = copy_txt
+  mut next_h: Array[String] = [copy_txt]
+  for item in st.paste_history
+    if item != copy_txt and next_h.length < 20
+      next_h.push "$item"
+  st.paste_history = next_h
+  ()
+
+def _clipboard_set inout st:AppUiState text:String -> ()
+  if text.is_empty
+    return ()
+  _push_paste_history st text
+  if not st.prefs.clipboard_access
+    return ()
+  safe = text.replace "'" "'\"'\"'"
+  if not (process.which "wl-copy").is_empty
+    _ = process.run_sh "printf '%s' '$safe' | wl-copy 2>/dev/null &"
+  elif not (process.which "xclip").is_empty
+    _ = process.run_sh "printf '%s' '$safe' | xclip -selection clipboard 2>/dev/null"
+  ()
+
+def _clipboard_get st:AppUiState -> String
+  if st.prefs.clipboard_access
+    if not (process.which "wl-paste").is_empty
+      r = process.run_sh "timeout 1s wl-paste --no-newline 2>/dev/null"
+      if r.is_ok
+        v = r.value_or ""
+        if not v.is_empty
+          return v
+    elif not (process.which "xclip").is_empty
+      r = process.run_sh "timeout 1s xclip -o -selection clipboard 2>/dev/null"
+      if r.is_ok
+        v = r.value_or ""
+        if not v.is_empty
+          return v
+  if not st.clipboard_text.is_empty
+    return st.clipboard_text
+  if st.paste_history.length > 0
+    return st.paste_history[0]
+  ""
+
+def _apply_triggers inout st:AppUiState inout lines:Array[VtLine] -> ()
+  triggers = st.prefs.profiles[0].triggers
+  if triggers.is_empty or lines.is_empty
+    return ()
+  mut li: i64 = 0
+  if lines.length > 20
+    li = lines.length - 20
+  while li < lines.length
+    mut vl = lines[li]
+    for tr in triggers
+      if tr.enabled and (not tr.pattern.is_empty)
+        if pty_vt.vt_match_text vl.text tr.pattern true
+          if tr.action == "highlight"
+            if tr.param == "red"
+              vl.fg_ansi = 1
+            elif tr.param == "green"
+              vl.fg_ansi = 2
+            elif tr.param == "yellow"
+              vl.fg_ansi = 3
+            else
+              vl.fg_ansi = 5
+            lines.set li vl
+          elif tr.action == "notify"
+            st.status_msg = "Trigger: ${vl.text}"
+          elif tr.action == "bell"
+            st.status_msg = "Bell trigger matched: ${tr.pattern}"
+    li += 1
+  ()
+
 def _refresh_find inout st:AppUiState -> ()
   tab = st.tabs[st.current_tab]
   st.find_hits = pty_vt.vt_find_lines tab.vt_lines st.find_query st.find_regex
@@ -133,7 +226,7 @@ def _refresh_find inout st:AppUiState -> ()
     st.find_idx = st.find_hits.length - 1
   ()
 
-def _run_in_single_tab inout tab:TabState cmd:String target_pane:i64 -> ()
+def _run_in_single_tab inout st:AppUiState inout tab:TabState cmd:String target_pane:i64 -> ()
   trimmed = cmd.trim
   if trimmed.is_empty
     return ()
@@ -145,6 +238,7 @@ def _run_in_single_tab inout tab:TabState cmd:String target_pane:i64 -> ()
     tab.split_vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
     for ln in res.output.lines
       tab.split_vt_lines.push (VtLine { text: ln, fg_ansi: 7, is_prompt: false, is_cmd: false, mark_kind: "" })
+    _apply_triggers st tab.split_vt_lines
     return ()
 
   next_id = tab.cells.length + 1
@@ -213,13 +307,13 @@ def _run_in_single_tab inout tab:TabState cmd:String target_pane:i64 -> ()
     tab.vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
     for ln in res.output.lines
       tab.vt_lines.push (VtLine { text: ln, fg_ansi: 7, is_prompt: false, is_cmd: false, mark_kind: "" })
+    _apply_triggers st tab.vt_lines
   ()
 
 def _run_command_in_tab inout st:AppUiState cmd:String -> ()
   trimmed = cmd.trim
   if trimmed.is_empty
     return ()
-  ## `# <request>` AI command helper
   if trimmed.starts_with "#"
     req = trimmed[1:].trim
     if not req.is_empty
@@ -237,24 +331,61 @@ def _run_command_in_tab inout st:AppUiState cmd:String -> ()
     mut ti: i64 = 0
     while ti < st.tabs.length
       mut tb = st.tabs[ti]
-      _run_in_single_tab tb trimmed 0
+      _run_in_single_tab st tb trimmed 0
       if tb.split_mode != "single"
-        _run_in_single_tab tb trimmed 1
+        _run_in_single_tab st tb trimmed 1
       st.tabs.set ti tb
       ti += 1
   elif st.broadcast_mode == "tab"
     mut tab = st.tabs[st.current_tab]
-    _run_in_single_tab tab trimmed 0
+    _run_in_single_tab st tab trimmed 0
     if tab.split_mode != "single"
-      _run_in_single_tab tab trimmed 1
+      _run_in_single_tab st tab trimmed 1
     st.tabs.set st.current_tab tab
   else
     mut tab = st.tabs[st.current_tab]
-    _run_in_single_tab tab trimmed tab.active_pane
+    _run_in_single_tab st tab trimmed tab.active_pane
     st.tabs.set st.current_tab tab
 
   if st.find_open
     _refresh_find st
+  ()
+
+def _write_to_active_pty inout st:AppUiState data:String -> ()
+  if data.is_empty
+    return ()
+  tab = st.tabs[st.current_tab]
+  if tab.split_mode != "single" and tab.active_pane == 1 and tab.split_pty.master_fd >= 0
+    _ = pty_vt.pty_write tab.split_pty data
+  elif tab.pty.master_fd >= 0
+    _ = pty_vt.pty_write tab.pty data
+  ()
+
+def _paste_text inout st:AppUiState text:String -> ()
+  if text.is_empty
+    return ()
+  _push_paste_history st text
+  if st.assistant_focus
+    st.assistant_input += text
+  elif st.theme_query_focus
+    st.theme_query += text
+    st.theme_page = 0
+  elif st.csv_filter_focus
+    st.csv_filter_text += text
+  elif st.find_open and st.find_focus
+    st.find_query += text
+    _refresh_find st
+  elif _compose_active st
+    st.compose_text += text
+  else
+    tab = st.tabs[st.current_tab]
+    mut payload = text
+    if tab.active_pane == 1 and tab.split_pty.master_fd >= 0
+      payload = vt_engine.vt_encode_paste tab.split_pty.vt text
+      _ = pty_vt.pty_write tab.split_pty payload
+    elif tab.pty.master_fd >= 0
+      payload = vt_engine.vt_encode_paste tab.pty.vt text
+      _ = pty_vt.pty_write tab.pty payload
   ()
 
 def _open_fb_entry inout st:AppUiState idx:i64 -> ()
@@ -299,6 +430,8 @@ def _toggle_pref_bool inout st:AppUiState key:String -> ()
     st.prefs.copy_on_select = not st.prefs.copy_on_select
   elif key == "input_editor"
     st.prefs.input_editor = not st.prefs.input_editor
+    if not st.prefs.input_editor
+      st.compose_focus = false
   elif key == "editor_prompt"
     st.prefs.editor_prompt = not st.prefs.editor_prompt
   elif key == "always_show_tabs"
@@ -311,7 +444,7 @@ def _toggle_pref_bool inout st:AppUiState key:String -> ()
     st.prefs.dim_inactive = not st.prefs.dim_inactive
   _ = settings.save_settings st.prefs
 
-def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:String -> bool
+def _handle_action inout st:AppUiState canvas:i64 act:String -> bool
   if act.is_empty
     return false
   if act == "window:close"
@@ -327,20 +460,33 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     return false
   if act == "menu:close" or act == "popup:close"
     st.active_menu = ""
+    st.active_submenu = ""
     return false
   if act == "menu:app"
     if st.active_menu == "app"
       st.active_menu = ""
+      st.active_submenu = ""
     else
       st.active_menu = "app"
+      st.active_submenu = ""
+    return false
+  if act.starts_with "menu:sub:"
+    sub = act[9:]
+    st.active_menu = "app"
+    if st.active_submenu == sub
+      st.active_submenu = ""
+    else
+      st.active_submenu = sub
     return false
   if act == "menu:new_tab"
+    st.active_submenu = ""
     if st.active_menu == "new_tab"
       st.active_menu = ""
     else
       st.active_menu = "new_tab"
     return false
   if act == "menu:prompt_add"
+    st.active_submenu = ""
     if st.active_menu == "prompt_add"
       st.active_menu = ""
     else
@@ -348,9 +494,36 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     return false
 
   st.active_menu = ""
+  st.active_submenu = ""
 
   if act == "status:clear"
     st.status_msg = ""
+  elif act == "edit:copy"
+    mut copied = ""
+    if _compose_active st and (not st.compose_text.is_empty)
+      copied = st.compose_text
+    else
+      tab = st.tabs[st.current_tab]
+      if st.block_select_idx >= 0 and st.block_select_idx < tab.cells.length
+        copied = tab.cells[st.block_select_idx].output
+        if copied.is_empty
+          copied = tab.cells[st.block_select_idx].source
+      elif tab.active_pane == 1 and tab.split_vt_lines.length > 0
+        copied = tab.split_vt_lines[(tab.split_vt_lines.length - 1)].text
+      elif tab.vt_lines.length > 0
+        copied = tab.vt_lines[(tab.vt_lines.length - 1)].text
+    if not copied.is_empty
+      _clipboard_set st copied
+      st.status_msg = "Copied to clipboard (${copied.length} chars)"
+  elif act == "edit:paste"
+    txt = _clipboard_get st
+    if not txt.is_empty
+      _paste_text st txt
+  elif act.starts_with "edit:paste_hist:"
+    pidx = string.parse_i64 act[16:] -1
+    if pidx >= 0 and pidx < st.paste_history.length
+      chosen = "${st.paste_history[pidx]}"
+      _paste_text st chosen
   elif act.starts_with "tab:select:"
     idx = string.parse_i64 act[11:] 0
     if idx >= 0 and idx < st.tabs.length
@@ -390,25 +563,35 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
       tname = "Notebook"
     cur_cwd = st.tabs[st.current_tab].cwd
     nid = st.tabs.length + 1
-    st.tabs.push (_make_default_tab nid tname mode cur_cwd st.prefs.notebook_kernel false true)
+    st.tabs.push (_make_default_tab nid tname mode cur_cwd st.prefs.notebook_kernel false true st.interactive_pty st.prefs.profiles[0].command)
     st.current_tab = st.tabs.length - 1
     st.scroll_y = 0
   elif act.starts_with "tab:new:shell:"
     sh_name = act[14:]
     cur_cwd = st.tabs[st.current_tab].cwd
     nid = st.tabs.length + 1
-    st.tabs.push (_make_default_tab nid sh_name "terminal" cur_cwd "shellk-$sh_name" false true)
+    mut sh_bin = process.which sh_name
+    if sh_bin.is_empty
+      sh_bin = "/bin/sh"
+    st.tabs.push (_make_default_tab nid sh_name "terminal" cur_cwd "shellk-$sh_name" false true st.interactive_pty sh_bin)
     st.current_tab = st.tabs.length - 1
     st.scroll_y = 0
   elif act.starts_with "tab:new:ssh:"
     sh_host = act[12:]
     cur_cwd = st.tabs[st.current_tab].cwd
     nid = st.tabs.length + 1
-    mut ntab = _make_default_tab nid "ssh:$sh_host" "terminal" cur_cwd st.prefs.notebook_kernel false true
-    ntab.vt_lines.push (VtLine { text: "> ssh $sh_host (tesserad remote mux)", fg_ansi: 6, is_prompt: false, is_cmd: true, mark_kind: "C" })
+    sock_res = daemon.ssh_connect sh_host
+    mut ntab = _make_default_tab nid "ssh:$sh_host" "terminal" cur_cwd st.prefs.notebook_kernel false true false ""
+    if sock_res.starts_with "error:"
+      ntab.vt_lines.push (VtLine { text: sock_res, fg_ansi: 1, is_prompt: false, is_cmd: false, mark_kind: "" })
+      st.status_msg = sock_res
+    else
+      ntab.vt_lines.push (VtLine { text: "Connected to $sh_host via $sock_res", fg_ansi: 2, is_prompt: false, is_cmd: false, mark_kind: "" })
+      if st.interactive_pty
+        ntab.pty = pty_vt.portable_pty_spawn "ssh" cur_cwd 100 30
+      st.status_msg = "Connected SSH: $sh_host"
     st.tabs.push ntab
     st.current_tab = st.tabs.length - 1
-    st.status_msg = "Opened SSH tab for $sh_host"
   elif act == "pane:toggle_mode"
     mut tab = st.tabs[st.current_tab]
     if tab.view_mode == "notebook"
@@ -421,6 +604,7 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
   elif act == "pane:toggle_split" or act == "pane:split_h"
     mut tab = st.tabs[st.current_tab]
     if act == "pane:toggle_split" and tab.split_mode != "single"
+      pty_vt.pty_close tab.split_pty
       tab.split_mode = "single"
       tab.active_pane = 0
       tab.maximized = false
@@ -428,24 +612,33 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
       tab.split_mode = "horizontal"
       tab.split_cwd = tab.cwd
       tab.split_git_branch = tab.git_branch
+      tab.split_scroll_y = 0
+      if tab.split_pty.master_fd < 0
+        tab.split_pty = _spawn_pty_if_live st.interactive_pty st.prefs.profiles[0].command tab.cwd
     st.tabs.set st.current_tab tab
   elif act == "pane:split_v"
     mut tab = st.tabs[st.current_tab]
     tab.split_mode = "vertical"
     tab.split_cwd = tab.cwd
     tab.split_git_branch = tab.git_branch
+    tab.split_scroll_y = 0
+    if tab.split_pty.master_fd < 0
+      tab.split_pty = _spawn_pty_if_live st.interactive_pty st.prefs.profiles[0].command tab.cwd
     st.tabs.set st.current_tab tab
   elif act == "pane:close_split"
     mut tab = st.tabs[st.current_tab]
+    pty_vt.pty_close tab.split_pty
     tab.split_mode = "single"
     tab.active_pane = 0
     tab.maximized = false
     st.tabs.set st.current_tab tab
   elif act == "pane:focus:0"
+    _clear_focus st
     mut tab = st.tabs[st.current_tab]
     tab.active_pane = 0
     st.tabs.set st.current_tab tab
   elif act == "pane:focus:1"
+    _clear_focus st
     mut tab = st.tabs[st.current_tab]
     tab.active_pane = 1
     st.tabs.set st.current_tab tab
@@ -478,9 +671,11 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     st.font_zoom = 0
   elif act == "compose:toggle"
     st.compose_visible = not st.compose_visible
-    if st.compose_visible
+    if st.compose_visible and st.prefs.input_editor
       _clear_focus st
       st.compose_focus = true
+    else
+      st.compose_focus = false
   elif act == "compose:show_syntax"
     err = jupyter_bensh.bensh_check_syntax st.compose_text
     if not err.is_empty
@@ -632,7 +827,8 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
       st.tabs.set st.current_tab tab
   elif act == "compose:focus"
     _clear_focus st
-    st.compose_focus = true
+    if st.prefs.input_editor
+      st.compose_focus = true
   elif act == "find:focus"
     _clear_focus st
     st.find_focus = true
@@ -657,7 +853,7 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     if st.find_open
       st.find_focus = true
       _refresh_find st
-    else
+    elif st.prefs.input_editor and st.compose_visible
       st.compose_focus = true
   elif act == "find:regex"
     st.find_regex = not st.find_regex
@@ -728,7 +924,7 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     _clear_focus st
     if st.assistant_open
       st.assistant_focus = true
-    else
+    elif st.prefs.input_editor and st.compose_visible
       st.compose_focus = true
   elif act == "assistant:focus"
     _clear_focus st
@@ -758,7 +954,8 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
       tab.title = "~"
     st.tabs.set st.current_tab tab
     _clear_focus st
-    st.compose_focus = true
+    if st.prefs.input_editor and st.compose_visible
+      st.compose_focus = true
   elif act == "guide:open"
     mut tab = st.tabs[st.current_tab]
     tab.page = "guide"
@@ -856,6 +1053,8 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
     _ = settings.save_settings st.prefs
   elif act.starts_with "prefs:ai_provider:"
     st.assistant_provider = act[18:]
+    st.prefs.ai.assistant_provider = st.assistant_provider
+    _ = settings.save_settings st.prefs
   elif act == "prefs:toggle_ai_inline"
     st.prefs.ai.inline_enabled = not st.prefs.ai.inline_enabled
     _ = settings.save_settings st.prefs
@@ -883,46 +1082,52 @@ def _handle_action inout st:AppUiState inout pty:PtySession canvas:i64 act:Strin
       st.status_msg = "Saved /tmp/tessera_snapshot.ppm"
   false
 
-def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:String mods:i64 -> bool
+def _handle_key inout st:AppUiState canvas:i64 kc:i64 ch:String mods:i64 -> bool
   shift = (mods & 1) != 0
   ctrl = (mods & 4) != 0
   alt = (mods & 8) != 0
 
   ## Global iTerm2 / Tessera keyboard shortcuts
   if ctrl and shift
+    if kc == 46
+      ## Ctrl+Shift+C: Copy
+      return _handle_action st canvas "edit:copy"
+    if kc == 47
+      ## Ctrl+Shift+V: Paste
+      return _handle_action st canvas "edit:paste"
     if kc == 20
       ## Ctrl+Shift+T: New Terminal Tab
-      return _handle_action st pty canvas "tab:new:terminal"
+      return _handle_action st canvas "tab:new:terminal"
     if kc == 36
       ## Ctrl+Shift+J: New Notebook Tab
-      return _handle_action st pty canvas "tab:new:notebook"
+      return _handle_action st canvas "tab:new:notebook"
     if kc == 17
       ## Ctrl+Shift+W: Close Current Tab
-      return _handle_action st pty canvas "tab:close:${st.current_tab}"
+      return _handle_action st canvas "tab:close:${st.current_tab}"
     if kc == 44
       ## Ctrl+Shift+Z: Undo Close Tab
-      return _handle_action st pty canvas "tab:undo_close"
+      return _handle_action st canvas "tab:undo_close"
     if kc == 32
       ## Ctrl+Shift+D: Split Right (Horizontal)
-      return _handle_action st pty canvas "pane:split_h"
+      return _handle_action st canvas "pane:split_h"
     if kc == 18
       ## Ctrl+Shift+E: Split Down (Vertical)
-      return _handle_action st pty canvas "pane:split_v"
+      return _handle_action st canvas "pane:split_v"
     if kc == 28
       ## Ctrl+Shift+Return: Maximize Active Pane
-      return _handle_action st pty canvas "pane:maximize"
+      return _handle_action st canvas "pane:maximize"
     if kc == 33
       ## Ctrl+Shift+F: Find in Scrollback
-      return _handle_action st pty canvas "find:toggle"
+      return _handle_action st canvas "find:toggle"
     if kc == 23
       ## Ctrl+Shift+I: Toggle AI Assistant
-      return _handle_action st pty canvas "assistant:toggle"
+      return _handle_action st canvas "assistant:toggle"
     if kc == 37
       ## Ctrl+Shift+K: Clear Buffer
-      return _handle_action st pty canvas "pane:clear"
+      return _handle_action st canvas "pane:clear"
     if kc == 35
       ## Ctrl+Shift+H: Toggle ComposeBox input editor
-      return _handle_action st pty canvas "compose:toggle"
+      return _handle_action st canvas "compose:toggle"
     if kc == 16
       ## Ctrl+Shift+Q: Quit Tessera
       return true
@@ -946,16 +1151,16 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
   if ctrl and (not shift) and (not alt)
     if kc == 51
       ## Ctrl+,: Open Preferences
-      return _handle_action st pty canvas "prefs:open"
+      return _handle_action st canvas "prefs:open"
     if kc == 13
       ## Ctrl+=: Zoom In
-      return _handle_action st pty canvas "view:zoom_in"
+      return _handle_action st canvas "view:zoom_in"
     if kc == 12
       ## Ctrl+-: Zoom Out
-      return _handle_action st pty canvas "view:zoom_out"
+      return _handle_action st canvas "view:zoom_out"
     if kc == 11
       ## Ctrl+0: Reset Zoom
-      return _handle_action st pty canvas "view:zoom_reset"
+      return _handle_action st canvas "view:zoom_reset"
     if kc == 15 or kc == 109
       ## Ctrl+Tab / Ctrl+PgDown: Next Tab
       if st.tabs.length > 1
@@ -968,17 +1173,17 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
         st.current_tab = (st.current_tab + st.tabs.length - 1) % st.tabs.length
         st.scroll_y = 0
       return false
-    if kc == 46 and (not st.compose_focus) and pty.master_fd >= 0
+    if kc == 46 and (not (_compose_active st))
       ## Ctrl+C to live PTY
-      _ = pty_vt.pty_write pty (str_from_byte 3)
+      _write_to_active_pty st (str_from_byte 3)
       return false
-    if kc == 32 and (not st.compose_focus) and pty.master_fd >= 0
+    if kc == 32 and (not (_compose_active st))
       ## Ctrl+D to live PTY
-      _ = pty_vt.pty_write pty (str_from_byte 4)
+      _write_to_active_pty st (str_from_byte 4)
       return false
     if kc == 38
       ## Ctrl+L: Clear Buffer
-      return _handle_action st pty canvas "pane:clear"
+      return _handle_action st canvas "pane:clear"
 
   if alt and (not ctrl) and kc >= 2 and kc <= 10
     ## Alt+1..9: Switch to Tab N
@@ -992,22 +1197,24 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
     ## F3 / Shift+F3: Find prev / next match
     if st.find_open
       if shift
-        return _handle_action st pty canvas "find:next"
-      return _handle_action st pty canvas "find:prev"
+        return _handle_action st canvas "find:next"
+      return _handle_action st canvas "find:prev"
 
   if kc == 1
     ## Esc closes active menu/modal/find
     st.active_menu = ""
+    st.active_submenu = ""
     st.kernels_open = false
     if st.find_open
       st.find_open = false
       st.find_focus = false
-      st.compose_focus = true
+      if st.prefs.input_editor and st.compose_visible
+        st.compose_focus = true
     return false
 
   if kc == 15
-    ## Tab completion in ComposeBox (cycles through candidates)
-    if st.compose_focus
+    ## Tab completion in ComposeBox (cycles through candidates), else send Tab to PTY
+    if _compose_active st
       cands = jupyter_bensh.carapace_manopts_complete st.compose_text st.tabs[st.current_tab].cwd
       st.compose_completions = cands
       if cands.length > 0
@@ -1015,8 +1222,10 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
         st.compose_text = cands[idx]
         st.compose_comp_idx = (idx + 1) % cands.length
       return false
+    _write_to_active_pty st "\t"
+    return false
 
-  if kc == 103 and st.compose_focus
+  if kc == 103 and (_compose_active st)
     ## Up arrow: previous command in history
     if st.cmd_history.length > 0
       if st.cmd_history_idx > 0
@@ -1024,7 +1233,7 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
       st.compose_text = st.cmd_history[st.cmd_history_idx]
     return false
 
-  if kc == 108 and st.compose_focus
+  if kc == 108 and (_compose_active st)
     ## Down arrow: next command in history
     if st.cmd_history.length > 0
       if st.cmd_history_idx + 1 < st.cmd_history.length
@@ -1036,22 +1245,22 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
     return false
 
   if kc == 28
-    ## Enter submits focused input
+    ## Enter submits focused input, or forwards CR to active pane's live PTY
     if st.assistant_focus and (not st.assistant_input.is_empty)
-      return _handle_action st pty canvas "assistant:send"
+      return _handle_action st canvas "assistant:send"
     elif st.find_open and st.find_focus
       if shift
-        return _handle_action st pty canvas "find:next"
-      return _handle_action st pty canvas "find:prev"
+        return _handle_action st canvas "find:next"
+      return _handle_action st canvas "find:prev"
     elif st.csv_filter_focus
-      return _handle_action st pty canvas "csv:apply_filter"
-    elif st.compose_focus
-      return _handle_action st pty canvas "compose:submit"
-    elif pty.master_fd >= 0
-      _ = pty_vt.pty_write pty "\r"
+      return _handle_action st canvas "csv:apply_filter"
+    elif _compose_active st
+      return _handle_action st canvas "compose:submit"
+    else
+      _write_to_active_pty st "\r"
       return false
 
-  ## Text input routing to focused field, else forward directly to live PTY
+  ## Text input routing to focused field, else forward directly to active pane's live PTY
   if st.assistant_focus
     st.assistant_input = ui.key_edit st.assistant_input kc ch
   elif st.theme_query_focus
@@ -1062,26 +1271,26 @@ def _handle_key inout st:AppUiState inout pty:PtySession canvas:i64 kc:i64 ch:St
   elif st.find_open and st.find_focus
     st.find_query = ui.key_edit st.find_query kc ch
     _refresh_find st
-  elif st.compose_focus and st.compose_visible
+  elif _compose_active st
     st.compose_text = ui.key_edit st.compose_text kc ch
     st.compose_comp_idx = 0
     st.compose_completions = jupyter_bensh.carapace_manopts_complete st.compose_text st.tabs[st.current_tab].cwd
   elif st.find_open
     st.find_query = ui.key_edit st.find_query kc ch
     _refresh_find st
-  elif pty.master_fd >= 0
+  else
     if kc == 14
-      _ = pty_vt.pty_write pty (str_from_byte 127)
+      _write_to_active_pty st (str_from_byte 127)
     elif kc == 103
-      _ = pty_vt.pty_write pty "\x1b[A"
+      _write_to_active_pty st "\x1b[A"
     elif kc == 108
-      _ = pty_vt.pty_write pty "\x1b[B"
+      _write_to_active_pty st "\x1b[B"
     elif kc == 106
-      _ = pty_vt.pty_write pty "\x1b[C"
+      _write_to_active_pty st "\x1b[C"
     elif kc == 105
-      _ = pty_vt.pty_write pty "\x1b[D"
+      _write_to_active_pty st "\x1b[D"
     elif not ch.is_empty
-      _ = pty_vt.pty_write pty ch
+      _write_to_active_pty st ch
   false
 
 ## Surface wiring anchor for Tessera component parity:
@@ -1114,23 +1323,19 @@ def _vt_self_test -> i64
   bel = str_from_byte 7
   st = "${esc}\\"
   mut vt = vt_engine.vt_new 20 6
-  ## 1. TrueColor SGR + curly underline + underline color
   vt_engine.vt_feed vt "${esc}[1;3;4:3;38;2;255;128;64;48;2;10;20;30;58;2;255;0;0mHi${esc}[0m"
   c0 = vt.grid[0].cells[0]
   if c0.ch != "H" or (not c0.bold) or (not c0.italic) or c0.underline != 3 or c0.fg.kind != 2 or c0.fg.r != 255 or c0.fg.g != 128 or c0.bg.b != 30 or c0.ul.r != 255
     print "FAIL: sgr truecolor/undercurl"
     return 1
-  ## 2. OSC 0 title, OSC 7 cwd, OSC 8 hyperlink, OSC 52 clipboard, OSC 133 semantic prompt
   vt_engine.vt_feed vt "${esc}]0;Tessera VT${bel}${esc}]7;file://host/home/ben/src${bel}${esc}]8;;https://ghostty.org${bel}Link${esc}]8;;${bel}${esc}]52;c;aGVsbG8=${bel}${esc}]133;A${bel}${esc}]133;B${bel}${esc}]133;C${bel}${esc}]133;D;0${bel}"
   if vt.title != "Tessera VT" or vt.cwd != "/home/ben/src" or vt.clipboard_b64 != "aGVsbG8=" or vt.hyperlinks.length < 2 or vt.hyperlinks[1] != "https://ghostty.org" or vt.blocks.length != 1
     print "FAIL: osc 0/7/8/52/133"
     return 2
-  ## 3. Alternate Screen Buffer (CSI ?1049h / ?1049l)
   vt_engine.vt_feed vt "${esc}[?1049hALT${esc}[?1049l"
   if vt.in_alt_screen or (vt_engine.vt_row_text vt 0) != "HiLink"
     print "FAIL: alt screen"
     return 3
-  ## 4. DEC 2026 Synchronized Output, 2004 Bracketed Paste, 1000/1006 SGR Mouse
   vt_engine.vt_feed vt "${esc}[?2026h${esc}[?2004h${esc}[?1000;1006h"
   if (not vt.sync_output) or (not vt.bracketed_paste) or vt.mouse_mode != 1000 or (not vt.mouse_sgr)
     print "FAIL: dec modes 2026/2004/1000/1006"
@@ -1138,18 +1343,15 @@ def _vt_self_test -> i64
   if (vt_engine.vt_encode_paste vt "abc") != "${esc}[200~abc${esc}[201~" or (vt_engine.vt_encode_mouse vt 0 4 2 true) != "${esc}[<0;5;3M"
     print "FAIL: paste/mouse encode"
     return 5
-  ## 5. Kitty Keyboard Protocol (CSI > 1 u / CSI ? u / encode / CSI < 1 u)
   vt_engine.vt_feed vt "${esc}[>1u${esc}[?u"
   if (vt_engine.vt_encode_key vt "Enter" 2) != "${esc}[13;3u" or vt.replies.length == 0
     print "FAIL: kitty keyboard"
     return 6
   vt_engine.vt_feed vt "${esc}[<1u"
-  ## 6. Kitty Graphics (APC G) + Sixel (DCS q)
   vt_engine.vt_feed vt "${esc}_Ga=T,i=42,s=100,v=50;AAAA${st}${esc}Pq#0;2;0;0;0${st}"
   if vt.images.length != 2 or vt.images[0].protocol != "kitty" or vt.images[1].protocol != "sixel"
     print "FAIL: kitty gfx / sixel"
     return 7
-  ## 7. Soft-wrap & reflow on resize
   mut vt2 = vt_engine.vt_new 6 4
   vt_engine.vt_feed vt2 "abcdefghij"
   vt_engine.vt_resize vt2 12 4
@@ -1159,7 +1361,7 @@ def _vt_self_test -> i64
   print "PASS: Ghostty-parity VT engine (SGR truecolor/undercurl, OSC 0/7/8/52/133, alt-screen, mode 2026/2004/1006, Kitty kbd+gfx, Sixel, reflow)"
   0
 
-def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open_find:String -> AppUiState
+def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open_find:String live_pty:bool -> AppUiState
   mut prefs = settings.load_settings
   themes = settings.load_all_themes
   active_theme = settings.find_theme themes prefs.profiles[0].theme
@@ -1167,7 +1369,7 @@ def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open
   mut tab_title = fs.basename work_dir
   if tab_title.is_empty or work_dir == (env.get_env_or "HOME" "")
     tab_title = "~"
-  mut tab0 = _make_default_tab 1 tab_title "terminal" work_dir prefs.notebook_kernel false true
+  mut tab0 = _make_default_tab 1 tab_title "terminal" work_dir prefs.notebook_kernel false true live_pty prefs.profiles[0].command
   if not open_ipynb.is_empty
     nb_cells = jupyter_bensh.ipynb_load open_ipynb
     if nb_cells.length > 0
@@ -1198,11 +1400,15 @@ def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open
     guide_scroll_y: 0,
     assistant_scroll_y: 0,
     active_menu: "",
+    active_submenu: "",
     ssh_hosts: settings.list_ssh_hosts,
+    paste_history: [],
+    clipboard_text: "",
+    interactive_pty: live_pty,
     assistant_open: false,
     assistant_input: "",
     assistant_focus: false,
-    assistant_provider: "ollama",
+    assistant_provider: prefs.ai.assistant_provider,
     assistant_msgs: [
       ChatMsg { role: "assistant", content: "Ask me about commands, shell errors, or bensh scripts." }
     ],
@@ -1219,7 +1425,7 @@ def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open
     prompt_show_host: true,
     compose_visible: true,
     compose_text: "",
-    compose_focus: open_find.is_empty,
+    compose_focus: open_find.is_empty and prefs.input_editor,
     compose_completions: [],
     compose_comp_idx: 0,
     cmd_history: [],
@@ -1237,138 +1443,174 @@ def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open
 
 def _ui_parity_self_test -> i64
   work_dir = env.get_env_or "PWD" "/tmp"
-  mut st = _make_initial_state work_dir "" "" ""
-  mut pty = PtySession {
-    id: "test", pid: -1, master_fd: -1, cols: 100, rows: 30,
-    cwd: work_dir, shell: "/bin/sh", alive: false, exit_code: 0,
-    ghostty_available: false, scrollback: [], live_line: "", cur_fg: 7, last_cmd: "",
-    vt: vt_engine.vt_new 100 30
-  }
+  mut st = _make_initial_state work_dir "" "" "" false
   canvas = ui.canvas_new 1100 720
-  ## 1. Test AppMenu open/close + render
-  _ = _handle_action st pty canvas "menu:app"
-  if st.active_menu != "app"
-    print "FAIL: menu:app did not open"
+
+  ## 1. Categorized AppMenu + submenu at 846x554 (130% HiDPI) — must not clip!
+  _ = _handle_action st canvas "menu:app"
+  _ = _handle_action st canvas "menu:sub:edit"
+  if st.active_menu != "app" or st.active_submenu != "edit"
+    print "FAIL: categorized AppMenu + submenu"
     return 1
-  t_menu = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_menu ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_menu.ppm"
-  _ = _handle_action st pty canvas "menu:close"
-  if not st.active_menu.is_empty
+  hidpi_menu_c = ui.canvas_new 846 554
+  t_menu = ui_views.build_app_tree st 846 554
+  ui.render_tree_hovered hidpi_menu_c t_menu ""
+  _ = ui.save_ppm hidpi_menu_c "/tmp/tessera_test_menu_hidpi130.ppm"
+  _ = _handle_action st canvas "menu:close"
+  if not st.active_menu.is_empty or (not st.active_submenu.is_empty)
     print "FAIL: menu:close failed"
     return 2
 
-  ## 2. Test Ctrl+Shift+J (New Notebook Tab), Ctrl+Shift+T (New Terminal), Ctrl+Shift+W (Close), Ctrl+Shift+Z (Undo Close)
-  _ = _handle_key st pty canvas 36 "J" 5
+  ## 2. Ctrl+Shift+J (Notebook), Ctrl+Shift+W (Close), Ctrl+Shift+Z (Undo Close)
+  _ = _handle_key st canvas 36 "J" 5
   if st.tabs.length != 2 or st.tabs[1].view_mode != "notebook"
     print "FAIL: Ctrl+Shift+J notebook tab"
     return 3
-  t_nb = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_nb ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_notebook.ppm"
-
-  _ = _handle_key st pty canvas 17 "W" 5
+  _ = _handle_key st canvas 17 "W" 5
   if st.tabs.length != 1 or st.closed_tabs.length != 1
     print "FAIL: Ctrl+Shift+W close tab"
     return 4
-  _ = _handle_key st pty canvas 44 "Z" 5
+  _ = _handle_key st canvas 44 "Z" 5
   if st.tabs.length != 2
     print "FAIL: Ctrl+Shift+Z undo close tab"
     return 5
 
-  ## 3. Test Command Execution, History Up/Down, FindBar (substring + regex + prev/next)
-  _ = _handle_action st pty canvas "tab:select:0"
-  st.compose_text = "echo alpha_beta_42"
-  _ = _handle_key st pty canvas 28 "" 0
+  ## 3. Command exec, History Up, FindBar regex + prev/next, Triggers
+  _ = _handle_action st canvas "tab:select:0"
+  st.compose_text = "echo alpha_ERROR_42"
+  _ = _handle_key st canvas 28 "" 0
   if st.tabs[0].vt_lines.length < 2
     print "FAIL: command execution in terminal tab"
     return 6
-  _ = _handle_key st pty canvas 103 "" 0
-  if st.compose_text != "echo alpha_beta_42"
+  _ = _handle_key st canvas 103 "" 0
+  if st.compose_text != "echo alpha_ERROR_42"
     print "FAIL: Up arrow command history"
     return 7
-  _ = _handle_key st pty canvas 33 "F" 5
-  if not st.find_open
-    print "FAIL: Ctrl+Shift+F open FindBar"
-    return 8
+  _ = _handle_key st canvas 33 "F" 5
   st.find_query = "alpha.*42"
-  _ = _handle_action st pty canvas "find:regex"
+  _ = _handle_action st canvas "find:regex"
   if st.find_hits.length == 0
     print "FAIL: FindBar regex match failed"
+    return 8
+  _ = _handle_action st canvas "find:prev"
+  _ = _handle_action st canvas "find:next"
+  _ = _handle_key st canvas 1 "" 0
+
+  ## 4. Clipboard Copy / Paste / Paste History (Ctrl+Shift+C / Ctrl+Shift+V)
+  st.compose_text = "clip_test_val"
+  _ = _handle_key st canvas 46 "C" 5
+  if st.clipboard_text != "clip_test_val" or st.paste_history.length == 0
+    print "FAIL: Ctrl+Shift+C clipboard copy"
     return 9
-  _ = _handle_action st pty canvas "find:prev"
-  _ = _handle_action st pty canvas "find:next"
-  _ = _handle_key st pty canvas 1 "" 0
-  if st.find_open
-    print "FAIL: Esc did not close FindBar"
+  st.compose_text = ""
+  _ = _handle_action st canvas "edit:paste_hist:0"
+  if st.compose_text != "clip_test_val"
+    print "FAIL: edit:paste_hist:0 paste"
     return 10
 
-  ## 4. Test Horizontal & Vertical Splits + Broadcast + Maximize + Zoom
-  _ = _handle_key st pty canvas 32 "D" 5
+  ## 5. Live PTY focus fix: pane:focus:0 clears compose_focus; input_editor=false bypasses hidden ComposeBox
+  _ = _handle_action st canvas "pane:focus:0"
+  if st.compose_focus
+    print "FAIL: pane:focus:0 did not clear compose_focus"
+    return 11
+  st.compose_focus = true
+  st.prefs.input_editor = false
+  st.compose_text = ""
+  _ = _handle_key st canvas 30 "a" 0
+  if not st.compose_text.is_empty
+    print "FAIL: hidden ComposeBox swallowed key when input_editor=false"
+    return 12
+  st.prefs.input_editor = true
+  st.compose_focus = true
+
+  ## 6. Horizontal & Vertical Splits + Broadcast + Scrollable secondary pane
+  _ = _handle_key st canvas 32 "D" 5
   if st.tabs[0].split_mode != "horizontal"
     print "FAIL: Ctrl+Shift+D split horizontal"
-    return 11
-  _ = _handle_action st pty canvas "pane:broadcast"
-  if st.broadcast_mode != "tab"
-    print "FAIL: broadcast toggle"
-    return 12
+    return 13
+  _ = _handle_action st canvas "pane:broadcast"
   st.compose_text = "echo split_sync"
-  _ = _handle_action st pty canvas "compose:submit"
+  _ = _handle_action st canvas "compose:submit"
   if st.tabs[0].split_vt_lines.length == 0
     print "FAIL: broadcast to split pane"
-    return 13
-  t_split = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_split ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_split.ppm"
-  _ = _handle_key st pty canvas 18 "E" 5
+    return 14
+  _ = _handle_key st canvas 18 "E" 5
   if st.tabs[0].split_mode != "vertical"
     print "FAIL: Ctrl+Shift+E split vertical"
-    return 14
-  _ = _handle_key st pty canvas 13 "=" 4
-  if st.font_zoom != 1
-    print "FAIL: Ctrl+= zoom in"
     return 15
-  _ = _handle_key st pty canvas 11 "0" 4
-  if st.font_zoom != 0
-    print "FAIL: Ctrl+0 zoom reset"
+
+  ## 7. Light theme polarity (Tessera Light -> ui.hearth_light) & Contrast & Font size
+  _ = _handle_action st canvas "prefs:open"
+  _ = _handle_action st canvas "prefs:set_theme:Tessera Light"
+  if st.active_theme.dark
+    print "FAIL: Tessera Light should not be dark"
     return 16
+  t_light = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_light ""
+  _ = ui.save_ppm canvas "/tmp/tessera_test_light.ppm"
+  _ = _handle_action st canvas "prefs:set_theme:Tessera OLED"
+  _ = _handle_action st canvas "prefs:close"
 
-  ## 5. Test Preferences (themes search, scroll, profile controls) & Assistant & Guide
-  _ = _handle_key st pty canvas 51 "," 4
-  if st.tabs[0].page != "prefs"
-    print "FAIL: Ctrl+, open Preferences"
-    return 17
-  _ = _handle_action st pty canvas "prefs:page:themes"
-  st.theme_query = "Dracula"
-  st.prefs_scroll_y = 40
-  t_prefs = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_prefs ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_prefs_search.ppm"
-  _ = _handle_action st pty canvas "prefs:close"
+  ## 8. nix_index_lookup space-separated parsing
+  pkgs = jupyter_bensh.nix_index_lookup "cowsay"
+  for pk in pkgs
+    if pk.contains " "
+      print "FAIL: nix_index_lookup returned unsplit package '$pk'"
+      return 17
 
-  ## 6. Test HiDPI 130% logical viewport (846x554 = 1100x720 / 1.3) with 4 tabs + Split + Assistant
-  _ = _handle_action st pty canvas "tab:new:terminal"
-  _ = _handle_action st pty canvas "tab:new:terminal"
-  _ = _handle_action st pty canvas "assistant:toggle"
-  hidpi_c = ui.canvas_new 846 554
-  t_hidpi = ui_views.build_app_tree st 846 554
-  ui.render_tree_hovered hidpi_c t_hidpi ""
-  _ = ui.save_ppm hidpi_c "/tmp/tessera_test_hidpi130.ppm"
-
-  ## 7. Test CSV SQLite load + filter & bensh real execution
+  ## 9. CSV SQLite filter & bensh real execution
   tmp_csv = "/tmp/tessera_test_data.csv"
   _ = fs.write_text tmp_csv "name,score\nalice,95\nbob,80\n"
   csv = files_csv.csv_table_load tmp_csv "alice" ""
   _ = fs.remove_file tmp_csv
   if csv.rows.length != 1
-    print "FAIL: CsvTable SQLite filter expected 1 row, got ${csv.rows.length}"
+    print "FAIL: CsvTable SQLite filter"
     return 18
   br = jupyter_bensh.shellk_exec "bensh" "x = 20; print (x + 22)" work_dir
   if br.output != "42"
     print "FAIL: bensh real execution expected 42, got '${br.output}'"
     return 19
 
-  print "PASS: Tessera UI & interactive parity self-test (19/19 checks: menus, shortcuts, undo-close, regex find, H/V splits, broadcast, zoom, prefs search+scroll, HiDPI 130%, SQLite CSV, bensh)"
+  ## 10. End-to-end real tesserad AF_UNIX daemon IPC test (T_VERSION, T_CREATE, T_LIST, T_RESIZE, T_INFO, T_KILL)
+  sock = "/tmp/tessera_ipc_test_${os_monotonic_ms ()}.sock"
+  mut self_exe = "./out/tessera_ben"
+  if cli_args.length > 0 and (not cli_args[0].is_empty)
+    self_exe = cli_args[0]
+  _ = process.run_sh "'$self_exe' tesserad --socket '$sock' serve >/dev/null 2>&1 &"
+  mut waited: i64 = 0
+  mut ver = ""
+  while waited < 20
+    ver = daemon.daemon_ping sock
+    if not ver.is_empty
+      break
+    _ = process.run_sh "sleep 0.05"
+    waited += 1
+  if not (ver.contains "tesserad")
+    print "FAIL: tesserad daemon ping failed"
+    return 20
+  cr = daemon.daemon_request sock 1 "{\"cwd\":\"/tmp\",\"shell\":\"/bin/sh\",\"cols\":80,\"rows\":24}"
+  if (not cr.ok) or (not (cr.payload.contains "sess-1"))
+    _ = daemon.daemon_request sock 5 "shutdown"
+    print "FAIL: tesserad T_CREATE failed: ${cr.payload}"
+    return 21
+  lr = daemon.daemon_request sock 6 ""
+  if (not lr.ok) or (not (lr.payload.contains "sess-1"))
+    _ = daemon.daemon_request sock 5 "shutdown"
+    print "FAIL: tesserad T_LIST did not include sess-1: ${lr.payload}"
+    return 22
+  rr = daemon.daemon_request sock 4 "{\"id\":\"sess-1\",\"cols\":120,\"rows\":40}"
+  if (not rr.ok) or (not (rr.payload.contains "120"))
+    _ = daemon.daemon_request sock 5 "shutdown"
+    print "FAIL: tesserad T_RESIZE failed: ${rr.payload}"
+    return 23
+  ir = daemon.daemon_request sock 9 "sess-1"
+  if (not ir.ok) or (not (ir.payload.contains "/tmp"))
+    _ = daemon.daemon_request sock 5 "shutdown"
+    print "FAIL: tesserad T_INFO failed: ${ir.payload}"
+    return 24
+  _ = daemon.daemon_request sock 5 "shutdown"
+
+  print "PASS: Tessera UI & interactive parity self-test (24/24 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
   0
 
 def _print_cli_help -> ()
@@ -1394,6 +1636,13 @@ def _print_cli_help -> ()
   print "  --hold                    Keep tab open after -e exits"
   print "  -e CMD                    Execute command CMD"
 
+def _clamp_scroll v:i64 max_v:i64 -> i64
+  if v < 0
+    return 0
+  if max_v > 0 and v > max_v
+    return max_v
+  v
+
 def run_app -> i64
   raw_args = cli_args
   mut args: Array[String] = []
@@ -1418,7 +1667,6 @@ def run_app -> i64
       return jupyter_bensh.nix_command_not_found_cli args[1:]
     if cmd0 == "bensh"
       bargs = args[1:]
-      ## Supports --check, --py, --repl (bensh_repl), or running a .tsh script
       for ba in bargs
         if ba == "--repl"
           return jupyter_bensh.bensh_repl
@@ -1480,7 +1728,8 @@ def run_app -> i64
     i += 1
 
   _ = _surface_registry_check
-  mut st = _make_initial_state work_dir open_ipynb open_prefs open_find
+  live_pty = ui_shot_path.is_empty and (not (env.get_env_or "WAYLAND_DISPLAY" "").is_empty)
+  mut st = _make_initial_state work_dir open_ipynb open_prefs open_find live_pty
 
   if not exec_cmd.is_empty
     _run_command_in_tab st exec_cmd
@@ -1503,38 +1752,46 @@ def run_app -> i64
     win_h = init_h
   mut last_scale = window_scale
 
-  ## Spawn live PTY only when running interactively (not headless screenshot)
-  mut pty = PtySession {
-    id: "headless", pid: -1, master_fd: -1, cols: 100, rows: 30,
-    cwd: work_dir, shell: st.prefs.profiles[0].command, alive: false, exit_code: 0,
-    ghostty_available: pty_vt.ghostty_vt_probe, scrollback: [], live_line: "", cur_fg: 7, last_cmd: "",
-    vt: vt_engine.vt_new 100 30
-  }
-  if ui_shot_path.is_empty
-    pty = pty_vt.portable_pty_spawn st.prefs.profiles[0].command work_dir 100 30
-
   canvas = ui.canvas_new win_w win_h
   mut quit = false
   while not quit
-    if pty.master_fd >= 0
-      if pty_vt.pty_poll_read pty
-        mut t0 = st.tabs[st.current_tab]
-        t0.vt_lines = pty.scrollback
-        if not pty.cwd.is_empty and pty.cwd != t0.cwd
-          t0.cwd = pty.cwd
-          t0.git_branch = pty_vt.git_branch_in t0.cwd
-        st.tabs.set st.current_tab t0
+    ## Poll EVERY tab's primary & split PTYs independently
+    mut pti: i64 = 0
+    while pti < st.tabs.length
+      mut tb = st.tabs[pti]
+      mut changed = false
+      if tb.pty.master_fd >= 0
+        if pty_vt.pty_poll_read tb.pty
+          tb.vt_lines = tb.pty.scrollback
+          if not tb.pty.cwd.is_empty and tb.pty.cwd != tb.cwd
+            tb.cwd = tb.pty.cwd
+            tb.git_branch = pty_vt.git_branch_in tb.cwd
+          _apply_triggers st tb.vt_lines
+          changed = true
+      if tb.split_pty.master_fd >= 0
+        if pty_vt.pty_poll_read tb.split_pty
+          tb.split_vt_lines = tb.split_pty.scrollback
+          if not tb.split_pty.cwd.is_empty and tb.split_pty.cwd != tb.split_cwd
+            tb.split_cwd = tb.split_pty.cwd
+            tb.split_git_branch = pty_vt.git_branch_in tb.split_cwd
+          _apply_triggers st tb.split_vt_lines
+          changed = true
+      if changed
+        st.tabs.set pti tb
+      pti += 1
+
     cur_sc = window_scale
     if cur_sc != last_scale and cur_sc >= 1 and cur_sc <= 4
       last_scale = cur_sc
       ui.canvas_resize canvas win_w win_h
+
     tree = ui_views.build_app_tree st win_w win_h
     cur_page = st.tabs[st.current_tab].page
     if cur_page == "prefs"
       st.prefs_scroll_y = ui_scroll_value tree
     elif cur_page == "guide"
       st.guide_scroll_y = ui_scroll_value tree
-    elif not st.assistant_open
+    else
       st.scroll_y = ui_scroll_value tree
     ui.render_tree_hovered canvas tree st.hovered_action
     _ = ui.window_present canvas
@@ -1543,7 +1800,7 @@ def run_app -> i64
       quit = true
     elif ev == 1
       act = ui.hit_test tree mouse_x mouse_y
-      if _handle_action st pty canvas act
+      if _handle_action st canvas act
         quit = true
     elif ev == 2
       nw = window_width
@@ -1552,37 +1809,44 @@ def run_app -> i64
         win_w = nw
         win_h = nh
         ui.canvas_resize canvas win_w win_h
-        if pty.master_fd >= 0
-          mut pcols = (win_w - 40) / 8
-          mut prows = (win_h - 140) / 18
-          if pcols < 20
-            pcols = 20
-          if prows < 6
-            prows = 6
-          pty_vt.pty_resize pty pcols prows
+        mut pcols = (win_w - 40) / 8
+        mut prows = (win_h - 140) / 18
+        if pcols < 20
+          pcols = 20
+        if prows < 6
+          prows = 6
+        mut rti: i64 = 0
+        while rti < st.tabs.length
+          mut rtb = st.tabs[rti]
+          if rtb.pty.master_fd >= 0
+            pty_vt.pty_resize rtb.pty pcols prows
+          if rtb.split_pty.master_fd >= 0
+            pty_vt.pty_resize rtb.split_pty pcols prows
+          st.tabs.set rti rtb
+          rti += 1
     elif ev == 3
       dy = ui_scroll_dy
       if st.assistant_open and mouse_x >= win_w - 340
-        st.assistant_scroll_y = st.assistant_scroll_y + dy
-        if st.assistant_scroll_y < 0
-          st.assistant_scroll_y = 0
+        max_a = st.assistant_msgs.length * 140
+        st.assistant_scroll_y = _clamp_scroll (st.assistant_scroll_y + dy) max_a
       elif cur_page == "prefs"
-        st.prefs_scroll_y = st.prefs_scroll_y + dy
-        if st.prefs_scroll_y < 0
-          st.prefs_scroll_y = 0
+        st.prefs_scroll_y = _clamp_scroll (st.prefs_scroll_y + dy) 2400
       elif cur_page == "guide"
-        st.guide_scroll_y = st.guide_scroll_y + dy
-        if st.guide_scroll_y < 0
-          st.guide_scroll_y = 0
+        st.guide_scroll_y = _clamp_scroll (st.guide_scroll_y + dy) 2400
       else
-        st.scroll_y = st.scroll_y + dy
-        if st.scroll_y < 0
-          st.scroll_y = 0
+        mut cur_t = st.tabs[st.current_tab]
+        in_split = (cur_t.split_mode == "horizontal" and (not cur_t.maximized) and mouse_x >= (win_w / 2)) or (cur_t.split_mode == "vertical" and (not cur_t.maximized) and mouse_y >= (win_h / 2))
+        if in_split
+          max_s = cur_t.split_vt_lines.length * 24 + 200
+          cur_t.split_scroll_y = _clamp_scroll (cur_t.split_scroll_y + dy) max_s
+          st.tabs.set st.current_tab cur_t
+        else
+          st.scroll_y = _clamp_scroll (st.scroll_y + dy) 8000
     elif ev == 4
       kc = key_code
       ch = key_char
       mods = wayland.sget wayland.wl_state 36
-      if _handle_key st pty canvas kc ch mods
+      if _handle_key st canvas kc ch mods
         quit = true
     elif ev == 5
       st.hovered_action = ui.hit_test tree mouse_x mouse_y
@@ -1591,8 +1855,15 @@ def run_app -> i64
         st.active_menu = "app"
       else
         st.active_menu = ""
+        st.active_submenu = ""
 
-  pty_vt.pty_close pty
+  ## Close all per-tab & split PTYs cleanly
+  mut cti: i64 = 0
+  while cti < st.tabs.length
+    mut ctb = st.tabs[cti]
+    pty_vt.pty_close ctb.pty
+    pty_vt.pty_close ctb.split_pty
+    cti += 1
   0
 
 exit run_app

@@ -24,6 +24,9 @@ struct TabState
   split_cwd: String
   split_git_branch: String
   split_vt_lines: Array[VtLine]
+  split_scroll_y: i64
+  pty: PtySession
+  split_pty: PtySession
   maximized: bool
   kernel: String
   cells: Array[NotebookCell]
@@ -58,7 +61,11 @@ struct AppUiState
   guide_scroll_y: i64
   assistant_scroll_y: i64
   active_menu: String
+  active_submenu: String
   ssh_hosts: Array[String]
+  paste_history: Array[String]
+  clipboard_text: String
+  interactive_pty: bool
   assistant_open: bool
   assistant_input: String
   assistant_focus: bool
@@ -104,6 +111,9 @@ def _pick_str cond:bool a:String b:String -> String
 
 def _c tc:ThemeColor -> Color
   Color { r: tc.r, g: tc.g, b: tc.b, a: 255 }
+
+def _cf tc:ThemeColor th:TesseraTheme min_c:i64 -> Color
+  _c (settings.ensure_contrast tc th.bg min_c)
 
 def _ca tc:ThemeColor a:i64 -> Color
   Color { r: tc.r, g: tc.g, b: tc.b, a }
@@ -403,17 +413,22 @@ def _is_find_hit hits:Array[i64] idx:i64 -> bool
 
 def build_notebook_feed st:AppUiState tab:TabState home:String -> El
   th = st.active_theme
+  prof = st.prefs.profiles[0]
+  min_c = prof.minimum_contrast
   bg_col = _c th.bg
-  fg_col = _c th.fg
+  fg_col = _cf th.fg th min_c
   dim_fg = _mix fg_col bg_col 45
-  acc_col = _c th.accent
+  acc_col = _cf th.accent th min_c
   card_bg = _mix bg_col fg_col 5
   card_bd = _mix bg_col fg_col 14
-  green_col = _c th.ansi2
-  purp_col = _c th.ansi5
+  green_col = _cf th.ansi2 th min_c
+  purp_col = _cf th.ansi5 th min_c
   chip_bg = _mix bg_col fg_col 10
-  mono_sz = _clamp_font (12 + st.font_zoom)
-  hdr_sz = _clamp_font (13 + st.font_zoom)
+  mut base_sz = prof.font_size
+  if base_sz < 9
+    base_sz = 12
+  mono_sz = _clamp_font (base_sz + st.font_zoom)
+  hdr_sz = _clamp_font (base_sz + 1 + st.font_zoom)
 
   mut feed_items: Array[El] = []
   feed_items.push (build_prompt_bar st tab.cwd tab.git_branch home false)
@@ -545,43 +560,44 @@ def build_notebook_feed st:AppUiState tab:TabState home:String -> El
     feed_items.push (ui.Card pad=10 spacing=4 radius=10 bg=card_bg border=card_bd children=csv_rows)
 
   ## TerminalPane VT scrollback lines
-  if tab.view_mode == "terminal" and tab.vt_lines.length > 0
+  if tab.view_mode == "terminal"
     mut vt_rows: Array[El] = []
-    mut start_v: i64 = 0
-    if tab.vt_lines.length > 40
-      start_v = tab.vt_lines.length - 40
     mut cur_hit_line: i64 = -1
     if st.find_open and st.find_idx >= 0 and st.find_idx < st.find_hits.length
       cur_hit_line = st.find_hits[st.find_idx]
-    mut vi = start_v
+    mut vi: i64 = 0
+    if tab.vt_lines.length > 200
+      vi = tab.vt_lines.length - 200
     while vi < tab.vt_lines.length
       vl = tab.vt_lines[vi]
       mut lc = fg_col
       if vl.fg_ansi == 1
-        lc = _c th.ansi1
+        lc = _cf th.ansi1 th min_c
       elif vl.fg_ansi == 2
-        lc = _c th.ansi2
+        lc = _cf th.ansi2 th min_c
       elif vl.fg_ansi == 3
-        lc = _c th.ansi3
+        lc = _cf th.ansi3 th min_c
       elif vl.fg_ansi == 4
-        lc = _c th.ansi4
+        lc = _cf th.ansi4 th min_c
       elif vl.fg_ansi == 5
-        lc = _c th.ansi5
+        lc = _cf th.ansi5 th min_c
       elif vl.fg_ansi == 6
-        lc = _c th.ansi6
+        lc = _cf th.ansi6 th min_c
       is_cur_hit = st.find_open and vi == cur_hit_line
       is_any_hit = st.find_open and (_is_find_hit st.find_hits vi)
       if is_cur_hit
-        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix acc_col bg_col 45) radius=4 children=[
-          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col
+        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix acc_col bg_col 45) radius=4 action="pane:focus:0" children=[
+          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col action="pane:focus:0"
         ])
       elif is_any_hit
-        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix (_c th.ansi3) bg_col 70) radius=4 children=[
-          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col
+        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix (_c th.ansi3) bg_col 70) radius=4 action="pane:focus:0" children=[
+          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col action="pane:focus:0"
         ])
       else
-        vt_rows.push (ui.Label text=vl.text size=mono_sz mono=true fg=lc)
+        vt_rows.push (ui.Label text=vl.text size=mono_sz mono=true fg=lc action="pane:focus:0")
       vi += 1
+    if vt_rows.length == 0
+      vt_rows.push (ui.Row spacing=0 pad=4 height=120 action="pane:focus:0" children=[ui.Spacer flex=1])
     feed_items.push (ui.Column spacing=2 pad=4 action="pane:focus:0" children=vt_rows)
 
   ui.Scroll scroll_y=st.scroll_y pad=10 spacing=8 flex=1 children=feed_items
@@ -928,34 +944,48 @@ def build_kernels_sheet st:AppUiState tab:TabState -> El
 
 def build_secondary_pane st:AppUiState tab:TabState home:String -> El
   th = st.active_theme
+  prof = st.prefs.profiles[0]
+  min_c = prof.minimum_contrast
   bg_col = _c th.bg
-  fg_col = _c th.fg
-  acc_col = _c th.accent
+  fg_col = _cf th.fg th min_c
+  acc_col = _cf th.accent th min_c
   is_active = tab.active_pane == 1
   mut pane_bg = _mix bg_col fg_col 2
   if (not is_active) and st.prefs.dim_inactive
     pane_bg = _mix bg_col (Color { r: 0, g: 0, b: 0, a: 255 }) 20
-  mono_sz = _clamp_font (12 + st.font_zoom)
-  mut s_rows: Array[El] = [
-    build_prompt_bar st tab.split_cwd tab.split_git_branch home true,
-    ui.Row spacing=8 pad=2 height=24 children=[
-      ui.Label text=(_pick_str is_active "● Split Pane (Active)" "○ Split Pane") size=11 bold=true flex=1 fg=(_pick_col is_active acc_col (_mix fg_col bg_col 45)),
-      ui.Button text="Max" height=20 pad=8 radius=10 size=10 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:maximize",
-      ui.Button text="×" width=20 height=20 pad=0 radius=10 size=11 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:close_split"
-    ]
-  ]
+  mut base_sz = prof.font_size
+  if base_sz < 9
+    base_sz = 12
+  mono_sz = _clamp_font (base_sz + st.font_zoom)
+  mut s_lines: Array[El] = []
   if tab.split_vt_lines.length == 0
-    s_rows.push (ui.Label text="> Ready in ${tab.split_cwd}" size=mono_sz mono=true fg=fg_col)
+    s_lines.push (ui.Label text="> Ready in ${tab.split_cwd}" size=mono_sz mono=true fg=fg_col action="pane:focus:1")
   else
     mut sv: i64 = 0
-    if tab.split_vt_lines.length > 24
-      sv = tab.split_vt_lines.length - 24
+    if tab.split_vt_lines.length > 200
+      sv = tab.split_vt_lines.length - 200
     while sv < tab.split_vt_lines.length
       vl = tab.split_vt_lines[sv]
-      s_rows.push (ui.Label text=vl.text size=mono_sz mono=true fg=fg_col)
+      mut lc = fg_col
+      if vl.fg_ansi == 1
+        lc = _cf th.ansi1 th min_c
+      elif vl.fg_ansi == 2
+        lc = _cf th.ansi2 th min_c
+      elif vl.fg_ansi == 3
+        lc = _cf th.ansi3 th min_c
+      elif vl.fg_ansi == 6
+        lc = _cf th.ansi6 th min_c
+      s_lines.push (ui.Label text=vl.text size=mono_sz mono=true fg=lc action="pane:focus:1")
       sv += 1
-  s_rows.push (ui.Spacer flex=1)
-  ui.Column spacing=4 pad=8 flex=1 has_bg=true bg=pane_bg action="pane:focus:1" children=s_rows
+  ui.Column spacing=4 pad=8 flex=1 has_bg=true bg=pane_bg action="pane:focus:1" children=[
+    build_prompt_bar st tab.split_cwd tab.split_git_branch home true,
+    ui.Row spacing=8 pad=2 height=24 action="pane:focus:1" children=[
+      ui.Label text=(_pick_str is_active "● Split Pane (Active)" "○ Split Pane") size=11 bold=true flex=1 fg=(_pick_col is_active acc_col (_mix fg_col bg_col 45)) action="pane:focus:1",
+      ui.Button text="Max" height=20 pad=8 radius=10 size=10 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:maximize",
+      ui.Button text="×" width=20 height=20 pad=0 radius=10 size=11 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:close_split"
+    ],
+    ui.Scroll scroll_y=tab.split_scroll_y pad=4 spacing=2 flex=1 children=s_lines
+  ]
 
 def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree
   th = st.active_theme
@@ -1000,35 +1030,76 @@ def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree
     ui.Row spacing=0 pad=0 flex=1 children=main_body_children
   ]
 
-  ## Hearth/Arbor Liquid Glass popups & iTerm2 AppMenu
+  ## Hearth/Arbor Liquid Glass categorized AppMenu + cascading submenus (fits cleanly in 846x554 HiDPI 130%)
   if st.active_menu == "app"
-    mut app_items: Array[El] = [
-      ui.MenuItem text="New Terminal Tab       Ctrl+Shift+T" action="tab:new:terminal",
-      ui.MenuItem text="New Notebook Tab       Ctrl+Shift+J" action="tab:new:notebook",
-      ui.MenuItem text="Split Right            Ctrl+Shift+D" action="pane:split_h",
-      ui.MenuItem text="Split Down             Ctrl+Shift+E" action="pane:split_v",
-      ui.MenuItem text="Undo Close Tab         Ctrl+Shift+Z" action="tab:undo_close",
+    app_items: Array[El] = [
+      ui.MenuItem text="Shell                         ▸" action="menu:sub:shell",
+      ui.MenuItem text="Edit                          ▸" action="menu:sub:edit",
+      ui.MenuItem text="View                          ▸" action="menu:sub:view",
+      ui.MenuItem text="Session                       ▸" action="menu:sub:session",
+      ui.MenuItem text="Profiles                      ▸" action="menu:sub:profiles",
+      ui.MenuItem text="Help                          ▸" action="menu:sub:help",
       ui.MenuSeparator,
-      ui.MenuItem text="Find in Scrollback...  Ctrl+Shift+F" action="find:toggle",
-      ui.MenuItem text="Clear Buffer           Ctrl+Shift+K" action="pane:clear",
-      ui.MenuItem text="Select Kernel / .ipynb..." action="modal:kernels",
-      ui.MenuItem text="Save Asciicast (.cast)" action="rec:asciicast",
-      ui.MenuItem text="Export Snapshot" action="rec:snapshot",
-      ui.MenuSeparator,
-      ui.MenuItem text="Broadcast Input (${st.broadcast_mode})" action="pane:broadcast" checked=(st.broadcast_mode != "off"),
-      ui.MenuItem text="Show Input Editor      Ctrl+Shift+H" action="compose:toggle" checked=st.compose_visible,
-      ui.MenuItem text="AI Assistant           Ctrl+Shift+I" action="assistant:toggle" checked=st.assistant_open,
-      ui.MenuSeparator,
-      ui.MenuItem text="Zoom In                Ctrl+=" action="view:zoom_in",
-      ui.MenuItem text="Zoom Out               Ctrl+-" action="view:zoom_out",
-      ui.MenuItem text="Actual Size            Ctrl+0" action="view:zoom_reset",
-      ui.MenuSeparator,
-      ui.MenuItem text="bensh Guide" action="guide:open",
       ui.MenuItem text="Preferences...         Ctrl+," action="prefs:open",
-      ui.MenuSeparator,
       ui.MenuItem text="Quit Tessera           Ctrl+Shift+Q" action="window:close"
     ]
-    root_children.push (ui.Menu x=8 y=38 width=280 dismiss_action="menu:close" children=app_items)
+    root_children.push (ui.Menu x=8 y=38 width=240 dismiss_action="menu:close" children=app_items)
+    if st.active_submenu == "shell"
+      root_children.push (ui.Menu x=252 y=38 width=275 dismiss_action="menu:close" children=[
+        ui.MenuItem text="New Terminal Tab       Ctrl+Shift+T" action="tab:new:terminal",
+        ui.MenuItem text="New Notebook Tab       Ctrl+Shift+J" action="tab:new:notebook",
+        ui.MenuSeparator,
+        ui.MenuItem text="Split Right            Ctrl+Shift+D" action="pane:split_h",
+        ui.MenuItem text="Split Down             Ctrl+Shift+E" action="pane:split_v",
+        ui.MenuSeparator,
+        ui.MenuItem text="Undo Close Tab         Ctrl+Shift+Z" action="tab:undo_close",
+        ui.MenuItem text="Broadcast Input (${st.broadcast_mode})" action="pane:broadcast" checked=(st.broadcast_mode != "off")
+      ])
+    elif st.active_submenu == "edit"
+      mut edit_items: Array[El] = [
+        ui.MenuItem text="Copy                   Ctrl+Shift+C" action="edit:copy",
+        ui.MenuItem text="Paste                  Ctrl+Shift+V" action="edit:paste",
+        ui.MenuSeparator,
+        ui.MenuItem text="Find in Scrollback...  Ctrl+Shift+F" action="find:toggle",
+        ui.MenuItem text="Clear Buffer           Ctrl+Shift+K" action="pane:clear"
+      ]
+      if st.paste_history.length > 0
+        edit_items.push ui.MenuSeparator
+        mut pi: i64 = 0
+        while pi < st.paste_history.length and pi < 5
+          mut preview = st.paste_history[pi].replace "\n" " "
+          if preview.length > 26
+            preview = "${preview[0:26]}..."
+          edit_items.push (ui.MenuItem text="Paste: $preview" action="edit:paste_hist:$pi")
+          pi += 1
+      root_children.push (ui.Menu x=252 y=66 width=275 dismiss_action="menu:close" children=edit_items)
+    elif st.active_submenu == "view"
+      root_children.push (ui.Menu x=252 y=94 width=275 dismiss_action="menu:close" children=[
+        ui.MenuItem text="Show Input Editor      Ctrl+Shift+H" action="compose:toggle" checked=st.compose_visible,
+        ui.MenuItem text="AI Assistant           Ctrl+Shift+I" action="assistant:toggle" checked=st.assistant_open,
+        ui.MenuItem text="Maximize Active Pane   Ctrl+Shift+↵" action="pane:maximize" checked=tab.maximized,
+        ui.MenuSeparator,
+        ui.MenuItem text="Zoom In                Ctrl+=" action="view:zoom_in",
+        ui.MenuItem text="Zoom Out               Ctrl+-" action="view:zoom_out",
+        ui.MenuItem text="Actual Size            Ctrl+0" action="view:zoom_reset"
+      ])
+    elif st.active_submenu == "session"
+      root_children.push (ui.Menu x=252 y=122 width=250 dismiss_action="menu:close" children=[
+        ui.MenuItem text="Select Kernel / .ipynb..." action="modal:kernels",
+        ui.MenuSeparator,
+        ui.MenuItem text="Save Asciicast (.cast)" action="rec:asciicast",
+        ui.MenuItem text="Export Snapshot" action="rec:snapshot"
+      ])
+    elif st.active_submenu == "profiles"
+      root_children.push (ui.Menu x=252 y=150 width=240 dismiss_action="menu:close" children=[
+        ui.MenuItem text="Default Profile (${st.prefs.default_profile})" action="tab:new:terminal",
+        ui.MenuSeparator,
+        ui.MenuItem text="Edit Profiles..." action="prefs:open_profiles"
+      ])
+    elif st.active_submenu == "help"
+      root_children.push (ui.Menu x=252 y=178 width=220 dismiss_action="menu:close" children=[
+        ui.MenuItem text="bensh Language Guide" action="guide:open"
+      ])
   elif st.active_menu == "new_tab"
     mut nt_items: Array[El] = [
       ui.MenuItem text="Default Profile (${st.prefs.default_profile})" action="tab:new:terminal",
@@ -1058,4 +1129,7 @@ def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree
     root_children.push (build_kernels_sheet st tab)
 
   root = ui.Column spacing=0 pad=0 has_bg=true bg=(_c th.bg) children=root_children
-  ui.build_themed root ui.hearth_dark win_w win_h
+  mut ui_th = ui.hearth_dark
+  if not th.dark
+    ui_th = ui.hearth_light
+  ui.build_themed root ui_th win_w win_h

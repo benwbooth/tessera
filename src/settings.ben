@@ -73,6 +73,7 @@ struct AiProvider
 
 struct AiSettings
   providers: Array[AiProvider]
+  assistant_provider: String
   inline_model: String
   chat_model: String
   assistant_model: String
@@ -498,6 +499,7 @@ def default_settings -> TesseraSettings
       providers: [
         AiProvider { id: "ollama", name: "Ollama", kind: "openai", base_url: "http://localhost:11434/v1", api_key: "", local: true }
       ],
+      assistant_provider: "ollama",
       inline_model: "ollama/qwen3.5:4b",
       chat_model: "hearth/default",
       assistant_model: "hearth/default",
@@ -565,7 +567,51 @@ def load_settings -> TesseraSettings
       prof.show_marks = (pj.get "show_marks").as_bool ?? prof.show_marks
       prof.scrollback = (pj.get "scrollback").as_i64 ?? prof.scrollback
       prof.unlimited_scrollback = (pj.get "unlimited_scrollback").as_bool ?? prof.unlimited_scrollback
+      ## Load key_mappings if present in profile JSON
+      kidx = string.index_of objs[0] "\"key_mappings\""
+      if kidx >= 0
+        kobjs = _extract_json_array_items (objs[0])[kidx:]
+        if kobjs.length > 0
+          mut kms: Array[KeyMapping] = []
+          for ko in kobjs
+            kj = json.parse ko
+            kk = (kj.get "key").as_str ?? ""
+            ka = (kj.get "action").as_str ?? ""
+            karg = (kj.get "arg").as_str ?? ""
+            if not kk.is_empty
+              kms.push (KeyMapping { key: kk, action: ka, arg: karg })
+          if kms.length > 0
+            prof.key_mappings = kms
+      ## Load triggers if present in profile JSON
+      tidx = string.index_of objs[0] "\"triggers\""
+      if tidx >= 0
+        tobjs = _extract_json_array_items (objs[0])[tidx:]
+        if tobjs.length > 0
+          mut trs: Array[TriggerRule] = []
+          for to in tobjs
+            tj = json.parse to
+            tp = (tj.get "pattern").as_str ?? ""
+            ta = (tj.get "action").as_str ?? ""
+            tparam = (tj.get "param").as_str ?? ""
+            ten = (tj.get "enabled").as_bool ?? true
+            if not tp.is_empty
+              trs.push (TriggerRule { pattern: tp, action: ta, param: tparam, enabled: ten })
+          if trs.length > 0
+            prof.triggers = trs
       s.profiles.set 0 prof
+  ## Load AI settings block if present
+  aidx = string.index_of raw "\"ai\""
+  if aidx >= 0
+    aobjs = _extract_json_array_items raw[aidx:]
+    if aobjs.length > 0
+      aj = json.parse aobjs[0]
+      s.ai.assistant_provider = (aj.get "assistant_provider").as_str ?? s.ai.assistant_provider
+      s.ai.inline_model = (aj.get "inline_model").as_str ?? s.ai.inline_model
+      s.ai.chat_model = (aj.get "chat_model").as_str ?? s.ai.chat_model
+      s.ai.assistant_model = (aj.get "assistant_model").as_str ?? s.ai.assistant_model
+      s.ai.inline_enabled = (aj.get "inline_enabled").as_bool ?? s.ai.inline_enabled
+      s.ai.check_enabled = (aj.get "check_enabled").as_bool ?? s.ai.check_enabled
+      s.ai.hearth = (aj.get "hearth").as_bool ?? s.ai.hearth
   s
 
 def _bstr b:bool -> String
@@ -577,6 +623,12 @@ def save_settings s:TesseraSettings -> bool
   dir = config_dir
   _ = fs.mkdir_p dir
   prof = s.profiles[0]
+  mut km_strs: Array[String] = []
+  for km in prof.key_mappings
+    km_strs.push "{\"key\":${json.quote km.key},\"action\":${json.quote km.action},\"arg\":${json.quote km.arg}}"
+  mut tr_strs: Array[String] = []
+  for tr in prof.triggers
+    tr_strs.push "{\"pattern\":${json.quote tr.pattern},\"action\":${json.quote tr.action},\"param\":${json.quote tr.param},\"enabled\":${_bstr tr.enabled}}"
   mut lines: Array[String] = [
     "{",
     "  \"version\": ${s.version},",
@@ -606,6 +658,15 @@ def save_settings s:TesseraSettings -> bool
     "  \"new_tab_view\": ${json.quote s.new_tab_view},",
     "  \"terminal_editor\": ${json.quote s.terminal_editor},",
     "  \"default_profile\": ${json.quote s.default_profile},",
+    "  \"ai\": {",
+    "    \"assistant_provider\": ${json.quote s.ai.assistant_provider},",
+    "    \"inline_model\": ${json.quote s.ai.inline_model},",
+    "    \"chat_model\": ${json.quote s.ai.chat_model},",
+    "    \"assistant_model\": ${json.quote s.ai.assistant_model},",
+    "    \"inline_enabled\": ${_bstr s.ai.inline_enabled},",
+    "    \"check_enabled\": ${_bstr s.ai.check_enabled},",
+    "    \"hearth\": ${_bstr s.ai.hearth}",
+    "  },",
     "  \"profiles\": [",
     "    {",
     "      \"name\": ${json.quote prof.name},",
@@ -622,7 +683,9 @@ def save_settings s:TesseraSettings -> bool
     "      \"cursor_blink\": ${_bstr prof.cursor_blink},",
     "      \"show_marks\": ${_bstr prof.show_marks},",
     "      \"scrollback\": ${prof.scrollback},",
-    "      \"unlimited_scrollback\": ${_bstr prof.unlimited_scrollback}",
+    "      \"unlimited_scrollback\": ${_bstr prof.unlimited_scrollback},",
+    "      \"key_mappings\": [${km_strs.join ","}],",
+    "      \"triggers\": [${tr_strs.join ","}]",
     "    }",
     "  ]",
     "}"
