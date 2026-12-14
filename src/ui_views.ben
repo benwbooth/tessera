@@ -125,11 +125,44 @@ def _mix c1:Color c2:Color pct:i64 -> Color
   Color { r, g, b, a: 255 }
 
 def _clamp_font sz:i64 -> i64
-  if sz < 9
-    return 9
-  if sz > 24
-    return 24
+  if sz < 11
+    return 11
+  if sz > 32
+    return 32
   sz
+
+## Convert Qt font.pointSize (e.g. 11pt) to logical pixels at 96 DPI (11pt -> 15px)
+def _pt_to_px pt:i64 zoom:i64 -> i64
+  mut p = pt
+  if p < 8
+    p = 11
+  _clamp_font (((p * 4) + 1) / 3 + zoom)
+
+## Exact Theme.qml chrome, divider, and ComposeBox surface formulas
+def _theme_chrome th:TesseraTheme -> Color
+  surf = _c th.bg
+  fg_col = _c th.fg
+  lum = settings.color_luma_255 th.bg
+  if lum <= 1
+    return surf
+  if lum < 16
+    return _mix surf fg_col 7
+  if th.dark
+    return _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 20
+  _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 5
+
+def _theme_divider th:TesseraTheme chrome_bg:Color -> Color
+  fg_col = _c th.fg
+  if th.dark
+    return _mix chrome_bg fg_col 12
+  _mix chrome_bg fg_col 13
+
+def _theme_compose_bg th:TesseraTheme -> Color
+  surf = _c th.bg
+  fg_col = _c th.fg
+  if th.dark
+    return _mix surf fg_col 5
+  _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 4
 
 def _short_home path:String home:String -> String
   if path.is_empty
@@ -144,167 +177,177 @@ def build_prompt_bar st:AppUiState cwd:String git_br:String home:String compact:
   th = st.active_theme
   bg_col = _c th.bg
   fg_col = _c th.fg
-  pill_dir_bg = Color { r: 184, g: 164, b: 227, a: 255 }
-  pill_dir_fg = Color { r: 22, g: 22, b: 28, a: 255 }
-  pill_host_bg = Color { r: 37, g: 50, b: 70, a: 255 }
-  pill_host_fg = Color { r: 165, g: 196, b: 235, a: 255 }
+  dim_fg = _mix fg_col bg_col 45
+  mut pill_dir_bg = Color { r: 204, g: 175, b: 245, a: 255 }
+  mut pill_dir_fg = Color { r: 24, g: 26, b: 32, a: 255 }
+  mut pill_host_bg = Color { r: 36, g: 48, b: 68, a: 255 }
+  mut pill_host_fg = Color { r: 112, g: 196, b: 235, a: 255 }
+  mut pill_git_bg = Color { r: 36, g: 64, b: 48, a: 255 }
+  mut pill_git_fg = _c th.ansi2
+  if not th.dark
+    pill_dir_bg = Color { r: 224, g: 210, b: 248, a: 255 }
+    pill_dir_fg = Color { r: 35, g: 38, b: 46, a: 255 }
+    pill_host_bg = Color { r: 218, g: 230, b: 245, a: 255 }
+    pill_host_fg = Color { r: 30, g: 78, b: 140, a: 255 }
+    pill_git_bg = Color { r: 214, g: 238, b: 220, a: 255 }
   pill_btn_bg = _mix bg_col fg_col 12
-  pill_git_bg = Color { r: 42, g: 72, b: 54, a: 255 }
-  pill_git_fg = _c th.ansi2
   short_dir = _short_home cwd home
 
-  mut collapse_lbl = "▾"
+  mut collapse_lbl = "▲"
   if st.prompt_collapsed
-    collapse_lbl = "▸"
+    collapse_lbl = "▼"
   mut left_items: Array[El] = [
-    ui.Button text=collapse_lbl width=22 height=22 pad=0 radius=11 size=11 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="prompt:collapse"
+    ui.Button text=collapse_lbl width=22 height=22 pad=0 radius=5 size=10 bold=false has_bg=true bg=pill_btn_bg has_fg=true fg=dim_fg action="prompt:collapse"
   ]
   if st.prompt_show_dir
-    left_items.push (ui.Row spacing=5 pad=4 height=22 radius=11 has_bg=true bg=pill_dir_bg action="prompt:dir" children=[
+    left_items.push (ui.Row spacing=6 pad=4 height=22 radius=11 has_bg=true bg=pill_dir_bg action="prompt:dir" children=[
       ui.Icon name="folder-symbolic|folder" width=13 height=13 fg=pill_dir_fg action="prompt:dir",
-      ui.Label text=short_dir size=11 bold=true fg=pill_dir_fg action="prompt:dir"
+      ui.Label text=short_dir size=13 bold=true mono=true height=18 fg=pill_dir_fg action="prompt:dir"
     ])
   if not st.prompt_collapsed
     if st.prompt_show_git and (not git_br.is_empty)
-      left_items.push (ui.Row spacing=4 pad=4 height=22 radius=11 has_bg=true bg=pill_git_bg action="prompt:git" children=[
+      left_items.push (ui.Row spacing=5 pad=4 height=22 radius=11 has_bg=true bg=pill_git_bg action="prompt:git" children=[
         ui.Icon name="vcs-branch-symbolic" width=12 height=12 fg=pill_git_fg action="prompt:git",
-        ui.Label text=git_br size=11 fg=pill_git_fg action="prompt:git"
+        ui.Label text=git_br size=13 mono=true height=18 fg=pill_git_fg action="prompt:git"
       ])
-    if not compact
-      left_items.push (ui.Button text="+" width=22 height=22 pad=0 radius=11 size=12 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="menu:prompt_add")
 
   left_items.push (ui.Spacer flex=1)
   if st.prompt_show_host
-    left_items.push (ui.Button text="▲ ${st.user_host}" height=22 pad=10 radius=11 size=11 has_bg=true bg=pill_host_bg has_fg=true fg=pill_host_fg action="prompt:host")
-  if compact
-    left_items.push (ui.Button text="+" width=22 height=22 pad=0 radius=11 size=11 has_bg=true bg=pill_btn_bg has_fg=true fg=fg_col action="menu:prompt_add")
+    left_items.push (ui.Row spacing=5 pad=4 height=22 radius=11 has_bg=true bg=pill_host_bg action="prompt:host" children=[
+      ui.Icon name="network-server-symbolic|computer-symbolic|cloud" width=13 height=13 fg=pill_host_fg action="prompt:host",
+      ui.Label text=st.user_host size=13 mono=true height=18 fg=pill_host_fg action="prompt:host"
+    ])
+  left_items.push (ui.Button text="+" width=20 height=20 pad=0 radius=4 size=12 bold=false has_bg=true bg=(Color { r: 0, g: 0, b: 0, a: 0 }) has_fg=true fg=dim_fg action="menu:prompt_add")
 
-  ui.Row spacing=6 pad=0 height=26 children=left_items
+  ui.Row spacing=6 pad=0 height=24 children=left_items
 
 def build_titlebar st:AppUiState tab:TabState win_w:i64 -> El
   th = st.active_theme
   surf = _c th.bg
   fg_col = _c th.fg
-  mut chrome_bg = _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 20
-  if th.bg_hex == "#000000"
-    chrome_bg = Color { r: 10, g: 11, b: 14, a: 255 }
-  dim_fg = _mix fg_col chrome_bg 45
-  div_col = _mix chrome_bg fg_col 14
+  chrome_bg = _theme_chrome th
+  dim_fg = _mix fg_col chrome_bg 42
+  div_col = _theme_divider th chrome_bg
   acc_col = _c th.accent
-  btn_bg = _mix chrome_bg fg_col 10
+  trans = Color { r: 0, g: 0, b: 0, a: 0 }
 
-  ## Responsive tab width so tabs never clip/overflow at 130% HiDPI or many tabs
-  compact_bar = win_w < 860
-  mut right_reserve: i64 = 380
-  if compact_bar
-    right_reserve = 285
-  if tab.split_mode != "single"
-    right_reserve += 52
+  ## Responsive tab width matching TabButtonX.qml (implicitWidth: 170..200)
+  mut right_reserve: i64 = 128
+  if st.font_zoom != 0
+    right_reserve += 54
   if st.broadcast_mode != "off"
     right_reserve += 84
-  if st.font_zoom != 0
-    right_reserve += 52
-  if not tab.page.is_empty
-    right_reserve = 160
-  mut avail_tabs_w = win_w - right_reserve - 115
+  mut avail_tabs_w = win_w - right_reserve - 110
   if avail_tabs_w < 120
     avail_tabs_w = 120
   mut tab_count = st.tabs.length
   if tab_count < 1
     tab_count = 1
   mut tab_w = avail_tabs_w / tab_count
-  if tab_w > 160
-    tab_w = 160
-  if tab_w < 64
-    tab_w = 64
+  if tab_w > 195
+    tab_w = 195
+  if tab_w < 72
+    tab_w = 72
   mut lbl_w = tab_w - 46
-  if lbl_w < 22
-    lbl_w = 22
+  if lbl_w < 24
+    lbl_w = 24
 
-  mut bar_children: Array[El] = [
-    ui.Row spacing=0 pad=4 width=26 height=26 radius=6 has_bg=true bg=btn_bg action="menu:app" children=[
-      ui.Icon name="menu" width=18 height=18 fg=fg_col action="menu:app"
-    ]
+  ## Frameless MacMenuButton (vertical 3-dots) with bottom hairline
+  menu_btn = ui.Column spacing=0 pad=0 width=34 height=34 has_bg=true bg=chrome_bg children=[
+    ui.Row spacing=0 pad=0 width=34 height=33 action="menu:app" children=[
+      ui.Spacer flex=1,
+      ui.Icon name="application-menu|menu" width=16 height=16 fg=fg_col action="menu:app",
+      ui.Spacer flex=1
+    ],
+    ui.Row spacing=0 pad=0 width=34 height=1 has_bg=true bg=div_col
   ]
 
+  mut bar_children: Array[El] = [menu_btn]
+
+  ## Flat full-height tabs (TabButtonX.qml): active tab merges seamlessly into terminal
   mut ti: i64 = 0
   while ti < st.tabs.length
     tb = st.tabs[ti]
     is_cur = ti == st.current_tab
+    next_is_cur = (ti + 1) == st.current_tab
     mut tab_bg = chrome_bg
     mut tab_fg = dim_fg
-    mut top_acc = Color { r: 0, g: 0, b: 0, a: 0 }
+    mut top_acc = trans
     if is_cur
       tab_bg = surf
       tab_fg = fg_col
       top_acc = acc_col
-    mut icon_el = ui.Label text=">_" size=11 bold=true mono=true width=18 height=18 fg=(_pick_col is_cur acc_col dim_fg)
+    mut icon_el = ui.Label text=">_" size=11 bold=false mono=true width=18 height=18 fg=dim_fg action="tab:select:$ti"
     if tb.view_mode == "notebook"
-      icon_el = ui.Icon name="view-grid-symbolic" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+      icon_el = ui.Icon name="view-grid-symbolic" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg) action="tab:select:$ti"
     elif tb.page == "prefs"
-      icon_el = ui.Icon name="configure" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+      icon_el = ui.Icon name="configure" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg) action="tab:select:$ti"
     elif tb.page == "guide"
-      icon_el = ui.Icon name="documentation-symbolic|help-about" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg)
+      icon_el = ui.Icon name="documentation-symbolic|help-about" width=14 height=14 fg=(_pick_col is_cur acc_col dim_fg) action="tab:select:$ti"
     mut tab_row: Array[El] = [
       icon_el,
-      ui.Label text=tb.title size=12 bold=is_cur width=lbl_w height=18 fg=tab_fg
+      ui.Label text=tb.title size=12 bold=false width=lbl_w height=18 fg=tab_fg action="tab:select:$ti"
     ]
     if st.tabs.length > 1 or st.prefs.tab_close_buttons
-      tab_row.push (ui.Button text="×" width=18 height=18 pad=0 radius=9 size=12 has_bg=true bg=(Color { r: 0, g: 0, b: 0, a: 0 }) has_fg=true fg=dim_fg action="tab:close:$ti")
+      tab_row.push (ui.Button text="×" width=18 height=18 pad=0 radius=9 size=12 bold=false has_bg=true bg=trans has_fg=true fg=dim_fg action="tab:close:$ti")
 
-    tab_col = ui.Column spacing=0 pad=0 width=tab_w height=34 has_bg=true bg=tab_bg children=[
-      ui.Row spacing=0 pad=0 height=2 has_bg=true bg=top_acc,
-      ui.Row spacing=5 pad=6 height=32 action="tab:select:$ti" children=tab_row
-    ]
-    bar_children.push tab_col
-    if not is_cur and ti + 1 < st.tabs.length
-      bar_children.push (ui.Row spacing=0 pad=0 width=1 height=18 has_bg=true bg=div_col)
+    if is_cur
+      bar_children.push (ui.Row spacing=0 pad=0 width=1 height=34 has_bg=true bg=div_col)
+      tab_col = ui.Column spacing=0 pad=0 width=tab_w height=34 has_bg=true bg=tab_bg children=[
+        ui.Row spacing=0 pad=0 height=2 has_bg=true bg=top_acc,
+        ui.Row spacing=6 pad=8 height=32 action="tab:select:$ti" children=tab_row
+      ]
+      bar_children.push tab_col
+      bar_children.push (ui.Row spacing=0 pad=0 width=1 height=34 has_bg=true bg=div_col)
+    else
+      tab_col = ui.Column spacing=0 pad=0 width=tab_w height=34 has_bg=true bg=tab_bg children=[
+        ui.Row spacing=6 pad=8 height=33 action="tab:select:$ti" children=tab_row,
+        ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col
+      ]
+      bar_children.push tab_col
+      if not next_is_cur
+        bar_children.push (ui.Row spacing=0 pad=0 width=1 height=34 has_bg=true bg=div_col)
     ti += 1
 
-  ## SplitButton (+ >_ | + notebook | v)
-  split_pill = ui.Row spacing=1 pad=2 height=24 radius=6 has_bg=true bg=btn_bg children=[
-    ui.Button text=">_" width=26 height=20 pad=0 radius=4 size=11 bold=true has_bg=true bg=chrome_bg has_fg=true fg=fg_col action="tab:new:terminal",
-    ui.Row spacing=0 pad=2 width=24 height=20 radius=4 has_bg=true bg=chrome_bg action="tab:new:notebook" children=[
-      ui.Icon name="view-grid-symbolic" width=13 height=13 fg=dim_fg action="tab:new:notebook"
-    ],
-    ui.Button text="⌄" width=18 height=20 pad=0 radius=4 size=11 has_bg=true bg=chrome_bg has_fg=true fg=dim_fg action="menu:new_tab"
+  ## Subtle outlined SplitButton (+ >_ | ⌄) matching ref_qt.png & SplitButton.qml
+  split_btn = ui.Card pad=0 spacing=0 height=22 radius=4 bg=chrome_bg border=div_col children=[
+    ui.Row spacing=0 pad=0 height=20 children=[
+      ui.Button text="+ >_" width=34 height=20 pad=0 radius=3 size=11 bold=false has_bg=true bg=trans has_fg=true fg=dim_fg action="tab:new:terminal",
+      ui.Row spacing=0 pad=0 width=1 height=14 has_bg=true bg=div_col,
+      ui.Button text="⌄" width=18 height=20 pad=0 radius=3 size=11 bold=false has_bg=true bg=trans has_fg=true fg=dim_fg action="menu:new_tab"
+    ]
   ]
-  bar_children.push split_pill
-
-  ## Draggable empty window title region
-  bar_children.push (ui.Row spacing=0 pad=0 height=34 flex=1 action="window:drag" children=[
-    ui.Spacer flex=1
-  ])
-
-  ## Zoom badge when font zoom != 0
-  if st.font_zoom != 0
-    zpct = 100 + st.font_zoom * 10
-    bar_children.push (ui.Button text="${zpct}%" height=24 pad=8 radius=12 size=11 has_bg=true bg=btn_bg has_fg=true fg=acc_col action="view:zoom_reset")
-
-  ## Mode & Split & Broadcast & Kernels pills
-  if tab.page.is_empty
-    mut mode_lbl = "Notebook"
-    if tab.view_mode == "notebook"
-      mode_lbl = "Terminal"
-    bar_children.push (ui.Button text=mode_lbl height=24 pad=8 radius=12 size=11 has_bg=true bg=btn_bg has_fg=true fg=dim_fg action="pane:toggle_mode")
-    bar_children.push (ui.Button text="Split" height=24 pad=8 radius=12 size=11 primary=(tab.split_mode != "single") has_bg=(tab.split_mode == "single") bg=btn_bg has_fg=true fg=fg_col action="pane:toggle_split")
-    if tab.split_mode != "single"
-      bar_children.push (ui.Button text="Max" height=24 pad=8 radius=12 size=11 primary=tab.maximized has_bg=(not tab.maximized) bg=btn_bg has_fg=true fg=fg_col action="pane:maximize")
-    if st.broadcast_mode != "off"
-      bar_children.push (ui.Button text="Bcast:${st.broadcast_mode}" height=24 pad=8 radius=12 size=11 primary=true action="pane:broadcast")
-    if not compact_bar
-      bar_children.push (ui.Button text="Kernel: ${tab.kernel}" height=24 pad=8 radius=12 size=11 has_bg=true bg=btn_bg has_fg=true fg=(_c th.ansi5) action="modal:kernels")
-
-  ## AI Assistant toggle + Native Breeze Window Chrome Buttons
-  bar_children.push (ui.Row spacing=0 pad=4 width=26 height=24 radius=6 has_bg=true bg=(_pick_col st.assistant_open acc_col btn_bg) action="assistant:toggle" children=[
-    ui.Icon name="starred-symbolic|favorite" width=15 height=15 fg=(_pick_col st.assistant_open (Color { r: 255, g: 255, b: 255, a: 255 }) acc_col) action="assistant:toggle"
-  ])
-  bar_children.push ui.ChromeButtons
-
-  ui.Column spacing=0 pad=0 children=[
-    ui.Row spacing=5 pad=4 height=36 has_bg=true bg=chrome_bg children=bar_children,
+  split_wrap = ui.Column spacing=0 pad=0 width=68 height=34 has_bg=true bg=chrome_bg children=[
+    ui.Row spacing=0 pad=6 height=33 children=[split_btn],
     ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col
   ]
+  bar_children.push split_wrap
+
+  ## Draggable empty window title region with bottom hairline
+  bar_children.push (ui.Column spacing=0 pad=0 flex=1 height=34 has_bg=true bg=chrome_bg children=[
+    ui.Row spacing=0 pad=0 height=33 flex=1 action="window:drag" children=[ui.Spacer flex=1],
+    ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col
+  ])
+
+  ## Right controls: optional zoom/broadcast chips + frameless AI spark + Breeze ChromeButtons
+  mut right_items: Array[El] = []
+  if st.font_zoom != 0
+    zpct = 100 + st.font_zoom * 10
+    right_items.push (ui.Button text="${zpct}%" height=20 pad=7 radius=5 size=11 bold=true has_bg=true bg=(_mix chrome_bg fg_col 8) has_fg=true fg=dim_fg action="view:zoom_reset")
+  if st.broadcast_mode != "off"
+    right_items.push (ui.Button text="Bcast:${st.broadcast_mode}" height=20 pad=7 radius=5 size=11 primary=true action="pane:broadcast")
+  right_items.push (ui.Row spacing=0 pad=5 width=26 height=26 radius=5 has_bg=true bg=(_pick_col st.assistant_open (_mix chrome_bg acc_col 22) trans) action="assistant:toggle" children=[
+    ui.Icon name="starred-symbolic|favorite" width=15 height=15 fg=(_pick_col st.assistant_open acc_col dim_fg) action="assistant:toggle"
+  ])
+  right_items.push ui.ChromeButtons
+
+  right_wrap = ui.Column spacing=0 pad=0 height=34 has_bg=true bg=chrome_bg children=[
+    ui.Row spacing=6 pad=4 height=33 children=right_items,
+    ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col
+  ]
+  bar_children.push right_wrap
+
+  ui.Row spacing=0 pad=0 height=34 has_bg=true bg=chrome_bg children=bar_children
 
 def build_file_browser_card st:AppUiState tab:TabState home:String -> El
   th = st.active_theme
@@ -424,18 +467,16 @@ def build_notebook_feed st:AppUiState tab:TabState home:String -> El
   green_col = _cf th.ansi2 th min_c
   purp_col = _cf th.ansi5 th min_c
   chip_bg = _mix bg_col fg_col 10
-  mut base_sz = prof.font_size
-  if base_sz < 9
-    base_sz = 12
-  mono_sz = _clamp_font (base_sz + st.font_zoom)
-  hdr_sz = _clamp_font (base_sz + 1 + st.font_zoom)
+  mono_sz = _pt_to_px prof.font_size st.font_zoom
+  hdr_sz = _clamp_font (mono_sz + 1)
+  line_h = mono_sz + 4
+  cur_col = _c (settings.parse_hex_rgb th.cursor_hex)
 
   mut feed_items: Array[El] = []
-  feed_items.push (build_prompt_bar st tab.cwd tab.git_branch home false)
 
   if not st.status_msg.is_empty
     feed_items.push (ui.Row spacing=8 pad=4 height=24 has_bg=true bg=(_mix bg_col acc_col 18) radius=6 children=[
-      ui.Label text=st.status_msg size=11 flex=1 fg=fg_col,
+      ui.Label text=st.status_msg size=12 flex=1 fg=fg_col,
       ui.Button text="×" width=18 height=18 pad=0 radius=9 size=11 has_bg=true bg=chip_bg has_fg=true fg=fg_col action="status:clear"
     ])
 
@@ -452,6 +493,9 @@ def build_notebook_feed st:AppUiState tab:TabState home:String -> El
   mut ci: i64 = 0
   while ci < tab.cells.length
     cell = tab.cells[ci]
+    if tab.view_mode == "terminal" and cell.output_kind != "filebrowser"
+      ci += 1
+      continue
     is_sel = st.block_select_idx == ci
     mut bd_col = card_bd
     if is_sel
@@ -586,43 +630,53 @@ def build_notebook_feed st:AppUiState tab:TabState home:String -> El
       is_cur_hit = st.find_open and vi == cur_hit_line
       is_any_hit = st.find_open and (_is_find_hit st.find_hits vi)
       if is_cur_hit
-        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix acc_col bg_col 45) radius=4 action="pane:focus:0" children=[
-          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col action="pane:focus:0"
+        vt_rows.push (ui.Row spacing=0 pad=2 height=line_h has_bg=true bg=(_mix acc_col bg_col 45) radius=3 action="pane:focus:0" children=[
+          ui.Label text=vl.text size=mono_sz mono=true height=line_h flex=1 fg=fg_col action="pane:focus:0"
         ])
       elif is_any_hit
-        vt_rows.push (ui.Row spacing=0 pad=2 height=20 has_bg=true bg=(_mix (_c th.ansi3) bg_col 70) radius=4 action="pane:focus:0" children=[
-          ui.Label text=vl.text size=mono_sz mono=true flex=1 fg=fg_col action="pane:focus:0"
+        vt_rows.push (ui.Row spacing=0 pad=2 height=line_h has_bg=true bg=(_mix (_c th.ansi3) bg_col 70) radius=3 action="pane:focus:0" children=[
+          ui.Label text=vl.text size=mono_sz mono=true height=line_h flex=1 fg=fg_col action="pane:focus:0"
         ])
       else
-        vt_rows.push (ui.Label text=vl.text size=mono_sz mono=true fg=lc action="pane:focus:0")
+        vt_rows.push (ui.Label text=vl.text size=mono_sz mono=true height=line_h fg=lc action="pane:focus:0")
       vi += 1
     if vt_rows.length == 0
-      vt_rows.push (ui.Row spacing=0 pad=4 height=120 action="pane:focus:0" children=[ui.Spacer flex=1])
-    feed_items.push (ui.Column spacing=2 pad=4 action="pane:focus:0" children=vt_rows)
+      short_dir = _short_home tab.cwd home
+      mut term_cur = ui.Row spacing=0 pad=0 width=9 height=(mono_sz + 3) has_bg=true bg=cur_col action="pane:focus:0"
+      if st.compose_focus and st.compose_visible and st.prefs.input_editor
+        term_cur = ui.Card pad=0 spacing=0 width=9 height=(mono_sz + 3) radius=0 bg=bg_col border=cur_col action="pane:focus:0" children=[]
+      vt_rows.push (ui.Row spacing=6 pad=0 height=line_h action="pane:focus:0" children=[
+        ui.Label text=short_dir size=mono_sz bold=true mono=true height=line_h fg=(_cf th.ansi6 th min_c) action="pane:focus:0",
+        ui.Label text="❯" size=mono_sz bold=true mono=true width=14 height=line_h fg=green_col action="pane:focus:0",
+        term_cur,
+        ui.Spacer flex=1
+      ])
+    feed_items.push (ui.Column spacing=1 pad=0 action="pane:focus:0" children=vt_rows)
 
-  ui.Scroll scroll_y=st.scroll_y pad=10 spacing=8 flex=1 children=feed_items
+  mut scroll_pad: i64 = 8
+  mut scroll_sp: i64 = 6
+  if tab.view_mode == "terminal"
+    scroll_pad = 8
+    scroll_sp = 2
+  ui.Scroll scroll_y=st.scroll_y pad=scroll_pad spacing=scroll_sp flex=1 children=feed_items
 
 def build_compose_bar st:AppUiState tab:TabState home:String win_w:i64 -> El
   th = st.active_theme
+  prof = st.prefs.profiles[0]
   bg_col = _c th.bg
   fg_col = _c th.fg
+  compose_bg = _theme_compose_bg th
+  chrome_bg = _theme_chrome th
+  div_col = _theme_divider th chrome_bg
+  dim_fg = _mix fg_col compose_bg 48
   green_col = _c th.ansi2
   purp_col = _c th.ansi5
-  chip_bg = _mix bg_col fg_col 10
-  div_col = _mix bg_col fg_col 14
-
-  ## Reserve enough width for `>`, syntax chip, kernel button, and Run button so Run never clips at 130% HiDPI
-  mut reserve: i64 = 320
-  if tab.split_mode == "horizontal" and (not tab.maximized)
-    reserve = 280
-  mut avail_w = win_w
-  if st.assistant_open
-    avail_w = avail_w - 340
-  if tab.split_mode == "horizontal" and (not tab.maximized)
-    avail_w = avail_w / 2
-  mut field_w = avail_w - reserve
-  if field_w < 160
-    field_w = 160
+  chip_bg = _mix compose_bg fg_col 10
+  cur_col = _c (settings.parse_hex_rgb th.cursor_hex)
+  mono_sz = _pt_to_px prof.font_size st.font_zoom
+  line_h = mono_sz + 5
+  cur_h = mono_sz + 3
+  compose_focused = st.compose_focus and st.compose_visible and st.prefs.input_editor
 
   mut rows: Array[El] = []
   if st.compose_completions.length > 0 and (not st.compose_text.is_empty)
@@ -631,9 +685,9 @@ def build_compose_bar st:AppUiState tab:TabState home:String win_w:i64 -> El
     while ci < st.compose_completions.length and ci < 5
       cand = st.compose_completions[ci]
       is_sel = ci == st.compose_comp_idx
-      comp_btns.push (ui.Button text=cand height=22 pad=8 radius=11 size=11 primary=is_sel has_bg=(not is_sel) bg=chip_bg has_fg=true fg=fg_col action="compose:complete:$ci")
+      comp_btns.push (ui.Button text=cand height=22 pad=8 radius=6 size=12 bold=false primary=is_sel has_bg=(not is_sel) bg=chip_bg has_fg=true fg=fg_col action="compose:complete:$ci")
       ci += 1
-    rows.push (ui.Row spacing=6 pad=4 height=26 children=comp_btns)
+    rows.push (ui.Row spacing=6 pad=2 height=26 children=comp_btns)
 
   if st.prefs.editor_prompt
     mut p_cwd = tab.cwd
@@ -643,30 +697,38 @@ def build_compose_bar st:AppUiState tab:TabState home:String win_w:i64 -> El
       p_git = tab.split_git_branch
     rows.push (build_prompt_bar st p_cwd p_git home true)
 
-  mut syn_chip = ui.Label text="" width=0 height=20
+  ## Borderless monospace editor matching ComposeBox.qml & ref_qt.png (no rounded TextField, no Run pill)
+  mut editor_items: Array[El] = [
+    ui.Label text="❯" size=mono_sz bold=true mono=true width=14 height=line_h fg=green_col action="compose:focus"
+  ]
+  mut cur_el = ui.Card pad=0 spacing=0 width=9 height=cur_h radius=0 bg=compose_bg border=cur_col action="compose:focus" children=[]
+  if compose_focused
+    cur_el = ui.Row spacing=0 pad=0 width=9 height=cur_h has_bg=true bg=cur_col action="compose:focus"
+
+  if st.compose_text.is_empty
+    editor_items.push cur_el
+    editor_items.push (ui.Label text="Type a command, or # and a request for the AI – hover for keys" size=mono_sz mono=true height=line_h flex=1 fg=dim_fg action="compose:focus")
+  else
+    editor_items.push (ui.Label text=st.compose_text size=mono_sz mono=true height=line_h fg=fg_col action="compose:focus")
+    editor_items.push cur_el
+    editor_items.push (ui.Spacer flex=1)
+
+  ## Subtle right-side indicator only when relevant (AI mode, syntax error, or notebook kernel)
   if not st.compose_text.is_empty
     if st.compose_text.starts_with "#"
-      syn_chip = ui.Button text="✦ AI" height=22 pad=8 radius=11 size=10 primary=true action="compose:submit"
+      editor_items.push (ui.Button text="AI" height=20 pad=7 radius=5 size=11 bold=false primary=true action="compose:submit")
     else
       syn_err = jupyter_bensh.bensh_check_syntax st.compose_text
-      if syn_err.is_empty
-        syn_chip = ui.Button text="✓ ok" height=22 pad=8 radius=11 size=10 has_bg=true bg=(_mix bg_col green_col 18) has_fg=true fg=green_col action="compose:focus"
-      else
-        syn_chip = ui.Button text="! syntax" height=22 pad=8 radius=11 size=10 has_bg=true bg=(_mix bg_col (_c th.ansi1) 18) has_fg=true fg=(_c th.ansi1) action="compose:show_syntax"
+      if not syn_err.is_empty
+        editor_items.push (ui.Button text="! syntax" height=20 pad=7 radius=5 size=11 bold=false has_bg=true bg=(_mix compose_bg (_c th.ansi1) 18) has_fg=true fg=(_c th.ansi1) action="compose:show_syntax")
+  elif tab.view_mode == "notebook"
+    editor_items.push (ui.Button text=tab.kernel height=20 pad=7 radius=5 size=11 bold=false has_bg=true bg=chip_bg has_fg=true fg=purp_col action="modal:kernels")
 
-  rows.push (ui.Row spacing=6 pad=4 height=36 children=[
-    ui.Label text=">" size=14 bold=true mono=true width=14 fg=green_col,
-    ui.Row spacing=0 pad=0 flex=1 action="compose:focus" children=[
-      ui.TextField text=st.compose_text placeholder="Type a command, or # and a request for the AI" focused=st.compose_focus width=field_w action="compose:focus"
-    ],
-    syn_chip,
-    ui.Button text="${tab.kernel}" height=24 pad=8 radius=12 size=11 has_bg=true bg=chip_bg has_fg=true fg=purp_col action="modal:kernels",
-    ui.Button text="Run" height=24 pad=10 radius=12 size=11 primary=true action="compose:submit"
-  ])
+  rows.push (ui.Row spacing=6 pad=2 height=(line_h + 6) action="compose:focus" children=editor_items)
 
-  ui.Column spacing=2 pad=6 has_bg=true bg=bg_col children=[
+  ui.Column spacing=0 pad=0 has_bg=true bg=compose_bg children=[
     ui.Row spacing=0 pad=0 height=1 has_bg=true bg=div_col,
-    ui.Column spacing=4 pad=4 children=rows
+    ui.Column spacing=4 pad=8 children=rows
   ]
 
 def build_find_bar st:AppUiState -> El
@@ -958,13 +1020,21 @@ def build_secondary_pane st:AppUiState tab:TabState home:String -> El
   mut pane_bg = _mix bg_col fg_col 2
   if (not is_active) and st.prefs.dim_inactive
     pane_bg = _mix bg_col (Color { r: 0, g: 0, b: 0, a: 255 }) 20
-  mut base_sz = prof.font_size
-  if base_sz < 9
-    base_sz = 12
-  mono_sz = _clamp_font (base_sz + st.font_zoom)
+  mono_sz = _pt_to_px prof.font_size st.font_zoom
+  line_h = mono_sz + 4
+  cur_col = _c (settings.parse_hex_rgb th.cursor_hex)
   mut s_lines: Array[El] = []
   if tab.split_vt_lines.length == 0
-    s_lines.push (ui.Label text="> Ready in ${tab.split_cwd}" size=mono_sz mono=true fg=fg_col action="pane:focus:1")
+    short_sdir = _short_home tab.split_cwd home
+    mut scur = ui.Card pad=0 spacing=0 width=9 height=(mono_sz + 3) radius=0 bg=pane_bg border=cur_col action="pane:focus:1" children=[]
+    if is_active and (not st.compose_focus)
+      scur = ui.Row spacing=0 pad=0 width=9 height=(mono_sz + 3) has_bg=true bg=cur_col action="pane:focus:1"
+    s_lines.push (ui.Row spacing=6 pad=0 height=line_h action="pane:focus:1" children=[
+      ui.Label text=short_sdir size=mono_sz bold=true mono=true height=line_h fg=(_cf th.ansi6 th min_c) action="pane:focus:1",
+      ui.Label text="❯" size=mono_sz bold=true mono=true width=14 height=line_h fg=(_cf th.ansi2 th min_c) action="pane:focus:1",
+      scur,
+      ui.Spacer flex=1
+    ])
   else
     mut sv: i64 = 0
     if tab.split_vt_lines.length > 200
@@ -980,16 +1050,10 @@ def build_secondary_pane st:AppUiState tab:TabState home:String -> El
         lc = _cf th.ansi3 th min_c
       elif vl.fg_ansi == 6
         lc = _cf th.ansi6 th min_c
-      s_lines.push (ui.Label text=vl.text size=mono_sz mono=true fg=lc action="pane:focus:1")
+      s_lines.push (ui.Label text=vl.text size=mono_sz mono=true height=line_h fg=lc action="pane:focus:1")
       sv += 1
-  ui.Column spacing=4 pad=8 flex=1 has_bg=true bg=pane_bg action="pane:focus:1" children=[
-    build_prompt_bar st tab.split_cwd tab.split_git_branch home true,
-    ui.Row spacing=8 pad=2 height=24 action="pane:focus:1" children=[
-      ui.Label text=(_pick_str is_active "● Split Pane (Active)" "○ Split Pane") size=11 bold=true flex=1 fg=(_pick_col is_active acc_col (_mix fg_col bg_col 45)) action="pane:focus:1",
-      ui.Button text="Max" height=20 pad=8 radius=10 size=10 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:maximize",
-      ui.Button text="×" width=20 height=20 pad=0 radius=10 size=11 has_bg=true bg=(_mix bg_col fg_col 10) has_fg=true fg=fg_col action="pane:close_split"
-    ],
-    ui.Scroll scroll_y=tab.split_scroll_y pad=4 spacing=2 flex=1 children=s_lines
+  ui.Column spacing=2 pad=8 flex=1 has_bg=true bg=pane_bg action="pane:focus:1" children=[
+    ui.Scroll scroll_y=tab.split_scroll_y pad=0 spacing=1 flex=1 children=s_lines
   ]
 
 def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree

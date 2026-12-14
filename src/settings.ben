@@ -210,8 +210,8 @@ def make_theme name:String bg_hex:String fg_hex:String cur_hex:String sel_hex:St
 
 def builtin_themes -> Array[TesseraTheme]
   [
-    make_theme "Tessera OLED" "#000000" "#d3d6db" "#eef0f3" "#253248" "#000000" "#ff5f6d" "#7ee081" "#ffd166" "#5eb0ff" "#d38cff" "#4fd6d6" "#c9ccd1" "builtin",
     make_theme "Tessera Dark" "#1b1d20" "#d7dade" "#e8eaed" "#36404d" "#2a2d32" "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" "#c9ccd1" "builtin",
+    make_theme "Tessera OLED" "#000000" "#d3d6db" "#eef0f3" "#253248" "#000000" "#ff5f6d" "#7ee081" "#ffd166" "#5eb0ff" "#d38cff" "#4fd6d6" "#c9ccd1" "builtin",
     make_theme "Tessera Light" "#fbfbfa" "#2b2f36" "#2b2f36" "#cfe0f7" "#2b2f36" "#c8323c" "#3d8a2c" "#a67c00" "#2862c9" "#9a3fb5" "#1e8a8f" "#c4c7cc" "builtin",
     make_theme "Catppuccin Mocha" "#1e1e2e" "#cdd6f4" "#f5e0dc" "#45475a" "#45475a" "#f38ba8" "#a6e3a1" "#f9e2af" "#89b4fa" "#f5c2e7" "#94e2d5" "#bac2de" "builtin",
     make_theme "Catppuccin Latte" "#eff1f5" "#4c4f69" "#dc8a78" "#ccd0da" "#5c5f77" "#d20f39" "#40a02b" "#df8e1d" "#1e66f5" "#ea76cb" "#179299" "#acb0be" "builtin",
@@ -354,7 +354,7 @@ def find_theme themes:Array[TesseraTheme] name:String -> TesseraTheme
     if t.name == name
       return t
   for t in themes
-    if t.name == "Tessera OLED"
+    if t.name == "Tessera Dark"
       return t
   themes[0]
 
@@ -438,10 +438,10 @@ def default_profile -> ProfileConfig
     initial_dir_mode: "recycle",
     directory: "",
     theme_mode: "fixed",
-    theme: "Tessera OLED",
-    theme_dark: "Catppuccin Mocha",
-    theme_light: "Tango Light",
-    font_family: "UbuntuMono Nerd Font",
+    theme: "Tessera Dark",
+    theme_dark: "Tessera Dark",
+    theme_light: "Tessera Light",
+    font_family: "",
     font_size: 11,
     scrollback: 10000,
     unlimited_scrollback: false,
