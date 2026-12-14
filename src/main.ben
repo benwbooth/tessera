@@ -1857,6 +1857,8 @@ def run_app -> i64
     win_h = init_h
   mut last_scale = window_scale
 
+  if st.prefs.profiles.length > 0 and (not st.prefs.profiles[0].font_family.is_empty)
+    _ = ui.set_mono_font st.prefs.profiles[0].font_family
   canvas = ui.canvas_new win_w win_h
   mut quit = false
   while not quit
