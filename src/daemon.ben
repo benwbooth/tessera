@@ -5,25 +5,26 @@ import fs
 import json
 import net
 import process
+import proto
 import pty_vt
 import string
 
-def T_CREATE -> i64 = 1
-def T_ATTACH -> i64 = 2
-def T_INPUT -> i64 = 3
-def T_RESIZE -> i64 = 4
-def T_KILL -> i64 = 5
-def T_LIST -> i64 = 6
-def T_INFO -> i64 = 9
-def T_VERSION -> i64 = 10
-def T_RPC -> i64 = 12
-def T_ATTACHED -> i64 = 101
-def T_OUTPUT -> i64 = 102
-def T_SESSIONS -> i64 = 104
-def T_ERROR -> i64 = 105
-def T_INFO_REPLY -> i64 = 108
-def T_VERSION_REPLY -> i64 = 109
-def T_RPC_REPLY -> i64 = 111
+def T_CREATE -> i64 = proto.T_CREATE
+def T_ATTACH -> i64 = proto.T_ATTACH
+def T_INPUT -> i64 = proto.T_INPUT
+def T_RESIZE -> i64 = proto.T_RESIZE
+def T_KILL -> i64 = proto.T_KILL
+def T_LIST -> i64 = proto.T_LIST
+def T_INFO -> i64 = proto.T_INFO
+def T_VERSION -> i64 = proto.T_VERSION
+def T_RPC -> i64 = proto.T_RPC
+def T_ATTACHED -> i64 = proto.T_ATTACHED
+def T_OUTPUT -> i64 = proto.T_OUTPUT
+def T_SESSIONS -> i64 = proto.T_SESSIONS
+def T_ERROR -> i64 = proto.T_ERROR
+def T_INFO_REPLY -> i64 = proto.T_INFO_REPLY
+def T_VERSION_REPLY -> i64 = proto.T_VERSION_REPLY
+def T_RPC_REPLY -> i64 = proto.T_RPC_REPLY
 
 struct DaemonFrame
   ok: bool

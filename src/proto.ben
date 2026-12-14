@@ -1,0 +1,73 @@
+## Auto-ported from proto.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## The wire protocol between the GUI and the PTY daemon (tesserad).
+## Every message is a frame: u32 little-endian length (of tag + payload),
+## a one-byte tag, then the payload.
+import env
+
+def T_CREATE -> i64 = 1
+def T_ATTACH -> i64 = 2
+def T_INPUT -> i64 = 3
+def T_RESIZE -> i64 = 4
+def T_KILL -> i64 = 5
+def T_LIST -> i64 = 6
+def T_JOB -> i64 = 7
+def T_KILL_ID -> i64 = 8
+def T_INFO -> i64 = 9
+def T_VERSION -> i64 = 10
+def T_UPGRADE -> i64 = 11
+def T_RPC -> i64 = 12
+def T_SUBSCRIBE -> i64 = 13
+
+def T_ATTACHED -> i64 = 101
+def T_OUTPUT -> i64 = 102
+def T_EXITED -> i64 = 103
+def T_SESSIONS -> i64 = 104
+def T_ERROR -> i64 = 105
+def T_JOB_REPLY -> i64 = 106
+def T_TAKEN -> i64 = 107
+def T_INFO_REPLY -> i64 = 108
+def T_VERSION_REPLY -> i64 = 109
+def T_UPGRADE_REPLY -> i64 = 110
+def T_RPC_REPLY -> i64 = 111
+def T_SUBSCRIBED -> i64 = 112
+def T_EVENT -> i64 = 113
+def T_CELL -> i64 = 114
+
+def MAX_FRAME_LEN -> i64 = 67108864
+
+struct Create
+  cols: i64
+  rows: i64
+  cwd: String
+  command: String
+  term: String
+  input: String
+  scrollback: i64
+
+struct Attach
+  id: String
+  cols: i64
+  rows: i64
+
+struct Resize
+  cols: i64
+  rows: i64
+
+struct SessionInfo
+  id: String
+  attached: bool
+  created: i64
+
+def socket_path admin:bool -> String
+  over = env.get_env_or "TESSERA_SOCKET" ""
+  if not over.is_empty
+    return over
+  xdg = env.get_env_or "XDG_RUNTIME_DIR" ""
+  if not xdg.is_empty
+    if admin
+      return "$xdg/tessera-admin-daemon.sock"
+    return "$xdg/tessera-daemon.sock"
+  user = env.get_env_or "USER" "user"
+  if admin
+    return "/tmp/tessera-$user-admin.sock"
+  "/tmp/tessera-$user.sock"

@@ -1,0 +1,55 @@
+## Auto-ported from shell_integration.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Embeds the real shell integration scripts from shell/tessera.* via @embed_str.
+import env
+import fs
+
+def BASH -> String = @embed_str("../shell/tessera.bash")
+def ZSH -> String = @embed_str("../shell/tessera.zsh")
+def FISH -> String = @embed_str("../shell/tessera.fish")
+def NU -> String = @embed_str("../shell/tessera.nu")
+def XONSH -> String = @embed_str("../shell/tessera.xsh")
+def PWSH -> String = @embed_str("../shell/tessera.ps1")
+
+def ZSHENV -> String
+  "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
+
+def script_for shell_name:String -> String
+  if shell_name == "zsh"
+    return ZSH
+  if shell_name == "fish"
+    return FISH
+  if shell_name == "nu"
+    return NU
+  if shell_name == "xonsh" or shell_name == "xsh"
+    return XONSH
+  if shell_name == "pwsh" or shell_name == "ps1"
+    return PWSH
+  BASH
+
+def write_auto_scripts -> String
+  xdg = env.get_env_or "XDG_DATA_HOME" ""
+  home = env.get_env_or "HOME" "/tmp"
+  mut base = "$home/.local/share/tessera/shell-integration"
+  if not xdg.is_empty
+    base = "$xdg/tessera/shell-integration"
+  _ = fs.mkdir_p "$base/zsh"
+  _ = fs.mkdir_p "$base/bash"
+  _ = fs.mkdir_p "$base/fish/vendor_conf.d"
+  _ = fs.mkdir_p "$base/nu"
+  _ = fs.mkdir_p "$base/xonsh"
+  _ = fs.mkdir_p "$base/powershell"
+  files = [
+    ["zsh/.zshenv", ZSHENV],
+    ["zsh/tessera.zsh", ZSH],
+    ["fish/vendor_conf.d/tessera.fish", FISH],
+    ["bash/tessera.bash", BASH],
+    ["nu/tessera.nu", NU],
+    ["xonsh/tessera.xsh", XONSH],
+    ["powershell/tessera.ps1", PWSH]
+  ]
+  for pair in files
+    dst = "$base/${pair[0]}"
+    existing = (fs.read_text dst) ?? ""
+    if existing != pair[1]
+      _ = fs.write_text dst pair[1]
+  base

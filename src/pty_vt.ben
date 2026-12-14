@@ -3,6 +3,7 @@ import env
 import ffi
 import fs
 import process
+import shell_integration
 import string
 import vt_engine
 
@@ -59,36 +60,10 @@ def ghostty_vt_probe -> bool
     sym != 0
 
 def shell_integration_script shell_name:String -> String
-  if shell_name == "zsh"
-    return "[[ -n \"\${TESSERA_SHELL_INTEGRATION-}\" || ! -o interactive ]] && return\nTESSERA_SHELL_INTEGRATION=1\nautoload -Uz add-zsh-hook\n__tessera_precmd() { printf '\\e]7;file://%s%s\\a\\e]133;A\\a' \"\${HOST:-localhost}\" \"\$PWD\"; }\n__tessera_preexec() { printf '\\e]133;C\\a'; }\nadd-zsh-hook precmd __tessera_precmd\nadd-zsh-hook preexec __tessera_preexec\n"
-  if shell_name == "bash"
-    return "[[ -n \"\${TESSERA_SHELL_INTEGRATION-}\" || \$- != *i* ]] && return 0\nTESSERA_SHELL_INTEGRATION=1\n__tessera_prompt() { printf '\\e]7;file://%s%s\\a\\e]133;A\\a' \"\${HOSTNAME:-localhost}\" \"\$PWD\"; }\nPROMPT_COMMAND=\"__tessera_prompt\${PROMPT_COMMAND:+; \$PROMPT_COMMAND}\"\n"
-  if shell_name == "fish"
-    return "if not status is-interactive; exit; end\nfunction __tessera_prompt --on-event fish_prompt; printf '\\e]7;file://%s%s\\a\\e]133;A\\a' (hostname) \"\$PWD\"; end\n"
-  if shell_name == "nu"
-    return "\$env.TESSERA_SHELL_INTEGRATION = '1'\n"
-  if shell_name == "xsh"
-    return "import os\nos.environ['TESSERA_SHELL_INTEGRATION'] = '1'\n"
-  if shell_name == "pwsh"
-    return "\$env:TESSERA_SHELL_INTEGRATION = '1'\n"
-  ""
+  shell_integration.script_for shell_name
 
 def ensure_shell_integration -> String
-  base = "${env.get_env_or "HOME" "/tmp"}/.local/share/tessera/shell"
-  _ = fs.mkdir_p base
-  shells = [
-    ["zsh", "tessera.zsh"],
-    ["bash", "tessera.bash"],
-    ["fish", "tessera.fish"],
-    ["nu", "tessera.nu"],
-    ["xsh", "tessera.xsh"],
-    ["pwsh", "tessera.ps1"]
-  ]
-  for pair in shells
-    dst = "$base/${pair[1]}"
-    if not (fs.path_exists dst)
-      _ = fs.write_text dst (shell_integration_script pair[0])
-  base
+  shell_integration.write_auto_scripts
 
 def _alloc_cstr s:String -> i64
   unsafe

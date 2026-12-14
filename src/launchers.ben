@@ -1,0 +1,145 @@
+## Auto-ported from launchers.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## What the + button's menu offers: installed shells (/etc/shells + PATH) and SSH hosts (~/.ssh/config + Include).
+import env
+import fs
+import string
+
+struct LauncherShell
+  name: String
+  path: String
+
+struct Launchers
+  shells: Array[LauncherShell]
+  ssh_hosts: Array[String]
+
+def _basename p:String -> String
+  parts = p.split "/"
+  if parts.length == 0
+    return ""
+  parts[parts.length - 1]
+
+def _dirname p:String -> String
+  parts = p.split "/"
+  if parts.length <= 1
+    return "/"
+  mut out = ""
+  mut i: i64 = 0
+  while i < parts.length - 1
+    if i > 0
+      out = "$out/"
+    out = "$out${parts[i]}"
+    i += 1
+  if out.is_empty
+    return "/"
+  out
+
+## Login shells from /etc/shells plus common ones on PATH, one per name.
+def discover_shells -> Array[LauncherShell]
+  mut paths: Array[String] = []
+  etc = (fs.read_text "/etc/shells") ?? ""
+  for raw in etc.lines
+    l = raw.trim
+    if (not l.is_empty) and (not (l.starts_with "#"))
+      paths.push l
+  path_var = env.get_env_or "PATH" ""
+  names = ["bash", "zsh", "fish", "nu", "xonsh", "elvish", "pwsh", "dash", "ksh", "tcsh"]
+  dirs = path_var.split ":"
+  for name in names
+    for d in dirs
+      if not d.is_empty
+        cand = "$d/$name"
+        if fs.path_exists cand
+          paths.push cand
+          break
+  mut out: Array[LauncherShell] = []
+  for p in paths
+    if not (fs.path_exists p)
+      continue
+    name = _basename p
+    if name.is_empty or name == "nologin" or name == "sh"
+      continue
+    mut found = false
+    mut i: i64 = 0
+    while i < out.length
+      if out[i].name == name
+        if p.starts_with "/run/current-system"
+          out[i].path = p
+        found = true
+        break
+      i += 1
+    if not found
+      out.push (LauncherShell { name: name, path: p })
+  out
+
+def _has_str arr:Array[String] val:String -> bool
+  for x in arr
+    if x == val
+      return true
+  false
+
+def _read_ssh_config file:String home:String inout hosts:Array[String] inout seen:Array[String] depth:i64 -> ()
+  if depth > 4 or (_has_str seen file)
+    return ()
+  seen.push file
+  text = (fs.read_text file) ?? ""
+  if text.is_empty
+    return ()
+  for raw in text.lines
+    line = raw.trim
+    if line.is_empty or (line.starts_with "#")
+      continue
+    mut key = ""
+    mut rest = ""
+    eq_idx = line.index_of "="
+    sp_idx = line.index_of " "
+    tb_idx = line.index_of "\t"
+    mut split_at: i64 = -1
+    if sp_idx >= 0
+      split_at = sp_idx
+    if tb_idx >= 0 and (split_at < 0 or tb_idx < split_at)
+      split_at = tb_idx
+    if eq_idx >= 0 and (split_at < 0 or eq_idx < split_at)
+      split_at = eq_idx
+    if split_at <= 0
+      continue
+    key = (line[0:split_at]).to_lower
+    rest = (line[split_at + 1:]).trim
+    if key == "host"
+      for tok in rest.split " "
+        h = tok.trim
+        if h.is_empty
+          continue
+        if (not (h.contains "*")) and (not (h.contains "?")) and (not (h.contains "!")) and (not (_has_str hosts h))
+          hosts.push h
+    elif key == "include"
+      for pat_raw in rest.split " "
+        pat = pat_raw.trim
+        if pat.is_empty
+          continue
+        mut p = "$home/.ssh/$pat"
+        if pat.starts_with "~/"
+          p = "$home/${pat[2:]}"
+        elif pat.starts_with "/"
+          p = pat
+        if p.ends_with "*"
+          dir = _dirname p
+          base = _basename p
+          prefix = base[0:base.length - 1]
+          entries = fs.list_dir dir
+          for ent in entries
+            if ent.starts_with prefix
+              _read_ssh_config "$dir/$ent" home hosts seen (depth + 1)
+        else
+          _read_ssh_config p home hosts seen (depth + 1)
+
+## Host aliases from ~/.ssh/config (and files it Includes), without patterns.
+def ssh_hosts -> Array[String]
+  home = env.get_env_or "HOME" ""
+  mut hosts: Array[String] = []
+  mut seen: Array[String] = []
+  if not home.is_empty
+    _read_ssh_config "$home/.ssh/config" home hosts seen 0
+  hosts
+
+def discover_launchers -> Launchers
+  Launchers { shells: discover_shells, ssh_hosts: ssh_hosts }

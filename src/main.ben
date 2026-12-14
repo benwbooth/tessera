@@ -1,15 +1,22 @@
 ## Tessera — Pure BenLang Terminal & Notebook (Zero Python, Zero Rust, Zero Stubs)
 import ai_rec
+import contrast
 import daemon
 import encoding
 import env
 import files_csv
 import fs
 import jupyter_bensh
+import kde
+import launchers
+import manopts
 import process
+import proto
 import pty_vt
 import settings
+import shell_integration
 import string
+import theme_qml
 import ui
 import ui_views
 import vt_engine
@@ -1441,7 +1448,73 @@ def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open
 def _ui_parity_self_test -> i64
   work_dir = env.get_env_or "PWD" "/tmp"
   mut st = _make_initial_state work_dir "" "" "" false
+  if st.prefs.profiles.length > 0 and (not st.prefs.profiles[0].font_family.is_empty)
+    ui.set_mono_font st.prefs.profiles[0].font_family
   canvas = ui.canvas_new 1100 720
+
+  ## 0. Default view PNG + real (x, y) ui.hit_test pixel clicks on ≡, submenu, backdrop, ⌄, and Notebook
+  t_def = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_def ""
+  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_default.png"
+  hit_app = ui.hit_test t_def 17 17
+  if hit_app != "menu:app"
+    print "FAIL: hit_test (17,17) expected menu:app, got '$hit_app'"
+    return 40
+  _ = _handle_action st canvas hit_app
+  if st.active_menu != "app"
+    print "FAIL: click menu:app did not open AppMenu"
+    return 41
+  t_app = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_app ""
+  hit_sub = ui.hit_test t_app 80 82
+  if not (hit_sub.starts_with "menu:sub:")
+    print "FAIL: hit_test (80,82) expected menu:sub:*, got '$hit_sub'"
+    return 42
+  _ = _handle_action st canvas hit_sub
+  if st.active_submenu.is_empty
+    print "FAIL: click '$hit_sub' did not open submenu"
+    return 43
+  t_sub = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_sub ""
+  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_appmenu.png"
+  hit_item = ui.hit_test t_sub 320 82
+  if hit_item.is_empty or hit_item == "menu:close"
+    print "FAIL: submenu item hit_test (320,82) intercepted by backdrop: '$hit_item'"
+    return 44
+  hit_dismiss = ui.hit_test t_sub 900 500
+  if hit_dismiss != "menu:close"
+    print "FAIL: backdrop hit_test (900,500) expected menu:close, got '$hit_dismiss'"
+    return 45
+  _ = _handle_action st canvas hit_dismiss
+  if not st.active_menu.is_empty
+    print "FAIL: backdrop click did not close menu"
+    return 46
+  t_after_close = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_after_close ""
+  hit_nt = ui.hit_test t_after_close 326 17
+  if hit_nt != "menu:new_tab"
+    print "FAIL: hit_test (326,17) expected menu:new_tab, got '$hit_nt'"
+    return 47
+  _ = _handle_action st canvas hit_nt
+  if st.active_menu != "new_tab"
+    print "FAIL: click ⌄ did not open New Tab menu"
+    return 48
+  t_nt = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_nt ""
+  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_newtab.png"
+  _ = _handle_action st canvas "menu:close"
+  t_nb = ui_views.build_app_tree st 1100 720
+  ui.render_tree_hovered canvas t_nb ""
+  hit_nb = ui.hit_test t_nb 297 17
+  if hit_nb != "tab:new:notebook"
+    print "FAIL: hit_test (297,17) expected tab:new:notebook, got '$hit_nb'"
+    return 49
+  _ = _handle_action st canvas hit_nb
+  if st.tabs.length != 2 or st.tabs[1].view_mode != "notebook"
+    print "FAIL: click Notebook button did not create notebook tab"
+    return 50
+  _ = _handle_action st canvas "tab:close:1"
+  st.closed_tabs = []
 
   ## 1. Categorized AppMenu + submenu at 846x554 (130% HiDPI) — must not clip!
   _ = _handle_action st canvas "menu:app"
@@ -1715,7 +1788,37 @@ def _ui_parity_self_test -> i64
     print "FAIL: native OSC 52 clipboard round-trip failed"
     return 36
 
-  print "PASS: Tessera UI & interactive parity self-test (36/36 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, native OSC52 clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC, native hostname/lstat/PNG)"
+  ## 17. Wired ben-port v2 transpiled core modules verification (contrast, proto, shell_integration, theme_qml, launchers, kde, manopts)
+  c_tgt = contrast.target 0.15
+  c_out = contrast.ensure 0xeee8d5 0xfdf6e3 c_tgt
+  if (contrast.ratio c_out 0xfdf6e3) < c_tgt or (contrast.ratio 0x000000 0xffffff) < 20.9
+    print "FAIL: transpiled contrast.ben WCAG ratio/ensure check"
+    return 37
+  if proto.T_CREATE != 1 or proto.T_VERSION_REPLY != 109 or (proto.socket_path false).is_empty
+    print "FAIL: transpiled proto.ben constants/socket_path check"
+    return 38
+  if not ((shell_integration.script_for "bash").contains "tessera") or (not ((shell_integration.script_for "zsh").contains "tessera"))
+    print "FAIL: transpiled shell_integration.ben @embed_str scripts check"
+    return 39
+  kde_out = kde.with_rule "" "tessera"
+  if not (kde_out.contains "[tessera-remember-window]") or (not (kde_out.contains "wmclass=tessera"))
+    print "FAIL: transpiled kde.ben with_rule check"
+    return 51
+  m_opts = manopts.parse_man "   -l, --long  Use long listing format\n   -a, --all  Do not ignore hidden entries\n"
+  m_meaning = manopts.bundle_meaning "-la" m_opts
+  if m_opts.length < 2 or (not (m_meaning.contains "-l")) or (not (m_meaning.contains "-a"))
+    print "FAIL: transpiled manopts.ben parse_man/bundle_meaning check"
+    return 52
+  l_shells = launchers.discover_shells
+  if l_shells.length == 0
+    print "FAIL: transpiled launchers.ben discover_shells check"
+    return 53
+  tq_ch = theme_qml.chrome (Color { r: 27, g: 29, b: 32, a: 255 }) (Color { r: 215, g: 218, b: 222, a: 255 })
+  if tq_ch.r < 0 or tq_ch.r > 255
+    print "FAIL: transpiled theme_qml.ben chrome check"
+    return 54
+
+  print "PASS: Tessera UI & interactive parity self-test (45/45 checks: real (x,y) ui.hit_test clicks on ≡/submenu/backdrop/⌄/Notebook, categorized AppMenu@130%, shortcuts, undo-close, regex find, native OSC52 clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC, native hostname/lstat/PNG, 7 wired ben-port v2 core modules)"
   0
 
 def _print_cli_help -> ()

@@ -1,0 +1,102 @@
+## Auto-ported from manopts.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Options parser from rendered man/info pages + bundled short-flag explainer.
+import string
+
+struct ManOption
+  flag: String
+  desc: String
+
+def _indent_len l:String -> i64
+  mut i: i64 = 0
+  while i < l.length
+    c = l[i:i + 1]
+    if c == " " or c == "\t"
+      i += 1
+    else
+      break
+  i
+
+def _extract_flag_name s:String -> String
+  mut i: i64 = 0
+  while i < s.length
+    c = s[i:i + 1]
+    if c == " " or c == "\t" or c == "=" or c == "[" or c == "<" or c == ","
+      break
+    i += 1
+  s[0:i]
+
+def _has_opt opts:Array[ManOption] flag:String -> bool
+  for o in opts
+    if o.flag == flag
+      return true
+  false
+
+## Options from a rendered man page: lines starting with an indented option
+## and description on the same line after two spaces or indented below it.
+def parse_man text:String -> Array[ManOption]
+  lines = text.lines
+  mut out: Array[ManOption] = []
+  mut i: i64 = 0
+  while i < lines.length
+    line = lines[i]
+    ind = _indent_len line
+    t = line[ind:]
+    if (t.starts_with "-") and t.length > 1 and ind > 0 and ind <= 14 and (not (t.starts_with "--- ")) and (not (t.starts_with "-- "))
+      gap = t.index_of "  "
+      mut head = t
+      mut desc = ""
+      if gap >= 0
+        head = t[0:gap]
+        desc = (t[gap + 2:]).trim
+      if desc.is_empty
+        mut j = i + 1
+        while j < lines.length
+          lt = lines[j].trim
+          if lt.is_empty or (_indent_len lines[j]) <= ind
+            break
+          if not desc.is_empty
+            desc = "$desc "
+          desc = "$desc$lt"
+          j += 1
+          if desc.length > 300
+            break
+      for raw_p in head.split ", "
+        for raw_f in raw_p.split " | "
+          fl = raw_f.trim
+          name = _extract_flag_name fl
+          if name.length < 2 or (not (name.starts_with "-"))
+            continue
+          arg = (fl[name.length:]).trim
+          mut detail = desc
+          if not arg.is_empty
+            detail = "$arg  $desc"
+          if detail.length > 240
+            detail = "${detail[0:240]}..."
+          if not (_has_opt out name)
+            out.push (ManOption { flag: name, desc: detail })
+    i += 1
+  out
+
+## What a bundle of short options being typed means (-la -> "-l ... · -a ...").
+def bundle_meaning typed:String opts:Array[ManOption] -> String
+  if typed.length < 2 or (not (typed.starts_with "-")) or (typed.starts_with "--")
+    return ""
+  letters = typed[1:]
+  mut parts: Array[String] = []
+  mut i: i64 = 0
+  while i < letters.length
+    ch = letters[i:i + 1]
+    fl = "-$ch"
+    mut found = ""
+    for o in opts
+      if o.flag == fl
+        found = o.desc
+        break
+    if found.is_empty
+      return ""
+    mut short_d = found
+    if short_d.length > 60
+      short_d = short_d[0:60]
+    parts.push "$fl ${short_d.trim}"
+    i += 1
+  parts.join " · "

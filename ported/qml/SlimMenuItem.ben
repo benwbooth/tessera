@@ -1,6 +1,0 @@
-## Auto-ported from SlimMenuItem.qml via ben-port (QML -> BenUI).
-import ui
-
-# qml_import QtQuick
-# qml:SlimMenuItem.qml:5 (MacMenuItem)
-ui.MacMenuItem

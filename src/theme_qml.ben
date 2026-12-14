@@ -1,0 +1,62 @@
+## Auto-ported from Theme.qml via ben-port v2 (QML -> BenUI, exact style fidelity).
+## Exact Qt/QML Theme.qml color mixing, luma, chrome, tabHover, textDim, divider, panel, and field formulas.
+import ui
+
+def luma c:Color -> f64
+  (0.299 * (c.r as f64) + 0.587 * (c.g as f64) + 0.114 * (c.b as f64)) / 255.0
+
+def is_dark c:Color -> bool
+  (luma c) < 0.5
+
+def mix a:Color b:Color t:f64 -> Color
+  mut rr: i64 = (trunc_i32 ((a.r as f64) + ((b.r as f64) - (a.r as f64)) * t + 0.5)) as i64
+  mut gg: i64 = (trunc_i32 ((a.g as f64) + ((b.g as f64) - (a.g as f64)) * t + 0.5)) as i64
+  mut bb: i64 = (trunc_i32 ((a.b as f64) + ((b.b as f64) - (a.b as f64)) * t + 0.5)) as i64
+  if rr < 0
+    rr = 0
+  if rr > 255
+    rr = 255
+  if gg < 0
+    gg = 0
+  if gg > 255
+    gg = 255
+  if bb < 0
+    bb = 0
+  if bb > 255
+    bb = 255
+  Color { r: rr, g: gg, b: bb, a: 255 }
+
+def chrome bg:Color fg:Color -> Color
+  l = luma bg
+  if l < 0.002
+    return bg
+  if l < 0.06
+    return mix bg fg 0.07
+  if is_dark bg
+    return mix bg (Color { r: 0, g: 0, b: 0, a: 255 }) 0.2
+  mix bg (Color { r: 0, g: 0, b: 0, a: 255 }) 0.05
+
+def tab_hover bg:Color fg:Color -> Color
+  ch = chrome bg fg
+  if is_dark bg
+    return mix ch fg 0.06
+  mix ch fg 0.045
+
+def text_dim bg:Color fg:Color -> Color
+  mix fg (chrome bg fg) 0.42
+
+def divider bg:Color fg:Color -> Color
+  ch = chrome bg fg
+  if is_dark bg
+    return mix ch fg 0.12
+  mix ch fg 0.13
+
+def panel bg:Color fg:Color -> Color
+  if is_dark bg
+    return mix bg fg 0.05
+  mix bg (Color { r: 0, g: 0, b: 0, a: 255 }) 0.03
+
+def field bg:Color fg:Color -> Color
+  if is_dark bg
+    return mix bg fg 0.10
+  Color { r: 255, g: 255, b: 255, a: 255 }

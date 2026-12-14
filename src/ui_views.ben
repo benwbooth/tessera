@@ -10,6 +10,7 @@ import jupyter_bensh
 import pty_vt
 import settings
 import string
+import theme_qml
 import ui
 
 struct TabState
@@ -138,31 +139,15 @@ def _pt_to_px pt:i64 zoom:i64 -> i64
     p = 11
   _clamp_font (((p * 4) + 1) / 3 + zoom)
 
-## Exact Theme.qml chrome, divider, and ComposeBox surface formulas
+## Exact Theme.qml chrome, divider, and ComposeBox surface formulas (wired to transpiled theme_qml.ben)
 def _theme_chrome th:TesseraTheme -> Color
-  surf = _c th.bg
-  fg_col = _c th.fg
-  lum = settings.color_luma_255 th.bg
-  if lum <= 1
-    return surf
-  if lum < 16
-    return _mix surf fg_col 7
-  if th.dark
-    return _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 20
-  _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 5
+  theme_qml.chrome (_c th.bg) (_c th.fg)
 
 def _theme_divider th:TesseraTheme chrome_bg:Color -> Color
-  fg_col = _c th.fg
-  if th.dark
-    return _mix chrome_bg fg_col 12
-  _mix chrome_bg fg_col 13
+  theme_qml.divider (_c th.bg) (_c th.fg)
 
 def _theme_compose_bg th:TesseraTheme -> Color
-  surf = _c th.bg
-  fg_col = _c th.fg
-  if th.dark
-    return _mix surf fg_col 5
-  _mix surf (Color { r: 0, g: 0, b: 0, a: 255 }) 4
+  theme_qml.panel (_c th.bg) (_c th.fg)
 
 def _short_home path:String home:String -> String
   if path.is_empty
@@ -501,7 +486,7 @@ def build_notebook_feed st:AppUiState tab:TabState home:String -> El
     if is_sel
       bd_col = acc_col
     mut cell_children: Array[El] = []
-    fold_lbl = _pick_str cell.collapsed "▸" "▾"
+    fold_lbl = _pick_str cell.collapsed ">" "v"
 
     if cell.kind == "markdown"
       cell_children.push (ui.Row spacing=6 pad=0 height=22 children=[
@@ -1102,12 +1087,12 @@ def build_app_tree st:AppUiState win_w:i64 win_h:i64 -> UiTree
   ## Hearth/Arbor Liquid Glass categorized AppMenu + cascading submenus (fits cleanly in 846x554 HiDPI 130%)
   if st.active_menu == "app"
     app_items: Array[El] = [
-      ui.MenuItem text="Shell                         ▸" action="menu:sub:shell",
-      ui.MenuItem text="Edit                          ▸" action="menu:sub:edit",
-      ui.MenuItem text="View                          ▸" action="menu:sub:view",
-      ui.MenuItem text="Session                       ▸" action="menu:sub:session",
-      ui.MenuItem text="Profiles                      ▸" action="menu:sub:profiles",
-      ui.MenuItem text="Help                          ▸" action="menu:sub:help",
+      ui.MenuItem text="Shell                         >" action="menu:sub:shell",
+      ui.MenuItem text="Edit                          >" action="menu:sub:edit",
+      ui.MenuItem text="View                          >" action="menu:sub:view",
+      ui.MenuItem text="Session                       >" action="menu:sub:session",
+      ui.MenuItem text="Profiles                      >" action="menu:sub:profiles",
+      ui.MenuItem text="Help                          >" action="menu:sub:help",
       ui.MenuSeparator,
       ui.MenuItem text="Preferences...         Ctrl+," action="prefs:open",
       ui.MenuItem text="Quit Tessera           Ctrl+Shift+Q" action="window:close"

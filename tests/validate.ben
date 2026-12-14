@@ -251,16 +251,17 @@ def run_validate -> i64
   p = PROJ_DIR
   b = BEN_BIN
 
-  # 1. Manifest & entry files
+  # 1. Manifest, entry files, wired ben-port v2 modules, and ZERO ported/ graveyard
   mut missing = ""
-  for rel in ["Build.toml", "src/main.ben", "out/tessera_ben", "ported/src/main.ben", "ported/qml/Main.ben"]
+  for rel in ["Build.toml", "src/main.ben", "out/tessera_ben", "src/contrast.ben", "src/proto.ben", "src/shell_integration.ben", "src/theme_qml.ben", "src/launchers.ben", "src/kde.ben", "src/manopts.ben"]
     if not (fs.path_exists "$p/$rel")
       missing = "$missing $rel"
-  if missing.is_empty
-    print "[PASS] manifest_and_entry: Build.toml, src/main.ben, out/tessera_ben, ported/* present"
+  has_graveyard = fs.path_exists "$p/ported"
+  if missing.is_empty and (not has_graveyard)
+    print "[PASS] manifest_and_entry: Build.toml, src/main.ben, out/tessera_ben, 7 wired ben-port v2 modules present (ZERO ported/ graveyard)"
     c.passed += 1
   else
-    print "[FAIL] manifest_and_entry: missing$missing"
+    print "[FAIL] manifest_and_entry: missing=$missing has_ported_graveyard=$has_graveyard"
     c.failed += 1
 
   # 2. src/main.ben check
@@ -272,13 +273,13 @@ def run_validate -> i64
     print "[FAIL] src_main_check: ${first_error_line chk_main.out}"
     c.failed += 1
 
-  # 3. ported/src/settings.ben check
-  chk_set = run_sh_capture "cd ${shell_quote p} && timeout 5s ${shell_quote b} lang check ported/src/settings.ben"
+  # 3. Transpiled core modules check (contrast, proto, shell_integration, theme_qml, launchers, kde, manopts)
+  chk_set = run_sh_capture "cd ${shell_quote p} && timeout 10s sh -c '${shell_quote b} lang check src/contrast.ben && ${shell_quote b} lang check src/proto.ben && ${shell_quote b} lang check src/shell_integration.ben && ${shell_quote b} lang check src/theme_qml.ben && ${shell_quote b} lang check src/launchers.ben && ${shell_quote b} lang check src/kde.ben && ${shell_quote b} lang check src/manopts.ben'"
   if chk_set.rc == 0 and (not (has_compiler_error chk_set.out)) and (chk_set.out.contains "ok:")
-    print "[PASS] ported_settings_check: ${first_line chk_set.out}"
+    print "[PASS] transpiled_modules_check: all 7 wired ben-port v2 modules passed ben lang check"
     c.passed += 1
   else
-    print "[FAIL] ported_settings_check: ${first_error_line chk_set.out}"
+    print "[FAIL] transpiled_modules_check: ${first_error_line chk_set.out}"
     c.failed += 1
 
   # 4. CLI probe

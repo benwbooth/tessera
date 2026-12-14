@@ -1,0 +1,128 @@
+## Auto-ported from kde.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## KDE Plasma Wayland KWin window-remember rule helper (adds [tessera-remember-window] to kwinrulesrc).
+import env
+import fs
+import string
+
+def RULE_ID -> String = "tessera-remember-window"
+
+def rules_file -> String
+  xdg = env.get_env_or "XDG_CONFIG_HOME" ""
+  if not xdg.is_empty
+    return "$xdg/kwinrulesrc"
+  home = env.get_env_or "HOME" ""
+  if home.is_empty
+    return ""
+  "$home/.config/kwinrulesrc"
+
+def rule_group app_id:String -> String
+  rid = RULE_ID
+  "[$rid]\nDescription=Tessera: remember where its window was\nEnabled=true\nmaximizehorizrule=4\nmaximizevertrule=4\npositionrule=4\ntypes=1\nwmclass=$app_id\nwmclasscomplete=false\nwmclassmatch=1\n"
+
+def _updated_rule text:String -> String
+  rid = RULE_ID
+  hdr = "[$rid]"
+  mut out = ""
+  mut in_rule = false
+  mut changed = false
+  mut has_maximize = false
+  mut scan_in = false
+  for line in text.lines
+    t = line.trim
+    if t.starts_with "["
+      scan_in = (t == hdr)
+    elif scan_in and (t.starts_with "maximizehorizrule=")
+      has_maximize = true
+  for line in text.lines
+    trimmed = line.trim
+    if trimmed.starts_with "["
+      in_rule = (trimmed == hdr)
+    elif in_rule
+      if (trimmed.starts_with "size=") or (trimmed.starts_with "sizerule=")
+        changed = true
+        continue
+      if (trimmed.starts_with "positionrule=") and (not has_maximize)
+        out = "${out}maximizehorizrule=4\nmaximizevertrule=4\n"
+        changed = true
+    out = "$out$line\n"
+  if changed
+    return out
+  ""
+
+## The rules file with Tessera's rule added, or "" if it already has it up-to-date.
+def with_rule text:String app_id:String -> String
+  rid = RULE_ID
+  hdr = "[$rid]"
+  for line in text.lines
+    if line.trim == hdr
+      return _updated_rule text
+  mut count: i64 = 0
+  mut rules: Array[String] = []
+  mut reading = false
+  for raw in text.lines
+    l = raw.trim
+    if l.starts_with "["
+      reading = (l == "[General]")
+    elif reading
+      if l.starts_with "count="
+        count = string.parse_i64 (l[6:].trim) 0
+      elif l.starts_with "rules="
+        for r in (l[6:]).split ","
+          rt = r.trim
+          if not rt.is_empty
+            rules.push rt
+  rules.push RULE_ID
+  if rules.length > count
+    count = rules.length
+  else
+    count = count + 1
+  rules_joined = rules.join ","
+  mut out = ""
+  mut in_general = false
+  mut saw_general = false
+  mut wrote_rules = false
+  mut wrote_count = false
+  for line in text.lines
+    trimmed = line.trim
+    if trimmed.starts_with "["
+      if in_general
+        if not wrote_count
+          out = "${out}count=$count\n"
+        if not wrote_rules
+          out = "${out}rules=$rules_joined\n"
+      in_general = (trimmed == "[General]")
+      if in_general
+        saw_general = true
+      wrote_count = false
+      wrote_rules = false
+    elif in_general and (trimmed.starts_with "count=")
+      out = "${out}count=$count\n"
+      wrote_count = true
+      continue
+    elif in_general and (trimmed.starts_with "rules=")
+      out = "${out}rules=$rules_joined\n"
+      wrote_rules = true
+      continue
+    out = "$out$line\n"
+  if in_general
+    if not wrote_count
+      out = "${out}count=$count\n"
+    if not wrote_rules
+      out = "${out}rules=$rules_joined\n"
+  if not saw_general
+    out = "[General]\ncount=$count\nrules=$rules_joined\n\n$out"
+  if (not out.is_empty) and (not (out.ends_with "\n\n"))
+    out = "$out\n"
+  out = "$out${rule_group app_id}"
+  out
+
+def add_window_rule app_id:String -> bool
+  path = rules_file
+  if path.is_empty
+    return false
+  text = (fs.read_text path) ?? ""
+  updated = with_rule text app_id
+  if updated.is_empty
+    return false
+  wr = fs.write_text path updated
+  wr.is_ok

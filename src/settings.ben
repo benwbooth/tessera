@@ -1,7 +1,9 @@
 ## Tessera Settings, Themes (285+ iTerm2 + built-ins + .itermcolors), Keymaps & Contrast
+import contrast
 import env
 import fs
 import json
+import launchers
 import string
 import ui
 
@@ -145,21 +147,15 @@ def mix_rgb a:ThemeColor b:ThemeColor pct:i64 -> ThemeColor
   bl = a.b + ((b.b - a.b) * pct) / 100
   ThemeColor { r, g, b: bl }
 
-## Contrast adjustment enforcing minimum contrast between fg and bg (from contrast.rs).
+## Contrast adjustment enforcing WCAG 2.1 minimum contrast between fg and bg (wired to transpiled contrast.ben).
 def ensure_contrast fg:ThemeColor bg:ThemeColor min_pct:i64 -> ThemeColor
   if min_pct <= 0
     return fg
-  lf = color_luma_255 fg
-  lb = color_luma_255 bg
-  mut diff = lf - lb
-  if diff < 0
-    diff = 0 - diff
-  req = (min_pct * 255) / 100
-  if diff >= req
-    return fg
-  if lb < 128
-    return mix_rgb fg (ThemeColor { r: 255, g: 255, b: 255 }) 55
-  mix_rgb fg (ThemeColor { r: 0, g: 0, b: 0 }) 55
+  fg_u = ((fg.r & 255) << 16) | ((fg.g & 255) << 8) | (fg.b & 255)
+  bg_u = ((bg.r & 255) << 16) | ((bg.g & 255) << 8) | (bg.b & 255)
+  tgt = contrast.target ((min_pct as f64) / 100.0)
+  out_u = contrast.ensure fg_u bg_u tgt
+  ThemeColor { r: (out_u >> 16) & 255, g: (out_u >> 8) & 255, b: out_u & 255 }
 
 def config_dir -> String
   xdg = env.get_env_or "XDG_CONFIG_HOME" ""
@@ -331,23 +327,10 @@ def load_all_themes -> Array[TesseraTheme]
   all
 
 def list_ssh_hosts -> Array[String]
-  mut hosts: Array[String] = []
-  cfg = "${env.get_env_or "HOME" "/tmp"}/.ssh/config"
-  if not (fs.path_exists cfg)
-    return hosts
-  raw = (fs.read_text cfg) ?? ""
-  for raw_ln in raw.lines
-    ln = raw_ln.trim
-    low = string.to_ascii_lower ln
-    if low.starts_with "host "
-      rest = ln[5:].trim
-      for tok in rest.split " "
-        h = tok.trim
-        if not h.is_empty and (not (h.contains "*")) and (not (h.contains "?")) and (not (h.starts_with "!"))
-          hosts.push h
-          if hosts.length >= 12
-            return hosts
-  hosts
+  all = launchers.ssh_hosts
+  if all.length <= 12
+    return all
+  all[0:12]
 
 def find_theme themes:Array[TesseraTheme] name:String -> TesseraTheme
   for t in themes
