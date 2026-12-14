@@ -1657,7 +1657,44 @@ def _ui_parity_self_test -> i64
     print "FAIL: ai_extract_chat_reply /v1/messages got '$anth_res'"
     return 28
 
-  print "PASS: Tessera UI & interactive parity self-test (28/28 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply parsing, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
+  ## 14. Anthropic required headers (x-api-key + anthropic-version: 2023-06-01)
+  anth_hdrs = ai_rec.ai_provider_headers "anthropic" "sk-ant-test"
+  mut has_key_hdr = false
+  mut has_ver_hdr = false
+  for h in anth_hdrs
+    if h == "x-api-key: sk-ant-test"
+      has_key_hdr = true
+    if h == "anthropic-version: 2023-06-01"
+      has_ver_hdr = true
+  if (not has_key_hdr) or (not has_ver_hdr)
+    print "FAIL: Anthropic headers missing x-api-key or anthropic-version"
+    return 29
+
+  ## 15. .ipynb round-trip with multi-line cells, brackets `]`, quotes, and string-valued `source`
+  tmp_nb = "/tmp/tessera_test_roundtrip.ipynb"
+  nb_src = "arr = [\"a]\", \"b\"]\nprint(arr[0])"
+  nb_out = "[ok] a]\nline2"
+  nb_cells = [
+    NotebookCell { id: 1, kind: "code", source: nb_src, output: nb_out, output_kind: "text", kernel: "bensh", exec_count: 1, collapsed: false, cwd: "/tmp" },
+    NotebookCell { id: 2, kind: "markdown", source: "# Title [1]\nBody line", output: "", output_kind: "text", kernel: "bensh", exec_count: 2, collapsed: false, cwd: "/tmp" }
+  ]
+  if not (jupyter_bensh.ipynb_save tmp_nb nb_cells)
+    print "FAIL: ipynb_save failed"
+    return 30
+  loaded_nb = jupyter_bensh.ipynb_load tmp_nb
+  _ = fs.remove_file tmp_nb
+  if loaded_nb.length != 2 or loaded_nb[0].source != nb_src or loaded_nb[0].output != nb_out or loaded_nb[1].kind != "markdown" or loaded_nb[1].source != "# Title [1]\nBody line"
+    print "FAIL: ipynb round-trip mismatch: len=${loaded_nb.length}"
+    return 31
+  tmp_nb2 = "/tmp/tessera_test_strsrc.ipynb"
+  _ = fs.write_text tmp_nb2 "{\"cells\":[{\"cell_type\":\"code\",\"metadata\":{},\"source\":\"x = [1, 2]\\nprint(x[1])\",\"outputs\":[{\"output_type\":\"stream\",\"text\":[\"2]\\n\",\"done\"]}]}],\"nbformat\":4,\"nbformat_minor\":5}"
+  loaded_nb2 = jupyter_bensh.ipynb_load tmp_nb2
+  _ = fs.remove_file tmp_nb2
+  if loaded_nb2.length != 1 or loaded_nb2[0].source != "x = [1, 2]\nprint(x[1])" or loaded_nb2[0].output != "2]\ndone"
+    print "FAIL: ipynb string-source load mismatch"
+    return 32
+
+  print "PASS: Tessera UI & interactive parity self-test (32/32 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
   0
 
 def _print_cli_help -> ()

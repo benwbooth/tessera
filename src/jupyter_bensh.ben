@@ -238,57 +238,164 @@ def shellk_exec kernel_name:String code:String cwd:String -> ShellKResult
       clean_lines.push ln
   ShellKResult { output: (clean_lines.join "\n").trim, new_cwd: next_cwd, exit_code: ec }
 
-## Parses a Jupyter .ipynb notebook JSON file into NotebookCells.
+def _nb_is_ws b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
+
+def _nb_unescape_str raw:String quote_pos:i64 -> String
+  n = raw.length
+  mut pos = quote_pos + 1
+  mut out = ""
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 34
+      return out
+    if b == 92 and pos + 1 < n
+      pos += 1
+      c = str_byte_at raw pos
+      if c == 110
+        out += "\n"
+      elif c == 114
+        out += "\r"
+      elif c == 116
+        out += "\t"
+      else
+        out += str_from_byte c
+    else
+      out += str_from_byte b
+    pos += 1
+  out
+
+def _nb_scan_str_end raw:String quote_pos:i64 -> i64
+  n = raw.length
+  mut pos = quote_pos + 1
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 92
+      pos += 2
+      continue
+    if b == 34
+      return pos + 1
+    pos += 1
+  n
+
+def _nb_scan_val_end raw:String start:i64 -> i64
+  n = raw.length
+  if start >= n
+    return n
+  b0 = str_byte_at raw start
+  if b0 == 34
+    return _nb_scan_str_end raw start
+  if b0 == 123 or b0 == 91
+    mut depth: i64 = 0
+    mut pos = start
+    while pos < n
+      b = str_byte_at raw pos
+      if b == 34
+        pos = _nb_scan_str_end raw pos
+        continue
+      if b == 123 or b == 91
+        depth += 1
+      elif b == 125 or b == 93
+        depth -= 1
+        if depth == 0
+          return pos + 1
+      pos += 1
+    return n
+  mut pos = start
+  while pos < n
+    b = str_byte_at raw pos
+    if b == 44 or b == 125 or b == 93 or (_nb_is_ws b)
+      return pos
+    pos += 1
+  n
+
+## Extracts a JSON string or JSON array-of-strings value for `key` (quote/bracket-aware).
+def _nb_extract_text_field raw:String key:String -> String
+  n = raw.length
+  mut pos: i64 = 0
+  while pos < n
+    b = str_byte_at raw pos
+    if b != 34
+      pos += 1
+      continue
+    k = _nb_unescape_str raw pos
+    pos = _nb_scan_str_end raw pos
+    mut cpos = pos
+    while cpos < n and (_nb_is_ws (str_byte_at raw cpos))
+      cpos += 1
+    if cpos < n and (str_byte_at raw cpos) == 58 and k == key
+      mut vpos = cpos + 1
+      while vpos < n and (_nb_is_ws (str_byte_at raw vpos))
+        vpos += 1
+      if vpos >= n
+        return ""
+      vb = str_byte_at raw vpos
+      if vb == 34
+        return _nb_unescape_str raw vpos
+      if vb == 91
+        vpos += 1
+        mut out = ""
+        while vpos < n
+          while vpos < n and ((_nb_is_ws (str_byte_at raw vpos)) or (str_byte_at raw vpos) == 44)
+            vpos += 1
+          if vpos >= n or (str_byte_at raw vpos) == 93
+            break
+          if (str_byte_at raw vpos) == 34
+            out += _nb_unescape_str raw vpos
+            vpos = _nb_scan_str_end raw vpos
+          else
+            vpos = _nb_scan_val_end raw vpos
+        return out
+  ""
+
+## Extracts each `{...}` cell object from top-level `"cells": [...]` in a `.ipynb` JSON document.
+def _nb_extract_cells_objects raw:String -> Array[String]
+  mut objs: Array[String] = []
+  n = raw.length
+  mut pos: i64 = 0
+  while pos < n
+    b = str_byte_at raw pos
+    if b != 34
+      pos += 1
+      continue
+    k = _nb_unescape_str raw pos
+    pos = _nb_scan_str_end raw pos
+    mut cpos = pos
+    while cpos < n and (_nb_is_ws (str_byte_at raw cpos))
+      cpos += 1
+    if cpos < n and (str_byte_at raw cpos) == 58 and k == "cells"
+      mut vpos = cpos + 1
+      while vpos < n and (_nb_is_ws (str_byte_at raw vpos))
+        vpos += 1
+      if vpos < n and (str_byte_at raw vpos) == 91
+        vpos += 1
+        while vpos < n
+          while vpos < n and ((_nb_is_ws (str_byte_at raw vpos)) or (str_byte_at raw vpos) == 44)
+            vpos += 1
+          if vpos >= n or (str_byte_at raw vpos) == 93
+            break
+          vend = _nb_scan_val_end raw vpos
+          if (str_byte_at raw vpos) == 123
+            objs.push raw[vpos:vend]
+          vpos = vend
+        return objs
+  objs
+
+## Parses a Jupyter .ipynb notebook JSON file into NotebookCells (quote/bracket-aware JSON scanner).
 def ipynb_load path:String -> Array[NotebookCell]
   mut cells: Array[NotebookCell] = []
   raw = (fs.read_text path) ?? ""
   if raw.is_empty
     return cells
-  ## Extract each cell block by scanning `"cell_type"`
-  parts = raw.split "\"cell_type\""
+  cell_objs = _nb_extract_cells_objects raw
   mut cid: i64 = 1
-  mut i: i64 = 1
-  while i < parts.length
-    seg = parts[i]
+  for seg in cell_objs
+    ct = _nb_extract_text_field seg "cell_type"
     mut kind = "code"
-    if (seg.contains "\"markdown\"") and ((string.index_of seg "\"markdown\"") < 30)
+    if ct == "markdown"
       kind = "markdown"
-    ## Extract source lines array or string
-    mut src = ""
-    s_idx = string.index_of seg "\"source\""
-    if s_idx >= 0
-      sub = seg[s_idx:]
-      lb = string.index_of sub "["
-      rb = string.index_of sub "]"
-      if lb >= 0 and rb > lb
-        inner = sub[(lb + 1):rb]
-        mut slines: Array[String] = []
-        for tok in inner.split "\n"
-          mut t = tok.trim
-          if t.ends_with ","
-            t = t[0:(t.length - 1)].trim
-          if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
-            t = t[1:(t.length - 1)]
-            t = t.replace "\\n" "" "\\\"" "\""
-            slines.push t
-        src = slines.join "\n"
-    mut out_txt = ""
-    o_idx = string.index_of seg "\"text\""
-    if o_idx >= 0
-      sub = seg[o_idx:]
-      lb = string.index_of sub "["
-      rb = string.index_of sub "]"
-      if lb >= 0 and rb > lb
-        inner = sub[(lb + 1):rb]
-        mut olines: Array[String] = []
-        for tok in inner.split "\n"
-          mut t = tok.trim
-          if t.ends_with ","
-            t = t[0:(t.length - 1)].trim
-          if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
-            t = t[1:(t.length - 1)].replace "\\n" "" "\\\"" "\""
-            olines.push t
-        out_txt = olines.join "\n"
+    src = _nb_extract_text_field seg "source"
+    out_txt = _nb_extract_text_field seg "text"
     cells.push (NotebookCell {
       id: cid,
       kind: kind,
@@ -301,15 +408,20 @@ def ipynb_load path:String -> Array[NotebookCell]
       cwd: env.get_env_or "HOME" "/tmp"
     })
     cid += 1
-    i += 1
   cells
 
 def ipynb_save path:String cells:Array[NotebookCell] -> bool
   mut cell_strs: Array[String] = []
   for c in cells
     mut src_lines: Array[String] = []
-    for ln in c.source.lines
-      src_lines.push (json.quote "$ln\n")
+    lns = c.source.lines
+    mut li: i64 = 0
+    while li < lns.length
+      if li + 1 < lns.length
+        src_lines.push (json.quote "${lns[li]}\n")
+      else
+        src_lines.push (json.quote lns[li])
+      li += 1
     mut outs = "[]"
     if c.kind == "code" and (not c.output.is_empty)
       outs = "[{\"name\":\"stdout\",\"output_type\":\"stream\",\"text\":[${json.quote c.output}]}]"

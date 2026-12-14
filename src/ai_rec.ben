@@ -18,11 +18,12 @@ struct GuideChapter
   code: String
   output: String
 
-def _http_post_json url:String body:String auth_header:String -> String
+def _http_post_json url:String body:String headers:Array[String] -> String
   mut args: Array[String] = ["-sS", "--max-time", "12", "-H", "Content-Type: application/json"]
-  if not auth_header.is_empty
-    args.push "-H"
-    args.push auth_header
+  for h in headers
+    if not h.is_empty
+      args.push "-H"
+      args.push h
   args.push "-d"
   args.push body
   args.push url
@@ -30,6 +31,17 @@ def _http_post_json url:String body:String auth_header:String -> String
   if res.is_ok
     return res.value_or ""
   ""
+
+def ai_provider_headers provider:String key:String -> Array[String]
+  mut hdrs: Array[String] = []
+  if provider == "anthropic"
+    if not key.is_empty
+      hdrs.push "x-api-key: $key"
+    hdrs.push "anthropic-version: 2023-06-01"
+  elif provider == "openai"
+    if not key.is_empty
+      hdrs.push "Authorization: Bearer $key"
+  hdrs
 
 def ai_ollama_models base_url:String -> Array[String]
   mut out: Array[String] = []
@@ -226,7 +238,7 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     if mname.is_empty
       mname = "qwen3.5:4b"
     payload = "{\"model\":${json.quote mname},\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}],\"stream\":false}"
-    resp = _http_post_json "http://localhost:11434/v1/chat/completions" payload ""
+    resp = _http_post_json "http://localhost:11434/v1/chat/completions" payload (ai_provider_headers "ollama" "")
     if not resp.is_empty
       c = ai_extract_chat_reply resp
       if not c.is_empty
@@ -236,7 +248,7 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     if key.is_empty
       return "Configure ANTHROPIC_API_KEY in Preferences > AI to query Anthropic."
     payload = "{\"model\":\"claude-sonnet-4-20250514\",\"max_tokens\":512,\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
-    resp = _http_post_json "https://api.anthropic.com/v1/messages" payload "x-api-key: $key"
+    resp = _http_post_json "https://api.anthropic.com/v1/messages" payload (ai_provider_headers "anthropic" key)
     if not resp.is_empty
       c = ai_extract_chat_reply resp
       if not c.is_empty
@@ -247,7 +259,7 @@ def ai_chat_ask provider:String model:String prompt:String -> String
     if key.is_empty
       return "Configure OPENAI_API_KEY in Preferences > AI to query OpenAI."
     payload = "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":${json.quote prompt}}]}"
-    resp = _http_post_json "https://api.openai.com/v1/chat/completions" payload "Authorization: Bearer $key"
+    resp = _http_post_json "https://api.openai.com/v1/chat/completions" payload (ai_provider_headers "openai" key)
     if not resp.is_empty
       c = ai_extract_chat_reply resp
       if not c.is_empty
