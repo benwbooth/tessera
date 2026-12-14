@@ -2,8 +2,8 @@
 import env
 import ffi
 import fs
+import http_client
 import json
-import process
 import string
 import ui
 
@@ -19,17 +19,13 @@ struct GuideChapter
   output: String
 
 def _http_post_json url:String body:String headers:Array[String] -> String
-  mut args: Array[String] = ["-sS", "--max-time", "12", "-H", "Content-Type: application/json"]
+  mut hdrs: Array[String] = ["Content-Type: application/json"]
   for h in headers
     if not h.is_empty
-      args.push "-H"
-      args.push h
-  args.push "-d"
-  args.push body
-  args.push url
-  res = process.run_cmd "curl" args
-  if res.is_ok
-    return res.value_or ""
+      hdrs.push h
+  res = http_client.http_post url body hdrs 12000
+  if res.error.is_empty
+    return res.body
   ""
 
 def ai_provider_headers provider:String key:String -> Array[String]
@@ -50,10 +46,10 @@ def ai_ollama_models base_url:String -> Array[String]
     root = root[0:(root.length - 3)]
   if root.is_empty
     root = "http://localhost:11434"
-  res = process.run_cmd "curl" ["-sS", "--max-time", "2", "$root/api/tags"]
-  if res.is_err
+  res = http_client.http_get "$root/api/tags" [] 2000
+  if not res.error.is_empty
     return out
-  body = res.value_or ""
+  body = res.body
   for part in body.split "\"name\":"
     q0 = string.index_of part "\""
     if q0 >= 0
@@ -287,23 +283,10 @@ def asciicast_write path:String cols:i64 rows:i64 lines:Array[String] -> bool
     t_ms += 150
   (fs.write_text path "${recs.join "\n"}\n").is_ok
 
-## Saves a canvas snapshot as PPM (and converts to PNG if requested).
+## Saves a canvas snapshot as PNG or PPM via native BenLang canvas encoders.
 def snapshot_canvas canvas:i64 path:String -> bool
   if path.ends_with ".png"
-    tmp_ppm = "/tmp/tessera_snap_tmp.ppm"
-    if not (ui.save_ppm canvas tmp_ppm)
-      return false
-    conv = process.which "convert"
-    if not conv.is_empty
-      r = process.run_cmd conv [tmp_ppm, path]
-      _ = fs.remove_file tmp_ppm
-      return r.is_ok
-    ff = process.which "ffmpeg"
-    if not ff.is_empty
-      r = process.run_cmd ff ["-y", "-i", tmp_ppm, path]
-      _ = fs.remove_file tmp_ppm
-      return r.is_ok
-    return false
+    return ui.canvas_save_png canvas path
   ui.save_ppm canvas path
 
 def bensh_guide_chapters -> Array[GuideChapter]

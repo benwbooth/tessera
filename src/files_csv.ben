@@ -2,7 +2,6 @@
 import env
 import ffi
 import fs
-import process
 import sqlite
 import string
 
@@ -118,76 +117,172 @@ def _file_kind name:String is_dir:bool -> String
     return "code"
   "file"
 
-## Reads directory entries with real `ls -lA --time-style=long-iso` metadata + folder-first sorting.
+def _format_mode mode:i64 -> String
+  ftype = mode & 61440
+  mut out = "-"
+  if ftype == 16384
+    out = "d"
+  elif ftype == 40960
+    out = "l"
+  elif ftype == 8192
+    out = "c"
+  elif ftype == 24576
+    out = "b"
+  elif ftype == 4096
+    out = "p"
+  elif ftype == 49152
+    out = "s"
+  if (mode & 256) != 0
+    out += "r"
+  else
+    out += "-"
+  if (mode & 128) != 0
+    out += "w"
+  else
+    out += "-"
+  if (mode & 64) != 0
+    out += "x"
+  else
+    out += "-"
+  if (mode & 32) != 0
+    out += "r"
+  else
+    out += "-"
+  if (mode & 16) != 0
+    out += "w"
+  else
+    out += "-"
+  if (mode & 8) != 0
+    out += "x"
+  else
+    out += "-"
+  if (mode & 4) != 0
+    out += "r"
+  else
+    out += "-"
+  if (mode & 2) != 0
+    out += "w"
+  else
+    out += "-"
+  if (mode & 1) != 0
+    out += "x"
+  else
+    out += "-"
+  out
+
+## Reads directory entries via native `read_dir` + libc `lstat` FFI (zero external `ls` binary).
 def list_directory_entries dir:String show_hidden:bool folders_first:bool -> Array[FileEntry]
   mut entries: Array[FileEntry] = []
   mut target = dir
   if target.is_empty
     target = env.get_env_or "HOME" "/tmp"
-  res = process.run_cmd "ls" ["-lA", "--time-style=long-iso", target]
-  if res.is_ok
-    for raw_ln in (res.value_or "").lines
-      ln = raw_ln.trim
-      if ln.is_empty or (ln.starts_with "total ")
-        continue
-      ## Format: perms links owner group size date time name [-> target]
-      mut cols: Array[String] = []
-      for tok in ln.split " "
-        if not tok.is_empty
-          cols.push tok
-      if cols.length >= 8
-        perms = cols[0]
-        owner = cols[2]
-        group = cols[3]
-        sz = string.parse_i64 cols[4] 0
-        mod_dt = "${cols[5]} ${cols[6]}"
-        mut name = cols[7]
-        mut ci: i64 = 8
-        while ci < cols.length
-          if cols[ci] == "->"
-            break
-          name = "$name ${cols[ci]}"
-          ci += 1
-        if (not show_hidden) and (name.starts_with ".")
-          continue
-        is_dir = perms.starts_with "d"
-        is_link = perms.starts_with "l"
-        mut full_p = "$target/$name"
-        if target == "/"
-          full_p = "/$name"
-        mut disp_name = name
-        if is_dir and (not (disp_name.ends_with "/"))
-          disp_name = "$disp_name/"
-        entries.push (FileEntry {
-          name: disp_name,
-          path: full_p,
-          is_dir: is_dir,
-          is_link: is_link,
-          size: sz,
-          size_str: _format_size sz is_dir,
-          modified: mod_dt,
-          perms: perms,
-          owner: owner,
-          group: group,
-          kind: _file_kind name is_dir
-        })
-  else
-    for name in fs.list_dir target
+  dir_res = read_dir target
+  if dir_res.is_err
+    return entries
+  mut names = dir_res.value_or []
+  ## Deterministic alphabetical sort (case-insensitive)
+  mut si: i64 = 1
+  while si < names.length
+    key_name = names[si]
+    key_low = string.to_ascii_lower key_name
+    mut sj = si - 1
+    while sj >= 0 and (string.to_ascii_lower names[sj]) > key_low
+      names[sj + 1] = names[sj]
+      sj -= 1
+    names[sj + 1] = key_name
+    si += 1
+
+  default_owner = env.get_env_or "USER" "ben"
+  unsafe
+    libc = ffi.dlopen ""
+    fn_lstat = ffi.dlsym libc "lstat"
+    fn_getpwuid = ffi.dlsym libc "getpwuid"
+    fn_getgrgid = ffi.dlsym libc "getgrgid"
+    fn_localtime_r = ffi.dlsym libc "localtime_r"
+    fn_strftime = ffi.dlsym libc "strftime"
+    st_buf = ffi.alloc 256
+    t_slot = ffi.alloc 8
+    tm_buf = ffi.alloc 64
+    dt_buf = ffi.alloc 32
+    for name in names
       if (not show_hidden) and (name.starts_with ".")
         continue
+      mut full_p = "$target/$name"
+      if target == "/"
+        full_p = "/$name"
+      mut is_dir = false
+      mut is_link = false
+      mut sz: i64 = 0
+      mut perms = "-rw-r--r--"
+      mut owner = default_owner
+      mut group = "users"
+      mut mod_dt = ""
+      if fn_lstat != 0 and st_buf != 0
+        ffi.memset st_buf 0 256
+        rc = (ffi.call2 fn_lstat (ffi.cstr full_p) st_buf) & 4294967295
+        if rc == 0
+          mode = ffi.read_u32 st_buf 24
+          uid = ffi.read_u32 st_buf 28
+          gid = ffi.read_u32 st_buf 32
+          sz = ffi.read_i64 st_buf 48
+          mtime = ffi.read_i64 st_buf 88
+          ftype = mode & 61440
+          is_dir = ftype == 16384
+          is_link = ftype == 40960
+          perms = _format_mode mode
+          if fn_getpwuid != 0
+            pw = ffi.call1 fn_getpwuid uid
+            if pw != 0
+              p_name = ffi.read_i64 pw 0
+              if p_name != 0
+                owner = ffi.read_cstr p_name
+            else
+              owner = "$uid"
+          else
+            owner = "$uid"
+          if fn_getgrgid != 0
+            gr = ffi.call1 fn_getgrgid gid
+            if gr != 0
+              g_name = ffi.read_i64 gr 0
+              if g_name != 0
+                group = ffi.read_cstr g_name
+            else
+              group = "$gid"
+          else
+            group = "$gid"
+          if fn_localtime_r != 0 and fn_strftime != 0 and t_slot != 0 and tm_buf != 0 and dt_buf != 0
+            ffi.write_i64 t_slot 0 mtime
+            ffi.memset tm_buf 0 64
+            ffi.memset dt_buf 0 32
+            tm_p = ffi.call2 fn_localtime_r t_slot tm_buf
+            if tm_p != 0
+              n_dt = ffi.call4 fn_strftime dt_buf 32 (ffi.cstr "%Y-%m-%d %H:%M") tm_buf
+              if n_dt > 0
+                mod_dt = ffi.read_cstr dt_buf
+      mut disp_name = name
+      if is_dir and (not (disp_name.ends_with "/"))
+        disp_name = "$disp_name/"
       entries.push (FileEntry {
-        name: name,
-        path: "$target/$name",
-        is_dir: false,
-        is_link: false,
-        size: 0,
-        size_str: "-",
-        modified: "",
-        perms: "-rw-r--r--",
-        owner: env.get_env_or "USER" "ben",
-        group: "users",
-        kind: _file_kind name false
+        name: disp_name,
+        path: full_p,
+        is_dir: is_dir,
+        is_link: is_link,
+        size: sz,
+        size_str: _format_size sz is_dir,
+        modified: mod_dt,
+        perms: perms,
+        owner: owner,
+        group: group,
+        kind: _file_kind name is_dir
       })
+    if st_buf != 0
+      ffi.free st_buf
+    if t_slot != 0
+      ffi.free t_slot
+    if tm_buf != 0
+      ffi.free tm_buf
+    if dt_buf != 0
+      ffi.free dt_buf
   if folders_first
     mut dirs: Array[FileEntry] = []
     mut files: Array[FileEntry] = []

@@ -402,7 +402,7 @@ def daemon_cli args:Array[String] -> i64
     mut exe = "tessera"
     if cli_args.length > 0 and (not cli_args[0].is_empty)
       exe = cli_args[0]
-    _ = process.run_sh "'$exe' tesserad --socket '$sock' serve >/dev/null 2>&1 &"
+    _ = process.spawn_detached exe ["tesserad", "--socket", sock, "serve"]
     print sock
     return 0
   daemon_serve sock

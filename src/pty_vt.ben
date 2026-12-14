@@ -391,8 +391,32 @@ def vt_find_lines lines:Array[VtLine] query:String use_regex:bool -> Array[i64]
 def git_branch_in dir:String -> String
   if dir.is_empty
     return ""
-  safe = dir.replace "'" "'\"'\"'"
-  res = process.run_sh "git -C '$safe' rev-parse --abbrev-ref HEAD 2>/dev/null"
-  if res.is_ok
-    return (res.value_or "").trim
+  mut cur = dir
+  mut depth: i64 = 0
+  while depth < 16 and not cur.is_empty
+    mut head_path = "$cur/.git/HEAD"
+    if not (fs.path_exists head_path)
+      git_file = "$cur/.git"
+      if fs.path_exists git_file
+        gf = ((fs.read_text git_file) ?? "").trim
+        if gf.starts_with "gitdir:"
+          gdir = gf[7:].trim
+          if gdir.starts_with "/"
+            head_path = "$gdir/HEAD"
+          else
+            head_path = "$cur/$gdir/HEAD"
+    if fs.path_exists head_path
+      head_txt = ((fs.read_text head_path) ?? "").trim
+      if head_txt.starts_with "ref: refs/heads/"
+        return head_txt[16:].trim
+      if head_txt.starts_with "ref: "
+        return head_txt[5:].trim
+      if head_txt.length >= 7
+        return head_txt[0:7]
+      return head_txt
+    parent = fs.parent_dir cur
+    if parent == cur or parent == "."
+      break
+    cur = parent
+    depth += 1
   ""

@@ -1,6 +1,7 @@
 ## Tessera — Pure BenLang Terminal & Notebook (Zero Python, Zero Rust, Zero Stubs)
 import ai_rec
 import daemon
+import encoding
 import env
 import files_csv
 import fs
@@ -17,12 +18,10 @@ from ui import ui_shot_path, window_width, window_height, window_scale, mouse_x,
 
 def _init_user_host -> String
   u = env.get_env_or "USER" "ben"
-  h_res = process.run_cmd "hostname" []
+  ht = (process.get_hostname).trim
   mut h = "localhost"
-  if h_res.is_ok
-    ht = (h_res.value_or "").trim
-    if not ht.is_empty
-      h = ht
+  if not ht.is_empty
+    h = ht
   "$u($h)"
 
 def _empty_pty dir:String sh:String -> PtySession
@@ -161,27 +160,22 @@ def _clipboard_set inout st:AppUiState text:String -> ()
   _push_paste_history st text
   if not st.prefs.clipboard_access
     return ()
-  safe = text.replace "'" "'\"'\"'"
-  if not (process.which "wl-copy").is_empty
-    _ = process.run_sh "printf '%s' '$safe' | wl-copy 2>/dev/null &"
-  elif not (process.which "xclip").is_empty
-    _ = process.run_sh "printf '%s' '$safe' | xclip -selection clipboard 2>/dev/null"
+  ## Native OSC 52 + in-process clipboard (zero external wl-copy/xclip shell-outs)
+  b64 = encoding.base64_encode text
+  if st.tabs.length > 0 and st.current_tab >= 0 and st.current_tab < st.tabs.length
+    st.tabs[st.current_tab].pty.vt.clipboard_b64 = b64
   ()
 
 def _clipboard_get st:AppUiState -> String
   if st.prefs.clipboard_access
-    if not (process.which "wl-paste").is_empty
-      r = process.run_sh "timeout 1s wl-paste --no-newline 2>/dev/null"
-      if r.is_ok
-        v = r.value_or ""
-        if not v.is_empty
-          return v
-    elif not (process.which "xclip").is_empty
-      r = process.run_sh "timeout 1s xclip -o -selection clipboard 2>/dev/null"
-      if r.is_ok
-        v = r.value_or ""
-        if not v.is_empty
-          return v
+    if st.tabs.length > 0 and st.current_tab >= 0 and st.current_tab < st.tabs.length
+      b64 = st.tabs[st.current_tab].pty.vt.clipboard_b64
+      if not b64.is_empty
+        dec = encoding.base64_decode b64
+        if dec.is_ok
+          v = dec.value_or ""
+          if not v.is_empty
+            return v
   if not st.clipboard_text.is_empty
     return st.clipboard_text
   if st.paste_history.length > 0
@@ -1081,8 +1075,8 @@ def _handle_action inout st:AppUiState canvas:i64 act:String -> bool
     if ai_rec.asciicast_write cast_p 100 30 lines
       st.status_msg = "Saved $cast_p"
   elif act == "rec:snapshot"
-    if ai_rec.snapshot_canvas canvas "/tmp/tessera_snapshot.ppm"
-      st.status_msg = "Saved /tmp/tessera_snapshot.ppm"
+    if ai_rec.snapshot_canvas canvas "/tmp/tessera_snapshot.png"
+      st.status_msg = "Saved /tmp/tessera_snapshot.png"
   false
 
 def _handle_key inout st:AppUiState canvas:i64 kc:i64 ch:String mods:i64 -> bool
@@ -1579,14 +1573,14 @@ def _ui_parity_self_test -> i64
   mut self_exe = "./out/tessera_ben"
   if cli_args.length > 0 and (not cli_args[0].is_empty)
     self_exe = cli_args[0]
-  _ = process.run_sh "'$self_exe' tesserad --socket '$sock' serve >/dev/null 2>&1 &"
+  _ = process.spawn_detached self_exe ["tesserad", "--socket", sock, "serve"]
   mut waited: i64 = 0
   mut ver = ""
   while waited < 20
     ver = daemon.daemon_ping sock
     if not ver.is_empty
       break
-    _ = process.run_sh "sleep 0.05"
+    process.sleep_ms 50
     waited += 1
   if not (ver.contains "tesserad")
     print "FAIL: tesserad daemon ping failed"
@@ -1624,7 +1618,7 @@ def _ui_parity_self_test -> i64
       argv_out += "${vl.text}\n"
     if argv_out.contains "ssh_host_ok"
       break
-    _ = process.run_sh "sleep 0.02"
+    process.sleep_ms 20
     aw += 1
   pty_vt.pty_close argv_pty
   if (not (argv_out.contains "ssh_host_ok no_dash_i")) or (argv_out.contains "-i")
@@ -1694,7 +1688,34 @@ def _ui_parity_self_test -> i64
     print "FAIL: ipynb string-source load mismatch"
     return 32
 
-  print "PASS: Tessera UI & interactive parity self-test (32/32 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC)"
+  ## 16. Native FFI & stdlib verification (zero curl/convert/ls/hostname/wl-copy/sleep CLI shell-outs)
+  uh = _init_user_host
+  if (not (uh.contains "(")) or (not (uh.ends_with ")"))
+    print "FAIL: native get_hostname user_host='$uh'"
+    return 33
+  ents = files_csv.list_directory_entries work_dir true true
+  mut saw_file = false
+  mut saw_dir = false
+  for fe in ents
+    if fe.is_dir and (fe.perms.starts_with "d") and (not fe.modified.is_empty)
+      saw_dir = true
+    if (not fe.is_dir) and (fe.perms.starts_with "-") and fe.size > 0 and (not fe.owner.is_empty)
+      saw_file = true
+  if (not saw_dir) or (not saw_file)
+    print "FAIL: native read_dir+lstat directory listing (entries=${ents.length}, saw_dir=$saw_dir, saw_file=$saw_file)"
+    return 34
+  tmp_png = "/tmp/tessera_test_snap.png"
+  _ = fs.remove_file tmp_png
+  if (not (ai_rec.snapshot_canvas canvas tmp_png)) or (not (fs.path_exists tmp_png))
+    print "FAIL: native ui.canvas_save_png snapshot failed"
+    return 35
+  _ = fs.remove_file tmp_png
+  _clipboard_set st "osc52_native_clip"
+  if (_clipboard_get st) != "osc52_native_clip"
+    print "FAIL: native OSC 52 clipboard round-trip failed"
+    return 36
+
+  print "PASS: Tessera UI & interactive parity self-test (36/36 checks: categorized AppMenu@130%, shortcuts, undo-close, regex find, native OSC52 clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC, native hostname/lstat/PNG)"
   0
 
 def _print_cli_help -> ()
@@ -1878,6 +1899,10 @@ def run_app -> i64
     else
       st.scroll_y = ui_scroll_value tree
     ui.render_tree_hovered canvas tree st.hovered_action
+    if (not ui_shot_path.is_empty) and (ui_shot_path.ends_with ".png")
+      _ = ai_rec.snapshot_canvas canvas ui_shot_path
+      quit = true
+      continue
     _ = ui.window_present canvas
     ev = ui.window_wait_event_timeout 120
     if ev < 0
