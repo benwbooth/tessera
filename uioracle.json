@@ -1,0 +1,28 @@
+{
+  "name": "tessera",
+  "qt": {
+    "cmd": ["/run/current-system/sw/bin/tessera"],
+    "env": {"QT_QUICK_BACKEND": "software"}
+  },
+  "ben": {
+    "cmd": ["/home/ben/.local/state/ben-dev/tessera/bin/tessera"],
+    "env": {}
+  },
+  "env": {
+    "XDG_CONFIG_HOME": "{fresh}/cfg",
+    "XDG_DATA_HOME": "{fresh}/data",
+    "XDG_STATE_HOME": "{fresh}/state"
+  },
+  "fresh": {"mkdir": ["cfg", "data", "state"]},
+  "start_ms": 1500,
+  "settle_ms": 800,
+  "timeout_s": 60,
+  "seeds": [
+    ["type echo hello"],
+    ["click 24 17"],
+    ["click 1007 17"]
+  ],
+  "skip_labels": ["Quit Tessera", "Restart tesserad...", "New Window"],
+  "max_pixel_pct": 12.0,
+  "out": ".uioracle"
+}

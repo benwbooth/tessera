@@ -129,7 +129,7 @@ pub def parse_status text:String -> json.Json
       _ifl11 = if (_sp9.starts_with _pfx10) == true then Some _sp9[_pfx10.length:] else None
       if (_ifl11.is_some)
         mut o = (_ifl11.unwrap)
-        oid = (_ben_arr_take_str (_ben_utf8_chars o) (7 as i64)).string.join ""
+        oid = (_ben_arr_take_str (_ben_utf8_chars o) (7 as i64)).join ""
       else
         _sp12 = line
         _pfx13 = "# branch.ab "
@@ -330,14 +330,12 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
   if (lines.length > 1) and ((_ben_utf8_chars (strip lines.last.unwrap).trim).length <= 2)
     lines.pop_opt
   mut out_lines: Array[Array[json.Json]] = lines.map (fn (l:String) = runs l)
-  _tmp54 = fn (l:String) -> Array[String]
-    (_ben_utf8_chars (strip l)).filter (fn (c:String) = (c != "\u{1}") and (c != "\u{2}"))
-  _call56 = lines.any fn (l:String)
-    _ca55 = do
-      mut l: String = l
-      ((_ben_utf8_chars (strip l)).filter (fn (c:String) = (c != "\u{1}") and (c != "\u{2}"))).string.join ""
-    (_ca55.length + 1) >= (trunc_i64 width)
-  if (_call56 and true)
+  mut has_wide = false
+  for l in lines
+    if ((_plain_chars l).length + 1) >= (trunc_i64 width)
+      has_wide = true
+      break
+  if has_wide
     mut MORE: u32 = 8
     _ca61 = do
       mut w: u32 = width + MORE
@@ -366,34 +364,28 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
     mut wl: Array[String] = wider.split "\n"
     while wl.first.is_some_and (fn (l:String) = (strip l).trim.is_empty)
       wl.remove 0
-    for _for62 in lines.enumerate
-      mut i = _for62.0
-      mut l = _for62.1
-      _ca63 = do
-        mut l: String = l
-        ((_ben_utf8_chars (strip l)).filter (fn (c:String) = (c != "\u{1}") and (c != "\u{2}"))).string.join ""
-      _call65 = (wl.get i).map fn (w:String)
-        _ca64 = do
-          mut l: String = w
-          ((_ben_utf8_chars (strip l)).filter (fn (c:String) = (c != "\u{1}") and (c != "\u{2}"))).string.join ""
-        _ca64
-      mut a = _ben_utf8_chars _ca63
-      mut b = _ben_utf8_chars (_call65 ?? "")
+    mut li: i64 = 0
+    while li < lines.length
+      a = _plain_chars lines[li]
+      b = if li < wl.length then _plain_chars wl[li] else []
       if b.length != (a.length + (trunc_i64 MORE))
+        li += 1
         continue
       mut p: i64 = 0
       while p < a.length and p < b.length and a[p] == b[p]
         p += 1
       if p >= b.length
+        li += 1
         continue
-      mut c = b[p]
+      c = b[p]
       mut start = p
       while (start > 0) and (a[start - 1] == c)
         start -= 1
       if p > start
-        mut line_runs = out_lines[i]
+        mut line_runs = out_lines[li]
         mark_fill line_runs start (p - start)
-        out_lines[i] = line_runs
+        out_lines[li] = line_runs
+      li += 1
   _ca70 = do
     mut right: bool = true
     _ca69 = do
@@ -424,41 +416,51 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
   mut right_j = json.from_array (runs (_ben_trim_end_matches right_text "\n"))
   json.stringify (json.from_entries [("lines", json.from_array lines_j), ("right", right_j)])
 
+def _plain_chars l:String -> Array[String]
+  mut out: Array[String] = []
+  for c in _ben_utf8_chars (strip l)
+    if (c != "\u{1}") and (c != "\u{2}")
+      out.push c
+  out
+
+def _clone_run_with r:json.Json new_t:String is_fill:bool -> json.Json
+  fg = (r.get "fg").as_str ?? ""
+  bg = (r.get "bg").as_str ?? ""
+  b = (r.get "b").as_bool ?? false
+  if is_fill
+    json.from_entries [("t", json.from_str new_t), ("fg", json.from_str fg), ("bg", json.from_str bg), ("b", json.from_bool b), ("fill", json.from_bool true)]
+  else
+    json.from_entries [("t", json.from_str new_t), ("fg", json.from_str fg), ("bg", json.from_str bg), ("b", json.from_bool b)]
+
 ## Split `runs` so the `len` characters from `start` are a run of their own,
 ## marked "fill".
 def mark_fill inout runs:Array[json.Json] start:i64 len:i64 -> ()
   mut out: Array[json.Json] = []
   mut at: i64 = 0
   for r in runs
-    mut t: Array[String] = _ben_utf8_chars ((r.get "t").as_str ?? "")
-    mut (a, b) = (at, at + t.length)
+    t = _ben_utf8_chars ((r.get "t").as_str ?? "")
+    a = at
+    b = at + t.length
     at = b
-    _mn72 = start + len
-    mut (fs, fe) = (if start > a then start else a, if _mn72 < b then _mn72 else b)
+    end_pos = start + len
+    fs = if start > a then start else a
+    fe = if end_pos < b then end_pos else b
     if fs >= fe
       out.push r
       continue
     if fs > a
-      mut v = r
-      v.set "t" (json.from_str (t[0:(fs - a)].string.join ""))
-      out.push v
-    mut vf = r
-    vf.set "t" (json.from_str (t[(fs - a):(fe - a)].string.join ""))
-    vf.set "fill" (json.from_bool true)
-    out.push vf
+      out.push (_clone_run_with r (t[0:(fs - a)].join "") false)
+    out.push (_clone_run_with r (t[(fs - a):(fe - a)].join "") true)
     if fe < b
-      mut vb = r
-      vb.set "t" (json.from_str (t[(fe - a):(b - a)].string.join ""))
-      out.push vb
+      out.push (_clone_run_with r (t[(fe - a):(b - a)].join "") false)
   mut merged: Array[json.Json] = []
   for r in out
     if (r.get "fill").as_bool == (Some true)
       if not merged.is_empty and ((merged[-1].get "fill").as_bool == (Some true))
-        mut last = merged[-1]
-        _fmt78 = (last.get "t").as_str ?? ""
-        _fmt79 = (r.get "t").as_str ?? ""
-        last.set "t" (json.from_str "$_fmt78$_fmt79")
-        merged[-1] = last
+        last = merged[-1]
+        lt = (last.get "t").as_str ?? ""
+        rt = (r.get "t").as_str ?? ""
+        merged[-1] = _clone_run_with last "$lt$rt" true
         continue
     merged.push r
   runs = merged
@@ -682,9 +684,10 @@ pub def active_config -> Option[Path]
       fs.mkdir_p settings.state_dir
       fs.write_text path text
     return Some path
-  _ord123 = settings.load.prompt_config == "tessera"
-  _tv124 = if (_ord123 != 0) == true then _ord123 else tessera_config_path
-  _tv124
+  if settings.load.prompt_config == "tessera"
+    Some tessera_config_path
+  else
+    None
 
 pub def tessera_config -> String
   _opt125 = fs.read_text tessera_config_path
@@ -718,7 +721,7 @@ pub def preview toml:String cwd:String width:u32 key:String -> String
   _call130 = (_ben_utf8_chars key).filter fn (c:String)
     _asc129 = c
     ((((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 48) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 57)) or (((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 65) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 90)) or (((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 97) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 122))) or (c == "-")
-  mut safe: String = _call130.string.join ""
+  mut safe: String = _call130.join ""
   mut file = dir.join "$safe.toml"
   if (fs.write_text file toml).is_err
     return ""
