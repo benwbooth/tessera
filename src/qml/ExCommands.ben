@@ -761,6 +761,7 @@ def _q_hdl_17 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 
 def _q_try_19 _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] -> ui_js.Val
   _ = (_q_env_set _q_ctx _q_scope _q_env "re" (_q_env_call _q_ctx _q_scope _q_env "regex" [(_q_env_get _q_ctx _q_scope _q_env "lastSearch")]))
+  ui_js.obj_put _q_env "@try_ft" (ui_js.bool true)
   ui_js.Val.Undef
 
 def _q_fn_20 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -779,73 +780,79 @@ def _q_hdl_18 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "lastSearch") (ui_js.str ""))
     return (ui_js.str "E35: No previous regular expression")
   ui_js.obj_put _q_env "re" ui_js.Val.Undef
-  _ = _q_try_19 _q_ctx _q_scope _q_env
+  ui_js.obj_put _q_env "@try_ft" (ui_js.bool false)
+  _q_t120 = _q_try_19 _q_ctx _q_scope _q_env
+  mut _q_t121 = false
   if ui_js.throwing ()
-    _q_t120 = ui_js.catch_value ()
-    ui_js.obj_put _q_env "x" _q_t120
+    _q_t122 = ui_js.catch_value ()
+    ui_js.obj_put _q_env "x" _q_t122
     return (ui_js.str "E383: Invalid search string")
+  elif not (ui_js.truthy (ui_js.obj_get _q_env "@try_ft"))
+    _q_t121 = true
+  if _q_t121
+    return _q_t120
   ui_js.obj_put _q_env "g" (ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "source"), (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "flags") (ui_js.str "g"))])
   ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
   ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
   ui_js.obj_put _q_env "all" (ui_js.arr [])
   ui_js.obj_put _q_env "m" ui_js.Val.Undef
   while true
-    mut _q_t121 = (ui_js.sne (_q_env_set _q_ctx _q_scope _q_env "m" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "g") "exec" [(_q_env_get _q_ctx _q_scope _q_env "t")])) ui_js.Val.Null)
-    if ui_js.truthy _q_t121
-      _q_t121 = (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 200000.0))
-    if not (ui_js.truthy _q_t121)
+    mut _q_t123 = (ui_js.sne (_q_env_set _q_ctx _q_scope _q_env "m" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "g") "exec" [(_q_env_get _q_ctx _q_scope _q_env "t")])) ui_js.Val.Null)
+    if ui_js.truthy _q_t123
+      _q_t123 = (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 200000.0))
+    if not (ui_js.truthy _q_t123)
       break
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "all") "push" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "index")])
     if ui_js.truthy (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 0.0)) (ui_js.str ""))
-      _q_t124 = (_q_env_get _q_ctx _q_scope _q_env "g")
-      _q_t122 = ui_js.num (ui_js.to_num (ui_js.get _q_t124 "lastIndex"))
-      _q_t123 = ui_js.add _q_t122 (ui_js.num 1.0)
-      _ = ui_js.set _q_t124 "lastIndex" _q_t123
-      _ = _q_t122
+      _q_t126 = (_q_env_get _q_ctx _q_scope _q_env "g")
+      _q_t124 = ui_js.num (ui_js.to_num (ui_js.get _q_t126 "lastIndex"))
+      _q_t125 = ui_js.add _q_t124 (ui_js.num 1.0)
+      _ = ui_js.set _q_t126 "lastIndex" _q_t125
+      _ = _q_t124
   if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 0.0))
     return (ui_js.add (ui_js.str "E486: Pattern not found: ") (_q_env_get _q_ctx _q_scope _q_env "lastSearch"))
   ui_js.obj_put _q_env "back" (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "searchBack") (_q_env_get _q_ctx _q_scope _q_env "reverse"))
-  mut _q_t125 = ui_js.Val.Undef
+  mut _q_t127 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "back")
-    _q_t125 = (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 1.0)) (ui_js.call_method (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "all") "slice" []) "reverse" []) "findIndex" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_20 _q_ctx _q_scope _q_env _q_call.args))]))
+    _q_t127 = (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 1.0)) (ui_js.call_method (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "all") "slice" []) "reverse" []) "findIndex" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_20 _q_ctx _q_scope _q_env _q_call.args))]))
   else
-    _q_t125 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "all") "findIndex" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_21 _q_ctx _q_scope _q_env _q_call.args))])
-  ui_js.obj_put _q_env "i" _q_t125
+    _q_t127 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "all") "findIndex" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_21 _q_ctx _q_scope _q_env _q_call.args))])
+  ui_js.obj_put _q_env "i" _q_t127
   ui_js.obj_put _q_env "wrapped" (ui_js.bool false)
-  mut _q_t126 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 0.0))
-  if not (ui_js.truthy _q_t126)
-    _q_t126 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length"))
-  if ui_js.truthy _q_t126
-    mut _q_t127 = ui_js.Val.Undef
-    if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "back")
-      _q_t127 = (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 1.0))
-    else
-      _q_t127 = (ui_js.num 0.0)
-    _ = (_q_env_set _q_ctx _q_scope _q_env "i" _q_t127)
-    _ = (_q_env_set _q_ctx _q_scope _q_env "wrapped" (ui_js.bool true))
-  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "all") (_q_env_get _q_ctx _q_scope _q_env "i")))
-  mut _q_t128 = ui_js.Val.Undef
-  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "wrapped")
+  mut _q_t128 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 0.0))
+  if not (ui_js.truthy _q_t128)
+    _q_t128 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length"))
+  if ui_js.truthy _q_t128
     mut _q_t129 = ui_js.Val.Undef
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "back")
-      _q_t129 = (ui_js.str "search hit TOP, continuing at BOTTOM")
+      _q_t129 = (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "all") "length") (ui_js.num 1.0))
     else
-      _q_t129 = (ui_js.str "search hit BOTTOM, continuing at TOP")
-    _q_t128 = _q_t129
+      _q_t129 = (ui_js.num 0.0)
+    _ = (_q_env_set _q_ctx _q_scope _q_env "i" _q_t129)
+    _ = (_q_env_set _q_ctx _q_scope _q_env "wrapped" (ui_js.bool true))
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "all") (_q_env_get _q_ctx _q_scope _q_env "i")))
+  mut _q_t130 = ui_js.Val.Undef
+  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "wrapped")
+    mut _q_t131 = ui_js.Val.Undef
+    if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "back")
+      _q_t131 = (ui_js.str "search hit TOP, continuing at BOTTOM")
+    else
+      _q_t131 = (ui_js.str "search hit BOTTOM, continuing at TOP")
+    _q_t130 = _q_t131
   else
-    _q_t128 = (ui_js.str "")
-  return _q_t128
+    _q_t130 = (ui_js.str "")
+  return _q_t130
   ui_js.Val.Undef
 
 def _q_hdl_22 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "n" (ui_js.arg _q_args 0)
-  mut _q_t130 = ui_js.Val.Undef
+  mut _q_t132 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0))
-    _q_t130 = (ui_js.str " line")
+    _q_t132 = (ui_js.str " line")
   else
-    _q_t130 = (ui_js.str " lines")
-  return (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") _q_t130)
+    _q_t132 = (ui_js.str " lines")
+  return (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") _q_t132)
   ui_js.Val.Undef
 
 def _q_hdl_23 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -856,42 +863,43 @@ def _q_hdl_23 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "list" (ui_js.arg _q_args 3)
   ui_js.obj_put _q_env "out" (ui_js.arr [])
   ui_js.obj_put _q_env "i" (_q_env_get _q_ctx _q_scope _q_env "a")
-  mut _q_t131 = true
+  mut _q_t133 = true
   while true
-    if not _q_t131
-      _q_t132 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-      _q_t133 = ui_js.add _q_t132 (ui_js.num 1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t133
-      _ = _q_t133
-    _q_t131 = false
-    mut _q_t134 = (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b"))
-    if ui_js.truthy _q_t134
-      _q_t134 = (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "out") "length") (ui_js.num 200.0))
-    if not (ui_js.truthy _q_t134)
+    if not _q_t133
+      _q_t134 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+      _q_t135 = ui_js.add _q_t134 (ui_js.num 1.0)
+      _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t135
+      _ = _q_t135
+    _q_t133 = false
+    mut _q_t136 = (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b"))
+    if ui_js.truthy _q_t136
+      _q_t136 = (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "out") "length") (ui_js.num 200.0))
+    if not (ui_js.truthy _q_t136)
       break
-    mut _q_t135 = ui_js.Val.Undef
+    mut _q_t137 = ui_js.Val.Undef
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "list")
-      _q_t135 = (ui_js.add (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.new_regexp "\\t" "g"), (ui_js.str "^I")]) (ui_js.str "\$"))
+      _q_t137 = (ui_js.add (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.new_regexp "\\t" "g"), (ui_js.str "^I")]) (ui_js.str "\$"))
     else
-      _q_t135 = (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
-    ui_js.obj_put _q_env "s" _q_t135
-    mut _q_t136 = ui_js.Val.Undef
+      _q_t137 = (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
+    ui_js.obj_put _q_env "s" _q_t137
+    mut _q_t138 = ui_js.Val.Undef
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "nums")
-      _q_t136 = (ui_js.add (ui_js.add (ui_js.call_method (_q_env_call _q_ctx _q_scope _q_env "String" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))]) "padStart" [(ui_js.num 3.0)]) (ui_js.str " ")) (_q_env_get _q_ctx _q_scope _q_env "s"))
+      _q_t138 = (ui_js.add (ui_js.add (ui_js.call_method (_q_env_call _q_ctx _q_scope _q_env "String" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))]) "padStart" [(ui_js.num 3.0)]) (ui_js.str " ")) (_q_env_get _q_ctx _q_scope _q_env "s"))
     else
-      _q_t136 = (_q_env_get _q_ctx _q_scope _q_env "s")
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [_q_t136])
+      _q_t138 = (_q_env_get _q_ctx _q_scope _q_env "s")
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [_q_t138])
   return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "join" [(ui_js.str "\n")])
   ui_js.Val.Undef
 
 def _q_try_25 _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] -> ui_js.Val
   ui_js.obj_put _q_env "r" (_q_env_call _q_ctx _q_scope _q_env "command" [(_q_env_get _q_ctx _q_scope _q_env "line"), (_q_env_call _q_ctx _q_scope _q_env "cursorLine" []), (ui_js.bool false)])
-  mut _q_t137 = ui_js.Val.Undef
+  mut _q_t139 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "r") ui_js.Val.Undef)
-    _q_t137 = (ui_js.str "")
+    _q_t139 = (ui_js.str "")
   else
-    _q_t137 = (_q_env_get _q_ctx _q_scope _q_env "r")
-  return _q_t137
+    _q_t139 = (_q_env_get _q_ctx _q_scope _q_env "r")
+  return _q_t139
+  ui_js.obj_put _q_env "@try_ft" (ui_js.bool true)
   ui_js.Val.Undef
 
 def _q_hdl_24 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -906,27 +914,33 @@ def _q_hdl_24 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (ui_js.sne (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "history") (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "history") "length") (ui_js.num 1.0))) (_q_env_get _q_ctx _q_scope _q_env "line"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "history" (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "history") "concat" [(ui_js.arr [(_q_env_get _q_ctx _q_scope _q_env "line")])]) "slice" [(ui_js.neg (ui_js.num 100.0))]))
   _ = (_q_env_call _q_ctx _q_scope _q_env "load" [])
-  _ = _q_try_25 _q_ctx _q_scope _q_env
+  ui_js.obj_put _q_env "@try_ft" (ui_js.bool false)
+  _q_t140 = _q_try_25 _q_ctx _q_scope _q_env
+  mut _q_t141 = false
   if ui_js.throwing ()
-    _q_t138 = ui_js.catch_value ()
-    ui_js.obj_put _q_env "e" _q_t138
+    _q_t142 = ui_js.catch_value ()
+    ui_js.obj_put _q_env "e" _q_t142
     _ = (_q_env_set _q_ctx _q_scope _q_env "error" (ui_js.bool true))
     if ui_js.truthy (ui_js.instance_of (_q_env_get _q_ctx _q_scope _q_env "e") (_q_env_get _q_ctx _q_scope _q_env "Error"))
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "console") "warn" [(ui_js.add (ui_js.add (ui_js.add (ui_js.str "ex: ") (_q_env_get _q_ctx _q_scope _q_env "e")) (ui_js.str "\n")) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "stack"))])
     return (_q_env_call _q_ctx _q_scope _q_env "String" [(_q_env_get _q_ctx _q_scope _q_env "e")])
+  elif not (ui_js.truthy (ui_js.obj_get _q_env "@try_ft"))
+    _q_t141 = true
+  if _q_t141
+    return _q_t140
   ui_js.Val.Undef
 
 def _q_fn_27 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "abbrev" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "full" (ui_js.arg _q_args 1)
-  mut _q_t145 = (ui_js.ge (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "abbrev") "length"))
-  if ui_js.truthy _q_t145
-    _q_t145 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "full") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "name")])
-  mut _q_t144 = _q_t145
-  if ui_js.truthy _q_t144
-    _q_t144 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "abbrev")])
-  _q_t144
+  mut _q_t149 = (ui_js.ge (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "abbrev") "length"))
+  if ui_js.truthy _q_t149
+    _q_t149 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "full") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "name")])
+  mut _q_t148 = _q_t149
+  if ui_js.truthy _q_t148
+    _q_t148 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "abbrev")])
+  _q_t148
 
 def _q_fn_28 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
@@ -945,16 +959,16 @@ def _q_fn_30 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_31 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t175 = ui_js.new_obj ()
-  ui_js.obj_put _q_t175 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
-  (ui_js.Val.Obj _q_t175)
+  _q_t179 = ui_js.new_obj ()
+  ui_js.obj_put _q_t179 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
+  (ui_js.Val.Obj _q_t179)
 
 def _q_fn_32 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "o" (ui_js.arg _q_args 0)
-  _q_t183 = ui_js.new_obj ()
-  ui_js.obj_put _q_t183 "s" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")
-  (ui_js.Val.Obj _q_t183)
+  _q_t187 = ui_js.new_obj ()
+  ui_js.obj_put _q_t187 "s" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")
+  (ui_js.Val.Obj _q_t187)
 
 def _q_fn_33 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
@@ -962,47 +976,47 @@ def _q_fn_33 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "pat")
     ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "match" [(_q_env_get _q_ctx _q_scope _q_env "pat")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "mm")
-      mut _q_t205 = ui_js.Val.Undef
+      mut _q_t209 = ui_js.Val.Undef
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "useMatch")
-        _q_t205 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0))
+        _q_t209 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0))
       else
-        _q_t205 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "substring" [(ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "mm") "index") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0)) "length"))])
-      _ = (_q_env_set _q_ctx _q_scope _q_env "s" _q_t205)
+        _q_t209 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "substring" [(ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "mm") "index") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0)) "length"))])
+      _ = (_q_env_set _q_ctx _q_scope _q_env "s" _q_t209)
     else
-      mut _q_t206 = ui_js.Val.Undef
+      mut _q_t210 = ui_js.Val.Undef
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "useMatch")
-        _q_t206 = (ui_js.str "")
+        _q_t210 = (ui_js.str "")
       else
-        _q_t206 = (_q_env_get _q_ctx _q_scope _q_env "s")
-      _ = (_q_env_set _q_ctx _q_scope _q_env "s" _q_t206)
-  mut _q_t207 = ui_js.Val.Undef
+        _q_t210 = (_q_env_get _q_ctx _q_scope _q_env "s")
+      _ = (_q_env_set _q_ctx _q_scope _q_env "s" _q_t210)
+  mut _q_t211 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ic")
-    _q_t207 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "toLowerCase" [])
+    _q_t211 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "toLowerCase" [])
   else
-    _q_t207 = (_q_env_get _q_ctx _q_scope _q_env "s")
-  return _q_t207
+    _q_t211 = (_q_env_get _q_ctx _q_scope _q_env "s")
+  return _q_t211
   ui_js.Val.Undef
 
 def _q_fn_34 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  mut _q_t208 = ui_js.Val.Undef
+  mut _q_t212 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "opts") "indexOf" [(ui_js.str "x")]) (ui_js.num 0.0))
-    _q_t208 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "match" [(ui_js.new_regexp "-?(0[xX])?[0-9a-fA-F]+" "")])
+    _q_t212 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "match" [(ui_js.new_regexp "-?(0[xX])?[0-9a-fA-F]+" "")])
   else
-    _q_t208 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "match" [(ui_js.new_regexp "-?\\d+(\\.\\d+)?" "")])
-  ui_js.obj_put _q_env "mm" _q_t208
-  mut _q_t209 = ui_js.Val.Undef
+    _q_t212 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "match" [(ui_js.new_regexp "-?\\d+(\\.\\d+)?" "")])
+  ui_js.obj_put _q_env "mm" _q_t212
+  mut _q_t213 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "mm")
-    mut _q_t210 = ui_js.Val.Undef
+    mut _q_t214 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "opts") "indexOf" [(ui_js.str "x")]) (ui_js.num 0.0))
-      _q_t210 = (_q_env_call _q_ctx _q_scope _q_env "parseInt" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0)), (ui_js.num 16.0)])
+      _q_t214 = (_q_env_call _q_ctx _q_scope _q_env "parseInt" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0)), (ui_js.num 16.0)])
     else
-      _q_t210 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0))])
-    _q_t209 = _q_t210
+      _q_t214 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.num 0.0))])
+    _q_t213 = _q_t214
   else
-    _q_t209 = (ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "Infinity"))
-  return _q_t209
+    _q_t213 = (ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "Infinity"))
+  return _q_t213
   ui_js.Val.Undef
 
 def _q_fn_35 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -1013,27 +1027,27 @@ def _q_fn_35 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   ui_js.obj_put _q_env "ky" (_q_env_call _q_ctx _q_scope _q_env "key" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "y") "s")])
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "num")
     return (ui_js.sub (_q_env_call _q_ctx _q_scope _q_env "numOf" [(_q_env_get _q_ctx _q_scope _q_env "kx")]) (_q_env_call _q_ctx _q_scope _q_env "numOf" [(_q_env_get _q_ctx _q_scope _q_env "ky")]))
-  mut _q_t211 = ui_js.Val.Undef
+  mut _q_t215 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "kx") (_q_env_get _q_ctx _q_scope _q_env "ky"))
-    _q_t211 = (ui_js.neg (ui_js.num 1.0))
+    _q_t215 = (ui_js.neg (ui_js.num 1.0))
   else
-    mut _q_t212 = ui_js.Val.Undef
+    mut _q_t216 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "kx") (_q_env_get _q_ctx _q_scope _q_env "ky"))
-      _q_t212 = (ui_js.num 1.0)
+      _q_t216 = (ui_js.num 1.0)
     else
-      _q_t212 = (ui_js.num 0.0)
-    _q_t211 = _q_t212
-  return _q_t211
+      _q_t216 = (ui_js.num 0.0)
+    _q_t215 = _q_t216
+  return _q_t215
   ui_js.Val.Undef
 
 def _q_fn_36 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "o" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "i" (ui_js.arg _q_args 1)
-  mut _q_t213 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 0.0))
-  if not (ui_js.truthy _q_t213)
-    _q_t213 = (ui_js.sne (_q_env_call _q_ctx _q_scope _q_env "key" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")]) (_q_env_call _q_ctx _q_scope _q_env "key" [(ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "part") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))) "s")]))
-  _q_t213
+  mut _q_t217 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 0.0))
+  if not (ui_js.truthy _q_t217)
+    _q_t217 = (ui_js.sne (_q_env_call _q_ctx _q_scope _q_env "key" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")]) (_q_env_call _q_ctx _q_scope _q_env "key" [(ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "part") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))) "s")]))
+  _q_t217
 
 def _q_fn_37 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
@@ -1043,9 +1057,9 @@ def _q_fn_37 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_38 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t271 = ui_js.new_obj ()
-  ui_js.obj_put _q_t271 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
-  (ui_js.Val.Obj _q_t271)
+  _q_t275 = ui_js.new_obj ()
+  ui_js.obj_put _q_t275 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
+  (ui_js.Val.Obj _q_t275)
 
 def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -1062,34 +1076,34 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "n")])
     return (ui_js.str "")
   ui_js.obj_put _q_env "m" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "rest") "match" [(ui_js.new_regexp "^([a-zA-Z]+|[&<>=#!~]+)" "")])
-  mut _q_t139 = ui_js.Val.Undef
+  mut _q_t143 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "m")
-    _q_t139 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 1.0))
+    _q_t143 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 1.0))
   else
-    _q_t139 = (ui_js.str "")
-  ui_js.obj_put _q_env "name" _q_t139
+    _q_t143 = (ui_js.str "")
+  ui_js.obj_put _q_env "name" _q_t143
   ui_js.obj_put _q_env "after" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "rest") "substring" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length")])
-  mut _q_t140 = (ui_js.call_method (ui_js.new_regexp "^(s|su|sub|subs|subst|substi|substit|substitu|substitut|substitute)\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
-  if not (ui_js.truthy _q_t140)
-    mut _q_t141 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "match" [(ui_js.new_regexp "^s[gciIn&]*\$" "")])
-    if ui_js.truthy _q_t141
-      _q_t141 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "match" [(ui_js.new_regexp "^[^\\w\\s]" "")])
-    _q_t140 = _q_t141
-  if ui_js.truthy _q_t140
+  mut _q_t144 = (ui_js.call_method (ui_js.new_regexp "^(s|su|sub|subs|subst|substi|substit|substitu|substitut|substitute)\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
+  if not (ui_js.truthy _q_t144)
+    mut _q_t145 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "match" [(ui_js.new_regexp "^s[gciIn&]*\$" "")])
+    if ui_js.truthy _q_t145
+      _q_t145 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "match" [(ui_js.new_regexp "^[^\\w\\s]" "")])
+    _q_t144 = _q_t145
+  if ui_js.truthy _q_t144
     if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "match" [(ui_js.new_regexp "^s[gciIn&]+\$" "")])
       _ = (_q_env_set _q_ctx _q_scope _q_env "after" (ui_js.add (ui_js.add (ui_js.str "//~/") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "substring" [(ui_js.num 1.0)])) (_q_env_get _q_ctx _q_scope _q_env "after")))
       _ = (_q_env_set _q_ctx _q_scope _q_env "name" (ui_js.str "s"))
     return (_q_env_call _q_ctx _q_scope _q_env "substitute" [(_q_env_get _q_ctx _q_scope _q_env "r"), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "replace" [(ui_js.new_regexp "^\\s+" ""), (ui_js.str "")]), (_q_env_get _q_ctx _q_scope _q_env "inG")])
-  mut _q_t142 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "&"))
-  if not (ui_js.truthy _q_t142)
-    _q_t142 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "&&"))
-  if ui_js.truthy _q_t142
-    mut _q_t143 = ui_js.Val.Undef
+  mut _q_t146 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "&"))
+  if not (ui_js.truthy _q_t146)
+    _q_t146 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "&&"))
+  if ui_js.truthy _q_t146
+    mut _q_t147 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "&&"))
-      _q_t143 = (ui_js.str "&")
+      _q_t147 = (ui_js.str "&")
     else
-      _q_t143 = (ui_js.str "")
-    return (_q_env_call _q_ctx _q_scope _q_env "substitute" [(_q_env_get _q_ctx _q_scope _q_env "r"), (ui_js.add (ui_js.add (ui_js.str "&") _q_t143) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "trim" [])), (_q_env_get _q_ctx _q_scope _q_env "inG")])
+      _q_t147 = (ui_js.str "")
+    return (_q_env_call _q_ctx _q_scope _q_env "substitute" [(_q_env_get _q_ctx _q_scope _q_env "r"), (ui_js.add (ui_js.add (ui_js.str "&") _q_t147) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "trim" [])), (_q_env_get _q_ctx _q_scope _q_env "inG")])
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "~"))
     return (_q_env_call _q_ctx _q_scope _q_env "substitute" [(_q_env_get _q_ctx _q_scope _q_env "r"), (ui_js.add (ui_js.str "//~/") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "trim" [])), (_q_env_get _q_ctx _q_scope _q_env "inG")])
   if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^(g|gl|glo|glob|globa|global|v|vg|vgl|vglo|vglob|vgloba|vglobal)\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
@@ -1105,86 +1119,86 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "is" (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_27 _q_ctx _q_scope _q_env _q_call.args))
   ui_js.obj_put _q_env "cl" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
   ui_js.obj_put _q_env "need" (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_28 _q_ctx _q_scope _q_env _q_call.args))
-  mut _q_t148 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str ">"))
-  if not (ui_js.truthy _q_t148)
-    mut _q_t149 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(ui_js.str ">")])
-    if ui_js.truthy _q_t149
-      _q_t149 = (ui_js.call_method (ui_js.new_regexp "^>+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
-    _q_t148 = _q_t149
-  mut _q_t147 = _q_t148
-  if not (ui_js.truthy _q_t147)
-    _q_t147 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "<"))
-  mut _q_t146 = _q_t147
-  if not (ui_js.truthy _q_t146)
-    _q_t146 = (ui_js.call_method (ui_js.new_regexp "^<+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
-  if ui_js.truthy _q_t146
+  mut _q_t152 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str ">"))
+  if not (ui_js.truthy _q_t152)
+    mut _q_t153 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(ui_js.str ">")])
+    if ui_js.truthy _q_t153
+      _q_t153 = (ui_js.call_method (ui_js.new_regexp "^>+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
+    _q_t152 = _q_t153
+  mut _q_t151 = _q_t152
+  if not (ui_js.truthy _q_t151)
+    _q_t151 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "<"))
+  mut _q_t150 = _q_t151
+  if not (ui_js.truthy _q_t150)
+    _q_t150 = (ui_js.call_method (ui_js.new_regexp "^<+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
+  if ui_js.truthy _q_t150
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    mut _q_t150 = ui_js.Val.Undef
+    mut _q_t154 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.num 0.0)) (ui_js.str ">"))
-      _q_t150 = (ui_js.num 1.0)
+      _q_t154 = (ui_js.num 1.0)
     else
-      _q_t150 = (ui_js.neg (ui_js.num 1.0))
-    ui_js.obj_put _q_env "dir" _q_t150
+      _q_t154 = (ui_js.neg (ui_js.num 1.0))
+    ui_js.obj_put _q_env "dir" _q_t154
     ui_js.obj_put _q_env "times" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length")
-    _q_t151 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t151 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t151 1)
+    _q_t155 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t155 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t155 1)
     if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
       _ = (_q_env_set _q_ctx _q_scope _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
       _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])) (ui_js.num 1.0))]))
     ui_js.obj_put _q_env "i" (_q_env_get _q_ctx _q_scope _q_env "a")
-    mut _q_t152 = true
+    mut _q_t156 = true
     while true
-      if not _q_t152
-        _q_t153 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-        _q_t154 = ui_js.add _q_t153 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t154
-        _ = _q_t154
-      _q_t152 = false
+      if not _q_t156
+        _q_t157 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+        _q_t158 = ui_js.add _q_t157 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t158
+        _ = _q_t158
+      _q_t156 = false
       if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b")))
         break
       ui_js.obj_put _q_env "k" (ui_js.num 0.0)
-      mut _q_t155 = true
+      mut _q_t159 = true
       while true
-        if not _q_t155
-          _q_t156 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "k"))
-          _q_t157 = ui_js.add _q_t156 (ui_js.num 1.0)
-          _ = _q_env_set _q_ctx _q_scope _q_env "k" _q_t157
-          _ = _q_t157
-        _q_t155 = false
+        if not _q_t159
+          _q_t160 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "k"))
+          _q_t161 = ui_js.add _q_t160 (ui_js.num 1.0)
+          _ = _q_env_set _q_ctx _q_scope _q_env "k" _q_t161
+          _ = _q_t161
+        _q_t159 = false
         if not (ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "k") (_q_env_get _q_ctx _q_scope _q_env "times")))
           break
-        mut _q_t158 = ui_js.Val.Undef
+        mut _q_t162 = ui_js.Val.Undef
         if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "dir") (ui_js.num 0.0))
-          mut _q_t159 = ui_js.Val.Undef
+          mut _q_t163 = ui_js.Val.Undef
           if ui_js.truthy (ui_js.seq (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") (ui_js.str ""))
-            _q_t159 = (ui_js.str "")
+            _q_t163 = (ui_js.str "")
           else
-            _q_t159 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s"))
-          _q_t158 = _q_t159
+            _q_t163 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s"))
+          _q_t162 = _q_t163
         else
-          _q_t158 = (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.add (ui_js.add (ui_js.str "^( {1,") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")) (ui_js.str "}|\\t)"))]), (ui_js.str "")])
-        _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" _q_t158)
+          _q_t162 = (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.add (ui_js.add (ui_js.str "^( {1,") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")) (ui_js.str "}|\\t)"))]), (ui_js.str "")])
+        _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" _q_t162)
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "b")])
     return (ui_js.str "")
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "="))
-    mut _q_t160 = ui_js.Val.Undef
+    mut _q_t164 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-      _q_t160 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
+      _q_t164 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
     else
-      _q_t160 = (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))
-    return (_q_env_call _q_ctx _q_scope _q_env "String" [(ui_js.add _q_t160 (ui_js.num 1.0))])
-  mut _q_t161 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "#"))
-  if not (ui_js.truthy _q_t161)
-    _q_t161 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "nu"), (ui_js.str "number")])
-  if ui_js.truthy _q_t161
+      _q_t164 = (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))
+    return (_q_env_call _q_ctx _q_scope _q_env "String" [(ui_js.add _q_t164 (ui_js.num 1.0))])
+  mut _q_t165 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "#"))
+  if not (ui_js.truthy _q_t165)
+    _q_t165 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "nu"), (ui_js.str "number")])
+  if ui_js.truthy _q_t165
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
     return (_q_env_call _q_ctx _q_scope _q_env "show" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"), (ui_js.bool true), (ui_js.bool false)])
-  mut _q_t162 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "p"), (ui_js.str "print")])
-  if not (ui_js.truthy _q_t162)
-    _q_t162 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "P"), (ui_js.str "Print")])
-  if ui_js.truthy _q_t162
+  mut _q_t166 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "p"), (ui_js.str "print")])
+  if not (ui_js.truthy _q_t166)
+    _q_t166 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "P"), (ui_js.str "Print")])
+  if ui_js.truthy _q_t166
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
     return (_q_env_call _q_ctx _q_scope _q_env "show" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"), (ui_js.bool false), (ui_js.bool false)])
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "l"), (ui_js.str "list")])
@@ -1192,16 +1206,16 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     return (_q_env_call _q_ctx _q_scope _q_env "show" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"), (ui_js.bool false), (ui_js.bool true)])
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "d"), (ui_js.str "delete")])
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    _q_t163 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t163 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t163 1)
+    _q_t167 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t167 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t167 1)
     ui_js.obj_put _q_env "reg" (ui_js.str "")
     ui_js.obj_put _q_env "am" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "match" [(ui_js.new_regexp "^([a-zA-Z\"])?\\s*(\\d+)?\$" "")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "am")
-      mut _q_t164 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 1.0))
-      if not (ui_js.truthy _q_t164)
-        _q_t164 = (ui_js.str "")
-      _ = (_q_env_set _q_ctx _q_scope _q_env "reg" _q_t164)
+      mut _q_t168 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 1.0))
+      if not (ui_js.truthy _q_t168)
+        _q_t168 = (ui_js.str "")
+      _ = (_q_env_set _q_ctx _q_scope _q_env "reg" _q_t168)
       if ui_js.truthy (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 2.0))
         _ = (_q_env_set _q_ctx _q_scope _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
         _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 2.0))])) (ui_js.num 1.0))]))
@@ -1209,145 +1223,145 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_call _q_ctx _q_scope _q_env "putRegister" [(_q_env_get _q_ctx _q_scope _q_env "reg"), (_q_env_get _q_ctx _q_scope _q_env "cut")])
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))])
     if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 0.0))
-      _q_t165 = ui_js.new_obj ()
-      ui_js.obj_put _q_t165 "s" (ui_js.str "")
-      _ = (_q_env_set _q_ctx _q_scope _q_env "ln" (ui_js.arr [(ui_js.Val.Obj _q_t165)]))
+      _q_t169 = ui_js.new_obj ()
+      ui_js.obj_put _q_t169 "s" (ui_js.str "")
+      _ = (_q_env_set _q_ctx _q_scope _q_env "ln" (ui_js.arr [(ui_js.Val.Obj _q_t169)]))
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])])
-    mut _q_t166 = (ui_js.gt (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0)) (ui_js.num 2.0))
-    if ui_js.truthy _q_t166
-      _q_t166 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
-    mut _q_t167 = ui_js.Val.Undef
-    if ui_js.truthy _q_t166
-      _q_t167 = (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))]) (ui_js.str " fewer"))
+    mut _q_t170 = (ui_js.gt (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0)) (ui_js.num 2.0))
+    if ui_js.truthy _q_t170
+      _q_t170 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
+    mut _q_t171 = ui_js.Val.Undef
+    if ui_js.truthy _q_t170
+      _q_t171 = (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))]) (ui_js.str " fewer"))
     else
-      _q_t167 = (ui_js.str "")
-    return _q_t167
+      _q_t171 = (ui_js.str "")
+    return _q_t171
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "y"), (ui_js.str "yank")])
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    _q_t168 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t168 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t168 1)
+    _q_t172 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t172 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t172 1)
     ui_js.obj_put _q_env "reg" (ui_js.str "")
     ui_js.obj_put _q_env "am" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "match" [(ui_js.new_regexp "^([a-zA-Z\"])?\\s*(\\d+)?\$" "")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "am")
-      mut _q_t169 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 1.0))
-      if not (ui_js.truthy _q_t169)
-        _q_t169 = (ui_js.str "")
-      _ = (_q_env_set _q_ctx _q_scope _q_env "reg" _q_t169)
+      mut _q_t173 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 1.0))
+      if not (ui_js.truthy _q_t173)
+        _q_t173 = (ui_js.str "")
+      _ = (_q_env_set _q_ctx _q_scope _q_env "reg" _q_t173)
       if ui_js.truthy (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 2.0))
         _ = (_q_env_set _q_ctx _q_scope _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
         _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "am") (ui_js.num 2.0))])) (ui_js.num 1.0))]))
     _ = (_q_env_call _q_ctx _q_scope _q_env "putRegister" [(_q_env_get _q_ctx _q_scope _q_env "reg"), (ui_js.add (ui_js.call_method (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "slice" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0))]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_30 _q_ctx _q_scope _q_env _q_call.args))]) "join" [(ui_js.str "\n")]) (ui_js.str "\n"))])
-    mut _q_t170 = ui_js.Val.Undef
+    mut _q_t174 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.gt (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0)) (ui_js.num 2.0))
-      _q_t170 = (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))]) (ui_js.str " yanked"))
+      _q_t174 = (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))]) (ui_js.str " yanked"))
     else
-      _q_t170 = (ui_js.str "")
-    return _q_t170
+      _q_t174 = (ui_js.str "")
+    return _q_t174
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "pu"), (ui_js.str "put")])
-    mut _q_t171 = ui_js.Val.Undef
+    mut _q_t175 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "match" [(ui_js.new_regexp "^[a-zA-Z\"]\$" "")])
-      _q_t171 = (_q_env_get _q_ctx _q_scope _q_env "arg")
+      _q_t175 = (_q_env_get _q_ctx _q_scope _q_env "arg")
     else
-      _q_t171 = (ui_js.str "")
-    ui_js.obj_put _q_env "reg" _q_t171
-    mut _q_t172 = (_q_env_get _q_ctx _q_scope _q_env "reg")
-    if ui_js.truthy _q_t172
-      _q_t172 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "\""))
-    mut _q_t173 = ui_js.Val.Undef
-    if ui_js.truthy _q_t172
-      mut _q_t174 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "registers") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "reg") "toLowerCase" []))
-      if not (ui_js.truthy _q_t174)
-        _q_t174 = (ui_js.str "")
-      _q_t173 = _q_t174
+      _q_t175 = (ui_js.str "")
+    ui_js.obj_put _q_env "reg" _q_t175
+    mut _q_t176 = (_q_env_get _q_ctx _q_scope _q_env "reg")
+    if ui_js.truthy _q_t176
+      _q_t176 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "\""))
+    mut _q_t177 = ui_js.Val.Undef
+    if ui_js.truthy _q_t176
+      mut _q_t178 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "registers") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "reg") "toLowerCase" []))
+      if not (ui_js.truthy _q_t178)
+        _q_t178 = (ui_js.str "")
+      _q_t177 = _q_t178
     else
-      _q_t173 = (_q_env_get _q_ctx _q_scope _q_env "killRing")
-    ui_js.obj_put _q_env "text" _q_t173
+      _q_t177 = (_q_env_get _q_ctx _q_scope _q_env "killRing")
+    ui_js.obj_put _q_env "text" _q_t177
     ui_js.obj_put _q_env "add" (ui_js.call_method (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "text") "replace" [(ui_js.new_regexp "\\n\$" ""), (ui_js.str "")]) "split" [(ui_js.str "\n")]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_31 _q_ctx _q_scope _q_env _q_call.args))])
-    mut _q_t176 = ui_js.Val.Undef
+    mut _q_t180 = ui_js.Val.Undef
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "bang")
-      _q_t176 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
+      _q_t180 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
     else
-      _q_t176 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
-    ui_js.obj_put _q_env "at" _q_t176
-    mut _q_t177: Array[ui_js.Val] = []
-    _q_t177.push (_q_env_get _q_ctx _q_scope _q_env "at")
-    _q_t177.push (ui_js.num 0.0)
-    ui_js.spread_into _q_t177 (_q_env_get _q_ctx _q_scope _q_env "add")
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t177)
+      _q_t180 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
+    ui_js.obj_put _q_env "at" _q_t180
+    mut _q_t181: Array[ui_js.Val] = []
+    _q_t181.push (_q_env_get _q_ctx _q_scope _q_env "at")
+    _q_t181.push (ui_js.num 0.0)
+    ui_js.spread_into _q_t181 (_q_env_get _q_ctx _q_scope _q_env "add")
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t181)
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.sub (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "at") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "add") "length")) (ui_js.num 1.0))])
     return (ui_js.str "")
-  mut _q_t179 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "m"), (ui_js.str "move")])
-  if not (ui_js.truthy _q_t179)
-    _q_t179 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "t"), (ui_js.str "t")])
-  mut _q_t178 = _q_t179
-  if not (ui_js.truthy _q_t178)
-    _q_t178 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "co"), (ui_js.str "copy")])
-  if ui_js.truthy _q_t178
+  mut _q_t183 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "m"), (ui_js.str "move")])
+  if not (ui_js.truthy _q_t183)
+    _q_t183 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "t"), (ui_js.str "t")])
+  mut _q_t182 = _q_t183
+  if not (ui_js.truthy _q_t182)
+    _q_t182 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "co"), (ui_js.str "copy")])
+  if ui_js.truthy _q_t182
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    mut _q_t181 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "m"))
-    if ui_js.truthy _q_t181
-      _q_t181 = (ui_js.lnot (ui_js.call_method (ui_js.str "move") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "name")]))
-    mut _q_t180 = _q_t181
-    if not (ui_js.truthy _q_t180)
-      _q_t180 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "t"))
-    ui_js.obj_put _q_env "copy" _q_t180
-    mut _q_t182 = ui_js.Val.Undef
+    mut _q_t185 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "m"))
+    if ui_js.truthy _q_t185
+      _q_t185 = (ui_js.lnot (ui_js.call_method (ui_js.str "move") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "name")]))
+    mut _q_t184 = _q_t185
+    if not (ui_js.truthy _q_t184)
+      _q_t184 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "t"))
+    ui_js.obj_put _q_env "copy" _q_t184
+    mut _q_t186 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str "0"))
-      _q_t182 = (ui_js.neg (ui_js.num 1.0))
+      _q_t186 = (ui_js.neg (ui_js.num 1.0))
     else
-      _q_t182 = (ui_js.get (_q_env_call _q_ctx _q_scope _q_env "range" [(_q_env_get _q_ctx _q_scope _q_env "arg"), (_q_env_get _q_ctx _q_scope _q_env "cur")]) "b")
-    ui_js.obj_put _q_env "dest" _q_t182
+      _q_t186 = (ui_js.get (_q_env_call _q_ctx _q_scope _q_env "range" [(_q_env_get _q_ctx _q_scope _q_env "arg"), (_q_env_get _q_ctx _q_scope _q_env "cur")]) "b")
+    ui_js.obj_put _q_env "dest" _q_t186
     if ui_js.truthy (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length"))
       _ = ui_js.throw (ui_js.str "E16: Invalid range")
       return ui_js.Val.Undef
     ui_js.obj_put _q_env "block" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "slice" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "copy")
       ui_js.obj_put _q_env "add" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "block") "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_32 _q_ctx _q_scope _q_env _q_call.args))])
-      mut _q_t184: Array[ui_js.Val] = []
-      _q_t184.push (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.num 1.0))
-      _q_t184.push (ui_js.num 0.0)
-      ui_js.spread_into _q_t184 (_q_env_get _q_ctx _q_scope _q_env "add")
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t184)
+      mut _q_t188: Array[ui_js.Val] = []
+      _q_t188.push (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.num 1.0))
+      _q_t188.push (ui_js.num 0.0)
+      ui_js.spread_into _q_t188 (_q_env_get _q_ctx _q_scope _q_env "add")
+      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t188)
       if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
         _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "add") "length"))])
     else
-      mut _q_t185 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"))
-      if ui_js.truthy _q_t185
-        _q_t185 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
-      if ui_js.truthy _q_t185
+      mut _q_t189 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"))
+      if ui_js.truthy _q_t189
+        _q_t189 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
+      if ui_js.truthy _q_t189
         _ = ui_js.throw (ui_js.str "E134: Cannot move a range of lines into itself")
         return ui_js.Val.Undef
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "block") "length")])
-      mut _q_t186 = ui_js.Val.Undef
+      mut _q_t190 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
-        _q_t186 = (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "block") "length")) (ui_js.num 1.0))
+        _q_t190 = (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "block") "length")) (ui_js.num 1.0))
       else
-        _q_t186 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.num 1.0))
-      ui_js.obj_put _q_env "at" _q_t186
-      mut _q_t187: Array[ui_js.Val] = []
-      _q_t187.push (_q_env_get _q_ctx _q_scope _q_env "at")
-      _q_t187.push (ui_js.num 0.0)
-      ui_js.spread_into _q_t187 (_q_env_get _q_ctx _q_scope _q_env "block")
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t187)
+        _q_t190 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "dest") (ui_js.num 1.0))
+      ui_js.obj_put _q_env "at" _q_t190
+      mut _q_t191: Array[ui_js.Val] = []
+      _q_t191.push (_q_env_get _q_ctx _q_scope _q_env "at")
+      _q_t191.push (ui_js.num 0.0)
+      ui_js.spread_into _q_t191 (_q_env_get _q_ctx _q_scope _q_env "block")
+      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t191)
       if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
         _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.sub (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "at") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "block") "length")) (ui_js.num 1.0))])
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "j"), (ui_js.str "join")])
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    mut _q_t188 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-    if ui_js.truthy _q_t188
-      _q_t188 = (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
-    mut _q_t189 = ui_js.Val.Undef
-    if ui_js.truthy _q_t188
-      _q_t189 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
+    mut _q_t192 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
+    if ui_js.truthy _q_t192
+      _q_t192 = (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
+    mut _q_t193 = ui_js.Val.Undef
+    if ui_js.truthy _q_t192
+      _q_t193 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")
     else
-      _q_t189 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
-    _q_t190 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), _q_t189])
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t190 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t190 1)
+      _q_t193 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
+    _q_t194 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), _q_t193])
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t194 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t194 1)
     if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
       _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])) (ui_js.num 1.0)))
     _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (_q_env_get _q_ctx _q_scope _q_env "b")]))
@@ -1355,49 +1369,49 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       return (ui_js.str "")
     ui_js.obj_put _q_env "s" (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "a")) "s")
     ui_js.obj_put _q_env "i" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0))
-    mut _q_t191 = true
+    mut _q_t195 = true
     while true
-      if not _q_t191
-        _q_t192 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-        _q_t193 = ui_js.add _q_t192 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t193
-        _ = _q_t193
-      _q_t191 = false
+      if not _q_t195
+        _q_t196 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+        _q_t197 = ui_js.add _q_t196 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t197
+        _ = _q_t197
+      _q_t195 = false
       if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b")))
         break
-      mut _q_t194 = ui_js.Val.Undef
+      mut _q_t198 = ui_js.Val.Undef
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "bang")
-        _q_t194 = (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
+        _q_t198 = (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
       else
-        _q_t194 = (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.new_regexp "^\\s+" ""), (ui_js.str "")])
-      ui_js.obj_put _q_env "next" _q_t194
-      mut _q_t197 = (_q_env_get _q_ctx _q_scope _q_env "bang")
-      if not (ui_js.truthy _q_t197)
-        _q_t197 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "s") (ui_js.str ""))
-      mut _q_t196 = _q_t197
-      if not (ui_js.truthy _q_t196)
-        _q_t196 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "next") (ui_js.str ""))
-      mut _q_t195 = _q_t196
-      if not (ui_js.truthy _q_t195)
-        _q_t195 = (ui_js.call_method (ui_js.new_regexp "\\s\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "s")])
-      if ui_js.truthy _q_t195
-        mut _q_t198 = _q_env_get _q_ctx _q_scope _q_env "s"
-        _q_t198 = _q_env_set _q_ctx _q_scope _q_env "s" (ui_js.add _q_t198 (_q_env_get _q_ctx _q_scope _q_env "next"))
-        _ = _q_t198
+        _q_t198 = (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "replace" [(ui_js.new_regexp "^\\s+" ""), (ui_js.str "")])
+      ui_js.obj_put _q_env "next" _q_t198
+      mut _q_t201 = (_q_env_get _q_ctx _q_scope _q_env "bang")
+      if not (ui_js.truthy _q_t201)
+        _q_t201 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "s") (ui_js.str ""))
+      mut _q_t200 = _q_t201
+      if not (ui_js.truthy _q_t200)
+        _q_t200 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "next") (ui_js.str ""))
+      mut _q_t199 = _q_t200
+      if not (ui_js.truthy _q_t199)
+        _q_t199 = (ui_js.call_method (ui_js.new_regexp "\\s\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "s")])
+      if ui_js.truthy _q_t199
+        mut _q_t202 = _q_env_get _q_ctx _q_scope _q_env "s"
+        _q_t202 = _q_env_set _q_ctx _q_scope _q_env "s" (ui_js.add _q_t202 (_q_env_get _q_ctx _q_scope _q_env "next"))
+        _ = _q_t202
       else
-        mut _q_t199 = _q_env_get _q_ctx _q_scope _q_env "s"
-        mut _q_t200 = ui_js.Val.Undef
+        mut _q_t203 = _q_env_get _q_ctx _q_scope _q_env "s"
+        mut _q_t204 = ui_js.Val.Undef
         if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "next") "startsWith" [(ui_js.str ")")])
-          _q_t200 = (ui_js.str "")
+          _q_t204 = (ui_js.str "")
         else
-          mut _q_t201 = ui_js.Val.Undef
+          mut _q_t205 = ui_js.Val.Undef
           if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "[.!?]\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "s")])
-            _q_t201 = (ui_js.str " ")
+            _q_t205 = (ui_js.str " ")
           else
-            _q_t201 = (ui_js.str " ")
-          _q_t200 = _q_t201
-        _q_t199 = _q_env_set _q_ctx _q_scope _q_env "s" (ui_js.add _q_t199 (ui_js.add _q_t200 (_q_env_get _q_ctx _q_scope _q_env "next")))
-        _ = _q_t199
+            _q_t205 = (ui_js.str " ")
+          _q_t204 = _q_t205
+        _q_t203 = _q_env_set _q_ctx _q_scope _q_env "s" (ui_js.add _q_t203 (ui_js.add _q_t204 (_q_env_get _q_ctx _q_scope _q_env "next")))
+        _ = _q_t203
     _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "a")) "s" (_q_env_get _q_ctx _q_scope _q_env "s"))
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0)), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a"))])
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
@@ -1414,24 +1428,24 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_call _q_ctx _q_scope _q_env "normal" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "after") "replace" [(ui_js.new_regexp "^ " ""), (ui_js.str "")])])
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "sor"), (ui_js.str "sort")])
-    mut _q_t202 = ui_js.Val.Undef
+    mut _q_t206 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-      _q_t202 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+      _q_t206 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
     else
-      _q_t202 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
-    _q_t203 = _q_t202
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t203 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t203 1)
+      _q_t206 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
+    _q_t207 = _q_t206
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t207 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t207 1)
     ui_js.obj_put _q_env "opts" (_q_env_get _q_ctx _q_scope _q_env "arg")
     ui_js.obj_put _q_env "pat" ui_js.Val.Null
     ui_js.obj_put _q_env "pm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "opts") "match" [(ui_js.new_regexp "\\/((?:\\\\.|[^\\/])*)\\/" "")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "pm")
-      mut _q_t204 = ui_js.Val.Undef
+      mut _q_t208 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.sne (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pm") (ui_js.num 1.0)) (ui_js.str ""))
-        _q_t204 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pm") (ui_js.num 1.0))
+        _q_t208 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pm") (ui_js.num 1.0))
       else
-        _q_t204 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
-      _ = (_q_env_set _q_ctx _q_scope _q_env "pat" (_q_env_call _q_ctx _q_scope _q_env "regex" [_q_t204]))
+        _q_t208 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
+      _ = (_q_env_set _q_ctx _q_scope _q_env "pat" (_q_env_call _q_ctx _q_scope _q_env "regex" [_q_t208]))
       _ = (_q_env_set _q_ctx _q_scope _q_env "opts" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "opts") "replace" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pm") (ui_js.num 0.0)), (ui_js.str "")]))
     ui_js.obj_put _q_env "ic" (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "opts") "indexOf" [(ui_js.str "i")]) (ui_js.num 0.0))
     ui_js.obj_put _q_env "num" (ui_js.call_method (ui_js.new_regexp "[nfxob]" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "opts")])
@@ -1445,213 +1459,213 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "part") "reverse" [])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "uniq")
       _ = (_q_env_set _q_ctx _q_scope _q_env "part" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "part") "filter" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_36 _q_ctx _q_scope _q_env _q_call.args))]))
-    mut _q_t214: Array[ui_js.Val] = []
-    _q_t214.push (_q_env_get _q_ctx _q_scope _q_env "a")
-    _q_t214.push (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))
-    ui_js.spread_into _q_t214 (_q_env_get _q_ctx _q_scope _q_env "part")
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t214)
+    mut _q_t218: Array[ui_js.Val] = []
+    _q_t218.push (_q_env_get _q_ctx _q_scope _q_env "a")
+    _q_t218.push (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))
+    ui_js.spread_into _q_t218 (_q_env_get _q_ctx _q_scope _q_env "part")
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t218)
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "a")])
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ret"), (ui_js.str "retab")])
-    mut _q_t215 = ui_js.Val.Undef
+    mut _q_t219 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-      _q_t215 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+      _q_t219 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
     else
-      _q_t215 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
-    _q_t216 = _q_t215
-    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t216 0)
-    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t216 1)
-    mut _q_t217 = ui_js.Val.Undef
+      _q_t219 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
+    _q_t220 = _q_t219
+    ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t220 0)
+    ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t220 1)
+    mut _q_t221 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-      _q_t217 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+      _q_t221 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
     else
-      _q_t217 = (_q_env_get _q_ctx _q_scope _q_env "tabstop")
-    ui_js.obj_put _q_env "ts" _q_t217
+      _q_t221 = (_q_env_get _q_ctx _q_scope _q_env "tabstop")
+    ui_js.obj_put _q_env "ts" _q_t221
     ui_js.obj_put _q_env "i" (_q_env_get _q_ctx _q_scope _q_env "a")
-    mut _q_t218 = true
+    mut _q_t222 = true
     while true
-      if not _q_t218
-        _q_t219 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-        _q_t220 = ui_js.add _q_t219 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t220
-        _ = _q_t220
-      _q_t218 = false
+      if not _q_t222
+        _q_t223 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+        _q_t224 = ui_js.add _q_t223 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t224
+        _ = _q_t224
+      _q_t222 = false
       if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b")))
         break
       ui_js.obj_put _q_env "out" (ui_js.str "")
       ui_js.obj_put _q_env "col" (ui_js.num 0.0)
-      for _q_t221 in ui_js.for_of_values (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
-        ui_js.obj_put _q_env "c" _q_t221
+      for _q_t225 in ui_js.for_of_values (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
+        ui_js.obj_put _q_env "c" _q_t225
         if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str "\t"))
           ui_js.obj_put _q_env "n" (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "ts") (ui_js.mod (_q_env_get _q_ctx _q_scope _q_env "col") (_q_env_get _q_ctx _q_scope _q_env "ts")))
-          mut _q_t222 = _q_env_get _q_ctx _q_scope _q_env "out"
-          _q_t222 = _q_env_set _q_ctx _q_scope _q_env "out" (ui_js.add _q_t222 (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "n")]))
-          _ = _q_t222
-          mut _q_t223 = _q_env_get _q_ctx _q_scope _q_env "col"
-          _q_t223 = _q_env_set _q_ctx _q_scope _q_env "col" (ui_js.add _q_t223 (_q_env_get _q_ctx _q_scope _q_env "n"))
-          _ = _q_t223
+          mut _q_t226 = _q_env_get _q_ctx _q_scope _q_env "out"
+          _q_t226 = _q_env_set _q_ctx _q_scope _q_env "out" (ui_js.add _q_t226 (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "n")]))
+          _ = _q_t226
+          mut _q_t227 = _q_env_get _q_ctx _q_scope _q_env "col"
+          _q_t227 = _q_env_set _q_ctx _q_scope _q_env "col" (ui_js.add _q_t227 (_q_env_get _q_ctx _q_scope _q_env "n"))
+          _ = _q_t227
         else
-          mut _q_t224 = _q_env_get _q_ctx _q_scope _q_env "out"
-          _q_t224 = _q_env_set _q_ctx _q_scope _q_env "out" (ui_js.add _q_t224 (_q_env_get _q_ctx _q_scope _q_env "c"))
-          _ = _q_t224
-          _q_t225 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "col"))
-          _q_t226 = ui_js.add _q_t225 (ui_js.num 1.0)
-          _ = _q_env_set _q_ctx _q_scope _q_env "col" _q_t226
-          _ = _q_t225
+          mut _q_t228 = _q_env_get _q_ctx _q_scope _q_env "out"
+          _q_t228 = _q_env_set _q_ctx _q_scope _q_env "out" (ui_js.add _q_t228 (_q_env_get _q_ctx _q_scope _q_env "c"))
+          _ = _q_t228
+          _q_t229 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "col"))
+          _q_t230 = ui_js.add _q_t229 (ui_js.num 1.0)
+          _ = _q_env_set _q_ctx _q_scope _q_env "col" _q_t230
+          _ = _q_t229
       _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" (_q_env_get _q_ctx _q_scope _q_env "out"))
-    mut _q_t227 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-    if ui_js.truthy _q_t227
-      _q_t227 = (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-    if ui_js.truthy _q_t227
+    mut _q_t231 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
+    if ui_js.truthy _q_t231
+      _q_t231 = (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+    if ui_js.truthy _q_t231
       _ = (_q_env_set _q_ctx _q_scope _q_env "tabstop" (_q_env_get _q_ctx _q_scope _q_env "ts"))
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "cl")])
     return (ui_js.str "")
-  mut _q_t229 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "le"), (ui_js.str "left")])
-  if not (ui_js.truthy _q_t229)
-    _q_t229 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ri"), (ui_js.str "right")])
-  mut _q_t228 = _q_t229
-  if not (ui_js.truthy _q_t228)
-    _q_t228 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ce"), (ui_js.str "center")])
-  if ui_js.truthy _q_t228
+  mut _q_t233 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "le"), (ui_js.str "left")])
+  if not (ui_js.truthy _q_t233)
+    _q_t233 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ri"), (ui_js.str "right")])
+  mut _q_t232 = _q_t233
+  if not (ui_js.truthy _q_t232)
+    _q_t232 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ce"), (ui_js.str "center")])
+  if ui_js.truthy _q_t232
     _ = (_q_env_call _q_ctx _q_scope _q_env "need" [])
-    mut _q_t230 = ui_js.Val.Undef
+    mut _q_t234 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(ui_js.str "l")])
-      _q_t230 = (ui_js.str "l")
+      _q_t234 = (ui_js.str "l")
     else
-      mut _q_t231 = ui_js.Val.Undef
+      mut _q_t235 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "startsWith" [(ui_js.str "r")])
-        _q_t231 = (ui_js.str "r")
+        _q_t235 = (ui_js.str "r")
       else
-        _q_t231 = (ui_js.str "c")
-      _q_t230 = _q_t231
-    ui_js.obj_put _q_env "which" _q_t230
-    mut _q_t232 = ui_js.Val.Undef
+        _q_t235 = (ui_js.str "c")
+      _q_t234 = _q_t235
+    ui_js.obj_put _q_env "which" _q_t234
+    mut _q_t236 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^\\d+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-      _q_t232 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+      _q_t236 = (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
     else
-      mut _q_t233 = ui_js.Val.Undef
+      mut _q_t237 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "which") (ui_js.str "l"))
-        _q_t233 = (ui_js.num 0.0)
+        _q_t237 = (ui_js.num 0.0)
       else
-        _q_t233 = (ui_js.num 80.0)
-      _q_t232 = _q_t233
-    ui_js.obj_put _q_env "w" _q_t232
+        _q_t237 = (ui_js.num 80.0)
+      _q_t236 = _q_t237
+    ui_js.obj_put _q_env "w" _q_t236
     ui_js.obj_put _q_env "i" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a")
-    mut _q_t234 = true
+    mut _q_t238 = true
     while true
-      if not _q_t234
-        _q_t235 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-        _q_t236 = ui_js.add _q_t235 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t236
-        _ = _q_t236
-      _q_t234 = false
+      if not _q_t238
+        _q_t239 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+        _q_t240 = ui_js.add _q_t239 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t240
+        _ = _q_t240
+      _q_t238 = false
       if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")))
         break
       ui_js.obj_put _q_env "s" (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s") "trim" [])
-      mut _q_t237 = ui_js.Val.Undef
+      mut _q_t241 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "which") (ui_js.str "l"))
-        _q_t237 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "w")]) (_q_env_get _q_ctx _q_scope _q_env "s"))
+        _q_t241 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "w")]) (_q_env_get _q_ctx _q_scope _q_env "s"))
       else
-        mut _q_t238 = ui_js.Val.Undef
+        mut _q_t242 = ui_js.Val.Undef
         if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "which") (ui_js.str "r"))
-          _q_t238 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "s") "length"))])]) (_q_env_get _q_ctx _q_scope _q_env "s"))
+          _q_t242 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "s") "length"))])]) (_q_env_get _q_ctx _q_scope _q_env "s"))
         else
-          _q_t238 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "floor" [(ui_js.div (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "s") "length")) (ui_js.num 2.0))])])]) (_q_env_get _q_ctx _q_scope _q_env "s"))
-        _q_t237 = _q_t238
-      _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" _q_t237)
+          _q_t242 = (ui_js.add (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "floor" [(ui_js.div (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "s") "length")) (ui_js.num 2.0))])])]) (_q_env_get _q_ctx _q_scope _q_env "s"))
+        _q_t241 = _q_t242
+      _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" _q_t241)
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
     return (ui_js.str "")
-  mut _q_t240 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ma"), (ui_js.str "mark")])
-  if not (ui_js.truthy _q_t240)
-    _q_t240 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "k"))
-  mut _q_t239 = _q_t240
-  if not (ui_js.truthy _q_t239)
-    _q_t239 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "match" [(ui_js.new_regexp "^k[a-z]\$" "")])
-  if ui_js.truthy _q_t239
-    mut _q_t241 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length") (ui_js.num 2.0))
-    if ui_js.truthy _q_t241
-      _q_t241 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.num 0.0)) (ui_js.str "k"))
-    mut _q_t242 = ui_js.Val.Undef
-    if ui_js.truthy _q_t241
-      _q_t242 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.num 1.0))
+  mut _q_t244 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ma"), (ui_js.str "mark")])
+  if not (ui_js.truthy _q_t244)
+    _q_t244 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "k"))
+  mut _q_t243 = _q_t244
+  if not (ui_js.truthy _q_t243)
+    _q_t243 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "name") "match" [(ui_js.new_regexp "^k[a-z]\$" "")])
+  if ui_js.truthy _q_t243
+    mut _q_t245 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "name") "length") (ui_js.num 2.0))
+    if ui_js.truthy _q_t245
+      _q_t245 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.num 0.0)) (ui_js.str "k"))
+    mut _q_t246 = ui_js.Val.Undef
+    if ui_js.truthy _q_t245
+      _q_t246 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.num 1.0))
     else
-      _q_t242 = (_q_env_get _q_ctx _q_scope _q_env "arg")
-    ui_js.obj_put _q_env "k" _q_t242
+      _q_t246 = (_q_env_get _q_ctx _q_scope _q_env "arg")
+    ui_js.obj_put _q_env "k" _q_t246
     if ui_js.truthy (ui_js.lnot (ui_js.call_method (ui_js.new_regexp "^[a-zA-Z'`]\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "k")]))
       _ = ui_js.throw (ui_js.str "E191: Argument must be a letter")
       return ui_js.Val.Undef
-    _q_t243 = ui_js.new_obj ()
-    ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t243), (_q_env_get _q_ctx _q_scope _q_env "marks")])
+    _q_t247 = ui_js.new_obj ()
+    ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t247), (_q_env_get _q_ctx _q_scope _q_env "marks")])
     _ = (ui_js.set_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (_q_env_get _q_ctx _q_scope _q_env "k") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (_q_env_get _q_ctx _q_scope _q_env "mm"))
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "delm"), (ui_js.str "delmarks")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "bang")
-      _q_t244 = ui_js.new_obj ()
-      _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (ui_js.Val.Obj _q_t244))
+      _q_t248 = ui_js.new_obj ()
+      _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (ui_js.Val.Obj _q_t248))
       return (ui_js.str "")
-    _q_t245 = ui_js.new_obj ()
-    ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t245), (_q_env_get _q_ctx _q_scope _q_env "marks")])
-    for _q_t246 in ui_js.for_of_values (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "split" [(ui_js.new_regexp "\\s+" "")])
-      ui_js.obj_put _q_env "part" _q_t246
+    _q_t249 = ui_js.new_obj ()
+    ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t249), (_q_env_get _q_ctx _q_scope _q_env "marks")])
+    for _q_t250 in ui_js.for_of_values (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "split" [(ui_js.new_regexp "\\s+" "")])
+      ui_js.obj_put _q_env "part" _q_t250
       ui_js.obj_put _q_env "rg" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "part") "match" [(ui_js.new_regexp "^([a-z])-([a-z])\$" "")])
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "rg")
         ui_js.obj_put _q_env "c" (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "rg") (ui_js.num 1.0)) "charCodeAt" [(ui_js.num 0.0)])
-        mut _q_t247 = true
+        mut _q_t251 = true
         while true
-          if not _q_t247
-            _q_t248 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "c"))
-            _q_t249 = ui_js.add _q_t248 (ui_js.num 1.0)
-            _ = _q_env_set _q_ctx _q_scope _q_env "c" _q_t249
-            _ = _q_t249
-          _q_t247 = false
+          if not _q_t251
+            _q_t252 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "c"))
+            _q_t253 = ui_js.add _q_t252 (ui_js.num 1.0)
+            _ = _q_env_set _q_ctx _q_scope _q_env "c" _q_t253
+            _ = _q_t253
+          _q_t251 = false
           if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "rg") (ui_js.num 2.0)) "charCodeAt" [(ui_js.num 0.0)])))
             break
           _ = (ui_js.del (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.to_str (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "String") "fromCharCode" [(_q_env_get _q_ctx _q_scope _q_env "c")])))
       else
-        for _q_t250 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "part")
-          ui_js.obj_put _q_env "c" _q_t250
+        for _q_t254 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "part")
+          ui_js.obj_put _q_env "c" _q_t254
           _ = (ui_js.del (_q_env_get _q_ctx _q_scope _q_env "mm") (ui_js.to_str (_q_env_get _q_ctx _q_scope _q_env "c")))
     _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (_q_env_get _q_ctx _q_scope _q_env "mm"))
     return (ui_js.str "")
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "marks"))
     ui_js.obj_put _q_env "out" (ui_js.arr [(ui_js.str "mark line  col text")])
-    for _q_t251 in ui_js.for_of_values (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "keys" [(_q_env_get _q_ctx _q_scope _q_env "marks")]) "sort" [])
-      ui_js.obj_put _q_env "k" _q_t251
+    for _q_t255 in ui_js.for_of_values (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "keys" [(_q_env_get _q_ctx _q_scope _q_env "marks")]) "sort" [])
+      ui_js.obj_put _q_env "k" _q_t255
       ui_js.obj_put _q_env "n" (_q_env_call _q_ctx _q_scope _q_env "markLine" [(_q_env_get _q_ctx _q_scope _q_env "k")])
       if ui_js.truthy (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 0.0))
         _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.str " ") (_q_env_get _q_ctx _q_scope _q_env "k")) (ui_js.str "  ")) (ui_js.call_method (_q_env_call _q_ctx _q_scope _q_env "String" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0))]) "padStart" [(ui_js.num 5.0)])) (ui_js.str "    0 ")) (ui_js.call_method (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "n")) "s") "trim" []))])
     return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "join" [(ui_js.str "\n")])
-  mut _q_t252 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "reg"), (ui_js.str "registers")])
-  if not (ui_js.truthy _q_t252)
-    _q_t252 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "di"), (ui_js.str "display")])
-  if ui_js.truthy _q_t252
+  mut _q_t256 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "reg"), (ui_js.str "registers")])
+  if not (ui_js.truthy _q_t256)
+    _q_t256 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "di"), (ui_js.str "display")])
+  if ui_js.truthy _q_t256
     ui_js.obj_put _q_env "out" (ui_js.arr [(ui_js.str "Type Name Content")])
     ui_js.obj_put _q_env "fmt" (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_37 _q_ctx _q_scope _q_env _q_call.args))
     if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "killRing") (ui_js.str ""))
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add (ui_js.str "  l  \"\"   ") (_q_env_call _q_ctx _q_scope _q_env "fmt" [(_q_env_get _q_ctx _q_scope _q_env "killRing")]))])
-    for _q_t253 in ui_js.for_of_values (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "keys" [(_q_env_get _q_ctx _q_scope _q_env "registers")]) "sort" [])
-      ui_js.obj_put _q_env "k" _q_t253
-      mut _q_t254 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-      if not (ui_js.truthy _q_t254)
-        _q_t254 = (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "k")]) (ui_js.num 0.0))
-      if ui_js.truthy _q_t254
+    for _q_t257 in ui_js.for_of_values (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "keys" [(_q_env_get _q_ctx _q_scope _q_env "registers")]) "sort" [])
+      ui_js.obj_put _q_env "k" _q_t257
+      mut _q_t258 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
+      if not (ui_js.truthy _q_t258)
+        _q_t258 = (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "k")]) (ui_js.num 0.0))
+      if ui_js.truthy _q_t258
         _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add (ui_js.add (ui_js.add (ui_js.str "  l  \"") (_q_env_get _q_ctx _q_scope _q_env "k")) (ui_js.str "   ")) (_q_env_call _q_ctx _q_scope _q_env "fmt" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "registers") (_q_env_get _q_ctx _q_scope _q_env "k"))]))])
     return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "join" [(ui_js.str "\n")])
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "f"), (ui_js.str "file")])
     ui_js.obj_put _q_env "n" (_q_env_call _q_ctx _q_scope _q_env "cursorLine" [])
-    mut _q_t255 = (_q_env_get _q_ctx _q_scope _q_env "fileName")
-    if not (ui_js.truthy _q_t255)
-      _q_t255 = (ui_js.str "[No Name]")
-    mut _q_t256 = ui_js.Val.Undef
+    mut _q_t259 = (_q_env_get _q_ctx _q_scope _q_env "fileName")
+    if not (ui_js.truthy _q_t259)
+      _q_t259 = (ui_js.str "[No Name]")
+    mut _q_t260 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") (ui_js.str ""))
-      _q_t256 = (ui_js.add (ui_js.str " ") (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length")]))
+      _q_t260 = (ui_js.add (ui_js.str " ") (_q_env_call _q_ctx _q_scope _q_env "lines" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length")]))
     else
-      _q_t256 = (ui_js.str "")
-    return (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.str "\"") _q_t255) (ui_js.str "\"")) _q_t256) (ui_js.str " --")) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.div (ui_js.mul (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0)) (ui_js.num 100.0)) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length")]))])) (ui_js.str "%--"))
+      _q_t260 = (ui_js.str "")
+    return (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.str "\"") _q_t259) (ui_js.str "\"")) _q_t260) (ui_js.str " --")) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.div (ui_js.mul (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0)) (ui_js.num 100.0)) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length")]))])) (ui_js.str "%--"))
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "pw"), (ui_js.str "pwd")])
     return (_q_env_get _q_ctx _q_scope _q_env "folder")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ec"), (ui_js.str "echo")])
@@ -1673,69 +1687,69 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       return ui_js.Val.Undef
     _ = (_q_env_call _q_ctx _q_scope _q_env "write" [(_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")]), (_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
-  mut _q_t257 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "w"), (ui_js.str "write")])
-  if not (ui_js.truthy _q_t257)
-    _q_t257 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "up"), (ui_js.str "update")])
-  if ui_js.truthy _q_t257
+  mut _q_t261 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "w"), (ui_js.str "write")])
+  if not (ui_js.truthy _q_t261)
+    _q_t261 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "up"), (ui_js.str "update")])
+  if ui_js.truthy _q_t261
     if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "startsWith" [(ui_js.str "!")])
       _ = ui_js.throw (ui_js.str "Not here: :w !{cmd}")
       return ui_js.Val.Undef
-    mut _q_t258 = ui_js.Val.Undef
+    mut _q_t262 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-      _q_t258 = (ui_js.str "")
+      _q_t262 = (ui_js.str "")
     else
-      _q_t258 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-    _ = (_q_env_call _q_ctx _q_scope _q_env "write" [_q_t258, (_q_env_get _q_ctx _q_scope _q_env "bang")])
+      _q_t262 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+    _ = (_q_env_call _q_ctx _q_scope _q_env "write" [_q_t262, (_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
-  mut _q_t263 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "wq"))
+  mut _q_t267 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "wq"))
+  if not (ui_js.truthy _q_t267)
+    _q_t267 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "x"), (ui_js.str "xit")])
+  mut _q_t266 = _q_t267
+  if not (ui_js.truthy _q_t266)
+    _q_t266 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "exi"), (ui_js.str "exit")])
+  mut _q_t265 = _q_t266
+  if not (ui_js.truthy _q_t265)
+    _q_t265 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "wqa"))
+  mut _q_t264 = _q_t265
+  if not (ui_js.truthy _q_t264)
+    _q_t264 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "wqa"), (ui_js.str "wqall")])
+  mut _q_t263 = _q_t264
   if not (ui_js.truthy _q_t263)
-    _q_t263 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "x"), (ui_js.str "xit")])
-  mut _q_t262 = _q_t263
-  if not (ui_js.truthy _q_t262)
-    _q_t262 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "exi"), (ui_js.str "exit")])
-  mut _q_t261 = _q_t262
-  if not (ui_js.truthy _q_t261)
-    _q_t261 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "wqa"))
-  mut _q_t260 = _q_t261
-  if not (ui_js.truthy _q_t260)
-    _q_t260 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "wqa"), (ui_js.str "wqall")])
-  mut _q_t259 = _q_t260
-  if not (ui_js.truthy _q_t259)
-    _q_t259 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "xa"), (ui_js.str "xall")])
-  if ui_js.truthy _q_t259
-    mut _q_t264 = ui_js.Val.Undef
+    _q_t263 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "xa"), (ui_js.str "xall")])
+  if ui_js.truthy _q_t263
+    mut _q_t268 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-      _q_t264 = (ui_js.str "")
+      _q_t268 = (ui_js.str "")
     else
-      _q_t264 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-    _ = (_q_env_call _q_ctx _q_scope _q_env "write" [_q_t264, (_q_env_get _q_ctx _q_scope _q_env "bang")])
+      _q_t268 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+    _ = (_q_env_call _q_ctx _q_scope _q_env "write" [_q_t268, (_q_env_get _q_ctx _q_scope _q_env "bang")])
     _ = (_q_env_call _q_ctx _q_scope _q_env "quit" [(_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "wa"), (ui_js.str "wall")])
     _ = (_q_env_call _q_ctx _q_scope _q_env "write" [(ui_js.str ""), (_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
-  mut _q_t267 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "q"), (ui_js.str "quit")])
-  if not (ui_js.truthy _q_t267)
-    _q_t267 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "qa"), (ui_js.str "qall")])
-  mut _q_t266 = _q_t267
-  if not (ui_js.truthy _q_t266)
-    _q_t266 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "quita"), (ui_js.str "quitall")])
-  mut _q_t265 = _q_t266
-  if not (ui_js.truthy _q_t265)
-    _q_t265 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "clo"), (ui_js.str "close")])
-  if ui_js.truthy _q_t265
+  mut _q_t271 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "q"), (ui_js.str "quit")])
+  if not (ui_js.truthy _q_t271)
+    _q_t271 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "qa"), (ui_js.str "qall")])
+  mut _q_t270 = _q_t271
+  if not (ui_js.truthy _q_t270)
+    _q_t270 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "quita"), (ui_js.str "quitall")])
+  mut _q_t269 = _q_t270
+  if not (ui_js.truthy _q_t269)
+    _q_t269 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "clo"), (ui_js.str "close")])
+  if ui_js.truthy _q_t269
     _ = (_q_env_call _q_ctx _q_scope _q_env "quit" [(_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
-  mut _q_t268 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "e"), (ui_js.str "edit")])
-  if not (ui_js.truthy _q_t268)
-    _q_t268 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "ex"))
-  if ui_js.truthy _q_t268
-    mut _q_t269 = ui_js.Val.Undef
+  mut _q_t272 = (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "e"), (ui_js.str "edit")])
+  if not (ui_js.truthy _q_t272)
+    _q_t272 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "ex"))
+  if ui_js.truthy _q_t272
+    mut _q_t273 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-      _q_t269 = (ui_js.str "")
+      _q_t273 = (ui_js.str "")
     else
-      _q_t269 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-    _ = (_q_env_call _q_ctx _q_scope _q_env "editFile" [_q_t269, (_q_env_get _q_ctx _q_scope _q_env "bang")])
+      _q_t273 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+    _ = (_q_env_call _q_ctx _q_scope _q_env "editFile" [_q_t273, (_q_env_get _q_ctx _q_scope _q_env "bang")])
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "ene"), (ui_js.str "enew")])
     _ = ui_js.throw (ui_js.str "Not here: :enew (a file card shows one file)")
@@ -1747,34 +1761,34 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "readFile"))
       _ = ui_js.throw (ui_js.str "Not here: :read")
       return ui_js.Val.Undef
-    mut _q_t270 = ui_js.Val.Undef
+    mut _q_t274 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-      _q_t270 = (ui_js.str "")
+      _q_t274 = (ui_js.str "")
     else
-      _q_t270 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
-    ui_js.obj_put _q_env "text" (_q_env_call _q_ctx _q_scope _q_env "readFile" [_q_t270])
+      _q_t274 = (_q_env_call _q_ctx _q_scope _q_env "path" [(_q_env_get _q_ctx _q_scope _q_env "arg")])
+    ui_js.obj_put _q_env "text" (_q_env_call _q_ctx _q_scope _q_env "readFile" [_q_t274])
     ui_js.obj_put _q_env "add" (ui_js.call_method (ui_js.call_method (ui_js.call_method (ui_js.call_method (_q_env_call _q_ctx _q_scope _q_env "String" [(_q_env_get _q_ctx _q_scope _q_env "text")]) "replace" [(ui_js.new_regexp "\\r\\n" "g"), (ui_js.str "\n")]) "replace" [(ui_js.new_regexp "\\n\$" ""), (ui_js.str "")]) "split" [(ui_js.str "\n")]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_38 _q_ctx _q_scope _q_env _q_call.args))])
-    mut _q_t272 = ui_js.Val.Undef
+    mut _q_t276 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-      _q_t272 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
+      _q_t276 = (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (ui_js.num 1.0))
     else
-      _q_t272 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "cur") (ui_js.num 1.0))
-    ui_js.obj_put _q_env "at" _q_t272
-    mut _q_t273: Array[ui_js.Val] = []
-    _q_t273.push (_q_env_get _q_ctx _q_scope _q_env "at")
-    _q_t273.push (ui_js.num 0.0)
-    ui_js.spread_into _q_t273 (_q_env_get _q_ctx _q_scope _q_env "add")
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t273)
+      _q_t276 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "cur") (ui_js.num 1.0))
+    ui_js.obj_put _q_env "at" _q_t276
+    mut _q_t277: Array[ui_js.Val] = []
+    _q_t277.push (_q_env_get _q_ctx _q_scope _q_env "at")
+    _q_t277.push (ui_js.num 0.0)
+    ui_js.spread_into _q_t277 (_q_env_get _q_ctx _q_scope _q_env "add")
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t277)
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
       _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "at")])
     return (ui_js.str "")
-  mut _q_t274 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "!"))
-  if not (ui_js.truthy _q_t274)
-    mut _q_t275 = (_q_env_get _q_ctx _q_scope _q_env "bang")
-    if ui_js.truthy _q_t275
-      _q_t275 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str ""))
-    _q_t274 = _q_t275
-  if ui_js.truthy _q_t274
+  mut _q_t278 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "!"))
+  if not (ui_js.truthy _q_t278)
+    mut _q_t279 = (_q_env_get _q_ctx _q_scope _q_env "bang")
+    if ui_js.truthy _q_t279
+      _q_t279 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str ""))
+    _q_t278 = _q_t279
+  if ui_js.truthy _q_t278
     _ = ui_js.throw (ui_js.str "Not here: :!{cmd} (run it in the terminal)")
     return ui_js.Val.Undef
   if ui_js.truthy (ui_js.call_method (ui_js.new_regexp "^(sp|split|vs|vsplit|new|vne|vnew|tabe|tabedit|tabnew|tabc|tabclose|tabn|tabnext|tabp|tabprevious|b|buffer|bn|bnext|bp|bprevious|bd|bdelete|on|only|te|terminal|sh|shell)\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "name")])
@@ -1788,15 +1802,15 @@ def _q_hdl_39 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
   _ = (_q_env_set _q_ctx _q_scope _q_env "p" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "p") "replace" [(ui_js.new_regexp "^~(?=\\/|\$)" ""), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "folder") "replace" [(ui_js.new_regexp "^(\\/home\\/[^\\/]+|\\/Users\\/[^\\/]+|\\/root).*\$" ""), (ui_js.str "\$1")])]))
-  mut _q_t276 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "p") "startsWith" [(ui_js.str "/")])
-  if not (ui_js.truthy _q_t276)
-    _q_t276 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "folder") (ui_js.str ""))
-  mut _q_t277 = ui_js.Val.Undef
-  if ui_js.truthy _q_t276
-    _q_t277 = (_q_env_get _q_ctx _q_scope _q_env "p")
+  mut _q_t280 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "p") "startsWith" [(ui_js.str "/")])
+  if not (ui_js.truthy _q_t280)
+    _q_t280 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "folder") (ui_js.str ""))
+  mut _q_t281 = ui_js.Val.Undef
+  if ui_js.truthy _q_t280
+    _q_t281 = (_q_env_get _q_ctx _q_scope _q_env "p")
   else
-    _q_t277 = (ui_js.add (ui_js.add (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "folder") "replace" [(ui_js.new_regexp "\\/\$" ""), (ui_js.str "")]) (ui_js.str "/")) (_q_env_get _q_ctx _q_scope _q_env "p"))
-  return _q_t277
+    _q_t281 = (ui_js.add (ui_js.add (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "folder") "replace" [(ui_js.new_regexp "\\/\$" ""), (ui_js.str "")]) (ui_js.str "/")) (_q_env_get _q_ctx _q_scope _q_env "p"))
+  return _q_t281
   ui_js.Val.Undef
 
 def _q_hdl_40 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -1805,22 +1819,22 @@ def _q_hdl_40 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "text" (ui_js.arg _q_args 1)
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "_"))
     return ui_js.Val.Undef
-  mut _q_t278 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str ""))
-  if ui_js.truthy _q_t278
-    _q_t278 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "\""))
-  if ui_js.truthy _q_t278
-    _q_t279 = ui_js.new_obj ()
-    ui_js.obj_put _q_env "rr" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t279), (_q_env_get _q_ctx _q_scope _q_env "registers")])
+  mut _q_t282 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str ""))
+  if ui_js.truthy _q_t282
+    _q_t282 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "\""))
+  if ui_js.truthy _q_t282
+    _q_t283 = ui_js.new_obj ()
+    ui_js.obj_put _q_env "rr" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t283), (_q_env_get _q_ctx _q_scope _q_env "registers")])
     ui_js.obj_put _q_env "k" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "reg") "toLowerCase" [])
-    mut _q_t280 = ui_js.Val.Undef
+    mut _q_t284 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (_q_env_get _q_ctx _q_scope _q_env "k"))
-      mut _q_t281 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "rr") (_q_env_get _q_ctx _q_scope _q_env "k"))
-      if not (ui_js.truthy _q_t281)
-        _q_t281 = (ui_js.str "")
-      _q_t280 = (ui_js.add _q_t281 (_q_env_get _q_ctx _q_scope _q_env "text"))
+      mut _q_t285 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "rr") (_q_env_get _q_ctx _q_scope _q_env "k"))
+      if not (ui_js.truthy _q_t285)
+        _q_t285 = (ui_js.str "")
+      _q_t284 = (ui_js.add _q_t285 (_q_env_get _q_ctx _q_scope _q_env "text"))
     else
-      _q_t280 = (_q_env_get _q_ctx _q_scope _q_env "text")
-    _ = (ui_js.set_idx (_q_env_get _q_ctx _q_scope _q_env "rr") (_q_env_get _q_ctx _q_scope _q_env "k") _q_t280)
+      _q_t284 = (_q_env_get _q_ctx _q_scope _q_env "text")
+    _ = (ui_js.set_idx (_q_env_get _q_ctx _q_scope _q_env "rr") (_q_env_get _q_ctx _q_scope _q_env "k") _q_t284)
     _ = (_q_env_set _q_ctx _q_scope _q_env "registers" (_q_env_get _q_ctx _q_scope _q_env "rr"))
   _ = (_q_env_set _q_ctx _q_scope _q_env "killRing" (_q_env_get _q_ctx _q_scope _q_env "text"))
   ui_js.Val.Undef
@@ -1829,12 +1843,12 @@ def _q_fn_42 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "mm" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "pre" (ui_js.arg _q_args 1)
-  mut _q_t291 = ui_js.Val.Undef
+  mut _q_t295 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "lastSub")
-    _q_t291 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "rep")
+    _q_t295 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "rep")
   else
-    _q_t291 = (ui_js.str "")
-  (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "pre") _q_t291)
+    _q_t295 = (ui_js.str "")
+  (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "pre") _q_t295)
 
 def _q_fn_43 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
@@ -1844,41 +1858,41 @@ def _q_fn_43 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_44 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "m" (if 0 < _q_args.length then ui_js.arr _q_args[0:] else ui_js.arr [])
-  mut _q_t295 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "all"))
-  if ui_js.truthy _q_t295
-    _q_t295 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "hits") (ui_js.num 0.0))
-  if ui_js.truthy _q_t295
+  mut _q_t299 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "all"))
+  if ui_js.truthy _q_t299
+    _q_t299 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "hits") (ui_js.num 0.0))
+  if ui_js.truthy _q_t299
     return (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 0.0))
-  _q_t296 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "hits"))
-  _q_t297 = ui_js.add _q_t296 (ui_js.num 1.0)
-  _ = _q_env_set _q_ctx _q_scope _q_env "hits" _q_t297
-  _ = _q_t296
+  _q_t300 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "hits"))
+  _q_t301 = ui_js.add _q_t300 (ui_js.num 1.0)
+  _ = _q_env_set _q_ctx _q_scope _q_env "hits" _q_t301
+  _ = _q_t300
   return (_q_env_call _q_ctx _q_scope _q_env "replacement" [(_q_env_get _q_ctx _q_scope _q_env "rep"), (_q_env_call _q_ctx _q_scope _q_env "groups" [(_q_env_get _q_ctx _q_scope _q_env "m")])])
   ui_js.Val.Undef
 
 def _q_fn_45 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t301 = ui_js.new_obj ()
-  ui_js.obj_put _q_t301 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
-  (ui_js.Val.Obj _q_t301)
+  _q_t305 = ui_js.new_obj ()
+  ui_js.obj_put _q_t305 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
+  (ui_js.Val.Obj _q_t305)
 
 def _q_fn_46 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "m" (if 0 < _q_args.length then ui_js.arr _q_args[0:] else ui_js.arr [])
-  _q_t306 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "hits"))
-  _q_t307 = ui_js.add _q_t306 (ui_js.num 1.0)
-  _ = _q_env_set _q_ctx _q_scope _q_env "hits" _q_t307
-  _ = _q_t306
+  _q_t310 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "hits"))
+  _q_t311 = ui_js.add _q_t310 (ui_js.num 1.0)
+  _ = _q_env_set _q_ctx _q_scope _q_env "hits" _q_t311
+  _ = _q_t310
   return (_q_env_call _q_ctx _q_scope _q_env "replacement" [(_q_env_get _q_ctx _q_scope _q_env "rep"), (_q_env_call _q_ctx _q_scope _q_env "groups" [(_q_env_get _q_ctx _q_scope _q_env "m")])])
   ui_js.Val.Undef
 
 def _q_fn_47 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "x" (ui_js.arg _q_args 0)
-  _q_t312 = ui_js.new_obj ()
-  ui_js.obj_put _q_t312 "s" (_q_env_get _q_ctx _q_scope _q_env "x")
-  (ui_js.Val.Obj _q_t312)
+  _q_t316 = ui_js.new_obj ()
+  ui_js.obj_put _q_t316 "s" (_q_env_get _q_ctx _q_scope _q_env "x")
+  (ui_js.Val.Obj _q_t316)
 
 def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -1895,17 +1909,17 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       return ui_js.Val.Undef
     _ = (_q_env_set _q_ctx _q_scope _q_env "pat" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "pat"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "rep" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "rep"))
-    mut _q_t282 = ui_js.Val.Undef
+    mut _q_t286 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "substring" [(ui_js.num 1.0)]) "startsWith" [(ui_js.str "&")])
-      _q_t282 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "flags")
+      _q_t286 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "flags")
     else
-      _q_t282 = (ui_js.str "")
-    _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (ui_js.add _q_t282 (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "replace" [(ui_js.new_regexp "^&+" ""), (ui_js.str "")])))
+      _q_t286 = (ui_js.str "")
+    _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (ui_js.add _q_t286 (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "replace" [(ui_js.new_regexp "^&+" ""), (ui_js.str "")])))
   else
-    mut _q_t283 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "args") (ui_js.str ""))
-    if not (ui_js.truthy _q_t283)
-      _q_t283 = (ui_js.call_method (ui_js.new_regexp "^[gciIn&\\d\\s]+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "args")])
-    if ui_js.truthy _q_t283
+    mut _q_t287 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "args") (ui_js.str ""))
+    if not (ui_js.truthy _q_t287)
+      _q_t287 = (ui_js.call_method (ui_js.new_regexp "^[gciIn&\\d\\s]+\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "args")])
+    if ui_js.truthy _q_t287
       if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "lastSub"))
         _ = ui_js.throw (ui_js.str "E35: No previous regular expression")
         return ui_js.Val.Undef
@@ -1914,35 +1928,35 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (_q_env_get _q_ctx _q_scope _q_env "args"))
     else
       ui_js.obj_put _q_env "d" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "args") (ui_js.num 0.0))
-      _q_t284 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (ui_js.num 1.0), (_q_env_get _q_ctx _q_scope _q_env "d")])
-      ui_js.obj_put _q_env "p" (ui_js.destr_idx _q_t284 0)
-      ui_js.obj_put _q_env "i" (ui_js.destr_idx _q_t284 1)
-      _q_t285 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (_q_env_get _q_ctx _q_scope _q_env "i"), (_q_env_get _q_ctx _q_scope _q_env "d")])
-      ui_js.obj_put _q_env "rp" (ui_js.destr_idx _q_t285 0)
-      ui_js.obj_put _q_env "j" (ui_js.destr_idx _q_t285 1)
-      mut _q_t286 = ui_js.Val.Undef
-      if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.str ""))
-        _q_t286 = (_q_env_get _q_ctx _q_scope _q_env "p")
-      else
-        mut _q_t287 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
-        if not (ui_js.truthy _q_t287)
-          mut _q_t288 = ui_js.Val.Undef
-          if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "lastSub")
-            _q_t288 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "pat")
-          else
-            _q_t288 = (ui_js.str "")
-          _q_t287 = _q_t288
-        _q_t286 = _q_t287
-      _ = (_q_env_set _q_ctx _q_scope _q_env "pat" _q_t286)
-      mut _q_t289 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "rp") (ui_js.str "~"))
-      if ui_js.truthy _q_t289
-        _q_t289 = (_q_env_get _q_ctx _q_scope _q_env "lastSub")
+      _q_t288 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (ui_js.num 1.0), (_q_env_get _q_ctx _q_scope _q_env "d")])
+      ui_js.obj_put _q_env "p" (ui_js.destr_idx _q_t288 0)
+      ui_js.obj_put _q_env "i" (ui_js.destr_idx _q_t288 1)
+      _q_t289 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (_q_env_get _q_ctx _q_scope _q_env "i"), (_q_env_get _q_ctx _q_scope _q_env "d")])
+      ui_js.obj_put _q_env "rp" (ui_js.destr_idx _q_t289 0)
+      ui_js.obj_put _q_env "j" (ui_js.destr_idx _q_t289 1)
       mut _q_t290 = ui_js.Val.Undef
-      if ui_js.truthy _q_t289
-        _q_t290 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "rep")
+      if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.str ""))
+        _q_t290 = (_q_env_get _q_ctx _q_scope _q_env "p")
       else
-        _q_t290 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "rp") "replace" [(ui_js.new_regexp "(^|[^\\\\])~" "g"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_42 _q_ctx _q_scope _q_env _q_call.args))])
-      _ = (_q_env_set _q_ctx _q_scope _q_env "rep" _q_t290)
+        mut _q_t291 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
+        if not (ui_js.truthy _q_t291)
+          mut _q_t292 = ui_js.Val.Undef
+          if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "lastSub")
+            _q_t292 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "pat")
+          else
+            _q_t292 = (ui_js.str "")
+          _q_t291 = _q_t292
+        _q_t290 = _q_t291
+      _ = (_q_env_set _q_ctx _q_scope _q_env "pat" _q_t290)
+      mut _q_t293 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "rp") (ui_js.str "~"))
+      if ui_js.truthy _q_t293
+        _q_t293 = (_q_env_get _q_ctx _q_scope _q_env "lastSub")
+      mut _q_t294 = ui_js.Val.Undef
+      if ui_js.truthy _q_t293
+        _q_t294 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lastSub") "rep")
+      else
+        _q_t294 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "rp") "replace" [(ui_js.new_regexp "(^|[^\\\\])~" "g"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_42 _q_ctx _q_scope _q_env _q_call.args))])
+      _ = (_q_env_set _q_ctx _q_scope _q_env "rep" _q_t294)
       _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "substring" [(_q_env_get _q_ctx _q_scope _q_env "j")]))
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "pat") (ui_js.str ""))
     _ = ui_js.throw (ui_js.str "E35: No previous regular expression")
@@ -1951,22 +1965,22 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "fm")
     _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "fm") (ui_js.num 1.0)))
     _ = (_q_env_set _q_ctx _q_scope _q_env "count" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "fm") (ui_js.num 2.0)))
-  _q_t292 = ui_js.new_obj ()
-  ui_js.obj_put _q_t292 "pat" (_q_env_get _q_ctx _q_scope _q_env "pat")
-  ui_js.obj_put _q_t292 "rep" (_q_env_get _q_ctx _q_scope _q_env "rep")
-  ui_js.obj_put _q_t292 "flags" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "replace" [(ui_js.new_regexp "&" "g"), (ui_js.str "")])
-  _ = (_q_env_set _q_ctx _q_scope _q_env "lastSub" (ui_js.Val.Obj _q_t292))
+  _q_t296 = ui_js.new_obj ()
+  ui_js.obj_put _q_t296 "pat" (_q_env_get _q_ctx _q_scope _q_env "pat")
+  ui_js.obj_put _q_t296 "rep" (_q_env_get _q_ctx _q_scope _q_env "rep")
+  ui_js.obj_put _q_t296 "flags" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "replace" [(ui_js.new_regexp "&" "g"), (ui_js.str "")])
+  _ = (_q_env_set _q_ctx _q_scope _q_env "lastSub" (ui_js.Val.Obj _q_t296))
   _ = (_q_env_set _q_ctx _q_scope _q_env "lastSearch" (_q_env_get _q_ctx _q_scope _q_env "pat"))
-  _q_t293 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
-  ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t293 0)
-  ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t293 1)
+  _q_t297 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+  ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t297 0)
+  ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t297 1)
   if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "count") (ui_js.str ""))
     _ = (_q_env_set _q_ctx _q_scope _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "count")])) (ui_js.num 1.0))]))
-  _q_t294 = ui_js.new_obj ()
-  ui_js.obj_put _q_t294 "a" (_q_env_get _q_ctx _q_scope _q_env "a")
-  ui_js.obj_put _q_t294 "b" (_q_env_get _q_ctx _q_scope _q_env "b")
-  _ = (_q_env_call _q_ctx _q_scope _q_env "checkRange" [(ui_js.Val.Obj _q_t294)])
+  _q_t298 = ui_js.new_obj ()
+  ui_js.obj_put _q_t298 "a" (_q_env_get _q_ctx _q_scope _q_env "a")
+  ui_js.obj_put _q_t298 "b" (_q_env_get _q_ctx _q_scope _q_env "b")
+  _ = (_q_env_call _q_ctx _q_scope _q_env "checkRange" [(ui_js.Val.Obj _q_t298)])
   ui_js.obj_put _q_env "re" (_q_env_call _q_ctx _q_scope _q_env "regex" [(_q_env_get _q_ctx _q_scope _q_env "pat"), (_q_env_get _q_ctx _q_scope _q_env "flags")])
   ui_js.obj_put _q_env "all" (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "indexOf" [(ui_js.str "g")]) (ui_js.num 0.0))
   ui_js.obj_put _q_env "n" (ui_js.num 0.0)
@@ -1978,94 +1992,94 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     ui_js.obj_put _q_env "hits" (ui_js.num 0.0)
     ui_js.obj_put _q_env "out" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "block") "replace" [(_q_env_get _q_ctx _q_scope _q_env "g"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_44 _q_ctx _q_scope _q_env _q_call.args))])
     _ = (_q_env_set _q_ctx _q_scope _q_env "n" (_q_env_get _q_ctx _q_scope _q_env "hits"))
-    mut _q_t298 = ui_js.Val.Undef
+    mut _q_t302 = ui_js.Val.Undef
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "hits")
-      _q_t298 = (ui_js.num 1.0)
+      _q_t302 = (ui_js.num 1.0)
     else
-      _q_t298 = (ui_js.num 0.0)
-    _ = (_q_env_set _q_ctx _q_scope _q_env "linesHit" _q_t298)
-    mut _q_t299 = (ui_js.lt (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "indexOf" [(ui_js.str "n")]) (ui_js.num 0.0))
-    if ui_js.truthy _q_t299
-      _q_t299 = (_q_env_get _q_ctx _q_scope _q_env "hits")
-    if ui_js.truthy _q_t299
-      mut _q_t300: Array[ui_js.Val] = []
-      _q_t300.push (_q_env_get _q_ctx _q_scope _q_env "a")
-      _q_t300.push (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))
-      ui_js.spread_into _q_t300 (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "split" [(ui_js.str "\n")]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_45 _q_ctx _q_scope _q_env _q_call.args))])
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t300)
+      _q_t302 = (ui_js.num 0.0)
+    _ = (_q_env_set _q_ctx _q_scope _q_env "linesHit" _q_t302)
+    mut _q_t303 = (ui_js.lt (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "indexOf" [(ui_js.str "n")]) (ui_js.num 0.0))
+    if ui_js.truthy _q_t303
+      _q_t303 = (_q_env_get _q_ctx _q_scope _q_env "hits")
+    if ui_js.truthy _q_t303
+      mut _q_t304: Array[ui_js.Val] = []
+      _q_t304.push (_q_env_get _q_ctx _q_scope _q_env "a")
+      _q_t304.push (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))
+      ui_js.spread_into _q_t304 (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "split" [(ui_js.str "\n")]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_45 _q_ctx _q_scope _q_env _q_call.args))])
+      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t304)
   else
     ui_js.obj_put _q_env "i" (_q_env_get _q_ctx _q_scope _q_env "a")
-    mut _q_t302 = true
+    mut _q_t306 = true
     while true
-      if not _q_t302
-        _q_t303 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-        _q_t304 = ui_js.add _q_t303 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t304
-        _ = _q_t304
-      _q_t302 = false
+      if not _q_t306
+        _q_t307 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+        _q_t308 = ui_js.add _q_t307 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t308
+        _ = _q_t308
+      _q_t306 = false
       if not (ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "i") (_q_env_get _q_ctx _q_scope _q_env "b")))
         break
       ui_js.obj_put _q_env "s" (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s")
-      mut _q_t305 = ui_js.Val.Undef
+      mut _q_t309 = ui_js.Val.Undef
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "all")
-        _q_t305 = (ui_js.str "g")
+        _q_t309 = (ui_js.str "g")
       else
-        _q_t305 = (ui_js.str "")
-      ui_js.obj_put _q_env "g" (ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "source"), (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "flags") _q_t305)])
+        _q_t309 = (ui_js.str "")
+      ui_js.obj_put _q_env "g" (ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "source"), (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "re") "flags") _q_t309)])
       ui_js.obj_put _q_env "hits" (ui_js.num 0.0)
       ui_js.obj_put _q_env "out" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "replace" [(_q_env_get _q_ctx _q_scope _q_env "g"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_46 _q_ctx _q_scope _q_env _q_call.args))])
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "hits")
-        mut _q_t308 = _q_env_get _q_ctx _q_scope _q_env "n"
-        _q_t308 = _q_env_set _q_ctx _q_scope _q_env "n" (ui_js.add _q_t308 (_q_env_get _q_ctx _q_scope _q_env "hits"))
-        _ = _q_t308
-        _q_t309 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "linesHit"))
-        _q_t310 = ui_js.add _q_t309 (ui_js.num 1.0)
-        _ = _q_env_set _q_ctx _q_scope _q_env "linesHit" _q_t310
-        _ = _q_t309
+        mut _q_t312 = _q_env_get _q_ctx _q_scope _q_env "n"
+        _q_t312 = _q_env_set _q_ctx _q_scope _q_env "n" (ui_js.add _q_t312 (_q_env_get _q_ctx _q_scope _q_env "hits"))
+        _ = _q_t312
+        _q_t313 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "linesHit"))
+        _q_t314 = ui_js.add _q_t313 (ui_js.num 1.0)
+        _ = _q_env_set _q_ctx _q_scope _q_env "linesHit" _q_t314
+        _ = _q_t313
         _ = (_q_env_set _q_ctx _q_scope _q_env "last" (_q_env_get _q_ctx _q_scope _q_env "i"))
         if ui_js.truthy (ui_js.lt (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "indexOf" [(ui_js.str "n")]) (ui_js.num 0.0))
           ui_js.obj_put _q_env "parts" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "split" [(ui_js.str "\n")])
           _ = (ui_js.set (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "ln") (_q_env_get _q_ctx _q_scope _q_env "i")) "s" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "parts") (ui_js.num 0.0)))
           if ui_js.truthy (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parts") "length") (ui_js.num 1.0))
-            mut _q_t311: Array[ui_js.Val] = []
-            _q_t311.push (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))
-            _q_t311.push (ui_js.num 0.0)
-            ui_js.spread_into _q_t311 (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "parts") "slice" [(ui_js.num 1.0)]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_47 _q_ctx _q_scope _q_env _q_call.args))])
-            _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t311)
-            mut _q_t313 = _q_env_get _q_ctx _q_scope _q_env "b"
-            _q_t313 = _q_env_set _q_ctx _q_scope _q_env "b" (ui_js.add _q_t313 (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parts") "length") (ui_js.num 1.0)))
-            _ = _q_t313
-            mut _q_t314 = _q_env_get _q_ctx _q_scope _q_env "i"
-            _q_t314 = _q_env_set _q_ctx _q_scope _q_env "i" (ui_js.add _q_t314 (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parts") "length") (ui_js.num 1.0)))
-            _ = _q_t314
+            mut _q_t315: Array[ui_js.Val] = []
+            _q_t315.push (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))
+            _q_t315.push (ui_js.num 0.0)
+            ui_js.spread_into _q_t315 (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "parts") "slice" [(ui_js.num 1.0)]) "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_47 _q_ctx _q_scope _q_env _q_call.args))])
+            _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" _q_t315)
+            mut _q_t317 = _q_env_get _q_ctx _q_scope _q_env "b"
+            _q_t317 = _q_env_set _q_ctx _q_scope _q_env "b" (ui_js.add _q_t317 (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parts") "length") (ui_js.num 1.0)))
+            _ = _q_t317
+            mut _q_t318 = _q_env_get _q_ctx _q_scope _q_env "i"
+            _q_t318 = _q_env_set _q_ctx _q_scope _q_env "i" (ui_js.add _q_t318 (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parts") "length") (ui_js.num 1.0)))
+            _ = _q_t318
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 0.0))
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "inG")
       return (ui_js.str "")
     _ = ui_js.throw (ui_js.add (ui_js.str "E486: Pattern not found: ") (_q_env_get _q_ctx _q_scope _q_env "pat"))
     return ui_js.Val.Undef
   if ui_js.truthy (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "indexOf" [(ui_js.str "n")]) (ui_js.num 0.0))
-    mut _q_t315 = ui_js.Val.Undef
+    mut _q_t319 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0))
-      _q_t315 = (ui_js.str " match")
+      _q_t319 = (ui_js.str " match")
     else
-      _q_t315 = (ui_js.str " matches")
-    return (ui_js.add (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") _q_t315) (ui_js.str " on ")) (_q_env_call _q_ctx _q_scope _q_env "lines" [(_q_env_get _q_ctx _q_scope _q_env "linesHit")]))
+      _q_t319 = (ui_js.str " matches")
+    return (ui_js.add (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") _q_t319) (ui_js.str " on ")) (_q_env_call _q_ctx _q_scope _q_env "lines" [(_q_env_get _q_ctx _q_scope _q_env "linesHit")]))
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
     _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(_q_env_get _q_ctx _q_scope _q_env "last")])
-  mut _q_t316 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "linesHit") (ui_js.num 1.0))
-  if ui_js.truthy _q_t316
-    _q_t316 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
-  mut _q_t317 = ui_js.Val.Undef
-  if ui_js.truthy _q_t316
-    mut _q_t318 = ui_js.Val.Undef
+  mut _q_t320 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "linesHit") (ui_js.num 1.0))
+  if ui_js.truthy _q_t320
+    _q_t320 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
+  mut _q_t321 = ui_js.Val.Undef
+  if ui_js.truthy _q_t320
+    mut _q_t322 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0))
-      _q_t318 = (ui_js.str "")
+      _q_t322 = (ui_js.str "")
     else
-      _q_t318 = (ui_js.str "s")
-    _q_t317 = (ui_js.add (ui_js.add (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.str " substitution")) _q_t318) (ui_js.str " on ")) (_q_env_call _q_ctx _q_scope _q_env "lines" [(_q_env_get _q_ctx _q_scope _q_env "linesHit")]))
+      _q_t322 = (ui_js.str "s")
+    _q_t321 = (ui_js.add (ui_js.add (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.str " substitution")) _q_t322) (ui_js.str " on ")) (_q_env_call _q_ctx _q_scope _q_env "lines" [(_q_env_get _q_ctx _q_scope _q_env "linesHit")]))
   else
-    _q_t317 = (ui_js.str "")
-  return _q_t317
+    _q_t321 = (ui_js.str "")
+  return _q_t321
   ui_js.Val.Undef
 
 def _q_fn_49 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
@@ -2086,52 +2100,52 @@ def _q_hdl_48 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "d"))
     _ = ui_js.throw (ui_js.str "E476: Invalid command")
     return ui_js.Val.Undef
-  _q_t319 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (ui_js.num 1.0), (_q_env_get _q_ctx _q_scope _q_env "d")])
-  ui_js.obj_put _q_env "p" (ui_js.destr_idx _q_t319 0)
-  ui_js.obj_put _q_env "i" (ui_js.destr_idx _q_t319 1)
-  mut _q_t320 = ui_js.Val.Undef
+  _q_t323 = (_q_env_call _q_ctx _q_scope _q_env "delimited" [(_q_env_get _q_ctx _q_scope _q_env "args"), (ui_js.num 1.0), (_q_env_get _q_ctx _q_scope _q_env "d")])
+  ui_js.obj_put _q_env "p" (ui_js.destr_idx _q_t323 0)
+  ui_js.obj_put _q_env "i" (ui_js.destr_idx _q_t323 1)
+  mut _q_t324 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.str ""))
-    _q_t320 = (_q_env_get _q_ctx _q_scope _q_env "p")
+    _q_t324 = (_q_env_get _q_ctx _q_scope _q_env "p")
   else
-    _q_t320 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
-  ui_js.obj_put _q_env "pat" _q_t320
+    _q_t324 = (_q_env_get _q_ctx _q_scope _q_env "lastSearch")
+  ui_js.obj_put _q_env "pat" _q_t324
   if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "pat") (ui_js.str ""))
     _ = (_q_env_set _q_ctx _q_scope _q_env "lastSearch" (_q_env_get _q_ctx _q_scope _q_env "pat"))
-  mut _q_t321 = (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "substring" [(_q_env_get _q_ctx _q_scope _q_env "i")]) "trim" [])
-  if not (ui_js.truthy _q_t321)
-    _q_t321 = (ui_js.str "p")
-  ui_js.obj_put _q_env "cmd" _q_t321
+  mut _q_t325 = (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "args") "substring" [(_q_env_get _q_ctx _q_scope _q_env "i")]) "trim" [])
+  if not (ui_js.truthy _q_t325)
+    _q_t325 = (ui_js.str "p")
+  ui_js.obj_put _q_env "cmd" _q_t325
   ui_js.obj_put _q_env "re" (_q_env_call _q_ctx _q_scope _q_env "regex" [(_q_env_get _q_ctx _q_scope _q_env "pat")])
-  mut _q_t322 = ui_js.Val.Undef
+  mut _q_t326 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "given")
-    _q_t322 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
+    _q_t326 = (ui_js.arr [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b")])
   else
-    _q_t322 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
-  _q_t323 = _q_t322
-  ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t323 0)
-  ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t323 1)
+    _q_t326 = (ui_js.arr [(ui_js.num 0.0), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
+  _q_t327 = _q_t326
+  ui_js.obj_put _q_env "a" (ui_js.destr_idx _q_t327 0)
+  ui_js.obj_put _q_env "b" (ui_js.destr_idx _q_t327 1)
   ui_js.obj_put _q_env "hit" (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "slice" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0))]) "filter" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_49 _q_ctx _q_scope _q_env _q_call.args))])
   if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "hit") "length") (ui_js.num 0.0))
     _ = ui_js.throw (ui_js.add (ui_js.str "E486: Pattern not found: ") (_q_env_get _q_ctx _q_scope _q_env "pat"))
     return ui_js.Val.Undef
   ui_js.obj_put _q_env "shown" (ui_js.arr [])
   ui_js.obj_put _q_env "lastLine" (ui_js.neg (ui_js.num 1.0))
-  for _q_t324 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "hit")
-    ui_js.obj_put _q_env "o" _q_t324
+  for _q_t328 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "hit")
+    ui_js.obj_put _q_env "o" _q_t328
     ui_js.obj_put _q_env "n" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "o")])
     if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 0.0))
       continue
-    for _q_t325 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "splitBar" [(_q_env_get _q_ctx _q_scope _q_env "cmd")])
-      ui_js.obj_put _q_env "one" _q_t325
+    for _q_t329 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "splitBar" [(_q_env_get _q_ctx _q_scope _q_env "cmd")])
+      ui_js.obj_put _q_env "one" _q_t329
       ui_js.obj_put _q_env "out" (_q_env_call _q_ctx _q_scope _q_env "command" [(_q_env_get _q_ctx _q_scope _q_env "one"), (_q_env_get _q_ctx _q_scope _q_env "n"), (ui_js.bool true)])
       if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "out")
         _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "shown") "push" [(_q_env_get _q_ctx _q_scope _q_env "out")])
-    mut _q_t326 = ui_js.Val.Undef
+    mut _q_t330 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "o")]) (ui_js.num 0.0))
-      _q_t326 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "o")])
+      _q_t330 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "o")])
     else
-      _q_t326 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "n"), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
-    _ = (_q_env_set _q_ctx _q_scope _q_env "lastLine" _q_t326)
+      _q_t330 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "n"), (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))])
+    _ = (_q_env_set _q_ctx _q_scope _q_env "lastLine" _q_t330)
   _ = (_q_env_call _q_ctx _q_scope _q_env "store" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (_q_env_get _q_ctx _q_scope _q_env "lastLine")])])
   return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "shown") "join" [(ui_js.str "\n")])
   ui_js.Val.Undef
@@ -2142,35 +2156,35 @@ def _q_hdl_50 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "out" (ui_js.arr [])
   ui_js.obj_put _q_env "cur" (ui_js.str "")
   ui_js.obj_put _q_env "i" (ui_js.num 0.0)
-  mut _q_t327 = true
+  mut _q_t331 = true
   while true
-    if not _q_t327
-      _q_t328 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
-      _q_t329 = ui_js.add _q_t328 (ui_js.num 1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t329
-      _ = _q_t329
-    _q_t327 = false
-    if not (ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "c") "length")))
-      break
-    mut _q_t330 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (_q_env_get _q_ctx _q_scope _q_env "i")) (ui_js.str "\\"))
-    if ui_js.truthy _q_t330
-      _q_t330 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))) (ui_js.str "|"))
-    if ui_js.truthy _q_t330
-      mut _q_t331 = _q_env_get _q_ctx _q_scope _q_env "cur"
-      _q_t331 = _q_env_set _q_ctx _q_scope _q_env "cur" (ui_js.add _q_t331 (ui_js.str "|"))
-      _ = _q_t331
+    if not _q_t331
       _q_t332 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
       _q_t333 = ui_js.add _q_t332 (ui_js.num 1.0)
       _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t333
-      _ = _q_t332
+      _ = _q_t333
+    _q_t331 = false
+    if not (ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "c") "length")))
+      break
+    mut _q_t334 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (_q_env_get _q_ctx _q_scope _q_env "i")) (ui_js.str "\\"))
+    if ui_js.truthy _q_t334
+      _q_t334 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 1.0))) (ui_js.str "|"))
+    if ui_js.truthy _q_t334
+      mut _q_t335 = _q_env_get _q_ctx _q_scope _q_env "cur"
+      _q_t335 = _q_env_set _q_ctx _q_scope _q_env "cur" (ui_js.add _q_t335 (ui_js.str "|"))
+      _ = _q_t335
+      _q_t336 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+      _q_t337 = ui_js.add _q_t336 (ui_js.num 1.0)
+      _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t337
+      _ = _q_t336
     else
       if ui_js.truthy (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (_q_env_get _q_ctx _q_scope _q_env "i")) (ui_js.str "|"))
         _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(_q_env_get _q_ctx _q_scope _q_env "cur")])
         _ = (_q_env_set _q_ctx _q_scope _q_env "cur" (ui_js.str ""))
       else
-        mut _q_t334 = _q_env_get _q_ctx _q_scope _q_env "cur"
-        _q_t334 = _q_env_set _q_ctx _q_scope _q_env "cur" (ui_js.add _q_t334 (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (_q_env_get _q_ctx _q_scope _q_env "i")))
-        _ = _q_t334
+        mut _q_t338 = _q_env_get _q_ctx _q_scope _q_env "cur"
+        _q_t338 = _q_env_set _q_ctx _q_scope _q_env "cur" (ui_js.add _q_t338 (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (_q_env_get _q_ctx _q_scope _q_env "i")))
+        _ = _q_t338
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(_q_env_get _q_ctx _q_scope _q_env "cur")])
   return (_q_env_get _q_ctx _q_scope _q_env "out")
   ui_js.Val.Undef
@@ -2179,10 +2193,10 @@ def _q_fn_52 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "x" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "y" (ui_js.arg _q_args 1)
-  mut _q_t342 = (ui_js.sub (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "y") "short") (_q_env_get _q_ctx _q_scope _q_env "w")) (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "x") "short") (_q_env_get _q_ctx _q_scope _q_env "w")))
-  if not (ui_js.truthy _q_t342)
-    _q_t342 = (ui_js.sub (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "y") "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")]) (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "x") "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")]))
-  _q_t342
+  mut _q_t346 = (ui_js.sub (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "y") "short") (_q_env_get _q_ctx _q_scope _q_env "w")) (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "x") "short") (_q_env_get _q_ctx _q_scope _q_env "w")))
+  if not (ui_js.truthy _q_t346)
+    _q_t346 = (ui_js.sub (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "y") "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")]) (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "x") "name") "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")]))
+  _q_t346
 
 def _q_hdl_51 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
@@ -2194,36 +2208,36 @@ def _q_hdl_51 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "word" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0))
   ui_js.obj_put _q_env "w" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "word") "toLowerCase" [])
   ui_js.obj_put _q_env "out" (ui_js.arr [])
-  for _q_t335 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "commandList")
-    ui_js.obj_put _q_env "c0" _q_t335
+  for _q_t339 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "commandList")
+    ui_js.obj_put _q_env "c0" _q_t339
     ui_js.obj_put _q_env "o" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "helpFor") (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c0") (ui_js.num 0.0)))
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "o") ui_js.Val.Null)
       continue
-    mut _q_t336 = ui_js.Val.Undef
+    mut _q_t340 = ui_js.Val.Undef
     if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "o") ui_js.Val.Undef)
-      _q_t336 = (ui_js.arr [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c0") (ui_js.num 0.0)), (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c0") (ui_js.num 1.0)), (_q_env_get _q_ctx _q_scope _q_env "o")])
+      _q_t340 = (ui_js.arr [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c0") (ui_js.num 0.0)), (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c0") (ui_js.num 1.0)), (_q_env_get _q_ctx _q_scope _q_env "o")])
     else
-      _q_t336 = (_q_env_get _q_ctx _q_scope _q_env "c0")
-    ui_js.obj_put _q_env "c" _q_t336
-    mut _q_t338 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
-    if not (ui_js.truthy _q_t338)
-      mut _q_t339 = (ui_js.ge (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "w") "length") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0)) "length"))
-      if ui_js.truthy _q_t339
-        _q_t339 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
-      _q_t338 = _q_t339
-    mut _q_t337 = _q_t338
-    if not (ui_js.truthy _q_t337)
-      mut _q_t340 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.str ""))
-      if ui_js.truthy _q_t340
-        _q_t340 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
-      _q_t337 = _q_t340
-    if ui_js.truthy _q_t337
-      _q_t341 = ui_js.new_obj ()
-      ui_js.obj_put _q_t341 "name" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0))
-      ui_js.obj_put _q_t341 "short" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0))
-      ui_js.obj_put _q_t341 "help" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 2.0))
-      ui_js.obj_put _q_t341 "head" (_q_env_get _q_ctx _q_scope _q_env "head")
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.Val.Obj _q_t341)])
+      _q_t340 = (_q_env_get _q_ctx _q_scope _q_env "c0")
+    ui_js.obj_put _q_env "c" _q_t340
+    mut _q_t342 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
+    if not (ui_js.truthy _q_t342)
+      mut _q_t343 = (ui_js.ge (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "w") "length") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0)) "length"))
+      if ui_js.truthy _q_t343
+        _q_t343 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
+      _q_t342 = _q_t343
+    mut _q_t341 = _q_t342
+    if not (ui_js.truthy _q_t341)
+      mut _q_t344 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "w") (ui_js.str ""))
+      if ui_js.truthy _q_t344
+        _q_t344 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
+      _q_t341 = _q_t344
+    if ui_js.truthy _q_t341
+      _q_t345 = ui_js.new_obj ()
+      ui_js.obj_put _q_t345 "name" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0))
+      ui_js.obj_put _q_t345 "short" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0))
+      ui_js.obj_put _q_t345 "help" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 2.0))
+      ui_js.obj_put _q_t345 "head" (_q_env_get _q_ctx _q_scope _q_env "head")
+      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.Val.Obj _q_t345)])
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "sort" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_52 _q_ctx _q_scope _q_env _q_call.args))])
   return (_q_env_get _q_ctx _q_scope _q_env "out")
   ui_js.Val.Undef
@@ -2240,8 +2254,8 @@ def _q_hdl_53 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "keys" (ui_js.arg _q_args 2)
   _ = (_q_env_call _q_ctx _q_scope _q_env "store" [])
   ui_js.obj_put _q_env "objs" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "slice" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0))])
-  for _q_t343 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "objs")
-    ui_js.obj_put _q_env "o" _q_t343
+  for _q_t347 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "objs")
+    ui_js.obj_put _q_env "o" _q_t347
     _ = (_q_env_call _q_ctx _q_scope _q_env "load" [])
     ui_js.obj_put _q_env "n" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "findIndex" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_54 _q_ctx _q_scope _q_env _q_call.args))])
     if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 0.0))
@@ -2250,24 +2264,24 @@ def _q_hdl_53 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "viKeys")
       _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "viKeys") "viNormal" (ui_js.bool true))
       _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "viKeys") "viPending" (ui_js.str ""))
-    for _q_t344 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "keys")
-      ui_js.obj_put _q_env "c" _q_t344
-      _q_t345 = ui_js.new_obj ()
-      mut _q_t346 = ui_js.Val.Undef
+    for _q_t348 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "keys")
+      ui_js.obj_put _q_env "c" _q_t348
+      _q_t349 = ui_js.new_obj ()
+      mut _q_t350 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str ""))
-        _q_t346 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Escape")
+        _q_t350 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Escape")
       else
-        _q_t346 = (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "c") "toUpperCase" []) "charCodeAt" [(ui_js.num 0.0)])
-      ui_js.obj_put _q_t345 "key" _q_t346
-      ui_js.obj_put _q_t345 "text" (_q_env_get _q_ctx _q_scope _q_env "c")
-      ui_js.obj_put _q_t345 "modifiers" (ui_js.num 0.0)
-      ui_js.obj_put _q_t345 "accepted" (ui_js.bool false)
-      ui_js.obj_put _q_env "ev" (ui_js.Val.Obj _q_t345)
+        _q_t350 = (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "c") "toUpperCase" []) "charCodeAt" [(ui_js.num 0.0)])
+      ui_js.obj_put _q_t349 "key" _q_t350
+      ui_js.obj_put _q_t349 "text" (_q_env_get _q_ctx _q_scope _q_env "c")
+      ui_js.obj_put _q_t349 "modifiers" (ui_js.num 0.0)
+      ui_js.obj_put _q_t349 "accepted" (ui_js.bool false)
+      ui_js.obj_put _q_env "ev" (ui_js.Val.Obj _q_t349)
       ui_js.obj_put _q_env "done" (_q_env_call _q_ctx _q_scope _q_env "keyHandler" [(_q_env_get _q_ctx _q_scope _q_env "ev")])
-      mut _q_t347 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "done"))
-      if ui_js.truthy _q_t347
-        _q_t347 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str ""))
-      if ui_js.truthy _q_t347
+      mut _q_t351 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "done"))
+      if ui_js.truthy _q_t351
+        _q_t351 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str ""))
+      if ui_js.truthy _q_t351
         _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition"), (_q_env_get _q_ctx _q_scope _q_env "c")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "viKeys")
       _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "viKeys") "viNormal" (ui_js.bool true))
@@ -2278,144 +2292,144 @@ def _q_hdl_53 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 def _q_fn_56 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "cur" (ui_js.arg _q_args 0)
-  mut _q_t353 = ui_js.Val.Undef
+  mut _q_t357 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "inv")
-    _q_t353 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "cur"))
+    _q_t357 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "cur"))
   else
-    _q_t353 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "neg"))
-  _q_t353
+    _q_t357 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "neg"))
+  _q_t357
 
 def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "arg" (ui_js.arg _q_args 0)
-  mut _q_t348 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
-  if not (ui_js.truthy _q_t348)
-    _q_t348 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str "all"))
-  if ui_js.truthy _q_t348
+  mut _q_t352 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
+  if not (ui_js.truthy _q_t352)
+    _q_t352 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str "all"))
+  if ui_js.truthy _q_t352
     return (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.add (ui_js.str "ignorecase=") (_q_env_get _q_ctx _q_scope _q_env "ignoreCase")) (ui_js.str " smartcase=")) (_q_env_get _q_ctx _q_scope _q_env "smartCase")) (ui_js.str " shiftwidth=")) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")) (ui_js.str " tabstop=")) (_q_env_get _q_ctx _q_scope _q_env "tabstop")) (ui_js.str " expandtab=")) (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.str "\t")))
   ui_js.obj_put _q_env "out" (ui_js.arr [])
-  for _q_t349 in ui_js.for_of_values (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "split" [(ui_js.new_regexp "\\s+" "")])
-    ui_js.obj_put _q_env "part" _q_t349
+  for _q_t353 in ui_js.for_of_values (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "split" [(ui_js.new_regexp "\\s+" "")])
+    ui_js.obj_put _q_env "part" _q_t353
     ui_js.obj_put _q_env "m" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "part") "match" [(ui_js.new_regexp "^(no|inv)?([a-z]+)(!|\\?|[=:](.*))?\$" "")])
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "m"))
       _ = ui_js.throw (ui_js.add (ui_js.str "E518: Unknown option: ") (_q_env_get _q_ctx _q_scope _q_env "part"))
       return ui_js.Val.Undef
     ui_js.obj_put _q_env "neg" (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 1.0)) (ui_js.str "no"))
-    mut _q_t350 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 1.0)) (ui_js.str "inv"))
-    if not (ui_js.truthy _q_t350)
-      _q_t350 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 3.0)) (ui_js.str "!"))
-    ui_js.obj_put _q_env "inv" _q_t350
+    mut _q_t354 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 1.0)) (ui_js.str "inv"))
+    if not (ui_js.truthy _q_t354)
+      _q_t354 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 3.0)) (ui_js.str "!"))
+    ui_js.obj_put _q_env "inv" _q_t354
     ui_js.obj_put _q_env "ask" (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 3.0)) (ui_js.str "?"))
-    _q_t352 = ui_js.new_obj ()
-    ui_js.obj_put _q_t352 "ic" (ui_js.str "ignorecase")
-    ui_js.obj_put _q_t352 "scs" (ui_js.str "smartcase")
-    ui_js.obj_put _q_t352 "sw" (ui_js.str "shiftwidth")
-    ui_js.obj_put _q_t352 "ts" (ui_js.str "tabstop")
-    ui_js.obj_put _q_t352 "et" (ui_js.str "expandtab")
-    ui_js.obj_put _q_t352 "sts" (ui_js.str "softtabstop")
-    ui_js.obj_put _q_t352 "nu" (ui_js.str "number")
-    ui_js.obj_put _q_t352 "hls" (ui_js.str "hlsearch")
-    ui_js.obj_put _q_t352 "is" (ui_js.str "incsearch")
-    mut _q_t351 = (ui_js.get_idx (ui_js.Val.Obj _q_t352) (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0)))
-    if not (ui_js.truthy _q_t351)
-      _q_t351 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0))
-    ui_js.obj_put _q_env "name" _q_t351
+    _q_t356 = ui_js.new_obj ()
+    ui_js.obj_put _q_t356 "ic" (ui_js.str "ignorecase")
+    ui_js.obj_put _q_t356 "scs" (ui_js.str "smartcase")
+    ui_js.obj_put _q_t356 "sw" (ui_js.str "shiftwidth")
+    ui_js.obj_put _q_t356 "ts" (ui_js.str "tabstop")
+    ui_js.obj_put _q_t356 "et" (ui_js.str "expandtab")
+    ui_js.obj_put _q_t356 "sts" (ui_js.str "softtabstop")
+    ui_js.obj_put _q_t356 "nu" (ui_js.str "number")
+    ui_js.obj_put _q_t356 "hls" (ui_js.str "hlsearch")
+    ui_js.obj_put _q_t356 "is" (ui_js.str "incsearch")
+    mut _q_t355 = (ui_js.get_idx (ui_js.Val.Obj _q_t356) (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0)))
+    if not (ui_js.truthy _q_t355)
+      _q_t355 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0))
+    ui_js.obj_put _q_env "name" _q_t355
     ui_js.obj_put _q_env "val" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 4.0))
     ui_js.obj_put _q_env "flag" (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_56 _q_ctx _q_scope _q_env _q_call.args))
-    _q_t354 = (_q_env_get _q_ctx _q_scope _q_env "name")
-    mut _q_t355: i64 = -1
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "ignorecase")
-        _q_t355 = 0
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "smartcase")
-        _q_t355 = 1
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "shiftwidth")
-        _q_t355 = 2
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "softtabstop")
-        _q_t355 = 3
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "tabstop")
-        _q_t355 = 4
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "expandtab")
-        _q_t355 = 5
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "wrap")
-        _q_t355 = 6
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "number")
-        _q_t355 = 7
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "hlsearch")
-        _q_t355 = 8
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "incsearch")
-        _q_t355 = 9
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "list")
-        _q_t355 = 10
-    if _q_t355 < 0
-      if ui_js.strict_eq _q_t354 (ui_js.str "readonly")
-        _q_t355 = 11
-    if _q_t355 < 0
-      _q_t355 = 12
-    mut _q_t356 = false
+    _q_t358 = (_q_env_get _q_ctx _q_scope _q_env "name")
+    mut _q_t359: i64 = -1
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "ignorecase")
+        _q_t359 = 0
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "smartcase")
+        _q_t359 = 1
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "shiftwidth")
+        _q_t359 = 2
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "softtabstop")
+        _q_t359 = 3
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "tabstop")
+        _q_t359 = 4
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "expandtab")
+        _q_t359 = 5
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "wrap")
+        _q_t359 = 6
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "number")
+        _q_t359 = 7
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "hlsearch")
+        _q_t359 = 8
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "incsearch")
+        _q_t359 = 9
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "list")
+        _q_t359 = 10
+    if _q_t359 < 0
+      if ui_js.strict_eq _q_t358 (ui_js.str "readonly")
+        _q_t359 = 11
+    if _q_t359 < 0
+      _q_t359 = 12
+    mut _q_t360 = false
     while true
-      if _q_t356 or _q_t355 == 0
-        _q_t356 = true
+      if _q_t360 or _q_t359 == 0
+        _q_t360 = true
         if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ask")
-          mut _q_t357 = ui_js.Val.Undef
+          mut _q_t361 = ui_js.Val.Undef
           if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ignoreCase")
-            _q_t357 = (ui_js.str "")
+            _q_t361 = (ui_js.str "")
           else
-            _q_t357 = (ui_js.str "no")
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t357 (_q_env_get _q_ctx _q_scope _q_env "name"))])
+            _q_t361 = (ui_js.str "no")
+          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t361 (_q_env_get _q_ctx _q_scope _q_env "name"))])
         else
           _ = (_q_env_set _q_ctx _q_scope _q_env "ignoreCase" (_q_env_call _q_ctx _q_scope _q_env "flag" [(_q_env_get _q_ctx _q_scope _q_env "ignoreCase")]))
         break
-      if _q_t356 or _q_t355 == 1
-        _q_t356 = true
+      if _q_t360 or _q_t359 == 1
+        _q_t360 = true
         if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ask")
-          mut _q_t358 = ui_js.Val.Undef
+          mut _q_t362 = ui_js.Val.Undef
           if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "smartCase")
-            _q_t358 = (ui_js.str "")
+            _q_t362 = (ui_js.str "")
           else
-            _q_t358 = (ui_js.str "no")
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t358 (_q_env_get _q_ctx _q_scope _q_env "name"))])
+            _q_t362 = (ui_js.str "no")
+          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t362 (_q_env_get _q_ctx _q_scope _q_env "name"))])
         else
           _ = (_q_env_set _q_ctx _q_scope _q_env "smartCase" (_q_env_call _q_ctx _q_scope _q_env "flag" [(_q_env_get _q_ctx _q_scope _q_env "smartCase")]))
         break
-      if _q_t356 or _q_t355 == 2
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 3
-        _q_t356 = true
-        mut _q_t359 = (_q_env_get _q_ctx _q_scope _q_env "ask")
-        if not (ui_js.truthy _q_t359)
-          _q_t359 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "val") ui_js.Val.Undef)
-        if ui_js.truthy _q_t359
+      if _q_t360 or _q_t359 == 2
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 3
+        _q_t360 = true
+        mut _q_t363 = (_q_env_get _q_ctx _q_scope _q_env "ask")
+        if not (ui_js.truthy _q_t363)
+          _q_t363 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "val") ui_js.Val.Undef)
+        if ui_js.truthy _q_t363
           _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "name") (ui_js.str "=")) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length"))])
         else
           ui_js.obj_put _q_env "n" (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "val")])
           if ui_js.truthy (ui_js.lnot (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 0.0)))
             _ = ui_js.throw (ui_js.str "E487: Argument must be positive")
             return ui_js.Val.Undef
-          mut _q_t360 = ui_js.Val.Undef
+          mut _q_t364 = ui_js.Val.Undef
           if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.str "\t"))
-            _q_t360 = (ui_js.str "\t")
+            _q_t364 = (ui_js.str "\t")
           else
-            _q_t360 = (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "n")])
-          _ = (_q_env_set _q_ctx _q_scope _q_env "indentUnit" _q_t360)
+            _q_t364 = (ui_js.call_method (ui_js.str " ") "repeat" [(_q_env_get _q_ctx _q_scope _q_env "n")])
+          _ = (_q_env_set _q_ctx _q_scope _q_env "indentUnit" _q_t364)
           _ = (_q_env_call _q_ctx _q_scope _q_env "setOption" [(ui_js.str "shiftwidth"), (_q_env_get _q_ctx _q_scope _q_env "n")])
         break
-      if _q_t356 or _q_t355 == 4
-        _q_t356 = true
-        mut _q_t361 = (_q_env_get _q_ctx _q_scope _q_env "ask")
-        if not (ui_js.truthy _q_t361)
-          _q_t361 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "val") ui_js.Val.Undef)
-        if ui_js.truthy _q_t361
+      if _q_t360 or _q_t359 == 4
+        _q_t360 = true
+        mut _q_t365 = (_q_env_get _q_ctx _q_scope _q_env "ask")
+        if not (ui_js.truthy _q_t365)
+          _q_t365 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "val") ui_js.Val.Undef)
+        if ui_js.truthy _q_t365
           _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add (ui_js.str "tabstop=") (_q_env_get _q_ctx _q_scope _q_env "tabstop"))])
         else
           ui_js.obj_put _q_env "n" (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "val")])
@@ -2424,54 +2438,54 @@ def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
             return ui_js.Val.Undef
           _ = (_q_env_set _q_ctx _q_scope _q_env "tabstop" (_q_env_get _q_ctx _q_scope _q_env "n"))
         break
-      if _q_t356 or _q_t355 == 5
-        _q_t356 = true
+      if _q_t360 or _q_t359 == 5
+        _q_t360 = true
         if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ask")
-          mut _q_t362 = ui_js.Val.Undef
+          mut _q_t366 = ui_js.Val.Undef
           if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.str "\t"))
-            _q_t362 = (ui_js.str "")
+            _q_t366 = (ui_js.str "")
           else
-            _q_t362 = (ui_js.str "no")
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t362 (_q_env_get _q_ctx _q_scope _q_env "name"))])
+            _q_t366 = (ui_js.str "no")
+          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.add _q_t366 (_q_env_get _q_ctx _q_scope _q_env "name"))])
         else
           ui_js.obj_put _q_env "on" (_q_env_call _q_ctx _q_scope _q_env "flag" [(ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.str "\t"))])
-          mut _q_t363 = ui_js.Val.Undef
+          mut _q_t367 = ui_js.Val.Undef
           if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "on")
-            mut _q_t364 = ui_js.Val.Undef
+            mut _q_t368 = ui_js.Val.Undef
             if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (ui_js.str "\t"))
-              _q_t364 = (_q_env_get _q_ctx _q_scope _q_env "tabstop")
+              _q_t368 = (_q_env_get _q_ctx _q_scope _q_env "tabstop")
             else
-              _q_t364 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")
-            _q_t363 = (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), _q_t364])])
+              _q_t368 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")
+            _q_t367 = (ui_js.call_method (ui_js.str " ") "repeat" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), _q_t368])])
           else
-            _q_t363 = (ui_js.str "\t")
-          _ = (_q_env_set _q_ctx _q_scope _q_env "indentUnit" _q_t363)
+            _q_t367 = (ui_js.str "\t")
+          _ = (_q_env_set _q_ctx _q_scope _q_env "indentUnit" _q_t367)
           _ = (_q_env_call _q_ctx _q_scope _q_env "setOption" [(ui_js.str "expandtab"), (_q_env_get _q_ctx _q_scope _q_env "on")])
         break
-      if _q_t356 or _q_t355 == 6
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 7
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 8
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 9
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 10
-        _q_t356 = true
-      if _q_t356 or _q_t355 == 11
-        _q_t356 = true
+      if _q_t360 or _q_t359 == 6
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 7
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 8
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 9
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 10
+        _q_t360 = true
+      if _q_t360 or _q_t359 == 11
+        _q_t360 = true
         if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ask")
           _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(_q_env_get _q_ctx _q_scope _q_env "name")])
         else
-          mut _q_t365 = ui_js.Val.Undef
+          mut _q_t369 = ui_js.Val.Undef
           if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "inv")
-            _q_t365 = (ui_js.str "toggle")
+            _q_t369 = (ui_js.str "toggle")
           else
-            _q_t365 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "neg"))
-          _ = (_q_env_call _q_ctx _q_scope _q_env "setOption" [(_q_env_get _q_ctx _q_scope _q_env "name"), _q_t365])
+            _q_t369 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "neg"))
+          _ = (_q_env_call _q_ctx _q_scope _q_env "setOption" [(_q_env_get _q_ctx _q_scope _q_env "name"), _q_t369])
         break
-      if _q_t356 or _q_t355 == 12
-        _q_t356 = true
+      if _q_t360 or _q_t359 == 12
+        _q_t360 = true
         _ = ui_js.throw (ui_js.add (ui_js.str "E518: Unknown option: ") (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 2.0)))
         return ui_js.Val.Undef
       break
@@ -2480,13 +2494,13 @@ def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 
 def _q_bind_57 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  _q_t366 = ui_js.new_obj ()
-  (ui_js.Val.Obj _q_t366)
+  _q_t370 = ui_js.new_obj ()
+  (ui_js.Val.Obj _q_t370)
 
 def _q_bind_58 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  _q_t367 = ui_js.new_obj ()
-  (ui_js.Val.Obj _q_t367)
+  _q_t371 = ui_js.new_obj ()
+  (ui_js.Val.Obj _q_t371)
 
 def _q_bind_59 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
@@ -2510,10 +2524,10 @@ def _q_bind_63 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_hdl_64 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t368 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "storing"))
-  if ui_js.truthy _q_t368
-    _q_t368 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "undoing"))
-  if ui_js.truthy _q_t368
+  mut _q_t372 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "storing"))
+  if ui_js.truthy _q_t372
+    _q_t372 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "undoing"))
+  if ui_js.truthy _q_t372
     _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "ex") "undoSteps" (ui_js.arr []))
     _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "ex") "redoSteps" (ui_js.arr []))
   ui_js.Val.Undef
@@ -2524,8 +2538,8 @@ def _q_bind_65 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_66 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  _q_t369 = ui_js.new_obj ()
-  (ui_js.Val.Obj _q_t369)
+  _q_t373 = ui_js.new_obj ()
+  (ui_js.Val.Obj _q_t373)
 
 def build_ExCommands _q_req:ui_core.BuildReq -> i64
   _q_ctx = ui_core.ctx_new _q_req.ctx

@@ -414,7 +414,7 @@ impl Controller
     mut key = key
     mut qt = self.qt_thread
     _tmp0 = fn ()
-      mut r = f
+      mut r = f ()
       qt.queue (fn (c) = c.async_reply (qs key) (qs r))
       ()
     mut job = _tmp0
@@ -1544,12 +1544,19 @@ impl Controller
     cwd_s = local_path cwd
     qt = self.qt_thread
     _sp152 = fn ()
-      _mx148 = 0.0
-      _mx149 = 1
-      _mx150 = 0
-      mut params = Dict { "cwd": cwd_s, "status": status, "duration": trunc_u64 (trunc_i32 (if (duration_ms > _mx148) == true then duration_ms else _mx148)), "width": if (width > _mx149) == true then width else _mx149, "pid": if (pid > _mx150) == true then pid else _mx150, "config": prompt.window_config_text }
-      _opt151 = (client.rpc host "prompt.starship" params).map (fn (v) = "$v")
-      mut json = _opt151 ?? "{}"
+      dur = trunc_u64 (trunc_i32 (if duration_ms > 0.0 then duration_ms else 0.0))
+      uw = trunc_u32 (if width > 1 then width else 1)
+      up = trunc_u32 (if pid > 0 then pid else 0)
+      mut json = "{}"
+      if host.is_empty
+        json = prompt.starship cwd_s status dur uw up
+      else
+        mut params = Dict { "cwd": cwd_s, "status": status, "duration": dur, "width": (uw as i32), "pid": (up as i32), "config": prompt.window_config_text }
+        match client.rpc host "prompt.starship" params
+          Ok(v) -> json = v.to_json
+          Err(_) -> ()
+      if json.is_empty
+        json = "{}"
       qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
       ()
     spawn _sp152

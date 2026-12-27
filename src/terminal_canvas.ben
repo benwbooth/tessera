@@ -704,8 +704,13 @@ impl TermView
         ui_canvas.fill_rounded_rect cid cx y0 cw_cur self.ch 0 cr cg cb 255
         if not (_is_whitespace_only self.cursor_text)
           ui_canvas.draw_text_ex cid cx y0 self.cursor_text self.font_px self.font_family 400 false true 0 false false br bg bb 255
-    ## Pass 4: OSC 133 left margin mark
-    if self.show_marks and self.pad >= 2 and self.row_marks[row]
+    ## Pass 4: OSC 133 left margin mark (skip blank/prompt-only rows with no text)
+    mut has_row_text = false
+    for run in runs
+      if not (_is_whitespace_only run.text)
+        has_row_text = true
+        break
+    if self.show_marks and self.pad >= 2 and self.row_marks[row] and has_row_text
       mw = if 2 > (trunc_i64 ((self.pad as f64) * 0.45)) then 2 else (trunc_i64 ((self.pad as f64) * 0.45))
       mh = trunc_i64 ((self.ch as f64) * 0.62)
       mx = (self.pad - mw) / 2

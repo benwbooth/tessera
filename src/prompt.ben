@@ -418,8 +418,11 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
       (cmd.output.map (fn (o) = o.stdout)) ?? ""
     _ca69
   mut right_text = _ca70
-  _ts71 = Dict { "lines": out_lines, "right": runs (_ben_trim_end_matches right_text "\n") }
-  "$_ts71"
+  mut lines_j: Array[json.Json] = []
+  for lr in out_lines
+    lines_j.push (json.from_array lr)
+  mut right_j = json.from_array (runs (_ben_trim_end_matches right_text "\n"))
+  json.stringify (json.from_entries [("lines", json.from_array lines_j), ("right", right_j)])
 
 ## Split `runs` so the `len` characters from `start` are a run of their own,
 ## marked "fill".
