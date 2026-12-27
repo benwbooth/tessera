@@ -1,0 +1,174 @@
+## Auto-ported from chats.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import path
+import datetime
+import settings
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def dir -> Path
+  settings.state_dir.join "assistant"
+
+## Ids are made by the panel; keep them to a safe file name.
+def path id:String -> Option[Path]
+  mut _sc2 = (id.is_empty or (id.length > 64))
+  if not _sc2
+    _call1 = (_ben_utf8_chars id).all fn (c:String)
+      _asc0 = c
+      (((((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 48) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 57)) or (((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 65) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 90)) or (((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 97) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 122))) or (c == "-")) or (c == "_")
+    _sc2 = (not _call1)
+  if (_sc2 and true)
+    return None
+  Some (dir.join "$id.json")
+
+def now -> u64
+  ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
+
+## What a message shows (the question as typed, not with the terminal's lines added).
+def shown m:json.Json -> String
+  _call3 = (((m.get_opt "shown").and_then (fn (_jv:json.Json) = _jv.as_str)).filter (fn (s:String) = not s.is_empty)).or_else fn ()
+    (m.get_opt "content").and_then (fn (_jv:json.Json) = _jv.as_str)
+  _call3 ?? ""
+
+## A title from the first question: its first line, at most 80 characters.
+def title_of messages:Array[json.Json] -> String
+  _call4 = messages.find fn (m:json.Json)
+    ((m.get_opt "role").and_then (fn (_jv:json.Json) = _jv.as_str)) == (Some "user")
+  mut first = (_call4.map shown) ?? ""
+  mut line = (((str_lines first).map (fn (_s) = _s.trim)).find (fn (l) = not l.is_empty)) ?? ""
+  if (_ben_utf8_chars line).length > 80
+    _fmt5 = ((_ben_arr_take_str (_ben_utf8_chars line) (79 as i64)).string.join "").trim_end
+    "$_fmt5…"
+  elif line.is_empty
+    "New conversation"
+  else
+    line
+
+## Save a conversation (its messages, [{role, content, shown?, status?}]).
+## An empty one is removed rather than kept.
+pub def save id:String messages:Array[json.Json] -> Result[(), String]
+  _opt6 = path id
+  mut p = (if (_opt6.is_some) == true then Ok (_opt6.unwrap) else Err "bad conversation id")?
+  if messages.is_empty
+    fs.remove_file p
+    return Ok ()
+  _call7 = ((fs.read_bytes p).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)).and_then fn (v)
+    (v.get "created").and_then (fn (_jv:json.Json) = _jv.as_u64)
+  mut created = if (_call7.is_some) == true then _call7.unwrap else (now ())
+  mut doc = Dict { "id": id, "title": title_of messages, "created": created, "updated": now, "messages": messages }
+  ((fs.mkdir_p dir).map_err (fn (e) = e))?
+  mut tmp = p.with_extension "json.tmp"
+  ((fs.write_text tmp (((Ok (doc.to_json)).map_err (fn (e) = e))?)).map_err (fn (e) = e))?
+  (fs.rename tmp p).map_err (fn (e) = e)
+
+pub def load id:String -> Option[json.Json]
+  (json.try_parse ((fs.read_bytes ((path id)?)).ok?)).ok
+
+pub def delete id:String -> ()
+  if let Some(_ifb8) = path id
+    mut p = _ifb8
+    fs.remove_file p
+
+def all -> Array[json.Json]
+  _call10 = (fs.read_dir dir).flatten.flatten.filter fn (e)
+    _pext9 = e.path.extension
+    (if (_pext9.is_empty) == true then None else Some _pext9).is_some_and (fn (x:String) = x == "json")
+  mut out: Array[json.Json] = _call10.filter_map (fn (e) = (json.try_parse ((fs.read_bytes e.path).ok?)).ok)
+  out.sort_by_key fn (v:json.Json)
+    t = ((v.get_opt "updated").and_then (fn (_jv:json.Json) = _jv.as_i64)) ?? 0
+    -t
+  out
+
+def summary v:json.Json -> json.Json
+  Dict { "id": (v.get_opt "id") ?? json.null_val, "title": (v.get_opt "title") ?? json.null_val, "updated": (v.get_opt "updated") ?? json.null_val, "count": ((v.get_opt "messages").and_then (fn (_jv:json.Json) = _jv.as_array)).map_or 0 (fn (a) = a.length) }
+
+## Every conversation, newest first: [{id, title, updated, count}].
+pub def list -> Array[json.Json]
+  all.map summary
+
+## Conversations whose text has every word of `query` (any case), newest
+## first, each with a snippet around the first match: [{id, title, updated,
+## count, snippet}].
+pub def search query:String -> Array[json.Json]
+  mut words: Array[String] = query.split_whitespace.map (fn (_s:String) = _s.to_lower)
+  if words.is_empty
+    return list
+  mut out = []
+  for v in all
+    mut msgs = ((v.get_opt "messages").and_then (fn (_jv:json.Json) = _jv.as_array)) ?? []
+    _call11 = msgs.filter fn (m:json.Json)
+      ((m.get_opt "role").and_then (fn (_jv:json.Json) = _jv.as_str)) != (Some "error")
+    mut texts: Array[String] = _call11.map shown
+    mut title = ((v.get_opt "title").and_then (fn (_jv:json.Json) = _jv.as_str)) ?? ""
+    _fmt12 = texts.join "\n"
+    mut hay = "$title\n$_fmt12".to_lower
+    if not (words.all (fn (w:String) = hay.contains w))
+      continue
+    mut s = summary v
+    s["snippet"] = snippet texts words[0]
+    out.push s
+  out
+
+## The line around the first message that has `word`, trimmed to ~100 characters.
+def snippet texts:Array[String] word:String -> String
+  for t in texts
+    mut lower = t.to_lower
+    _le13 = lower.find word
+    if _le13.is_none
+      continue
+    mut at = (_le13.unwrap)
+    mut chars: Array[String] = _ben_utf8_chars lower
+    mut at_c = (_ben_utf8_chars lower[:at]).length
+    mut orig: Array[String] = _ben_utf8_chars t
+    mut src = if (orig.length == chars.length) == true then orig else chars
+    _ss14 = 40
+    mut start = if (at_c > _ss14) == true then (at_c - _ss14) else 0
+    _mn15 = (at_c + (_ben_utf8_chars word).length) + 60
+    _mn16 = src.length
+    mut r_end = if (_mn15 < _mn16) == true then _mn15 else _mn16
+    mut s: String = ((src[start:r_end].string.join "").replace "```" " ").split_whitespace.join " "
+    if start > 0
+      s = "…$s"
+    if r_end < src.length
+      s += "…"
+    return s
+  ""
+
+@test
+def test_titles_and_snippets -> ()
+  mut m = [Dict { "role": "user", "content": "how do I list files\n\n(The terminal's last lines:)", "shown": "how do I list files" }]
+  assert_eq (title_of m) "how do I list files"
+  assert_eq (title_of []) "New conversation"
+  assert_eq (snippet ["use ls -la to see them"] "ls") "use ls -la to see them"
+  assert (path "../x").is_none
+  assert (path "chat-abc123").is_some
+
+test "titles_and_snippets"
+  test_titles_and_snippets
+

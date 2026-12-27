@@ -1,0 +1,447 @@
+## Auto-ported from prompt_widgets.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import sync
+import process
+import prompt
+import complete
+
+static mut _PW_STARSHIP: Option[Path] = None
+static mut _PW_STARSHIP_STARTED: bool = false
+static mut _PW_MOD_LIST: Array[String] = []
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def on_path name:String -> Option[Path]
+  (env.get "PATH").and_then fn (p)
+    ((env.split_paths p).map (fn (d) = d.join name)).find (fn (f) = f.is_file)
+
+## Starship: installed, or fetched from nixpkgs (None until that's done).
+pub def starship_bin -> Option[Path]
+  if let Some(_ifb0) = on_path "starship"
+    return Some _ifb0
+  unsafe
+    if _PW_STARSHIP.is_some
+      return _PW_STARSHIP
+    if (on_path "nix").is_some and (not _PW_STARSHIP_STARTED)
+      _PW_STARSHIP_STARTED = true
+      _ = spawn fn ()
+        mut out = ((process.Command.new "nix").args ["build", "nixpkgs#starship", "--no-link", "--print-out-paths"]).output
+        if let Ok(_ifb2) = out
+          mut dir = ((str_lines _ifb2.stdout).last ?? "").trim
+          mut bin = (Path dir).join "bin/starship"
+          if bin.is_file
+            unsafe
+              _PW_STARSHIP = Some bin
+  None
+
+## Every module Starship has (`starship module --list`).
+pub def module_list -> Array[String]
+  unsafe
+    if not _PW_MOD_LIST.is_empty
+      return _PW_MOD_LIST
+  _le5 = starship_bin
+  if _le5.is_none
+    return []
+  mut bin = (_le5.unwrap)
+  mut out = (((process.Command.new bin).args ["module", "--list"]).output.map (fn (o) = o.stdout)) ?? ""
+  mut list: Array[String] = []
+  for raw_l in str_lines out
+    l = raw_l.trim
+    if l.is_empty
+      continue
+    mut ok_mod = true
+    mut li: i64 = 0
+    while li < l.length
+      b = str_byte_at l li
+      if not ((b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 95)
+        ok_mod = false
+        break
+      li += 1
+    if ok_mod
+      list.push l
+  unsafe
+    if not list.is_empty
+      _PW_MOD_LIST = list
+  list
+
+## The config Starship's prompt uses here (Tessera's or the user's own).
+def config -> Option[Path]
+  prompt.active_config
+
+## One module, drawn: colored runs (as prompt::runs), [] when it shows nothing.
+pub def r_module name:String cwd:String status:i32 duration_ms:u64 pid:u32 -> Array[json.Json]
+  _le12 = starship_bin
+  if _le12.is_none
+    return []
+  mut bin = (_le12.unwrap)
+  mut cmd = process.Command.new bin
+  cmd.args ["module", name, "--status", "$status", "--cmd-duration", "$duration_ms", "--jobs", "0"]
+  if let Some(_ifb13) = prompt.shell_env pid
+    for kv in _ifb13
+      _ = cmd.env kv.0 kv.1
+  ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
+  if let Some(_ifb14) = config
+    mut c = _ifb14
+    cmd.env "STARSHIP_CONFIG" c
+  if (Path cwd).is_dir
+    cmd.current_dir cwd
+  cmd.stderr 2
+  mut text = (cmd.output.map (fn (o) = o.stdout)) ?? ""
+  mut text = (_ben_trim_end_matches text ["\n", " "])
+  if text.trim.is_empty
+    return []
+  prompt.runs text
+
+## Several modules at once (in parallel): {name: runs}.
+pub def modules names:Array[String] cwd:String status:i32 duration_ms:u64 pid:u32 -> json.Json
+  mut pairs: Array[(String, json.Json)] = []
+  for n in names
+    runs = r_module n cwd status duration_ms pid
+    pairs.push (n, json.from_array runs)
+  json.from_entries pairs
+
+## The modules the prompt's format shows, in order (for splitting the
+## whole Starship prompt into widgets). Line breaks, the prompt character
+## and fill are left out; `|` marks where the right prompt starts.
+pub def format_modules -> Array[String]
+  _le17 = starship_bin
+  if _le17.is_none
+    return []
+  mut bin = (_le17.unwrap)
+  mut cmd = process.Command.new bin
+  cmd.args ["print-config", "format", "right_format"]
+  if let Some(_ifb18) = config
+    mut c = _ifb18
+    cmd.env "STARSHIP_CONFIG" c
+  mut text = (cmd.output.map (fn (o) = o.stdout)) ?? ""
+  parse_format text
+
+def parse_format text:String -> Array[String]
+  _call21 = (str_lines text).find_map fn (l:String)
+    _sp19 = l
+    _pfx20 = "# \$all is shorthand for "
+    if (_sp19.starts_with _pfx20) == true then Some _sp19[_pfx20.length:] else None
+  mut all = _call21 ?? ""
+  mut out: Array[String] = []
+  for line in (str_lines text).filter (fn (l:String) = not (l.starts_with "#"))
+    _so22 = line
+    _dlm23 = "="
+    _soi24 = str_index_of _so22 _dlm23
+    _le25 = if _soi24 >= 0 then Some (_so22[0:_soi24], _so22[(_soi24 + _dlm23.length):]) else None
+    if _le25.is_none
+      continue
+    mut key = ((_le25.unwrap)).0
+    mut val = ((_le25.unwrap)).1
+    mut key = key.trim
+    if (key != "format") and (key != "right_format")
+      continue
+    if key == "right_format"
+      out.push "|"
+    mut val = val.replace "\$all" all
+    mut b = val.bytes
+    mut i = 0
+    while i < b.length
+      if b[i] == 36
+        mut rest = val[i + 1:]
+        mut name = ""
+        if rest.starts_with "{"
+          r = rest[1:]
+          mut ri: i64 = 0
+          while ri < r.length and (str_byte_at r ri) != 125
+            ri += 1
+          name = r[:ri]
+          i += 2 + name.length
+        else
+          mut ri: i64 = 0
+          while ri < rest.length
+            ch = str_byte_at rest ri
+            if not ((ch >= 48 and ch <= 57) or (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or ch == 95)
+              break
+            ri += 1
+          name = rest[:ri]
+          i += 1 + name.length
+        if (not name.is_empty) and (not (["line_break", "character", "fill", "all"].contains name))
+          mut w = "star:$name"
+          if not (out.contains w)
+            out.push w
+      else
+        i += 1
+  if out.last.is_some_and (fn (l:String) = l == "|")
+    _ = out.pop
+  out
+
+def sh_quote s:String -> String
+  mut _sc32 = (not s.is_empty)
+  if _sc32
+    _call31 = (_ben_utf8_chars s).all fn (c:String)
+      _asc30 = c
+      ((((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 48) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 57)) or (((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 65) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 90)) or (((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 97) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 122))) or ("/._-+~:@".contains c)
+    _sc32 = _call31
+  if (_sc32 and true)
+    s
+  else
+    _fmt33 = s.replace "'" "'\\''"
+    "'$_fmt33'"
+
+def run cwd:String prog:String args:Array[String] -> String
+  mut c = process.Command.new prog
+  (c.args args).stderr 2
+  if (Path cwd).is_dir
+    c.current_dir cwd
+  (c.output.map (fn (o) = o.stdout)) ?? ""
+
+def _pw_item label:String cmd:String current:bool -> json.Json
+  json.from_entries [("label", json.from_str label), ("cmd", json.from_str cmd), ("current", json.from_bool current)]
+
+def _pw_sec label:String -> json.Json
+  json.from_entries [("label", json.from_str label), ("cmd", json.from_str ""), ("section", json.from_bool true)]
+
+def _pw_shorten s:String h:String -> String
+  if (not h.is_empty) and ((s == h) or (s.starts_with "$h/"))
+    "~${s[h.length:]}"
+  else
+    s
+
+def _pw_parent raw:String -> Option[String]
+  mut s = if raw.length > 1 and (raw.ends_with "/") then raw[:(raw.length - 1)] else raw
+  slash = str_rfind s "/"
+  if slash > 0
+    return Some s[:slash]
+  if slash == 0 and s.length > 1
+    return Some "/"
+  None
+
+def _pw_arr_take xs:Array[String] lim:i64 -> Array[String]
+  if xs.length > lim then xs[:lim] else xs
+
+## What clicking a widget offers: [{label, cmd, current, section}] (cmd: a
+## shell command run as if typed; "" for a heading).
+pub def choices widget:String cwd:String pid:u32 -> String
+  _sp34 = widget
+  _pfx35 = "star:"
+  mut w = (if (_sp34.starts_with _pfx35) == true then Some _sp34[_pfx35.length:] else None) ?? widget
+  mut s_env: Dict[String, String] = {}
+  if let Some(pairs) = prompt.shell_env pid
+    for kv in pairs
+      s_env[kv.0] = kv.1
+  else
+    for k in ["HOME", "AWS_PROFILE", "VIRTUAL_ENV", "IN_NIX_SHELL", "STARSHIP_CONFIG"]
+      if let Some(v) = env.get k
+        s_env[k] = v
+  mut home = Path ((s_env.get "HOME") ?? ((env.get "HOME") ?? ""))
+  mut h_str = "${home.display}"
+  mut out: Array[json.Json] = []
+  match w
+    "dir" ->
+      mut here = Path cwd
+      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (_cp0) = _cp0.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
+      mut recent = _pw_arr_take all_recent 15
+      if not recent.is_empty
+        out.push (_pw_sec "Recent and frequent")
+        for p in recent
+          out.push (_pw_item (_pw_shorten p h_str) "cd ${sh_quote p}" false)
+      mut subs: Array[Path] = []
+      if let Ok(rd) = fs.read_dir here
+        for e in rd.flatten
+          p = e.path
+          if p.is_dir and (not (e.file_name.starts_with "."))
+            subs.push p
+      subs.sort_by_key (fn (p:Path) = p.file_name.to_lower)
+      if not subs.is_empty
+        out.push (_pw_sec "Folders here")
+        mut lim = if subs.length > 60 then 60 else subs.length
+        mut si: i64 = 0
+        while si < lim
+          p = subs[si]
+          lbl = "${_pw_shorten "${p.display}" h_str}/"
+          out.push (_pw_item lbl "cd ${sh_quote "${p.display}"}" false)
+          si += 1
+      out.push (_pw_sec "Up")
+      mut up_cur = _pw_parent "${here.display}"
+      while let Some(d_str) = up_cur
+        out.push (_pw_item (_pw_shorten d_str h_str) "cd ${sh_quote d_str}" false)
+        up_cur = _pw_parent d_str
+      if (here != home) and (not h_str.is_empty)
+        out.push (_pw_item "~ (home)" "cd" false)
+      out.push (_pw_item "Previous folder" "cd -" false)
+    "directory" ->
+      mut here = Path cwd
+      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (_cp0) = _cp0.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
+      mut recent = _pw_arr_take all_recent 15
+      if not recent.is_empty
+        out.push (_pw_sec "Recent and frequent")
+        for p in recent
+          out.push (_pw_item (_pw_shorten p h_str) "cd ${sh_quote p}" false)
+      mut subs: Array[Path] = []
+      if let Ok(rd) = fs.read_dir here
+        for e in rd.flatten
+          p = e.path
+          if p.is_dir and (not (e.file_name.starts_with "."))
+            subs.push p
+      subs.sort_by_key (fn (p:Path) = p.file_name.to_lower)
+      if not subs.is_empty
+        out.push (_pw_sec "Folders here")
+        mut lim = if subs.length > 60 then 60 else subs.length
+        mut si: i64 = 0
+        while si < lim
+          p = subs[si]
+          lbl = "${_pw_shorten "${p.display}" h_str}/"
+          out.push (_pw_item lbl "cd ${sh_quote "${p.display}"}" false)
+          si += 1
+      out.push (_pw_sec "Up")
+      mut up_cur = _pw_parent "${here.display}"
+      while let Some(d_str) = up_cur
+        out.push (_pw_item (_pw_shorten d_str h_str) "cd ${sh_quote d_str}" false)
+        up_cur = _pw_parent d_str
+      if (here != home) and (not h_str.is_empty)
+        out.push (_pw_item "~ (home)" "cd" false)
+      out.push (_pw_item "Previous folder" "cd -" false)
+    "git" | "git_branch" | "git_status" | "git_commit" | "git_state" | "git_metrics" ->
+      mut current = (run cwd "git" ["branch", "--show-current"]).trim
+      mut branches = run cwd "git" ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]
+      if not branches.trim.is_empty
+        out.push (_pw_sec "Switch to branch")
+        for b in _ben_arr_take_str (str_lines branches) 40
+          out.push (_pw_item b "git switch ${sh_quote b}" (b == current))
+      out.push (_pw_sec "Git")
+      for pair in [("Status", "git status"), ("Log", "git log --oneline -20"), ("Diff", "git diff"), ("Pull", "git pull"), ("Stash", "git stash")]
+        out.push (_pw_item pair.0 pair.1 false)
+    "kube" | "kubernetes" ->
+      mut current = (run cwd "kubectl" ["config", "current-context"]).trim
+      out.push (_pw_sec "Kubernetes context")
+      for c in str_lines (run cwd "kubectl" ["config", "get-contexts", "-o", "name"])
+        out.push (_pw_item c "kubectl config use-context ${sh_quote c}" (c == current))
+    "aws" ->
+      mut current = (s_env.get "AWS_PROFILE") ?? ""
+      out.push (_pw_sec "AWS profile")
+      mut names: Array[String] = []
+      for f in [".aws/config", ".aws/credentials"]
+        for raw_l in str_lines ((fs.read_text "${(home.join f)}") ?? "")
+          l = raw_l.trim
+          if (l.starts_with "[") and (l.ends_with "]") and l.length >= 2
+            n = (_ben_trim_start_matches l[1:(l.length - 1)] "profile ").trim
+            if not (names.contains n)
+              names.push n
+      for n in names
+        out.push (_pw_item n "export AWS_PROFILE=${sh_quote n}" (n == current))
+      if not current.is_empty
+        out.push (_pw_item "No profile" "unset AWS_PROFILE" false)
+    "gcloud" ->
+      mut gdir = home.join ".config/gcloud"
+      mut current = ((fs.read_text "${(gdir.join "active_config")}") ?? "").trim
+      out.push (_pw_sec "gcloud configuration")
+      if let Ok(rd) = fs.read_dir (gdir.join "configurations")
+        mut names: Array[String] = []
+        for e in rd.flatten
+          if e.file_name.starts_with "config_"
+            names.push e.file_name[7:]
+        names.sort
+        for n in names
+          out.push (_pw_item n "gcloud config configurations activate ${sh_quote n}" (n == current))
+    "venv" | "python" | "conda" ->
+      if s_env.contains "VIRTUAL_ENV"
+        out.push (_pw_item "Deactivate the virtualenv" "deactivate" false)
+      for v in [".venv", "venv"]
+        if (((Path cwd).join v).join "bin/activate").is_file
+          out.push (_pw_item "Activate $v" "source $v/bin/activate" false)
+    "nix" | "nix_shell" ->
+      if s_env.contains "IN_NIX_SHELL"
+        out.push (_pw_item "Leave the Nix shell" "exit" false)
+      elif ((Path cwd).join "flake.nix").is_file
+        out.push (_pw_item "nix develop" "nix develop" false)
+    "direnv" ->
+      out.push (_pw_item "Allow" "direnv allow" false)
+      out.push (_pw_item "Reload" "direnv reload" false)
+    "jobs" ->
+      out.push (_pw_item "List jobs" "jobs -l" false)
+      out.push (_pw_item "Bring the last to the front" "fg" false)
+    "package" | "nodejs" | "rust" | "golang" ->
+      for item in [("package.json", "npm install", "npm install"), ("Cargo.toml", "cargo build", "cargo build"), ("go.mod", "go build", "go build ./...")]
+        if ((Path cwd).join item.0).is_file
+          out.push (_pw_item item.1 item.2 false)
+    "starship" | "starship_right" ->
+      mut in_git = not (run cwd "git" ["rev-parse", "--git-dir"]).trim.is_empty
+      for item in [("git", ""), ("kube", ""), ("aws", ""), ("gcloud", ""), ("venv", "Python"), ("nix", "Nix")]
+        if (item.0 == "git") and (not in_git)
+          continue
+        mut c: Array[json.Json] = (json.try_parse (choices item.0 cwd pid)).unwrap_or json.Json.Null.as_array ?? []
+        if (not item.1.is_empty) and (not c.is_empty)
+          out.push (_pw_sec item.1)
+        for cj in c
+          out.push cj
+      mut cfg = (env.get "STARSHIP_CONFIG") ?? "${(home.join ".config/starship.toml")}"
+      out.push (_pw_sec "Starship")
+      out.push (_pw_item "Edit starship.toml" "\${EDITOR:-vi} ${sh_quote cfg}" false)
+      mut kept: Array[json.Json] = []
+      mut oi: i64 = 0
+      while oi < out.length
+        is_sec = (out[oi]["section"].as_bool) ?? false
+        next_is_sec = if oi + 1 < out.length then ((out[oi + 1]["section"].as_bool) ?? false) else true
+        if (not is_sec) or (not next_is_sec)
+          kept.push out[oi]
+        oi += 1
+      out = kept
+    _ ->
+      ()
+  json.stringify (json.from_array out)
+
+@test
+def test_formats -> ()
+  mut t = "# \$all is shorthand for \$username\$directory\$git_branch\$line_break\$character\nformat = \"\$all\"\nright_format = \"\$time\"\n"
+  assert_eq (parse_format t) ["star:username", "star:directory", "star:git_branch", "|", "star:time"]
+  mut t2 = "format = \"\$directory([](fg:pink)\$git_branch[](fg:pink) )\$fill\${custom.foo}\$line_break\$character\"\nright_format = \"\"\n"
+  assert_eq (parse_format t2) ["star:directory", "star:git_branch", "star:custom.foo"]
+
+test "formats"
+  test_formats
+
+@test
+def test_dir_choices -> ()
+  mut c: Array[json.Json] = (json.try_parse (choices "dir" "/usr" 0)).unwrap.as_array.unwrap
+  assert (c.any (fn (x:json.Json) = (x["cmd"].as_str ?? "") == "cd /"))
+  assert (c.any (fn (x:json.Json) = (x["cmd"].as_str ?? "") == "cd /usr/bin"))
+
+test "dir_choices"
+  test_dir_choices
+

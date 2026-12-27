@@ -1,0 +1,2086 @@
+## Auto-ported from bridge.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import libc
+import sync
+import process
+import pty
+import dbus
+import background
+import settings
+import client
+import files
+import syntax
+import snippets
+import history
+import remote
+import complete
+import cells
+import procinfo
+import tables
+import jupyter
+import guides
+import ai
+import chats
+import prompt
+import prompt_widgets
+import grammars
+import cmdline
+import detect
+import manual
+import launchers
+import gui_link
+from session import session_open
+from session import Session
+from cells import Exec
+from sync import AtomicBool
+from sync import Ordering
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+type Local = Mutex[Option[String]]
+
+type Cache = Mutex[Dict[String, (json.Json, bool)]]
+
+## The Rust <-> C++/QML boundary.
+## 
+## The terminal view itself is a small C++ QQuickItem (cpp/terminal_item.cpp)
+## that paints rows with QPainter (native FreeType text) and composites them
+## as textures. Everything else — the daemon connection, libghostty-vt, input
+## encoding — lives in Rust behind the `Session` type.
+pub struct Run
+  row: u16
+  col: u16
+  ## Width in cells (a wide character is 2).
+  width: u16
+  text: String
+  fg: u32
+  bg: u32
+  ## FLAG_* bits (see session.rs).
+  flags: u32
+
+pub struct Frame
+  cols: u16
+  rows: u16
+  default_fg: u32
+  default_bg: u32
+  dirty_rows: Array[u16]
+  runs: Array[Run]
+  cursor_visible: bool
+  cursor_x: i32
+  cursor_y: i32
+  ## 0 block, 1 bar, 2 underline, 3 hollow block
+  cursor_style: u8
+  cursor_color: u32
+  cursor_text: String
+  cursor_wide: bool
+  scroll_total: u64
+  scroll_offset: u64
+  scroll_len: u64
+  ## Dirty rows where a shell prompt starts (mark indicators).
+  mark_rows: Array[u16]
+  ## Pictures on screen (kitty graphics), in device pixels from the grid.
+  images: Array[ImagePlace]
+
+impl Frame
+  pub def default -> Frame
+    Frame
+      cols: 80
+      rows: 24
+      default_fg: 0xd7dade
+      default_bg: 0x000000
+      dirty_rows: []
+      runs: []
+      cursor_visible: true
+      cursor_x: 0
+      cursor_y: 0
+      cursor_style: 0
+      cursor_color: 0xd7dade
+      cursor_text: ""
+      cursor_wide: false
+      scroll_total: 0
+      scroll_offset: 0
+      scroll_len: 0
+      mark_rows: []
+      images: []
+  pub def default_val -> Frame = Frame.default
+
+pub struct ImagePlace
+  id: u32
+  generation: u64
+  x: i32
+  y: i32
+  width: u32
+  height: u32
+  src_x: u32
+  src_y: u32
+  src_w: u32
+  src_h: u32
+  z: i32
+
+pub struct ImagePixels
+  width: u32
+  height: u32
+  rgba: Array[u8]
+
+def _hex_nib b:i64 -> i64
+  if b >= 48 and b <= 57
+    return b - 48
+  if b >= 65 and b <= 70
+    return b - 55
+  if b >= 97 and b <= 102
+    return b - 87
+  -1
+
+pub def parse_hex_rgb s:String fallback:u32=0 -> u32
+  t = s.trim
+  if t.length == 7 and (str_byte_at t 0) == 35
+    r = (_hex_nib (str_byte_at t 1)) * 16 + (_hex_nib (str_byte_at t 2))
+    g = (_hex_nib (str_byte_at t 3)) * 16 + (_hex_nib (str_byte_at t 4))
+    b = (_hex_nib (str_byte_at t 5)) * 16 + (_hex_nib (str_byte_at t 6))
+    if r >= 0 and g >= 0 and b >= 0
+      return trunc_u32 ((r << 16) | (g << 8) | b)
+  fallback
+
+static mut _TESSERA_SESSION: String = ""
+static mut _TESSERA_ICON_PATH: String = ""
+static mut _TESSERA_TEST_EVENTS: Array[String] = []
+
+## Pure BenLang bridge entrypoint (replaces C++ Qt runner)
+pub def tessera_create_app session:String -> ()
+  _TESSERA_SESSION = session
+
+pub def tessera_test_wheel x:f64 y:f64 dy:i32 px:i32 phase:i32 -> ()
+  _TESSERA_TEST_EVENTS.push "wheel:${x}:${y}:${dy}:${px}:${phase}"
+
+pub def tessera_test_mouse kind:i32 x:f64 y:f64 button:i32 mods:i32 -> ()
+  _TESSERA_TEST_EVENTS.push "mouse:${kind}:${x}:${y}:${button}:${mods}"
+
+pub def tessera_test_key key:i32 mods:i32 text:String scan:i32 -> ()
+  _TESSERA_TEST_EVENTS.push "key:${key}:${mods}:${text}:${scan}"
+
+pub def tessera_session_id -> String
+  _TESSERA_SESSION
+
+pub def tessera_exec -> i32
+  0
+
+pub def tessera_set_icon path:String -> ()
+  _TESSERA_ICON_PATH = path
+
+pub def tessera_monospace_families -> String
+  "monospace\nJetBrains Mono\nDejaVu Sans Mono"
+
+static mut _CTRL_MTX: Mutex[i64] = Mutex.new 0
+static mut _CTRL_REV: i32 = 0
+static mut _CTRL_PACK_STATUS: String = ""
+static mut _CTRL_HELP_STATUS: String = ""
+static mut _CTRL_SIG_QUEUE: Array[(String, String, String, String)] = []
+
+def _push_ctrl_sig name:String a1:String a2:String a3:String -> ()
+  _ = _CTRL_MTX.raw_lock
+  _CTRL_SIG_QUEUE.push (name, a1, a2, a3)
+  _CTRL_MTX.unlock
+
+pub def ctrl_revision -> i32 = _CTRL_REV
+pub def ctrl_pack_status -> String = _CTRL_PACK_STATUS
+pub def ctrl_help_status -> String = _CTRL_HELP_STATUS
+
+pub def ctrl_drain_signals -> Array[(String, String, String, String)]
+  _ = _CTRL_MTX.raw_lock
+  mut out: Array[(String, String, String, String)] = []
+  for item in _CTRL_SIG_QUEUE
+    out.push item
+  _CTRL_SIG_QUEUE = []
+  _CTRL_MTX.unlock
+  out
+
+pub struct Controller
+  mut inner: ControllerRust
+  mut dirty: bool
+  mut emitted_signals: Array[String]
+
+impl Controller
+  pub def from_rust inner:ControllerRust -> Controller
+    Controller { inner, dirty: false, emitted_signals: [] }
+  pub def rust self -> ControllerRust = self.inner
+  pub def qt_thread self -> Controller = self
+  pub def queue self cb:(inout Controller -> ()) -> Result[(), String]
+    mut qtmp = self
+    cb qtmp
+    Ok ()
+  pub def revision self -> i32 = _CTRL_REV
+  pub def revision_changed inout self -> ()
+    self.dirty = true
+  pub def set_revision inout self val:i32 -> ()
+    self.inner.revision = val
+    _CTRL_REV = val
+    self.dirty = true
+  pub def pack_status self -> String = _CTRL_PACK_STATUS
+  pub def pack_status_changed inout self -> ()
+    self.dirty = true
+  pub def set_pack_status inout self val:String -> ()
+    self.inner.pack_status = val
+    _CTRL_PACK_STATUS = val
+    self.dirty = true
+  pub def help_status self -> String = _CTRL_HELP_STATUS
+  pub def help_status_changed inout self -> ()
+    self.dirty = true
+  pub def set_help_status inout self val:String -> ()
+    self.inner.help_status = val
+    _CTRL_HELP_STATUS = val
+    self.dirty = true
+  pub def language_ready inout self name:String error:String -> ()
+    _push_ctrl_sig "languageReady" name error ""
+    self.dirty = true
+  pub def prompt_info_ready inout self key:String json:String -> ()
+    _push_ctrl_sig "promptInfoReady" key json ""
+    self.dirty = true
+  pub def starship_ready inout self key:String json:String -> ()
+    _push_ctrl_sig "starshipReady" key json ""
+    self.dirty = true
+  ## Another launch (`tessera -e CMD`) asks for a tab running CMD:
+  ## JSON {cmd, cwd, hold}.
+  pub def exec_requested inout self json:String -> ()
+    _push_ctrl_sig "execRequested" json "" ""
+    self.dirty = true
+  ## The answer to a call that ran in the background (src/background.rs;
+  ## qml/Async.qml matches `key` to its callback).
+  pub def async_reply inout self key:String json:String -> ()
+    _push_ctrl_sig "asyncReply" key json ""
+    self.dirty = true
+  pub def prompt_modules_ready inout self key:String json:String -> ()
+    _push_ctrl_sig "promptModulesReady" key json ""
+    self.dirty = true
+  pub def lsp_ready inout self key:String what:String json:String -> ()
+    _push_ctrl_sig "lspReady" key what json
+    self.dirty = true
+  pub def ai_delta inout self key:String text:String -> ()
+    _push_ctrl_sig "aiDelta" key text ""
+    self.dirty = true
+  pub def ai_done inout self key:String reply:String error:String -> ()
+    _push_ctrl_sig "aiDone" key reply error
+    self.dirty = true
+  ## Another host's kernel list came (jupyter_kernels gave what it had,
+  ## and asked there in the background).
+  pub def kernels_ready inout self host:String -> ()
+    _push_ctrl_sig "kernelsReady" host "" ""
+    self.dirty = true
+  pub def files_uploaded inout self key:String paths:String error:String -> ()
+    _push_ctrl_sig "filesUploaded" key paths error
+    self.dirty = true
+  pub def host_connected inout self host:String error:String -> ()
+    _push_ctrl_sig "hostConnected" host error ""
+    self.dirty = true
+  pub def jupyter_event inout self key:String json:String -> ()
+    _push_ctrl_sig "jupyterEvent" key json ""
+    self.dirty = true
+  pub def ai_models_ready inout self provider:String json:String -> ()
+    _push_ctrl_sig "aiModelsReady" provider json ""
+    self.dirty = true
+  pub def ai_hearth_ready inout self json:String -> ()
+    _push_ctrl_sig "aiHearthReady" json "" ""
+    self.dirty = true
+  pub def ai_assistant_models_ready inout self json:String -> ()
+    _push_ctrl_sig "aiAssistantModelsReady" json "" ""
+    self.dirty = true
+
+@derive(Default)
+pub struct ControllerRust
+  revision: i32
+  pack_status: String
+  help_status: String
+
+impl ControllerRust
+  pub def default -> ControllerRust
+    ControllerRust
+      revision: 0
+      pack_status: ""
+      help_status: ""
+  pub def default_val -> ControllerRust = ControllerRust.default
+
+extern "C" def malloc_trim pad:i32 -> i32
+
+def _has_whitespace s:String -> bool
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    if b == 32 or b == 9 or b == 10 or b == 13
+      return true
+    i += 1
+  false
+
+static mut _JK_LOCAL: String = ""
+static mut _JK_HOSTS: Dict[String, String] = Dict {}
+static mut _JK_BUSY: Dict[String, bool] = Dict {}
+static mut _KNOWN_STARSHIP: Dict[String, bool] = Dict {}
+static mut _KERNEL_EVENTS_SET: bool = false
+static mut _AI_JOBS_MTX: Mutex[i64] = Mutex.new 0
+static mut _AI_JOBS_MAP: Dict[String, AtomicBool] = Dict {}
+
+def qs s:String -> String = s
+
+impl Controller
+  ## Run `f` in the background (`ordered`: after the calls queued before
+  ## it) and send what it returns back as async_reply(key, ...).
+  pub def answer self key:String ordered:bool f:fn () -> String -> ()
+    self.answer_on key (if (ordered) == true then (Some "kernel") else None) f
+
+  ## The same on a lane of its own (None: a thread of its own).
+  pub def answer_on self key:String lane:Option[String] f:fn () -> String -> ()
+    mut key = key
+    mut qt = self.qt_thread
+    _tmp0 = fn ()
+      mut r = f
+      qt.queue (fn (c) = c.async_reply (qs key) (qs r))
+      ()
+    mut job = _tmp0
+    match lane
+      Some(l) ->
+        mut l = l
+        background.in_order_on l job
+      None ->
+        background.spawn job
+
+
+impl Controller
+  pub def settings self -> String
+    qs (Ok (settings.load.to_json)).unwrap
+
+  pub def set_setting inout self key:String value:String -> bool
+    mut s = settings.load
+    if not (settings.set s key value)
+      return false
+    mut ok = (settings.save s).is_ok
+    self.bump
+    ok
+
+  pub def bump inout self -> ()
+    mut r = self.inner.revision + 1
+    self.set_revision r
+
+  pub def profile self name:String -> String
+    qs (Ok ((settings.load.profile name).to_json)).unwrap
+
+  pub def set_profile inout self name:String key:String value:String -> bool
+    mut s = settings.load
+    if not (s.set_profile_field name key value)
+      return false
+    mut ok = (settings.save s).is_ok
+    self.bump
+    ok
+
+  pub def add_profile inout self r_from:String -> String
+    mut s = settings.load
+    mut r_from = r_from
+    mut name = s.add_profile (if (r_from.is_empty) == true then None else (Some r_from))
+    settings.save s
+    self.bump
+    qs name
+
+  pub def remove_profile inout self name:String -> ()
+    mut s = settings.load
+    s.remove_profile name
+    settings.save s
+    self.bump
+
+  pub def arrangements self -> String
+    qs (Ok (settings.arrangements.to_json)).unwrap
+
+  pub def save_arrangement inout self name:String layout:String -> ()
+    mut m = settings.arrangements
+    if let Ok(_ifb1) = json.try_parse layout
+      mut v = _ifb1
+      m.insert name v
+      settings.save_arrangements m
+    self.bump
+
+  pub def delete_arrangement inout self name:String -> ()
+    mut m = settings.arrangements
+    m.remove name
+    settings.save_arrangements m
+    self.bump
+
+  pub def last_layout self -> String
+    qs settings.last_layout
+
+  pub def save_last_layout self layout:String -> ()
+    settings.save_last_layout layout
+
+  pub def window_geometry self -> String
+    qs settings.window_geometry
+
+  pub def save_window_geometry self geometry:String -> ()
+    settings.save_window_geometry geometry
+
+  pub def write_file self path:String text:String -> bool
+    mut p = path
+    _sp2 = p
+    _pfx3 = "file://"
+    mut p = percent_decode ((if (_sp2.starts_with _pfx3) == true then Some _sp2[_pfx3.length:] else None) ?? p)
+    (fs.write_text p text).is_ok
+
+  pub def session_job self reply:String id:String -> ()
+    mut id = id
+    self.answer_on reply None (fn () = (client.session_job id) ?? "")
+
+  pub def session_info self reply:String id:String -> ()
+    mut id = id
+    self.answer_on reply None (fn () = (Ok (((client.proc_info id) ?? "").to_json)) ?? "")
+
+  pub def list_dir self reply:String path:String all:bool -> ()
+    mut path = path
+    self.answer_on reply None fn ()
+      on_host path "list" (Dict { "all": all }) (fn (p) = files.list p all)
+
+  pub def file_action self reply:String op:String path:String arg:String -> ()
+    mut (op, path, arg) = (op, path, arg)
+    self.answer_on reply (Some "files") (fn () = file_action_now op path arg)
+
+  pub def find_program self reply:String name:String -> ()
+    mut name = name
+    self.answer_on reply (Some "files") fn ()
+      _call4 = (env.get "PATH").and_then fn (p)
+        ((env.split_paths p).map (fn (d) = d.join name)).find (fn (f) = f.is_file)
+      (_call4.map (fn (f) = "$f")) ?? ""
+
+  pub def file_apps self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply (Some "files") (fn () = if ((host_path path).0.is_empty) == true then (files.apps_for path) else "{\"apps\": []}")
+
+  pub def home_dir self -> String
+    qs ((env.var "HOME") ?? "")
+
+  pub def is_admin self -> bool
+    (env.get "TESSERA_ADMIN").is_some
+
+  pub def new_admin_window self -> ()
+    exe = (env.args.get 0) ?? "tessera"
+    mut cmd = process.Command.new "pkexec"
+    cmd.arg "env"
+    cmd.arg "TESSERA_ADMIN=1"
+    cmd.arg exe
+    _ = cmd.spawn
+
+  pub def syntax self lang:String text:String -> String
+    qs (syntax.analyze lang text)
+
+  pub def code_syntax self reply:String lang:String text:String -> ()
+    mut (lang, text) = (snippets.normalize lang, text)
+    self.answer_on reply None (fn () = syntax.analyze lang text)
+
+  pub def complete_tessh self reply:String text:String cursor:i32 cwd:String -> ()
+    mut (text, cwd) = (text, cwd)
+    mut LATEST: sync.AtomicUsize = sync.AtomicUsize.new 0
+    mut me = (LATEST.fetch_add 1 0) + 1
+    self.answer_on reply (Some "complete") fn ()
+      mut none = "{\"start\":0,\"end\":0,\"items\":[]}"
+      if (LATEST.load 0) != me
+        return none
+      _ifv6 = do
+        if (Path cwd).is_dir
+          cwd
+        else
+          _opt5 = env.var "HOME"
+          _opt5 ?? "/"
+      mut dir = _ifv6
+      _mx7 = 0
+      (syntax.bensh_complete (Dict { "text": text, "cursor": if (cursor > _mx7) == true then cursor else _mx7, "cwd": dir })) ?? none
+
+  pub def complete self reply:String text:String cursor:i32 cwd:String aliases:String pid:i32 host:String -> ()
+    mut aliases: json.Json = (json.try_parse aliases) ?? json.Json.Null
+    mut cwd = cwd
+    _mv11 = do
+      _sp8 = cwd
+      _pfx9 = "file://"
+      _m10 = if (_sp8.starts_with _pfx9) == true then Some _sp8[_pfx9.length:] else None
+      match _m10
+        Some(rest) ->
+          mut rest = rest
+          percent_decode rest[(rest.find "/") ?? rest.length:]
+        None -> cwd
+    mut cwd = _mv11
+    _mx12 = 0
+    _mx13 = 0
+    mut params = Dict { "text": text, "cursor": if (cursor > _mx12) == true then cursor else _mx12, "cwd": cwd, "aliases": aliases, "pid": if (pid > _mx13) == true then pid else _mx13 }
+    mut host = host
+    self.answer_on reply None fn ()
+      _mv15 = do
+        _m14 = client.rpc_within host "complete" params 400
+        match _m14
+          Ok(v) ->
+            mut v = v
+            "$v"
+          Err(_) -> "{\"start\":0,\"end\":0,\"items\":[],\"pending\":true}"
+      _mv15
+
+  pub def download_command_help inout self -> ()
+    self.set_help_status (qs "Downloading fish's completions and tldr-pages\u{2026}")
+    qt = self.qt_thread
+    _sp24 = fn ()
+      mut r = client.rpc_within "" "complete.download" (Dict {}) (900 * 1000)
+      _call23 = qt.queue fn (c_in)
+        mut c = c_in
+        _mv22 = do
+          _ms16 = r
+          mut _mf17 = false
+          mut _mres18: Option[String] = None
+          if not _mf17
+            if (_ms16.is_ok)
+              mut v = (_ms16.unwrap)
+              if (v["error"].is_null)
+                _mf17 = true
+                _fmt19 = v["fish"]
+                _fmt20 = v["tldr"]
+                _mres18 = Some ("Up to date: completions for $_fmt19 commands (fish-shell), examples for $_fmt20 (tldr-pages).")
+          if not _mf17
+            if (_ms16.is_ok)
+              mut v = (_ms16.unwrap)
+              _mf17 = true
+              _fmt21 = v["error"].as_str ?? ""
+              _mres18 = Some ("Couldn't download: $_fmt21")
+          if not _mf17
+            match _ms16
+              Err(e) ->
+                _mf17 = true
+                _mres18 = Some ("Couldn't download: $e")
+              _ -> ()
+          _mres18.unwrap
+        mut msg = _mv22
+        c.set_help_status (qs msg)
+        ()
+      _call23
+      ()
+    spawn _sp24
+
+  pub def daemon_state self -> String
+    qs ((env.var "TESSERA_DAEMON_STATE") ?? "")
+
+  pub def update_daemon self reply:String host:String -> ()
+    mut host = host
+    self.answer reply false fn ()
+      mut knows = (client.rpc host "daemon.upgrade" (Dict {})).is_ok
+      if not knows
+        mut kernels = (client.rpc host "kernel.running" (Dict {})) ?? ""
+        for k in kernels.as_array.flatten.filter_map (fn (k:json.Json) = k["key"].as_str)
+          client.rpc host "kernel.stop" (Dict { "key": k })
+      if not host.is_empty
+        sync.sleep_ms (4 * 1000)
+        _ts25 = Dict { "ok": true }
+        return "$_ts25"
+      mut start = os_monotonic_ms ()
+      while ((os_monotonic_ms ()) - start) < (20 * 1000)
+        if client.daemon_current
+          _ts26 = Dict { "ok": true }
+          return "$_ts26"
+        if (not knows) and (client.sync_daemon == "outdated")
+          break
+        sync.sleep_ms 300
+      _ts27 = Dict { "ok": false, "error": "tesserad didn't update" }
+      "$_ts27"
+
+  pub def stop_daemon self reply:String -> ()
+    self.answer_on reply None (fn () = "${client.stop_daemon}")
+
+  pub def history_all self reply:String limit:i32 -> ()
+    self.answer_on reply None fn ()
+      _mx28 = 1
+      history.all_json (trunc_i64 (if (limit > _mx28) == true then limit else _mx28))
+
+  pub def history_langs self reply:String limit:i32 -> ()
+    self.answer_on reply None fn ()
+      _mx29 = 1
+      history.langs_json (trunc_i64 (if (limit > _mx29) == true then limit else _mx29))
+
+  pub def history_add self cmd:String cwd:String lang:String -> ()
+    mut (cmd, cwd, lang) = (cmd, cwd, lang)
+    _mv33 = do
+      _sp30 = cwd
+      _pfx31 = "file://"
+      _m32 = if (_sp30.starts_with _pfx31) == true then Some _sp30[_pfx31.length:] else None
+      match _m32
+        Some(rest) ->
+          mut rest = rest
+          percent_decode rest[(rest.find "/") ?? rest.length:]
+        None -> cwd
+    mut cwd = _mv33
+    background.in_order_on "history" (fn () = history.add cmd cwd lang)
+
+  pub def jupyter_running self reply:String -> ()
+    self.answer reply false fn ()
+      mut all: Array[json.Json] = ((client.rpc "" "kernel.running" (Dict {})).ok.and_then (fn (v) = v.as_array)) ?? []
+      mut REMOTE: Mutex[Option[Dict[String, Array[json.Json]]]] = Mutex.new None
+      ASKING: sync.AtomicBool = sync.AtomicBool.new false
+      hosts = remote.connected_hosts
+      if not (ASKING.swap true 0)
+        _sp34 = fn ()
+          mut got = Dict {}
+          for h in hosts
+            mut list = ((client.rpc_within h "kernel.running" (Dict {}) (5 * 1000)).ok.and_then (fn (v) = v.as_array)) ?? []
+            got.insert h list
+          REMOTE.set (Some got)
+          ASKING.store false 0
+          ()
+        spawn _sp34
+      if let Some(_ifb35) = REMOTE.get
+        mut m = _ifb35
+        for h in hosts
+          for _k in (m.get h).flatten
+            mut k = _k
+            mut k = k
+            if let Some(_ifb36) = k["key"].as_str.map (fn (_s) = "$_s")
+              mut key = _ifb36
+              k["key"] = json.from_str "$h//$key"
+            k["host"] = json.from_str h
+            all.push k
+      "${json.from_array all}"
+
+  pub def jupyter_kernels self reply:String host:String -> ()
+    if host.is_empty
+      had = _JK_LOCAL
+      self.answer reply false fn ()
+        _ms37 = client.rpc "" "kernel.specs" (Dict {})
+        if _ms37.is_ok
+          v = _ms37.unwrap
+          if (v.as_array.is_some_and (fn (a:Array[json.Json]) = not a.is_empty))
+            s = "$v"
+            _JK_LOCAL = s
+            return s
+        if not had.is_empty then had else "[]"
+      return ()
+    have = (_JK_HOSTS.get host) ?? "[]"
+    busy = (_JK_BUSY.get host) ?? false
+    if not busy
+      _JK_BUSY[host] = true
+      qt = self.qt_thread
+      _sp47 = fn ()
+        got = client.rpc host "kernel.specs" (Dict {})
+        _JK_BUSY[host] = false
+        if let Ok(v) = got
+          s = "$v"
+          prev = (_JK_HOSTS.get host) ?? "[]"
+          changed = prev != s
+          _JK_HOSTS[host] = s
+          if changed
+            qt.queue (fn (c) = c.kernels_ready (qs host))
+            ()
+      spawn _sp47
+    self.answer reply false (fn () = have)
+
+  pub def jupyter_start inout self key:String spec:String cwd:String pid:i32 session:String -> ()
+    ensure_kernel_events self
+    cwd_s = local_path cwd
+    _sp49 = fn ()
+      _mx48 = 0
+      client.start_kernel key spec cwd_s (trunc_u32 (if (pid > _mx48) == true then pid else _mx48)) session
+      ()
+    spawn _sp49
+
+  pub def jupyter_attach inout self reply:String key:String session:String -> ()
+    ensure_kernel_events self
+    mut (key, session) = (key, session)
+    self.answer reply true (fn () = "${client.attach_kernels key session}")
+
+  pub def notebook_read self reply:String host:String session:String -> ()
+    mut (host, session) = (host, session)
+    self.answer reply true fn ()
+      mut r = client.rpc_read host "notebook.read" (Dict { "session": session })
+      _ts50 = if (r.is_some) == true then r.unwrap else ((fn (e) = Dict { "error": e }) ())
+      "$_ts50"
+
+  pub def notebook_write self host:String session:String text:String -> ()
+    mut (host, session, text) = (host, session, text)
+    background.in_order fn ()
+      client.rpc host "notebook.write" (Dict { "session": session, "text": text })
+      ()
+
+  pub def upload_files inout self key:String host:String dir:String paths:String -> ()
+    qt = self.qt_thread
+    paths_arr: Array[String] = (json.try_parse paths) ?? []
+    _sp52 = fn ()
+      mut done: Array[String] = []
+      mut err = ""
+      for p in paths_arr
+        _m51 = remote.upload host (Path p) dir
+        match _m51
+          Ok(there) ->
+            mut there = there
+            done.push there
+          Err(e) ->
+            mut e = e
+            err = e
+            break
+      mut j = (Ok (done.to_json)) ?? ""
+      qt.queue (fn (c) = c.files_uploaded (qs key) (qs j) (qs err))
+      ()
+    spawn _sp52
+
+  pub def host_home self reply:String host:String -> ()
+    mut host = host
+    self.answer_on reply None (fn () = client.host_home host)
+
+  pub def allow_tesserad_install self host:String -> ()
+    remote.allow_install host
+
+  pub def host_error self host:String -> String
+    qs (remote.last_error host)
+
+  pub def connect_host inout self host:String -> ()
+    qt = self.qt_thread
+    _sp53 = fn ()
+      mut err = ((remote.connect host).err.map (fn (e) = "$e")) ?? ""
+      qt.queue (fn (c) = c.host_connected (qs host) (qs err))
+      ()
+    spawn _sp53
+
+  pub def jupyter_input self key:String value:String -> ()
+    mut (host, k) = client.split_key key
+    mut value = value
+    background.in_order fn ()
+      client.rpc host "kernel.input" (Dict { "key": k, "value": value })
+      ()
+
+  pub def jupyter_sync self key:String pid:i32 cwd:String -> ()
+    mut (host, k) = client.split_key key
+    mut cwd = local_path cwd
+    background.in_order fn ()
+      _mx54 = 0
+      client.rpc host "kernel.sync" (Dict { "key": k, "pid": if (pid > _mx54) == true then pid else _mx54, "cwd": cwd })
+      ()
+
+  pub def item_doc self reply:String host:String kind:String label:String line:String -> ()
+    mut (host, kind, label, line) = (host, kind, label, line)
+    self.answer_on reply (Some "doc") fn ()
+      if host.is_empty
+        return complete.item_doc kind label line
+      mut r = client.rpc_within host "complete.doc" (Dict { "kind": kind, "label": label, "line": line }) (10 * 1000)
+      _call55 = r.ok.and_then fn (v)
+        v.map (fn (_s) = "$_s")
+      _call55 ?? ""
+
+  pub def kept_cell self reply:String host:String session:String id:i32 -> ()
+    mut (host, session) = (host, session)
+    self.answer_on reply None fn ()
+      mut r = client.rpc_within host "cells.load" (Dict { "session": session }) (5 * 1000)
+      _call56 = r.ok.and_then fn (v)
+        v.map (fn (_s) = "$_s")
+      mut text = _call56 ?? ""
+      _mx57 = 0
+      cells.kept_summary text (trunc_u64 (if (id > _mx57) == true then id else _mx57))
+
+  pub def exit_meaning self reply:String command:String status:i32 host:String -> ()
+    mut (command, host) = (command, host)
+    self.answer_on reply None fn ()
+      mut r = client.rpc_within host "complete.exit_meaning" (Dict { "command": command, "status": status }) (3 * 1000)
+      (r.ok.and_then (fn (v) = v)) ?? ""
+
+  pub def shell_launch_line self reply:String shell:String parent:i32 host:String -> ()
+    mut (shell, host) = (shell, host)
+    self.answer_on reply (Some "kernel") fn ()
+      _mx58 = 0
+      mut r = client.rpc host "shell.launch_line" (Dict { "shell": shell, "parent": if (parent > _mx58) == true then parent else _mx58 })
+      (r.ok.and_then (fn (v) = v)) ?? ""
+
+  pub def shell_chain self reply:String pid:i32 host:String -> ()
+    mut host = host
+    self.answer_on reply (Some "kernel") fn ()
+      _mx59 = 0
+      mut r = client.rpc host "shell.chain" (Dict { "pid": if (pid > _mx59) == true then pid else _mx59 })
+      (r.ok.and_then (fn (v) = v)) ?? "[]"
+
+  pub def shell_hand_back self child:i32 parent:i32 host:String -> ()
+    mut host = host
+    background.in_order fn ()
+      _mx60 = 0
+      _mx61 = 0
+      client.rpc host "shell.hand_back" (Dict { "child": if (child > _mx60) == true then child else _mx60, "parent": if (parent > _mx61) == true then parent else _mx61 })
+      ()
+
+  pub def jupyter_export self key:String pid:i32 -> ()
+    mut (host, k) = client.split_key key
+    background.in_order fn ()
+      _mx62 = 0
+      client.rpc host "kernel.export" (Dict { "key": k, "pid": if (pid > _mx62) == true then pid else _mx62 })
+      ()
+
+  ## Answers `reply` with whether the kernel took it (true/false).
+  pub def job_call self reply:String host:String method:String params:String -> ()
+    mut (host, method) = (host, method)
+    mut params: json.Json = (json.try_parse params) ?? json.Json.Null
+    self.answer reply false fn ()
+      if not (method.starts_with "job.")
+        _ts63 = Dict { "error": "not a job request" }
+        return "$_ts63"
+      if (method == "job.signal_front") and host.is_empty
+        mut pid = trunc_u32 (params["pid"].as_u64 ?? 0)
+        _ts64 = procinfo.signal_foreground pid (params["sig"].as_str ?? "")
+        return "$_ts64"
+      _m65 = client.rpc host method params
+      match _m65
+        Ok(v) ->
+          mut v = v
+          "$v"
+        Err(e) ->
+          mut e = e
+          _ts66 = Dict { "error": e }
+          "$_ts66"
+
+  pub def process_exec self reply:String pid:i32 -> ()
+    self.answer reply false fn ()
+      _mx67 = 0
+      ((Exec.of_process (trunc_u32 (if (pid > _mx67) == true then pid else _mx67))).map (fn (e) = "${e.to_json}")) ?? ""
+
+  pub def jupyter_execute self reply:String key:String cell:String code:String -> ()
+    mut (host, k) = client.split_key key
+    mut (cell, code) = (cell, code)
+    self.answer reply true fn ()
+      mut ok = ((client.rpc host "kernel.execute" (Dict { "key": k, "cell": cell, "code": code })).ok.and_then (fn (v) = v.as_bool)) ?? false
+      "$ok"
+
+  pub def jupyter_complete self key:String request:String code:String pos:i32 -> ()
+    mut code = code
+    mut units = 0
+    mut chars = 0
+    for ch in _ben_utf8_chars code
+      _mx68 = 0
+      if units >= (trunc_i64 (if (pos > _mx68) == true then pos else _mx68))
+        break
+      units += ch.len_utf16
+      chars += 1
+    mut (host, k) = client.split_key key
+    mut request = request
+    background.in_order fn ()
+      client.rpc host "kernel.complete" (Dict { "key": k, "request": request, "code": code, "pos": chars })
+      ()
+
+  pub def jupyter_interrupt self key:String -> ()
+    mut (host, k) = client.split_key key
+    background.in_order fn ()
+      client.rpc host "kernel.interrupt" (Dict { "key": k })
+      ()
+
+  pub def jupyter_stop self key:String -> ()
+    mut key = key
+    client.release_kernel key
+    background.in_order fn ()
+      mut (host, k) = client.split_key key
+      client.rpc host "kernel.stop" (Dict { "key": k })
+      ()
+
+  pub def file_read_for_edit self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply None fn ()
+      on_host path "read_for_edit" (Dict {}) (fn (p) = files.read_for_edit p)
+
+  pub def file_save_edited self reply:String path:String text:String crlf:bool -> ()
+    mut path = path
+    mut text = text
+    self.answer_on reply (Some "files") fn ()
+      on_host path "save_edited" (Dict { "text": text, "crlf": crlf }) (fn (p) = files.save_edited p text crlf)
+
+  pub def table_open self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_open" (Dict {}) (fn (p) = tables.open_table p)
+
+  pub def table_query self reply:String path:String spec:String -> ()
+    mut path = path
+    mut spec = spec
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_query" (Dict { "spec": spec }) (fn (p) = tables.query p spec)
+
+  pub def table_edit_cell self reply:String path:String row:i64 column:String value:String -> ()
+    mut path = path
+    mut (column, value) = (column, value)
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_edit_cell" (Dict { "row": row, "column": column, "value": value }) (fn (p) = tables.edit_cell p row column value)
+
+  pub def table_add_row self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_add_row" (Dict {}) (fn (p) = tables.add_row p)
+
+  pub def table_delete_rows self reply:String path:String rows:String -> ()
+    mut path = path
+    mut rows = rows
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_delete_rows" (Dict { "rows": rows }) (fn (p) = tables.delete_rows p rows)
+
+  pub def table_exec self reply:String path:String sql:String -> ()
+    mut path = path
+    mut sql = sql
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_exec" (Dict { "sql": sql }) (fn (p) = tables.exec p sql)
+
+  pub def table_save self reply:String path:String dest:String -> ()
+    mut path = path
+    mut d = if (dest.is_empty) == true then "" else (host_path dest).1
+    self.answer_on reply (Some "files") fn ()
+      on_host path "table_save" (Dict { "dest": d }) (fn (p) = tables.save p d)
+
+  pub def table_close self path:String -> ()
+    mut path = path
+    background.in_order_on "files" fn ()
+      _call69 = on_host path "table_close" (Dict {}) fn (p)
+        tables.close_table p
+        ""
+      _call69
+      ()
+
+  pub def file_line_index self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply None fn ()
+      on_host path "line_index" (Dict {}) (fn (p) = files.line_index p)
+
+  pub def file_lines self reply:String path:String start:i32 count:i32 -> ()
+    mut path = path
+    _mx70 = 0
+    _mx71 = 0
+    mut (start, count) = (trunc_i64 (if (start > _mx70) == true then start else _mx70), trunc_i64 (if (count > _mx71) == true then count else _mx71))
+    self.answer_on reply None fn ()
+      on_host path "read_lines" (Dict { "start": start, "count": count }) (fn (p) = files.read_lines p start count)
+
+  pub def file_json_pretty self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply None fn ()
+      on_host path "json_pretty" (Dict {}) (fn (p) = files.json_pretty p)
+
+  pub def read_text_file self reply:String path:String -> ()
+    mut path = path
+    self.answer_on reply None fn ()
+      on_host path "read_text" (Dict {}) (fn (p) = files.read_text p)
+
+  pub def write_text_file self reply:String path:String text:String -> ()
+    mut path = path
+    mut text = text
+    self.answer_on reply (Some "files") fn ()
+      on_host path "write_text" (Dict { "text": text }) (fn (p) = files.write_text p text)
+
+  pub def ansi_html self text:String -> String
+    qs (jupyter.ansi_to_html text)
+
+  pub def markdown_html self text:String -> String
+    qs (cells.markdown_html text)
+
+  pub def tessh_manual_html self reply:String -> ()
+    self.answer_on reply None cells.bensh_manual_html
+
+  pub def guide_page self reply:String lang:String refresh:bool head:String -> ()
+    mut (lang, head) = (lang, head)
+    self.answer_on reply None fn ()
+      _opt72 = guides.page_file lang refresh head
+      if (_opt72.is_some) == true then _opt72.unwrap else ((fn (e) = "error: $e") ())
+
+  pub def guides_search self reply:String query:String -> ()
+    mut query = query
+    self.answer_on reply None (fn () = guides.search_html query)
+
+  pub def guide_choices self lang:String -> String
+    qs (guides.choices_json lang)
+
+  pub def guide_progress self lang:String -> String
+    qs (guides.progress lang)
+
+  pub def guide_list self -> String
+    qs guides.list_json
+
+  pub def history_search self reply:String query:String lang:String -> ()
+    mut (query, lang) = (query, lang)
+    self.answer_on reply None (fn () = history.search query lang)
+
+  pub def request_prompt_info inout self key:String cwd:String pid:i32 host:String -> ()
+    cwd_s = local_path cwd
+    qt = self.qt_thread
+    _sp75 = fn ()
+      _mx73 = 0
+      mut r = client.rpc_within host "prompt.info" (Dict { "cwd": cwd_s, "pid": if (pid > _mx73) == true then pid else _mx73 }) (5 * 1000)
+      _opt74 = r.map (fn (v) = "$v")
+      mut json = _opt74 ?? "{}"
+      qt.queue (fn (c) = c.prompt_info_ready (qs key) (qs json))
+      ()
+    spawn _sp75
+
+  pub def ai_run inout self key:String task:String messages_json:String ctx_json:String -> ()
+    mut msgs: Array[json.Json] = (json.try_parse messages_json) ?? []
+    ctx: json.Json = (json.try_parse ctx_json) ?? json.Json.Null
+    s = settings.load
+    (rtask, model_ref_init) = ai.task_model s.ai task
+    mut model_ref = model_ref_init
+    picked = (task == "chat") and (ctx["model"].as_str.is_some_and (fn (m:String) = not m.is_empty))
+    if (picked and true)
+      model_ref = ctx["model"].as_str ?? ""
+    _ifv76 = do
+      if (task == "inline") and (not (ai.is_completion_model model_ref))
+        (msgs.last.and_then (fn (m:json.Json) = m["content"].as_str)).and_then ai.inline_block
+      else
+        None
+    block = _ifv76
+    _ifl77 = (block, msgs.last_mut)
+    if ((_ifl77.0.is_some) and (_ifl77.1.is_some))
+      mut ask = ((_ifl77.0.unwrap)).0
+      mut m = (_ifl77.1.unwrap)
+      m["content"] = ask
+    qt = self.qt_thread
+    cancel = sync.AtomicBool.new false
+    _AI_JOBS_MTX.raw_lock
+    if let Some(old) = _AI_JOBS_MAP.get key
+      old.store true 0
+    _AI_JOBS_MAP[key] = cancel
+    _AI_JOBS_MTX.unlock
+    msgs.insert 0 (Dict { "role": "system", "content": ai.system_prompt task ctx })
+    if (ctx["shell"] == "bensh") or (ctx["shell"] == "tessh")
+      _mv87 = do
+        _ms80 = block
+        mut _mf81 = false
+        mut _mres82: Option[String] = None
+        if not _mf81
+          if (_ms80.is_some)
+            mut t = ((_ms80.unwrap)).1
+            _mf81 = true
+            _mres82 = Some (t)
+        if not _mf81
+          if (_ms80.is_none)
+            _mf81 = true
+            _call86 = (msgs.last.and_then (fn (m:json.Json) = m["content"].as_str)).and_then fn (c:String)
+              _rso83 = c
+              _dlm84 = "Complete this command line: "
+              _rsoi85 = str_rfind _rso83 _dlm84
+              if _rsoi85 >= 0 then Some (_rso83[0:_rsoi85], _rso83[(_rsoi85 + _dlm84.length):]) else None
+            _mres82 = Some ((_call86.map (fn (_cp0) = _cp0.1)) ?? "")
+        _mres82.unwrap
+      mut typed = _mv87
+      if (task != "inline") or (ai.looks_bensh typed)
+        msgs.insert 0 (Dict { "role": "system", "content": ai.bensh_primer })
+    _mv97 = do
+      match task
+        "inline" ->
+          mut _su88 = ai.Options.default
+          _su88.max_tokens = 80
+          _su88.temperature = 0.1
+          _su88.timeout = 8 * 1000
+          _su88
+        "request" ->
+          mut _su89 = ai.Options.default
+          _su89.max_tokens = 80
+          _su89.temperature = 0.1
+          _su89.timeout = 8 * 1000
+          _su89
+        "classify" ->
+          mut _su90 = ai.Options.default
+          _su90.max_tokens = 8
+          _su90.temperature = 0.0
+          _su90.timeout = 10 * 1000
+          _su90
+        "language" ->
+          mut _su91 = ai.Options.default
+          _su91.max_tokens = 60
+          _su91.temperature = 0.0
+          _su91.timeout = 8 * 1000
+          _su91
+        "exit" ->
+          mut _su92 = ai.Options.default
+          _su92.max_tokens = 60
+          _su92.temperature = 0.1
+          _su92.timeout = 20 * 1000
+          _su92
+        "check" ->
+          mut _su93 = ai.Options.default
+          _su93.max_tokens = 80
+          _su93.temperature = 0.1
+          _su93.timeout = 15 * 1000
+          _su93
+        "command" ->
+          mut _su94 = ai.Options.default
+          _su94.max_tokens = 300
+          _su94.temperature = 0.2
+          _su94.timeout = 60 * 1000
+          _su94
+        "fix" ->
+          mut _su95 = ai.Options.default
+          _su95.max_tokens = 300
+          _su95.temperature = 0.2
+          _su95.timeout = 60 * 1000
+          _su95
+        _ ->
+          mut _su96 = ai.Options.default
+          _su96.max_tokens = 4096
+          _su96.temperature = 0.4
+          _su96.timeout = 600 * 1000
+          _su96
+    mut opts = _mv97
+    opts.cwd = (ctx["cwd"].as_str.filter (fn (d:String) = not d.is_empty)).map (fn (_p) = Path _p)
+    msgs_snap = msgs
+    model_ref_snap = model_ref
+    opts_snap = opts
+    _sp122 = fn ()
+      mut routed = if (picked) == true then (ai.route_explicit s.ai model_ref_snap) else (ai.route s.ai rtask model_ref_snap)
+      _mv100 = do
+        match routed
+          Ok(r) ->
+            mut r = r
+            r
+          Err(e) ->
+            mut e = e
+            _AI_JOBS_MTX.raw_lock
+            _ = _AI_JOBS_MAP.remove key
+            _AI_JOBS_MTX.unlock
+            qt.queue (fn (c) = c.ai_done (qs key) (qs "") (qs e))
+            return ()
+      mut (provider, model, fallback) = _mv100
+      if (env.get "TESSERA_AI_DEBUG").is_some
+        eprint "tessera ai: $task with ${provider.id}/$model (${msgs_snap.length} messages)"
+      mut stream = task == "chat"
+      mut q2 = qt
+      mut k2 = key
+      _tmp101 = fn (piece:String)
+        if (stream and true)
+          mut (k, p) = (k2, piece)
+          q2.queue (fn (c) = c.ai_delta (qs k) (qs p))
+          ()
+        else
+          ()
+      mut send = _tmp101
+      mut completion = (task == "inline") and (ai.is_completion_model model_ref_snap)
+      _tmp103 = fn (p:Provider, m:String)
+        if (completion and true)
+          mut (prompt, typed) = ai.completion_prompt ((msgs_snap.last.and_then (fn (m:json.Json) = m["content"].as_str)) ?? "") ctx
+          mut _su102 = ai.Options.default
+          _su102.max_tokens = 48
+          _su102.temperature = 0.1
+          _su102.timeout = 8 * 1000
+          mut o = _su102
+          (ai.complete p m prompt o cancel).map (fn (more) = "$typed$more")
+        else
+          ai.chat p m msgs_snap opts_snap cancel send
+      mut ask = _tmp103
+      _ca105 = do
+        mut p: Provider = provider
+        mut m: String = model
+        if (completion and true)
+          mut (prompt, typed) = ai.completion_prompt ((msgs_snap.last.and_then (fn (m:json.Json) = m["content"].as_str)) ?? "") ctx
+          mut _su104 = ai.Options.default
+          _su104.max_tokens = 48
+          _su104.temperature = 0.1
+          _su104.timeout = 8 * 1000
+          mut o = _su104
+          (ai.complete p m prompt o cancel).map (fn (more) = "$typed$more")
+        else
+          ai.chat p m msgs_snap opts_snap cancel send
+      mut result = _ca105
+      mut _mr106: Option[bool] = Some false
+      mut _mm107 = false
+      if not _mm107
+        match result
+          Err(e) ->
+            if (e.contains "HTTP 404")
+              _mm107 = true
+              _mr106 = Some (true)
+          _ -> ()
+      mut missing = _mr106 ?? false
+      _ifl108 = (missing and (not (cancel.load 0)), fallback)
+      if ((_ifl108.0 == true) and (_ifl108.1.is_some))
+        mut p = ((_ifl108.1.unwrap)).0
+        mut m = ((_ifl108.1.unwrap)).1
+        _ca110 = do
+          mut p: Provider = p
+          mut m: String = m
+          if (completion and true)
+            mut (prompt, typed) = ai.completion_prompt ((msgs_snap.last.and_then (fn (m:json.Json) = m["content"].as_str)) ?? "") ctx
+            mut _su109 = ai.Options.default
+            _su109.max_tokens = 48
+            _su109.temperature = 0.1
+            _su109.timeout = 8 * 1000
+            mut o = _su109
+            (ai.complete p m prompt o cancel).map (fn (more) = "$typed$more")
+          else
+            ai.chat p m msgs_snap opts_snap cancel send
+        result = _ca110
+      if cancel.load 0
+        return ()
+      _AI_JOBS_MTX.raw_lock
+      _ = _AI_JOBS_MAP.remove key
+      _AI_JOBS_MTX.unlock
+      if (env.get "TESSERA_AI_DEBUG").is_some
+        _fmt113 = result.map (fn (r) = (_ben_arr_take_str (_ben_utf8_chars r) (80 as i64)).string.join "")
+        eprint "tessera ai: $task done: $_fmt113"
+      _mv121 = do
+        _ms114 = result
+        mut _mf115 = false
+        mut _mres116 = None
+        if not _mf115
+          if (_ms114.is_ok)
+            mut r = (_ms114.unwrap)
+            if (block.is_some)
+              _mf115 = true
+              _mres116 = Some ((ai.block_reply r block.unwrap.1 (ctx["shell"] == "tessh"), ""))
+        if not _mf115
+          if (_ms114.is_ok)
+            mut r = (_ms114.unwrap)
+            if ((task == "inline") and (ctx["shell"] == "tessh"))
+              _mf115 = true
+              _call120 = (msgs_snap.last.and_then (fn (m:json.Json) = m["content"].as_str)).and_then fn (c:String)
+                _rso117 = c
+                _dlm118 = "Complete this command line: "
+                _rsoi119 = str_rfind _rso117 _dlm118
+                if _rsoi119 >= 0 then Some (_rso117[0:_rsoi119], _rso117[(_rsoi119 + _dlm118.length):]) else None
+              mut typed = (_call120.map (fn (_cp0) = _cp0.1)) ?? ""
+              _mres116 = Some ((ai.tessh_suggestion (ai.command_from r) typed, ""))
+        if not _mf115
+          if (_ms114.is_ok)
+            mut r = (_ms114.unwrap)
+            if ((task == "inline") or (task == "command") or (task == "fix"))
+              _mf115 = true
+              _mres116 = Some ((ai.command_from r, ""))
+        if not _mf115
+          if (_ms114.is_ok)
+            mut r = (_ms114.unwrap)
+            _mf115 = true
+            _mres116 = Some ((r, ""))
+        if not _mf115
+          match _ms114
+            Err(e) ->
+              _mf115 = true
+              _mres116 = Some (("", e))
+            _ -> ()
+        _mres116.unwrap
+      mut (reply, err) = _mv121
+      qt.queue (fn (c) = c.ai_done (qs key) (qs reply) (qs err))
+      ()
+    spawn _sp122
+
+  pub def lsp_ask inout self key:String lang:String cwd:String text:String what:String cursor:i32 host:String -> ()
+    root = local_path cwd
+    qt = self.qt_thread
+    _sp125 = fn ()
+      _mx123 = 0
+      mut params = Dict { "key": key, "lang": lang, "root": root, "text": text, "what": what, "cursor": if (cursor > _mx123) == true then cursor else _mx123 }
+      _call124 = (client.rpc_within host "lsp.ask" params (30 * 1000)).ok.and_then fn (v)
+        v.map (fn (_s) = "$_s")
+      mut r = _call124 ?? ""
+      qt.queue (fn (c) = c.lsp_ready (qs key) (qs what) (qs r))
+      ()
+    spawn _sp125
+
+  pub def lsp_available self reply:String lang:String host:String -> ()
+    mut (lang, host) = (lang, host)
+    self.answer_on reply None fn ()
+      mut r = client.rpc_within host "lsp.available" (Dict { "lang": lang }) (2 * 1000)
+      (r.ok.and_then (fn (v) = v)) ?? ""
+
+  pub def test_key self key:i32 mods:i32 text:String scan:i32 -> ()
+    tessera_test_key key mods text scan
+
+  pub def test_mouse self kind:i32 x:f64 y:f64 button:i32 mods:i32 -> ()
+    tessera_test_mouse kind x y button mods
+
+  pub def test_wheel self x:f64 y:f64 dy:i32 px:i32 phase:i32 -> ()
+    tessera_test_wheel x y dy px phase
+
+  pub def ai_cancel self key:String -> ()
+    _AI_JOBS_MTX.raw_lock
+    prev = _AI_JOBS_MAP.get key
+    if prev.is_some
+      _ = _AI_JOBS_MAP.remove key
+    _AI_JOBS_MTX.unlock
+    if let Some(c) = prev
+      c.store true 0
+
+  pub def chats_list self reply:String -> ()
+    self.answer_on reply None (fn () = (Ok (chats.list.to_json)) ?? "")
+
+  pub def chats_search self reply:String query:String -> ()
+    mut query = query
+    self.answer_on reply None (fn () = (Ok ((chats.search query).to_json)) ?? "")
+
+  pub def chat_load self reply:String id:String -> ()
+    mut id = id
+    self.answer_on reply None fn ()
+      _opt128 = (chats.load id).and_then (fn (v) = v.get "messages")
+      "${_opt128 ?? []}"
+
+  pub def chat_save self id:String messages_json:String -> ()
+    mut msgs: Array[json.Json] = (json.try_parse messages_json) ?? []
+    if let Err(_ifb129) = chats.save id msgs
+      mut e = _ifb129
+      eprint "tessera: saving the assistant conversation: $e"
+
+  pub def chat_delete self id:String -> ()
+    chats.delete id
+
+  pub def ai_ready self task:String -> bool
+    mut s = settings.load
+    mut (t, r) = ai.task_model s.ai task
+    (ai.route s.ai t r).is_ok_and (fn (_cp0) = _cp0.0.local or (ai.has_key _cp0.0))
+
+  pub def ai_hearth_info inout self -> ()
+    qt = self.qt_thread
+    _sp130 = fn ()
+      mut json = "${ai.hearth_info}"
+      qt.queue (fn (c) = c.ai_hearth_ready (qs json))
+      ()
+    spawn _sp130
+
+  pub def ai_assistant_models inout self -> ()
+    qt = self.qt_thread
+    _sp131 = fn ()
+      mut json = "${ai.assistant_models settings.load.ai}"
+      qt.queue (fn (c) = c.ai_assistant_models_ready (qs json))
+      ()
+    spawn _sp131
+
+  pub def ai_presets self -> String
+    qs ((Ok (ai.presets.to_json)) ?? "")
+
+  pub def ai_set_key self provider:String key:String -> String
+    _mv135 = do
+      _ms132 = ai.set_key provider key.trim
+      mut _mf133 = false
+      mut _mres134: Option[String] = None
+      if not _mf133
+        if ((_ms132.is_ok) and ((_ms132.unwrap) == ()))
+          _mf133 = true
+          _mres134 = Some (qs "")
+      if not _mf133
+        match _ms132
+          Err(e) ->
+            _mf133 = true
+            _mres134 = Some (qs e)
+          _ -> ()
+      _mres134.unwrap
+    _mv135
+
+  pub def ai_has_key self provider:String -> bool
+    mut id = provider
+    mut s = settings.load
+    _call136 = (s.ai.providers.find (fn (p) = p.id == id)).or_else fn ()
+      ai.presets.find (fn (p) = p.id == id)
+    mut p = _call136
+    p.is_some_and (fn (p) = ai.has_key p)
+
+  pub def ai_list_models inout self provider_json:String -> ()
+    p: Provider = (json.try_parse provider_json) ?? Provider.default_val
+    qt = self.qt_thread
+    _sp139 = fn ()
+      _mv138 = do
+        _m137 = ai.models p
+        match _m137
+          Ok(m) ->
+            mut m = m
+            (Ok (m.to_json)) ?? ""
+          Err(e) ->
+            mut e = e
+            "error: $e"
+      mut json = _mv138
+      mut id = p.id
+      qt.queue (fn (c) = c.ai_models_ready (qs id) (qs json))
+      ()
+    spawn _sp139
+
+  pub def ai_autodetect inout self -> ()
+    if settings.load.ai.autodetected
+      return ()
+    qt = self.qt_thread
+    _sp142 = fn ()
+      mut found = ai.autodetect
+      _call141 = qt.queue fn (c_in)
+        mut c = c_in
+        mut s = settings.load
+        s.ai.autodetected = true
+        _ifl140 = found
+        if (_ifl140.is_some)
+          mut p = ((_ifl140.unwrap)).0
+          mut small = ((_ifl140.unwrap)).1
+          mut big = ((_ifl140.unwrap)).2
+          if not (s.ai.providers.any (fn (x) = x.id == p.id))
+            s.ai.providers.push p
+          if s.ai.inline_model.is_empty
+            s.ai.inline_model = small
+          if s.ai.chat_model.is_empty
+            s.ai.chat_model = big
+        settings.save s
+        mut r = c.inner.revision + 1
+        c.set_revision r
+        ()
+      _call141
+      ()
+    spawn _sp142
+
+  pub def prompt_presets self -> String
+    qs ((Ok (prompt.presets.to_json)) ?? "")
+
+  pub def prompt_preset self name:String -> String
+    qs (prompt.preset name)
+
+  pub def prompt_tessera_config self -> String
+    qs prompt.tessera_config
+
+  pub def prompt_user_config self -> String
+    qs prompt.user_config
+
+  pub def save_prompt_config inout self toml:String -> String
+    mut r = prompt.save_tessera_config toml
+    self.bump
+    qs (r.err ?? "")
+
+  pub def prompt_modules self toml:String -> String
+    qs (prompt.module_states toml)
+
+  pub def prompt_set_module self toml:String r_module:String on:bool -> String
+    qs (prompt.set_module toml r_module on)
+
+  pub def request_prompt_preview inout self key:String toml:String cwd:String width:i32 -> ()
+    cwd_s = local_path cwd
+    qt = self.qt_thread
+    _sp144 = fn ()
+      _mx143 = 30
+      mut json = prompt.preview toml cwd_s (trunc_u32 (if (width > _mx143) == true then width else _mx143)) key
+      qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
+      ()
+    spawn _sp144
+
+  pub def has_starship self -> bool
+    prompt.has_starship
+
+  pub def has_starship_on self reply:String host:String -> ()
+    mut host = host
+    self.answer_on reply None fn ()
+      if host.is_empty
+        return "${prompt.has_starship}"
+      if let Some(v) = _KNOWN_STARSHIP.get host
+        return "$v"
+      _m146 = client.rpc_within host "prompt.has_starship" (Dict {}) (2 * 1000)
+      match _m146
+        Ok(v) ->
+          mut has = v.as_bool ?? false
+          _KNOWN_STARSHIP[host] = has
+          "$has"
+        Err(_) ->
+          "false"
+
+  pub def request_starship inout self key:String cwd:String status:i32 duration_ms:f64 width:i32 pid:i32 host:String -> ()
+    cwd_s = local_path cwd
+    qt = self.qt_thread
+    _sp152 = fn ()
+      _mx148 = 0.0
+      _mx149 = 1
+      _mx150 = 0
+      mut params = Dict { "cwd": cwd_s, "status": status, "duration": trunc_u64 (trunc_i32 (if (duration_ms > _mx148) == true then duration_ms else _mx148)), "width": if (width > _mx149) == true then width else _mx149, "pid": if (pid > _mx150) == true then pid else _mx150, "config": prompt.window_config_text }
+      _opt151 = (client.rpc host "prompt.starship" params).map (fn (v) = "$v")
+      mut json = _opt151 ?? "{}"
+      qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
+      ()
+    spawn _sp152
+
+  pub def prompt_star_modules self -> String
+    qs ((Ok (prompt_widgets.module_list.to_json)) ?? "")
+
+  pub def prompt_format_modules self -> String
+    qs ((Ok (prompt_widgets.format_modules.to_json)) ?? "")
+
+  pub def prompt_choices self reply:String widget:String cwd:String pid:i32 host:String -> ()
+    mut (widget, cwd, host) = (widget, local_path cwd, host)
+    self.answer_on reply None fn ()
+      _mx153 = 0
+      mut r = client.rpc_within host "prompt.choices" (Dict { "widget": widget, "cwd": cwd, "pid": if (pid > _mx153) == true then pid else _mx153 }) (5 * 1000)
+      _opt154 = r.map (fn (v) = "$v")
+      _opt154 ?? "[]"
+
+  pub def request_prompt_modules inout self key:String names:String cwd:String status:i32 duration_ms:f64 pid:i32 host:String -> ()
+    cwd_s = local_path cwd
+    names_j: json.Json = (json.try_parse names) ?? json.Json.Null
+    qt = self.qt_thread
+    _sp158 = fn ()
+      _mx155 = 0.0
+      _mx156 = 0
+      mut params = Dict { "names": names_j, "cwd": cwd_s, "status": status, "duration": trunc_u64 (trunc_i32 (if (duration_ms > _mx155) == true then duration_ms else _mx155)), "pid": if (pid > _mx156) == true then pid else _mx156, "config": prompt.window_config_text }
+      _opt157 = (client.rpc host "prompt.modules" params).map (fn (v) = "$v")
+      mut json = _opt157 ?? "{}"
+      qt.queue (fn (c) = c.prompt_modules_ready (qs key) (qs json))
+      ()
+    spawn _sp158
+
+  pub def command_help_count self -> i32
+    mut r = (client.rpc "" "complete.counts" (Dict {})) ?? ""
+    trunc_i32 ((r["fish"].as_u64 ?? 0) + (r["tldr"].as_u64 ?? 0))
+
+  pub def syntax_languages self -> String
+    qs syntax.languages_json
+
+  pub def download_guides inout self -> ()
+    self.set_help_status (qs "Downloading the language guides\u{2026}")
+    qt = self.qt_thread
+    _sp166 = fn ()
+      mut q2 = qt
+      _call161 = guides.download_all fn (done, total, bad)
+        _fmt159 = if (bad > 0) == true then " ($bad couldn't be fetched)" else ""
+        mut msg = "Downloading the language guides\u${} $done of $total$_fmt159"
+        _call160 = q2.queue fn (c_in)
+          mut c = c_in
+          c.set_help_status (qs msg)
+        _call160
+        ()
+      mut (got, failed) = _call161
+      _call165 = qt.queue fn (c_in)
+        mut c = c_in
+        _ifv164 = do
+          if failed.is_empty
+            "All language guides are kept for reading offline ($got fetched now)."
+          else
+            _fmt163 = failed.join ", "
+            "Language guides kept for reading offline; ${failed.length} couldn't be fetched: $_fmt163."
+        mut msg = _ifv164
+        c.set_help_status (qs msg)
+        ()
+      _call165
+      ()
+    spawn _sp166
+
+  pub def download_grammars inout self -> ()
+    self.set_help_status (qs "Downloading Helix's grammars\u{2026}")
+    qt = self.qt_thread
+    _sp169 = fn ()
+      mut r = grammars.ensure_all
+      _call168 = qt.queue fn (c_in)
+        mut c = c_in
+        _mv167 = do
+          match r
+            Ok(n) ->
+              mut n = n
+              "All $n languages are here (for working offline)."
+            Err(e) ->
+              mut e = e
+              "Couldn't download the grammars: $e"
+        mut msg = _mv167
+        c.set_help_status (qs msg)
+        ()
+      _call168
+      ()
+    spawn _sp169
+
+  pub def ensure_language inout self name:String -> ()
+    mut BUSY: Mutex[Array[String]] = Mutex.new []
+    _mtx170 = BUSY
+    mut b = _mtx170.raw_lock
+    mut _held171 = true
+    defer
+      if _held171
+        _mtx170.raw_store b
+        _mtx170.unlock
+    if b.contains name
+      return ()
+    b.push name
+    qt = self.qt_thread
+    _sp173 = fn ()
+      mut r = grammars.ensure name
+      BUSY.with_lock (fn (_mg172) = _mg172.retain (fn (n) = n != name))
+      mut err = r.err ?? ""
+      qt.queue (fn (c) = c.language_ready (qs name) (qs err))
+      ()
+    spawn _sp173
+
+  pub def language_installed self name:String -> bool
+    (syntax.is_builtin name) or (grammars.available.contains name)
+
+  pub def grammar_count self -> i32
+    trunc_i32 grammars.count
+
+  pub def pretty_command self line:String argv_json:String dark:bool text_color:String -> String
+    qs (cmdline.pretty_html line argv_json dark text_color)
+
+  pub def shell_syntax self reply:String shell:String text:String -> ()
+    mut (shell, text) = (shell, text)
+    self.answer_on reply (Some "shell-check") (fn () = syntax.shell_check shell text)
+
+  pub def detect_language self text:String -> String
+    qs (syntax.detect_language text)
+
+  pub def detect_content self reply:String text:String -> ()
+    mut text = text
+    self.answer_on reply (Some "detect") (fn () = detect.language_of text.bytes)
+
+  pub def doc_html self text:String lang:String -> String
+    qs (manual.doc_html text lang)
+
+  pub def detect_file self reply:String path:String head:String -> ()
+    mut (host, p) = host_path path
+    mut head = head
+    self.answer_on reply (Some "detect") (fn () = detect.language_of_file p host.is_empty head)
+
+  pub def shell_doubt self text:String aliases:String -> bool
+    snippets.shell_doubt text aliases
+
+  pub def rank_languages self reply:String recent:String -> String
+    qs (snippets.rank reply recent)
+
+  pub def runnable_languages self -> String
+    qs snippets.runnable_languages_json
+
+  pub def snippet_command self reply:String lang:String code:String cwd:String shell:String host:String -> ()
+    mut (lang, code, cwd, shell, host) = (lang, code, local_path cwd, shell, host)
+    self.answer_on reply None fn ()
+      mut r = client.rpc host "snippet.command" (Dict { "lang": lang, "code": code, "cwd": cwd, "shell": shell })
+      (r.ok.and_then (fn (v) = v)) ?? ""
+
+  pub def language_for self program:String -> String
+    qs (syntax.language_for program)
+
+  pub def new_window self -> ()
+    if let Ok(_ifb174) = env.current_exe
+      mut exe = _ifb174
+      mut cmd = process.Command.new exe
+      cmd.arg "--new-window"
+      for k in ["TESSERA_SCREENSHOT", "TESSERA_RUN", "TESSERA_THEN", "TESSERA_PREFS"]
+        cmd.env_remove k
+      cmd.spawn
+
+  pub def new_window_with_tab self tab:String -> ()
+    mut N: sync.AtomicUsize = sync.AtomicUsize.new 0
+    _opt175 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+    mut dir = if (_opt175.is_some) == true then _opt175.unwrap else (env.temp_dir ())
+    mut file = dir.join "tessera-tab-${process.id}-${N.fetch_add 1 0}.json"
+    if (fs.write_text file tab).is_err
+      return ()
+    if let Ok(_ifb176) = env.current_exe
+      mut exe = _ifb176
+      mut cmd = process.Command.new exe
+      ((cmd.arg "--new-window").arg "--tab").arg file
+      for k in ["TESSERA_SCREENSHOT", "TESSERA_RUN", "TESSERA_THEN", "TESSERA_PREFS"]
+        cmd.env_remove k
+      cmd.spawn
+
+  pub def initial_tab self -> String
+    _le177 = env.get "TESSERA_TAB_FILE"
+    if _le177.is_none
+      return qs ""
+    mut path = (_le177.unwrap)
+    mut text = (fs.read_text path) ?? ""
+    fs.remove_file path
+    qs text
+
+  pub def restore_allowed self -> bool
+    (env.get "TESSERA_NO_RESTORE").is_none
+
+  pub def launchers self -> String
+    qs (Ok (launchers.launchers.to_json)).unwrap
+
+  pub def state_folder self -> String
+    qs "${settings.state_dir.display}"
+
+  pub def prune_snapshots self keep:String -> ()
+    mut keep: Array[String] = (json.try_parse keep) ?? []
+    mut dir = settings.state_dir.join "snapshots"
+    if let Ok(_ifb178) = fs.read_dir dir
+      mut rd = _ifb178
+      for e in rd.flatten
+        mut name = e.file_name
+        mut id = _ben_trim_end_matches name ".vt"
+        if not (keep.any (fn (k:String) = k == id))
+          fs.remove_file e.path
+
+  pub def save_window_session self -> ()
+    if (env.get "TESSERA_NO_RESTORE").is_some or (env.get "WAYLAND_DISPLAY").is_none
+      return ()
+    mut id = tessera_session_id
+    if (not id.is_empty) and (not (id.contains "_"))
+      mut dir = settings.state_dir
+      fs.mkdir_p dir
+      fs.write_text (dir.join "window-session") id
+
+  pub def download_theme_pack inout self -> ()
+    self.set_pack_status (qs "Downloading iTerm2-Color-Schemes\u{2026}")
+    qt = self.qt_thread
+    _sp181 = fn ()
+      mut result = settings.download_pack
+      _call180 = qt.queue fn (c_in)
+        mut c = c_in
+        _mv179 = do
+          match result
+            Ok(n) ->
+              mut n = n
+              "Added the full collection: $n themes."
+            Err(e) ->
+              mut e = e
+              "Couldn't download: $e"
+        mut msg = _mv179
+        c.set_pack_status (qs msg)
+        mut r = c.inner.revision + 1
+        c.set_revision r
+        ()
+      _call180
+      ()
+    spawn _sp181
+
+  pub def kill_session self id:String -> ()
+    mut id = id
+    background.in_order fn ()
+      mut host = client.host_of id
+      client.kill_session id
+      client.rpc host "cells.forget" (Dict { "session": id })
+      ()
+
+  pub def notify self title:String body:String -> ()
+    icon = (env.get "CARGO_MANIFEST_DIR" ?? "") + "/icons/tessera.svg"
+    _sp184 = fn ()
+      if let Ok(_ifb182) = dbus.zbus_session
+        mut c = _ifb182
+        mut hints: Dict[String, json.Json] = Dict {}
+        mut _vec183: Array[String] = []
+        c.call_method (Some "org.freedesktop.Notifications") "/org/freedesktop/Notifications" (Some "org.freedesktop.Notifications") "Notify" ("Tessera", 0, icon, title, body, _vec183, hints, -1)
+        ()
+      else
+        ()
+    spawn _sp184
+
+  pub def themes self -> String
+    qs (Ok (settings.all_themes.to_json)).unwrap
+
+  pub def theme self name:String -> String
+    qs (Ok ((settings.find_theme name).to_json)).unwrap
+
+  pub def import_theme inout self path:String -> String
+    mut p = path
+    _sp185 = p
+    _pfx186 = "file://"
+    mut p = (if (_sp185.starts_with _pfx186) == true then Some _sp185[_pfx186.length:] else None) ?? p
+    mut p = percent_decode p
+    _m187 = settings.import_itermcolors p
+    match _m187
+      Ok(t) ->
+        mut t = t
+        mut r = self.inner.revision + 1
+        self.set_revision r
+        qs t.name
+      Err(e) ->
+        mut e = e
+        qs "error: $e"
+
+  pub def delete_theme inout self name:String -> ()
+    mut name = name
+    mut dir = settings.config_dir.join "themes"
+    if let Ok(_ifb188) = fs.read_dir dir
+      mut rd = _ifb188
+      for e in rd.flatten
+        mut matches = ((fs.read_bytes e.path).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)).is_some_and (fn (t) = t.name == name)
+        if (matches and true)
+          fs.remove_file e.path
+    mut r = self.inner.revision + 1
+    self.set_revision r
+
+  pub def monospace_families self -> String
+    tessera_monospace_families
+
+  pub def config_folder self -> String
+    qs "${settings.config_dir.display}"
+
+  pub def restorable_sessions self reply:String host:String -> ()
+    mut host = host
+    self.answer_on reply None fn ()
+      mut ids: Array[String] = (((client.list_sessions host) ?? "").filter (fn (s) = not s.attached)).map (fn (s) = s.id)
+      (Ok ("[" + ((ids).map json.quote).string.join "," + "]")).unwrap
+
+  pub def screenshot_path self -> String
+    (env.var "TESSERA_SCREENSHOT") ?? ""
+
+  pub def then_command self -> String
+    (env.var "TESSERA_THEN") ?? ""
+
+  pub def find_query self -> String
+    (env.var "TESSERA_FIND") ?? ""
+
+  pub def prefs_page self -> String
+    (env.var "TESSERA_PREFS") ?? ""
+
+  pub def screenshot_delay self -> i32
+    _call190 = (env.var "TESSERA_SHOT_DELAY").ok.and_then fn (v:String)
+      _prs189 = v.parse[i32]
+      (if (_prs189.is_some) == true then Ok (_prs189.unwrap) else Err "parse error").ok
+    _call190 ?? 3500
+
+  pub def test_env self name:String -> String
+    (env.var "TESSERA_TEST_$name") ?? ""
+
+  pub def trim_memory self -> ()
+    _sp191 = fn ()
+      _ = malloc_trim 0
+      ()
+    spawn _sp191
+
+  pub def open_doc self -> String
+    (env.var "TESSERA_OPEN_DOC") ?? ""
+
+  pub def startup_command self -> String
+    (env.var "TESSERA_RUN") ?? ""
+
+  pub def exec_request self -> String
+    (env.var "TESSERA_EXEC") ?? ""
+
+  pub def start_gui_link self -> ()
+    mut qt = self.qt_thread
+    gui_link.listen fn (json)
+      qt.queue (fn (c) = c.exec_requested (qs json))
+      ()
+
+  pub def gui_link_touch self -> ()
+    gui_link.touch
+
+  pub def set_activation_token self token:String -> ()
+    mut t = token
+    if t.is_empty
+      env.remove_var "XDG_ACTIVATION_TOKEN"
+    else
+      env.set_var "XDG_ACTIVATION_TOKEN" t
+
+
+## A folder from QML: an OSC 7 URL (file://host/path) or a plain path; home
+## when empty.
+## Kernels' events reach QML (jupyter_event) from tesserad's event
+## connections, set up once.
+def ensure_kernel_events c:Controller -> ()
+  if _KERNEL_EVENTS_SET
+    return ()
+  _KERNEL_EVENTS_SET = true
+  mut qt = c.qt_thread
+  client.set_event_sink fn (k:String, v:json.Json)
+    mut j = "$v"
+    qt.queue (fn (c) = c.jupyter_event (qs k) (qs j))
+    ()
+
+## As JavaScript's encodeURIComponent (an SSH host in an ssh:// path).
+def percent_encode s:String -> String
+  mut parts: Array[String] = []
+  for b in s.bytes
+    bi = b as i64
+    is_unres = (bi >= 65 and bi <= 90) or (bi >= 97 and bi <= 122) or (bi >= 48 and bi <= 57) or bi == 45 or bi == 95 or bi == 46 or bi == 33 or bi == 126 or bi == 42 or bi == 39 or bi == 40 or bi == 41
+    if is_unres
+      parts.push (str_from_byte bi)
+    else
+      parts.push "%${_ben_fmt_hex bi 2 true}"
+  parts.join ""
+
+## A path the window has: "ssh://<host, URL-encoded>/<path>" for a file on
+## another host (a remote pane's), else a plain path or file:// URL here.
+## (host, path), "" host for this computer.
+def host_path s:String -> (String, String)
+  _sp198 = s
+  _pfx199 = "ssh://"
+  _ifl200 = if (_sp198.starts_with _pfx199) == true then Some _sp198[_pfx199.length:] else None
+  if (_ifl200.is_some)
+    mut rest = (_ifl200.unwrap)
+    idx = (str_index_of rest "/")
+    split_idx = if idx >= 0 then idx else rest.length
+    h = rest[:split_idx]
+    p = rest[split_idx:]
+    return (percent_decode h, if (p.is_empty) == true then "/" else "$p")
+  ("", local_path (qs s))
+
+## A file request: here (`local`), or by the file's host's tesserad (rpc.rs
+## "files"), which runs the same function there. A few seconds at most over
+## SSH (it's the window's thread).
+## A file action (open, trash, copy...), here or on the file's host: "" or
+## what went wrong. (In the background: copies over scp take a while.)
+def file_action_now op:String path:String arg:String -> String
+  mut (host, p) = host_path path
+  if (not host.is_empty) and ((op == "open") or (op == "gif") or (op == "reveal"))
+    if (op == "reveal") and (not (_has_whitespace host))
+      mut uri = "sftp://$host$p"
+      return files.action "reveal_uri" uri ""
+    _mv202 = do
+      _m201 = remote.fetch host p
+      match _m201
+        Ok(local) ->
+          mut local = local
+          files.action op local arg
+        Err(e) ->
+          mut e = e
+          e
+    return _mv202
+  if (op == "copy") or (op == "move")
+    mut (dhost, dpath) = host_path arg
+    if dhost != host
+      _tmp204 = fn ()
+        if host.is_empty
+          (remote.upload dhost (Path p) dpath)?
+        elif dhost.is_empty
+          (remote.download host p (Path dpath))?
+        else
+          mut tmp = env.temp_dir.join "tessera-copy-${process.id}"
+          fs.mkdir_p tmp
+          mut here = (remote.download host p tmp)?
+          mut r = remote.upload dhost here dpath
+          fs.remove_dir_all tmp
+          r?
+        if op == "move"
+          _ifv203 = do
+            if host.is_empty
+              files.action "trash" p ""
+            else
+              mut r = (client.rpc_within host "files" (Dict { "op": "action", "action": "trash", "path": p, "arg": "" }) (10 * 1000))?
+              r ?? ""
+          mut e = _ifv203
+          if not e.is_empty
+            return Err e
+        Ok ()
+      mut r: Result[(), String] = _tmp204
+      return r.err ?? ""
+  mut arg = if ((not host.is_empty) and (arg.starts_with "ssh://")) == true then (host_path arg).1 else arg
+  on_host path "action" (Dict { "action": op, "arg": arg }) (fn (p) = files.action op p arg)
+
+def on_host path:String op:String params_in:json.Json local:fn (String) -> String -> String
+  mut params = params_in
+  mut (host, p) = host_path path
+  if host.is_empty
+    return local p
+  params["op"] = json.from_str op
+  params["path"] = json.from_str p
+  _mv210 = do
+    _ms205 = client.rpc_within host "files" params (10 * 1000)
+    mut _mf206 = false
+    mut _mres207: Option[String] = None
+    if not _mf206
+      if ((_ms205.is_ok) and ((_ms205.unwrap).as_str.is_some))
+        mut s = ((_ms205.unwrap).as_str.unwrap)
+        if (op == "list")
+          _mf206 = true
+          mut prefix = "ssh://${percent_encode host}"
+          mut v: json.Json = (json.try_parse s) ?? json.Json.Null
+          for _e in v.as_array_mut.flatten
+            mut e = _e
+            if let Some(_ifb208) = e["path"].as_str.map (fn (_s) = "$_s")
+              mut p = _ifb208
+              e["path"] = json.from_str "$prefix$p"
+          _mres207 = Some ("$v")
+    if not _mf206
+      if ((_ms205.is_ok) and ((_ms205.unwrap).as_str.is_some))
+        mut s = ((_ms205.unwrap).as_str.unwrap)
+        _mf206 = true
+        _mres207 = Some (s)
+    if not _mf206
+      if (_ms205.is_ok)
+        mut v = (_ms205.unwrap)
+        _mf206 = true
+        _mres207 = Some ("$v")
+    if not _mf206
+      match _ms205
+        Err(e) ->
+          _mf206 = true
+          _ts209 = Dict { "error": e }
+          _mres207 = Some ("$_ts209")
+        _ -> ()
+    _mres207.unwrap
+  _mv210
+
+def local_path s:String -> String
+  mut s = s
+  _mv214 = do
+    _sp211 = s
+    _pfx212 = "file://"
+    _m213 = if (_sp211.starts_with _pfx212) == true then Some _sp211[_pfx212.length:] else None
+    match _m213
+      Some(rest) ->
+        mut rest = rest
+        percent_decode rest[(rest.find "/") ?? rest.length:]
+      None -> s
+  mut p = _mv214
+  if p.is_empty
+    (env.var "HOME") ?? ""
+  else
+    p
+
+def percent_decode s:String -> String
+  mut b = s.bytes
+  mut out: Array[u8] = []
+  mut i = 0
+  while i < b.length
+    if (b[i] == 37) and ((i + 2) < b.length)
+      if let Ok(_ifb215) = _ben_from_str_radix_u8 s[i + 1:i + 3] (16 as i64)
+        mut v = _ifb215
+        out.push v
+        i += 3
+        continue
+    out.push b[i]
+    i += 1
+  out
+

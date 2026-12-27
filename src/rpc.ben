@@ -1,0 +1,534 @@
+## Auto-ported from rpc.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+from path import Path
+import libc
+import sync
+from sync import Mutex, AtomicUsize
+import net
+from net import UnixStream
+import proto
+from proto import T_RPC_REPLY, T_ERROR, T_SUBSCRIBED, T_EVENT, write_json, read_frame
+import daemon
+import jobs
+import shellk
+from shellk import Sink
+import replk
+import jupyter
+import prompt
+import settings
+import procinfo
+import shell_integration
+import complete
+import prompt_widgets
+import lsp
+from lsp import Ask
+import files
+import tables
+import snippets
+import nixcmds
+import cells
+from cells import Cells
+
+def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for x in a
+    out.push x
+  for y in b
+    out.push y
+  out
+
+## Events kept for a kernel no window has (each is a status, a stream
+## chunk, an output...): the oldest go past this.
+const MAX_BUFFERED: i64 = 20000
+
+struct KeyState
+  ## The subscriber (window) that gets this kernel's events.
+  sub: Option[u64]
+  buf: Array[json.Json]
+
+impl KeyState
+  pub def default -> KeyState
+    KeyState
+      sub: None
+      buf: []
+  pub def default_val -> KeyState = KeyState.default
+
+struct Hub
+  keys: Dict[String, KeyState]
+  subs: Dict[u64, UnixStream]
+
+def _empty_hub -> Hub
+  mut ek: Dict[String, KeyState] = Dict {}
+  mut es: Dict[u64, UnixStream] = Dict {}
+  Hub { keys: ek, subs: es }
+
+def _empty_str_map -> Dict[String, String] = Dict {}
+
+static mut _HUB: Mutex[Hub] = Mutex.new (_empty_hub ())
+static mut _OWNERS: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
+static mut NEXT_SUB: AtomicUsize = AtomicUsize.new 1
+
+## The sink a kernel for `key` reports to: its window's connection, else
+## the buffer.
+def sink key:String -> Sink
+  mut k = key
+  fn (v:json.Json) -> ()
+    mut h = _HUB.raw_lock
+    mut st = (h.keys.get k) ?? (KeyState.default ())
+    mut delivered = false
+    if let Some(id) = st.sub
+      if let Some(s) = h.subs.get id
+        mut payload = json.from_entries [("key", json.from_str k), ("event", v)]
+        if (write_json s T_EVENT payload).is_ok
+          delivered = true
+        else
+          _ = h.subs.remove id
+      if not delivered
+        st.sub = None
+    if not delivered
+      st.buf.push v
+      while st.buf.length > MAX_BUFFERED
+        _ = st.buf.remove 0
+      h.keys[k] = st
+    _HUB.raw_store h
+    _HUB.unlock
+
+## `key` (and its language kernels, "key~lang") now report to `sub`; what
+## they said meanwhile comes back.
+def claim key:String sub:u64 -> Array[json.Json]
+  mut h = _HUB.raw_lock
+  mut st = (h.keys.get key) ?? (KeyState.default ())
+  st.sub = if sub > 0 then Some sub else None
+  mut out = st.buf
+  st.buf = []
+  h.keys[key] = st
+  _HUB.raw_store h
+  _HUB.unlock
+  out
+
+def own key:String session:String -> ()
+  if session.is_empty
+    return ()
+  mut parts = key.split "~"
+  mut base = if parts.length > 0 then parts[0] else key
+  mut og = _OWNERS.raw_lock
+  og[base] = session
+  _OWNERS.raw_store og
+  _OWNERS.unlock
+
+## A session's shell ended: its notebook's kernels go too.
+pub def session_ended session:String -> ()
+  mut og = _OWNERS.raw_lock
+  mut keys: Array[String] = []
+  for k in og.keys
+    if og.get k == (Some session)
+      keys.push k
+  for k in keys
+    _ = og.remove k
+  _OWNERS.raw_store og
+  _OWNERS.unlock
+  for k in keys
+    stop_tree k
+
+def forget_key key:String -> ()
+  mut h = _HUB.raw_lock
+  _ = h.keys.remove key
+  _HUB.raw_store h
+  _HUB.unlock
+
+## A window's event connection: it stays open, events are written to it;
+## when it closes its kernels go back to buffering.
+pub def subscribe stream_in:UnixStream -> Result[(), String]
+  mut stream = stream_in
+  mut id = trunc_u64 (NEXT_SUB.fetch_add 1 0)
+  (write_json stream T_SUBSCRIBED (json.from_i64 (trunc_i64 id)))?
+  mut cloned = (stream.try_clone ())?
+  mut h = _HUB.raw_lock
+  h.subs[id] = cloned
+  _HUB.raw_store h
+  _HUB.unlock
+  if daemon.upgrade_pending ()
+    broadcast_to (Some id) (daemon.upgrade_event ())
+  _ = read_frame stream
+  mut h2 = _HUB.raw_lock
+  _ = h2.subs.remove id
+  for kk in h2.keys.keys
+    if let Some(mut st) = h2.keys.get kk
+      if st.sub == (Some id)
+        st.sub = None
+        h2.keys[kk] = st
+  _HUB.raw_store h2
+  _HUB.unlock
+  stream.close ()
+  Ok ()
+
+## tesserad's own news (a newer build waiting), to every window; its key
+## is "tesserad".
+pub def broadcast v:json.Json -> ()
+  broadcast_to None v
+
+def broadcast_to only:Option[u64] v:json.Json -> ()
+  mut frame = json.from_entries [("key", json.from_str "tesserad"), ("event", v)]
+  mut h = _HUB.raw_lock
+  mut keep_ids: Array[u64] = []
+  mut drop_ids: Array[u64] = []
+  for id in h.subs.keys
+    if only.is_some_and (fn (o:u64) = o != id)
+      keep_ids.push id
+    elif let Some(s) = h.subs.get id
+      if (write_json s T_EVENT frame).is_ok
+        keep_ids.push id
+      else
+        drop_ids.push id
+  for did in drop_ids
+    _ = h.subs.remove did
+  _HUB.raw_store h
+  _HUB.unlock
+
+pub def kernel_count -> i64
+  (running ()).as_array.map_or 0 (fn (a:Array[json.Json]) = a.length)
+
+## Make way for the newer build now: its kernels and jobs stopped (it's
+## swapped in a second later). Nothing waiting: nothing stopped.
+def upgrade_now -> json.Json
+  if not (daemon.upgrade_pending ())
+    return json.from_entries [("pending", json.from_bool false)]
+  stop_all_kernels ()
+  jobs.stop_all ()
+  json.from_entries [("pending", json.from_bool true)]
+
+## Whether any kernel runs (tesserad stays up for them).
+pub def kernels_running -> bool
+  (running ()).as_array.is_some_and (fn (a:Array[json.Json]) = not a.is_empty)
+
+def kernel_running key:String -> bool
+  ((shellk.has key) or (replk.has key)) or (jupyter.has key)
+
+## Every running kernel (Jupyter's and the shell kernels), as the
+## notebook's kernels list wants them.
+def running -> json.Json
+  mut all: Array[json.Json] = match json.try_parse (jupyter.running ())
+    Ok(jv) -> jv.as_array ?? []
+    Err(_) -> []
+  for x in shellk.running ()
+    all.push x
+  for x in replk.running ()
+    all.push x
+  json.from_array all
+
+## Stop every kernel (local mode's window is closing: they'd outlive it).
+pub def stop_all_kernels -> ()
+  mut arr = (running ()).as_array ?? []
+  for k_j in arr
+    if let Some(k) = k_j["key"].as_str
+      shellk.stop k
+      replk.stop k
+      jupyter.stop k
+      forget_key k
+
+## Stop every kernel of a notebook (its key, and "key~lang" ones).
+def stop_tree key:String -> ()
+  mut prefix = "$key~"
+  mut arr = (running ()).as_array ?? []
+  mut keys: Array[String] = []
+  for k_j in arr
+    if let Some(k) = k_j["key"].as_str
+      if (k == key) or (k.starts_with prefix)
+        keys.push k
+  for k in _ben_arr_concat_str keys [key]
+    shellk.stop k
+    replk.stop k
+    jupyter.stop k
+    forget_key k
+
+## The window's Starship config, when a request carries it.
+def set_window_config p:json.Json -> ()
+  if let Some(c) = p["config"].as_str
+    prompt.set_window_config (Some c)
+
+pub def handle stream_in:UnixStream payload:Array[u8] -> Result[(), String]
+  mut stream = stream_in
+  mut req = (json.try_parse (libc.bytes_to_string payload)).ok ?? (json.null_val ())
+  mut method = req["method"].as_str ?? ""
+  match call method req["params"]
+    Ok(v) -> write_json stream T_RPC_REPLY v
+    Err(e) -> write_json stream T_ERROR (json.from_str e)
+
+## What `nix` is for when it's missing on this host: the message the window
+## shows, with the installer to run.
+pub const NO_NIX: String = "This needs Nix, which isn't installed on this host. Nix fetches the programs Tessera uses that you don't have yet (kernels, tools), kept apart from the system's own packages. To install it (Linux, macOS, or WSL 2 on Windows), run:\n\ncurl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install\n\nthen restart the kernel. More: https://nixos.org/download/"
+
+pub def has_nix -> bool
+  (jupyter.nix_program ()).is_some
+
+def _sanitize_doc_key s:String -> String
+  mut out = ""
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    if (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+      out += str_from_byte b
+    i += 1
+  out
+
+def _shell_env_to_json pid:u32 -> json.Json
+  match prompt.shell_env pid
+    Some(pairs) ->
+      mut out: Array[json.Json] = []
+      for p in pairs
+        out.push (json.from_array [json.from_str p.0, json.from_str p.1])
+      json.from_array out
+    None -> json.null_val ()
+
+def call method:String p:json.Json -> Result[json.Json, String]
+  s_fn = fn (k:String) -> String = p[k].as_str ?? ""
+  u64_fn = fn (k:String) -> u64 = trunc_u64 (p[k].as_i64 ?? 0)
+  u32_fn = fn (k:String) -> u32 = trunc_u32 (p[k].as_i64 ?? 0)
+  mut res: json.Json = match method
+    "ping" -> json.from_str "pong"
+    "host.info" ->
+      json.from_entries [("version", json.from_str (env.get "CARGO_PKG_VERSION" ?? "0.4.3")), ("state_dir", json.from_str "${settings.state_dir.display}"), ("home", json.from_str ((env.var "HOME").ok ?? "")), ("nix", json.from_bool (has_nix ())), ("no_nix", json.from_str NO_NIX)]
+    "kernel.specs" ->
+      mut all: Array[json.Json] = match json.try_parse (jupyter.specs_json ())
+        Ok(jv) -> jv.as_array ?? []
+        Err(_) -> []
+      for x in shellk.specs ()
+        all.push x
+      for x in replk.specs ()
+        all.push x
+      json.from_array all
+    "kernel.running" -> running ()
+    "kernel.start" ->
+      mut key = s_fn "key"
+      own key (s_fn "session")
+      mut events = claim key (u64_fn "sub")
+      if (kernel_running key) and (not (p["restart"].as_bool ?? false))
+        return Ok (json.from_entries [("running", json.from_bool true), ("events", json.from_array events)])
+      mut spec = s_fn "spec"
+      mut is_shell = shellk.is_spec spec
+      mut is_repl = replk.is_spec spec
+      mut need_nix = if is_shell then (shellk.needs_nix spec) else (if is_repl then (replk.needs_nix spec) else (jupyter.needs_nix spec))
+      if (not (has_nix ())) and need_nix
+        (sink key) (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str NO_NIX), ("no_nix", json.from_bool true)])
+        return Ok (json.from_entries [("running", json.from_bool false), ("events", json.from_array events)])
+      if is_shell
+        shellk.start key spec (s_fn "cwd") (u32_fn "pid") (sink key)
+      elif is_repl
+        replk.start key spec (s_fn "cwd") (u32_fn "pid") (sink key)
+      else
+        jupyter.start key spec (s_fn "cwd") (u32_fn "pid") (sink key)
+      json.from_entries [("running", json.from_bool false), ("events", json.from_array events)]
+    "kernel.attach" ->
+      mut key = s_fn "key"
+      own key (s_fn "session")
+      mut sub = u64_fn "sub"
+      mut prefix = "$key~"
+      mut all = running ()
+      mut mine: Array[json.Json] = []
+      mut keys: Array[String] = []
+      for k_j in (all.as_array ?? [])
+        if let Some(x) = k_j["key"].as_str
+          if (x == key) or (x.starts_with prefix)
+            mine.push k_j
+            keys.push x
+      mut events: Array[json.Json] = []
+      mut h = _HUB.raw_lock
+      for hk in h.keys.keys
+        if ((hk == key) or (hk.starts_with prefix)) and (not (keys.contains hk))
+          keys.push hk
+      _HUB.raw_store h
+      _HUB.unlock
+      keys.sort
+      for k in keys
+        for e in claim k sub
+          events.push (json.from_entries [("key", json.from_str k), ("event", e)])
+        mut told = events.any (fn (x:json.Json) = (x["key"].as_str == (Some k)) and (x["event"]["type"].as_str == (Some "input")))
+        if not told
+          if let Some(e) = jupyter.pending_ask k
+            events.push (json.from_entries [("key", json.from_str k), ("event", e)])
+      json.from_entries [("kernels", json.from_array mine), ("events", json.from_array events)]
+    "kernel.input" ->
+      json.from_bool (jupyter.input (s_fn "key") (s_fn "value"))
+    "kernel.sync" ->
+      mut key = s_fn "key"
+      if shellk.has key
+        json.from_bool (shellk.sync key (u32_fn "pid") (s_fn "cwd"))
+      elif replk.has key
+        json.from_bool (replk.sync key (u32_fn "pid") (s_fn "cwd"))
+      else
+        json.from_bool (jupyter.sync key (u32_fn "pid") (s_fn "cwd"))
+    "kernel.export" ->
+      mut key = s_fn "key"
+      if (not (shellk.has key)) and (not (replk.has key))
+        _ = jupyter.export_to_shell key (u32_fn "pid")
+      json.null_val ()
+    "kernel.execute" ->
+      mut key = s_fn "key"
+      if shellk.has key
+        json.from_bool (shellk.execute key (s_fn "cell") (s_fn "code"))
+      elif replk.has key
+        json.from_bool (replk.execute key (s_fn "cell") (s_fn "code"))
+      else
+        json.from_bool (jupyter.execute key (s_fn "cell") (s_fn "code"))
+    "kernel.complete" ->
+      json.from_bool (jupyter.complete (s_fn "key") (s_fn "request") (s_fn "code") (p["pos"].as_i64 ?? 0))
+    "kernel.interrupt" ->
+      shellk.interrupt (s_fn "key")
+      replk.interrupt (s_fn "key")
+      jupyter.interrupt (s_fn "key")
+      json.null_val ()
+    "kernel.stop" ->
+      mut key = s_fn "key"
+      shellk.stop key
+      replk.stop key
+      jupyter.stop key
+      forget_key key
+      json.null_val ()
+    "kernel.stop_tree" ->
+      stop_tree (s_fn "key")
+      json.null_val ()
+    "job.start" -> jobs.start p
+    "job.list" -> jobs.list (s_fn "owner")
+    "job.output" -> jobs.output (u64_fn "id") (u64_fn "from") (p["exec"].as_bool ?? false)
+    "job.stop" -> json.from_bool (jobs.stop (u64_fn "id"))
+    "job.signal" -> json.from_bool (jobs.signal (u64_fn "id") (s_fn "sig"))
+    "job.signal_front" -> json.from_bool (procinfo.signal_foreground (u32_fn "pid") (s_fn "sig"))
+    "daemon.upgrade" -> upgrade_now ()
+    "job.adopt" -> jobs.adopt p
+    "job.foreground" -> jobs.foreground (u64_fn "id")
+    "job.background" -> jobs.background (u64_fn "id")
+    "job.forget" ->
+      jobs.forget (u64_fn "id")
+      json.null_val ()
+    "shell.chain" -> json.from_str (procinfo.shell_chain (u32_fn "pid"))
+    "shell.launch_line" -> json.from_str (shell_integration.launch_line (s_fn "shell") (u32_fn "parent"))
+    "shell.hand_back" ->
+      shell_integration.hand_back (u32_fn "child") (u32_fn "parent")
+      json.null_val ()
+    "shell.env" -> _shell_env_to_json (u32_fn "pid")
+    "complete" ->
+      complete.set_shell_env (prompt.shell_env (u32_fn "pid"))
+      mut cwd = s_fn "cwd"
+      if cwd.is_empty
+        cwd = (env.var "HOME").ok ?? ""
+      mut out = complete.complete (s_fn "text") (p["cursor"].as_i64 ?? 0) cwd p["aliases"]
+      (json.try_parse out).ok ?? (json.from_str out)
+    "complete.doc" -> json.from_str (complete.item_doc (s_fn "kind") (s_fn "label") (s_fn "line"))
+    "complete.exit_meaning" -> json.from_str (complete.exit_meaning (s_fn "command") (trunc_i32 (p["status"].as_i64 ?? 0)))
+    "complete.download" ->
+      mut fish = complete.download_fish_completions ()
+      mut tldr = complete.update_tldr ()
+      mut fish_j = match fish
+        Ok(n) -> json.from_i64 n
+        Err(_) -> json.null_val ()
+      mut tldr_j = match tldr
+        Ok(n) -> json.from_i64 n
+        Err(_) -> json.null_val ()
+      mut err_j = match fish
+        Err(e) -> json.from_str e
+        Ok(_) ->
+          match tldr
+            Err(e) -> json.from_str e
+            Ok(_) -> json.null_val ()
+      json.from_entries [("fish", fish_j), ("tldr", tldr_j), ("error", err_j)]
+    "complete.counts" ->
+      json.from_entries [("fish", json.from_i64 (complete.fish_completion_count ())), ("tldr", json.from_i64 (complete.tldr_count ()))]
+    "prompt.has_starship" -> json.from_bool (prompt.has_starship ())
+    "prompt.info" -> (json.try_parse (prompt.info (s_fn "cwd") (u32_fn "pid"))).ok ?? (json.null_val ())
+    "prompt.starship" ->
+      set_window_config p
+      mut w = u64_fn "width"
+      mut uw = trunc_u32 (if w > 1 then (trunc_i64 w) else 1)
+      (json.try_parse (prompt.starship (s_fn "cwd") (trunc_i32 (p["status"].as_i64 ?? 0)) (u64_fn "duration") uw (u32_fn "pid"))).ok ?? (json.null_val ())
+    "prompt.choices" ->
+      (json.try_parse (prompt_widgets.choices (s_fn "widget") (s_fn "cwd") (u32_fn "pid"))).ok ?? (json.null_val ())
+    "prompt.modules" ->
+      set_window_config p
+      mut names: Array[String] = []
+      for nj in (p["names"].as_array ?? [])
+        if let Some(ns) = nj.as_str
+          names.push ns
+      prompt_widgets.modules names (s_fn "cwd") (trunc_i32 (p["status"].as_i64 ?? 0)) (u64_fn "duration") (u32_fn "pid")
+    "lsp.available" ->
+      match lsp.server_for (s_fn "lang")
+        Some(c) -> if c.length > 0 then json.from_str c[0] else json.null_val ()
+        None -> json.null_val ()
+    "lsp.ask" ->
+      mut at = p["cursor"].as_i64 ?? 0
+      mut ask = match s_fn "what"
+        "hover" -> Ask.Hover at
+        "complete" -> Ask.Complete at
+        _ -> Ask.Diagnostics
+      mut doc = _sanitize_doc_key (s_fn "key")
+      match lsp.ask (s_fn "lang") (s_fn "root") doc (s_fn "text") ask
+        Some(ans) -> json.from_str ans
+        None -> json.null_val ()
+    "files" ->
+      mut fpath = s_fn "path"
+      mut fop = s_fn "op"
+      mut fout = match fop
+        "list" -> files.list fpath (p["all"].as_bool ?? false)
+        "action" -> files.action (s_fn "action") fpath (s_fn "arg")
+        "read_for_edit" -> files.read_for_edit fpath
+        "save_edited" -> files.save_edited fpath (s_fn "text") (p["crlf"].as_bool ?? false)
+        "read_text" -> files.read_text fpath
+        "json_pretty" -> files.json_pretty fpath
+        "exists" -> if (Path fpath).exists then "true" else "false"
+        "unused_name" -> "${(files.unused_name (Path fpath) (s_fn "arg")).display}"
+        "write_text" -> files.write_text fpath (s_fn "text")
+        "line_index" -> files.line_index fpath
+        "read_lines" -> files.read_lines fpath (p["start"].as_i64 ?? 0) (p["count"].as_i64 ?? 0)
+        "table_open" -> tables.open_table fpath
+        "table_query" -> tables.query fpath (s_fn "spec")
+        "table_edit_cell" -> tables.edit_cell fpath (p["row"].as_i64 ?? 0) (s_fn "column") (s_fn "value")
+        "table_add_row" -> tables.add_row fpath
+        "table_delete_rows" -> tables.delete_rows fpath (s_fn "rows")
+        "table_exec" -> tables.exec fpath (s_fn "sql")
+        "table_save" -> tables.save fpath (s_fn "dest")
+        "table_close" ->
+          tables.close_table fpath
+          ""
+        _ -> return Err "tesserad: no file request $fop"
+      json.from_str fout
+    "snippet.command" -> json.from_str (snippets.command (s_fn "lang") (s_fn "code") (s_fn "cwd") (s_fn "shell"))
+    "nix.lookup" ->
+      if not (has_nix ())
+        return Ok (json.from_array [])
+      mut lim = p["limit"].as_i64 ?? 1
+      mut found = nixcmds.lookup (s_fn "prefix") (if lim > 1 then lim else 1)
+      mut pairs: Array[json.Json] = []
+      for item in found
+        pairs.push (json.from_array [json.from_str item.0, json.from_str item.1])
+      json.from_array pairs
+    "nix.run_line" -> json.from_str (nixcmds.run_line (s_fn "cmd") (s_fn "attr"))
+    "cells.load" ->
+      mut rfrom = s_fn "from"
+      mut sess = s_fn "session"
+      if (not rfrom.is_empty) and (rfrom != sess)
+        daemon.adopt_cells sess rfrom
+      json.from_str (cells.load_text sess)
+    "cells.forget" ->
+      mut sess = s_fn "session"
+      Cells.forget sess
+      stop_tree "nb-$sess"
+      json.null_val ()
+    "notebook.read" ->
+      match fs.read_text "${cells.notebook_path (s_fn "session")}"
+        Ok(t) -> json.from_entries [("text", json.from_str t)]
+        Err(e) -> json.from_entries [("error", json.from_str "$e")]
+    "notebook.write" ->
+      mut nb_path = cells.notebook_path (s_fn "session")
+      _ = fs.mkdir_p "${nb_path.parent}"
+      mut tmp = nb_path.with_extension "ipynb.tmp"
+      match fs.write_text "$tmp" (s_fn "text")
+        Ok(_) ->
+          match fs.move_path "$tmp" "$nb_path"
+            Ok(_) -> json.from_str ""
+            Err(e) -> json.from_str "$e"
+        Err(e) -> json.from_str "$e"
+    _ -> return Err "tesserad: no request $method"
+  Ok res

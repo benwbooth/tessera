@@ -1,0 +1,1642 @@
+## Auto-ported from syntax.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import ffi
+import json
+import fs
+import env
+import process
+import sync
+import tree_sitter
+import grammars
+import pulldown_cmark
+import settings
+from tree_sitter import Language
+from tree_sitter import Node
+from tree_sitter import Tree
+from tree_sitter import Parser
+from tree_sitter import Query
+from tree_sitter import QueryCursor
+
+extern "C" def tree_sitter_tessh -> i64
+
+static mut _LANG_CACHE_NAMES: Array[String] = []
+static mut _LANG_CACHE_VALS: Array[Option[Lang]] = []
+static mut _ASKED_GRAMMARS: Array[String] = []
+static mut _SYN_TS_LIB: i64 = 0
+static mut _SYN_FN_IS_ERR: i64 = 0
+static mut _SYN_FN_IS_MISS: i64 = 0
+static mut _SYN_FN_FIELD: i64 = 0
+static mut _SYN_FN_QPC: i64 = 0
+static mut _SYN_FN_TMO: i64 = 0
+static mut _SYN_THUNK_CHILD: i64 = 0
+static mut _SRV_CHILD_INIT: bool = false
+static mut _SRV_CHILD: Option[process.Child] = None
+static mut _SRV_STDIN: Option[process.ChildPipe] = None
+static mut _SRV_LINES: Option[Channel[String]] = None
+static mut _SRV_BUILT: i64 = 0
+
+def _ensure_syn_ffi -> ()
+  unsafe
+    if _SYN_TS_LIB != 0
+      return ()
+    mut h = ffi.dlopen "libtree-sitter.so.0"
+    if h == 0
+      h = ffi.dlopen "libtree-sitter.so"
+    if h == 0
+      return ()
+    _SYN_TS_LIB = h
+    _SYN_FN_IS_ERR = ffi.dlsym h "ts_node_is_error"
+    _SYN_FN_IS_MISS = ffi.dlsym h "ts_node_is_missing"
+    _SYN_FN_FIELD = ffi.dlsym h "ts_node_child_by_field_name"
+    _SYN_FN_QPC = ffi.dlsym h "ts_query_pattern_count"
+    _SYN_FN_TMO = ffi.dlsym h "ts_parser_set_timeout_micros"
+    ## Thunk: void thunk(fn /* rdi */, out_ptr /* rsi */, node_ptr /* rdx */, name /* rcx */, len /* r8 */)
+    ## Signature of ts_node_child_by_field_name(TSNode self /* stack */, const char *name /* rsi */, uint32_t length /* rdx */) -> sret rdi
+    ## sub $40, %rsp; mov %rdi, %r10; mov %rsi, %rdi; mov %rcx, %rsi; mov %r8d, %edx; copy 32B (%rdx_orig?) -> use stack:
+    ## Wait: %rdx holds node_ptr, %rcx holds name, %r8 holds len!
+    ## sub $40, %rsp (48 83 ec 28)
+    ## mov %rdi, %r10 (49 89 fa)
+    ## mov %rsi, %rdi (48 89 f7)
+    ## mov %rdx, %rax (48 89 d0) -- rax = node_ptr
+    ## mov %rcx, %rsi (48 89 ce) -- rsi = name
+    ## mov %r8d, %edx (44 89 c2) -- edx = len
+    ## copy 32B from (%rax) to (%rsp):
+    ## mov 0(%rax), %r9 (4c 8b 08); mov %r9, 0(%rsp) (4c 89 0c 24)
+    ## mov 8(%rax), %r9 (4c 8b 48 08); mov %r9, 8(%rsp) (4c 89 4c 24 08)
+    ## mov 16(%rax), %r9 (4c 8b 48 10); mov %r9, 16(%rsp) (4c 89 4c 24 10)
+    ## mov 24(%rax), %r9 (4c 8b 48 18); mov %r9, 24(%rsp) (4c 89 4c 24 18)
+    ## call *%r10 (41 ff d2); add $40, %rsp (48 83 c4 28); ret (c3)
+    pg = libc_mmap_rw 4096
+    if pg != 0
+      code = [72, 131, 236, 40, 73, 137, 250, 72, 137, 247, 72, 137, 208, 72, 137, 206, 68, 137, 194, 76, 139, 8, 76, 137, 12, 36, 76, 139, 72, 8, 76, 137, 76, 36, 8, 76, 139, 72, 16, 76, 137, 76, 36, 16, 76, 139, 72, 24, 76, 137, 76, 36, 24, 65, 255, 210, 72, 131, 196, 40, 195]
+      mut ci: i64 = 0
+      while ci < code.length
+        ffi.write_u8 pg ci code[ci]
+        ci += 1
+      _ = libc_mprotect_rx pg 4096
+      _SYN_THUNK_CHILD = pg
+
+def libc_mmap_rw sz:i64 -> i64
+  unsafe
+    h = ffi.dlopen ""
+    fn_mm = ffi.dlsym h "mmap"
+    if fn_mm == 0
+      return 0
+    p = ffi.call6 fn_mm 0 sz 3 34 -1 0
+    if p <= 0 or p == -1
+      return 0
+    p
+
+def libc_mprotect_rx p:i64 sz:i64 -> i64
+  unsafe
+    h = ffi.dlopen ""
+    fn_mp = ffi.dlsym h "mprotect"
+    if fn_mp == 0
+      return -1
+    ffi.call3 fn_mp p sz 5
+
+def _call_node_bool fn_p:i64 nd:Node -> bool
+  if fn_p == 0 or nd.id == 0
+    return false
+  unsafe
+    tbl = ffi.global_get 41
+    if tbl == 0
+      return false
+    thunk = ffi.read_i64 tbl (25 * 8)
+    if thunk == 0
+      return false
+    nb = ffi.alloc 32
+    mut res: i64 = 0
+    if nb != 0
+      ffi.write_i64 nb 0 nd.ctx0
+      ffi.write_i64 nb 8 nd.ctx1
+      ffi.write_i64 nb 16 nd.id
+      ffi.write_i64 nb 24 nd.tree
+      res = ffi.call2 thunk fn_p nb
+      ffi.free nb
+    (res & 255) != 0
+
+def _node_is_error nd:Node -> bool
+  _ensure_syn_ffi ()
+  unsafe
+    _call_node_bool _SYN_FN_IS_ERR nd
+
+def _node_is_missing nd:Node -> bool
+  _ensure_syn_ffi ()
+  unsafe
+    _call_node_bool _SYN_FN_IS_MISS nd
+
+def _node_child_by_field nd:Node name:String -> Option[Node]
+  _ensure_syn_ffi ()
+  unsafe
+    if _SYN_FN_FIELD == 0 or _SYN_THUNK_CHILD == 0 or nd.id == 0
+      return None
+    in_b = ffi.alloc 32
+    out_b = ffi.alloc 32
+    cname = ffi.cstr name
+    mut ch = Node { ctx0: 0, ctx1: 0, id: 0, tree: 0 }
+    if in_b != 0 and out_b != 0 and cname != 0
+      ffi.write_i64 in_b 0 nd.ctx0
+      ffi.write_i64 in_b 8 nd.ctx1
+      ffi.write_i64 in_b 16 nd.id
+      ffi.write_i64 in_b 24 nd.tree
+      ffi.memset out_b 0 32
+      _ = ffi.call5 _SYN_THUNK_CHILD _SYN_FN_FIELD out_b in_b cname name.length
+      ch = Node
+        ctx0: ffi.read_i64 out_b 0
+        ctx1: ffi.read_i64 out_b 8
+        id: ffi.read_i64 out_b 16
+        tree: ffi.read_i64 out_b 24
+    if cname != 0
+      ffi.free cname
+    if out_b != 0
+      ffi.free out_b
+    if in_b != 0
+      ffi.free in_b
+    if ch.id == 0
+      return None
+    Some ch
+
+def _query_pattern_count q:Query -> i64
+  _ensure_syn_ffi ()
+  unsafe
+    if _SYN_FN_QPC == 0 or q.handle == 0
+      return 0
+    (ffi.call1 _SYN_FN_QPC q.handle) & 4294967295
+
+def _parser_set_timeout p:Parser micros:i64 -> ()
+  _ensure_syn_ffi ()
+  unsafe
+    if _SYN_FN_TMO != 0 and p.inner.handle != 0
+      _ = ffi.call2 _SYN_FN_TMO p.inner.handle micros
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+
+def _ben_trim_start_chars s:String chars:Array[String] -> String
+  mut cur = s
+  while not cur.is_empty
+    mut matched = false
+    for ch in chars
+      if cur.starts_with ch
+        cur = cur[ch.length:]
+        matched = true
+        break
+    if not matched
+      break
+  cur
+
+def _ben_trim_end_chars s:String chars:Array[String] -> String
+  mut cur = s
+  while not cur.is_empty
+    mut matched = false
+    for ch in chars
+      if cur.ends_with ch
+        cur = cur[0:(cur.length - ch.length)]
+        matched = true
+        break
+    if not matched
+      break
+  cur
+
+def _utf8_step b:i64 -> i64
+  if (b & 248) == 240
+    return 4
+  if (b & 240) == 224
+    return 3
+  if (b & 224) == 192
+    return 2
+  1
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut end = i + (_utf8_step b)
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+
+def _utf16_len s:String -> i64
+  mut total: i64 = 0
+  mut i: i64 = 0
+  n = s.length
+  while i < n
+    b = str_byte_at s i
+    step = _utf8_step b
+    total += if step == 4 then 2 else 1
+    i += step
+  total
+
+def _utf16_prefix_len s:String max_chars:i64 -> i64
+  mut total: i64 = 0
+  mut i: i64 = 0
+  mut chars: i64 = 0
+  n = s.length
+  while i < n and chars < max_chars
+    b = str_byte_at s i
+    step = _utf8_step b
+    total += if step == 4 then 2 else 1
+    i += step
+    chars += 1
+  total
+
+def _utf16_table s:String -> (Array[i64], i64)
+  n = s.length
+  mut tbl: Array[i64] = []
+  mut ti: i64 = 0
+  while ti < n + 2
+    tbl.push 0
+    ti += 1
+  mut u16: i64 = 0
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step = _utf8_step b
+    if i + step > n
+      step = n - i
+    mut k: i64 = 0
+    while k < step
+      tbl[i + k] = u16
+      k += 1
+    u16 += if step == 4 then 2 else 1
+    i += step
+  tbl[n] = u16
+  tbl[n + 1] = u16
+  (tbl, u16)
+
+def _is_char_boundary s:String idx:i64 -> bool
+  if idx <= 0 or idx >= s.length
+    return true
+  b = str_byte_at s idx
+  (b & 192) != 128
+
+def _is_alnum_ascii b:i64 -> bool
+  (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95
+
+def _is_alpha_ascii b:i64 -> bool
+  (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or b == 95
+
+def _is_digit_ascii b:i64 -> bool
+  b >= 48 and b <= 57
+
+def _is_ascii_punct b:i64 -> bool
+  (b >= 33 and b <= 47) or (b >= 58 and b <= 64) or (b >= 91 and b <= 96) or (b >= 123 and b <= 126)
+
+def _is_ident s:String -> bool
+  if s.is_empty
+    return false
+  b0 = str_byte_at s 0
+  if _is_digit_ascii b0
+    return false
+  mut i: i64 = 0
+  while i < s.length
+    if not (_is_alnum_ascii (str_byte_at s i))
+      return false
+    i += 1
+  true
+
+def _escape_html t:String -> String
+  ((t.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;"
+
+def _bensh_query_src -> String = @embed_str("../vendor/tree-sitter-bensh/queries/highlights.scm")
+
+## ── Ported `tree-sitter-bensh` Highlighting & String Interpolation ──────────
+
+def _group_end text:String from_idx:i64 end_idx:i64 close_b:i64 -> Option[i64]
+  mut depth: i64 = 0
+  mut quote: i64 = 0
+  mut i = from_idx
+  while i < end_idx
+    c = str_byte_at text i
+    if quote != 0
+      if c == 92
+        i += 1
+      elif c == quote
+        quote = 0
+    elif c == close_b and depth == 0
+      return Some i
+    elif c == 34 or c == 39
+      quote = c
+    elif c == 40 or c == 91 or c == 123
+      depth += 1
+    elif c == 41 or c == 93 or c == 125
+      depth -= 1
+    i += 1
+  None
+
+def _heredoc_interpolates text:String s:i64 -> bool
+  ls = str_rfind text[:s] "\n"
+  line_start = if ls >= 0 then ls + 1 else 0
+  line = text[line_start:s]
+  mut k: i64 = 0
+  mut last: Option[i64] = None
+  while k < line.length
+    rel = str_index_of line[k:] "<<"
+    if rel < 0
+      break
+    at = k + rel
+    after = line[(at + 2):]
+    if (not (after.starts_with "<")) and (at == 0 or (not (line[:at].ends_with "<")))
+      last = Some (at + 2)
+    k = at + 2
+  match last
+    Some(a) ->
+      trimmed = _ben_trim_start_matches line[a:] "-"
+      not ((trimmed.starts_with "'") or (trimmed.starts_with "\""))
+    None -> false
+
+def _tessh_code text:String s:i64 e:i64 -> Array[(i64, i64, String)]
+  mut out: Array[(i64, i64, String)] = []
+  sub = text[s:e]
+  mut p = Parser.new
+  l_opt = lang "bensh"
+  if l_opt.is_none
+    return out
+  l = l_opt.unwrap
+  if (p.set_language l.language).is_err
+    return out
+  if let Some(tree) = parse p sub None
+    for sp in capture_spans "bensh" l tree.root_node sub
+      out.push (sp.0 + s, sp.1 + s, sp.2)
+  out
+
+def _tessh_kv text:String s:i64 e:i64 key_kind:String -> Array[(i64, i64, String)]
+  t = text[s:e]
+  eq = str_index_of t "="
+  if eq < 0
+    return [(s, e, key_kind)]
+  mut out: Array[(i64, i64, String)] = [(s, s + eq, key_kind), (s + eq, s + eq + 1, "operator")]
+  val_start = s + eq + 1
+  if val_start < e
+    val = text[val_start:e]
+    if val == "True" or val == "False" or val == "None"
+      out.push (val_start, e, "constant")
+    elif val.starts_with "\$"
+      out.push (val_start, e, "variable")
+    elif (not val.is_empty) and (_is_digit_ascii (str_byte_at val 0))
+      out.push (val_start, e, "number")
+    elif ((val.starts_with "\"") and (val.ends_with "\"")) or ((val.starts_with "'") and (val.ends_with "'"))
+      for sp in _tessh_string text val_start e
+        out.push sp
+    elif (val.starts_with "http://") or (val.starts_with "https://")
+      out.push (val_start, e, "url")
+  out
+
+def _tessh_typed_param text:String s:i64 e:i64 -> Array[(i64, i64, String)]
+  t = text[s:e]
+  col = str_index_of t ":"
+  if col < 0
+    return [(s, e, "type")]
+  [(s, s + col, "variable"), (s + col, s + col + 1, "punctuation"), (s + col + 1, e, "type")]
+
+def _tessh_string text:String s:i64 e:i64 -> Array[(i64, i64, String)]
+  t = text[s:e]
+  heredoc = t.starts_with "\n"
+  mut q: i64 = -1
+  if t.length >= 6 and (t.starts_with "\"\"\"") and (t.ends_with "\"\"\"")
+    q = 3
+  elif t.length >= 2 and (t.starts_with "\"") and (t.ends_with "\"")
+    q = 1
+  elif heredoc and (_heredoc_interpolates text s)
+    q = 0
+  if q < 0
+    inner = _ben_trim_end_matches (_ben_trim_start_matches t "'") "'"
+    k = if (inner.starts_with "http://") or (inner.starts_with "https://") then "url" else "string"
+    return [(s, e, k)]
+  inner = t[q:(t.length - q)]
+  base_kind = if (not heredoc) and ((inner.starts_with "http://") or (inner.starts_with "https://")) then "url" else "string"
+  end_idx = e - q
+  mut out: Array[(i64, i64, String)] = []
+  mut lit = s
+  mut i = s + q
+  while i < end_idx
+    start = i
+    mut code: Array[(i64, i64, String)] = []
+    bi = str_byte_at text i
+    if bi == 92 and heredoc
+      nb = if i + 1 < end_idx then str_byte_at text (i + 1) else 0
+      if nb != 36 and nb != 96 and nb != 92
+        i += 1
+        continue
+    if bi == 92
+      n_ch = if i + 1 < text.length then _utf8_step (str_byte_at text (i + 1)) else 0
+      i = i + 1 + n_ch
+      if i > end_idx
+        i = end_idx
+      code.push (start, i, "escape")
+    elif bi == 36 and i + 1 < end_idx and ((str_byte_at text (i + 1)) == 40 or (str_byte_at text (i + 1)) == 123)
+      braced = (str_byte_at text (i + 1)) == 123
+      close_b = if braced then 125 else 41
+      g_opt = _group_end text (i + 2) end_idx close_b
+      if g_opt.is_none
+        i += 1
+        continue
+      j = g_opt.unwrap
+      code.push (i, i + 2, "embedded")
+      mut x = j
+      if braced
+        body = text[(i + 2):j]
+        mut cut = body.length
+        mut depth: i64 = 0
+        mut quote: i64 = 0
+        mut k: i64 = 0
+        while k < body.length
+          bk = str_byte_at body k
+          if quote != 0
+            if bk == quote
+              quote = 0
+          elif bk == 34 or bk == 39
+            quote = bk
+          elif bk == 40 or bk == 91 or bk == 123
+            depth += 1
+          elif bk == 41 or bk == 93 or bk == 125
+            depth -= 1
+          elif bk == 58 and depth == 0 and (not (body[(k + 1):].starts_with "="))
+            cut = k
+            break
+          k += 1
+        mut expr = body[:cut].trim_end
+        if expr.ends_with "!r" or expr.ends_with "!s" or expr.ends_with "!a"
+          expr = expr[:(expr.length - 2)]
+        x = i + 2 + expr.length
+        lead = expr.length - expr.trim_start.length
+        nm = expr.trim
+        mut ok_dot_name = not nm.is_empty
+        if ok_dot_name
+          for part in nm.split "."
+            if not (_is_ident part)
+              ok_dot_name = false
+              break
+        if ok_dot_name
+          code.push (i + 2 + lead, i + 2 + lead + nm.length, "variable")
+        else
+          for sp in _tessh_code text (i + 2) x
+            code.push sp
+        tail = x + (j - x - text[x:j].trim_start.length)
+        if tail < j
+          code.push (tail, j, "attribute")
+      else
+        for sp in _tessh_code text (i + 2) x
+          code.push sp
+      code.push (j, j + 1, "embedded")
+      i = j + 1
+    elif bi == 36
+      mut j = i + 1
+      bj = if j < end_idx then str_byte_at text j else 0
+      if j < end_idx and bj == 63
+        j += 1
+      elif j < end_idx and bj == 37
+        j += 1
+        if j < end_idx
+          b2 = str_byte_at text j
+          if (b2 >= 49 and b2 <= 57) or b2 == 38
+            j += 1
+      elif j < end_idx and (_is_alpha_ascii bj)
+        j += 1
+        while j < end_idx and (_is_alnum_ascii (str_byte_at text j))
+          j += 1
+        while true
+          if j < end_idx and (str_byte_at text j) == 46 and (j + 1 < end_idx) and (_is_alpha_ascii (str_byte_at text (j + 1)))
+            j += 1
+            while j < end_idx and (_is_alnum_ascii (str_byte_at text j))
+              j += 1
+          elif j < end_idx and (str_byte_at text j) == 91
+            if let Some(k) = _group_end text (j + 1) end_idx 93
+              code.push (i, j, "variable")
+              code.push (j, j + 1, "punctuation")
+              for sp in _tessh_code text (j + 1) k
+                code.push sp
+              code.push (k, k + 1, "punctuation")
+              i = k + 1
+              j = i
+            else
+              break
+          else
+            break
+      if j == start + 1
+        i += 1
+        continue
+      if j > i
+        code.push (i, j, "variable")
+      i = j
+    else
+      i += 1
+      continue
+    if start > lit
+      out.push (lit, start, base_kind)
+    for sp in code
+      out.push sp
+    lit = i
+  if e > lit
+    out.push (lit, e, base_kind)
+  out
+
+def split_bensh_strings text:String spans:Array[(i64, i64, String)] -> Array[(i64, i64, String)]
+  mut out: Array[(i64, i64, String)] = []
+  for sp in spans
+    s = sp.0
+    e = sp.1
+    k = sp.2
+    if k == "string"
+      for sub in _tessh_string text s e
+        out.push sub
+    elif k == "property"
+      for sub in _tessh_kv text s e "property"
+        out.push sub
+    elif k == "variable" and (text[s:e].contains "=")
+      for sub in _tessh_kv text s e "variable"
+        out.push sub
+    elif k == "type" and (text[s:e].contains ":")
+      for sub in _tessh_typed_param text s e
+        out.push sub
+    else
+      out.push (s, e, k)
+  out
+
+struct Server
+  child: process.Child
+  stdin: process.ChildPipe
+  lines: Channel[String]
+  built: Option[i64]
+
+struct Lang
+  language: Language
+  query: Query
+
+## The languages the editor knows: (name, label).
+pub const LANGUAGES: Array[(String, String)] = [("bash", "Shell (bash/zsh/sh)"), ("python", "Python"), ("javascript", "JavaScript"), ("typescript", "TypeScript"), ("rust", "Rust"), ("go", "Go"), ("c", "C"), ("cpp", "C++"), ("java", "Java"), ("ruby", "Ruby"), ("lua", "Lua"), ("sql", "SQL"), ("json", "JSON"), ("yaml", "YAML"), ("toml", "TOML"), ("html", "HTML"), ("css", "CSS"), ("markdown", "Markdown"), ("bensh", "bensh"), ("tessh", "bensh")]
+
+def make name:String -> Option[Lang]
+  mut language = Language { ptr: 0 }
+  mut query_src = ""
+  if name == "bensh" or name == "tessh"
+    language = Language.from_raw (tree_sitter_tessh ())
+    query_src = _bensh_query_src ()
+  else
+    l_opt = if (is_builtin name) then grammars.ensure_and_load name else grammars.load name
+    if l_opt.is_none
+      return None
+    language = l_opt.unwrap
+    query_src = grammars.highlights name
+  mut q_opt = salvaged_query language query_src
+  if q_opt.is_none
+    if let Ok(eq) = Query.new language ""
+      q_opt = Some eq
+  mut q = q_opt?
+  Some (Lang { language: language, query: q })
+
+## A highlights query, less the rules this tree-sitter can't read.
+def salvaged_query language:Language src:String -> Option[Query]
+  mut cur = src
+  mut iter: i64 = 0
+  while iter < 40
+    match Query.new language cur
+      Ok(q) -> return Some q
+      Err(e) ->
+        ## Parse offset from "tree-sitter query error at <offset> (type ...)"
+        at_idx = str_index_of e " at "
+        if at_idx < 0
+          return None
+        rest = e[(at_idx + 4):]
+        sp_idx = str_index_of rest " "
+        num_s = if sp_idx >= 0 then rest[:sp_idx] else rest
+        off_opt = num_s.parse[i64]
+        if off_opt.is_none
+          return None
+        off = off_opt.unwrap
+        form_opt = top_level_form cur off
+        if form_opt.is_none
+          return None
+        (start, r_end) = form_opt.unwrap
+        if r_end <= start or r_end > cur.length
+          return None
+        cur = "${cur[:start]}${cur[r_end:]}"
+    iter += 1
+  None
+
+## The byte range of the top-level form (a rule) that `at` is in: from its
+## opening bracket at depth 0 through its captures and predicates' end.
+def top_level_form src:String at:i64 -> Option[(i64, i64)]
+  mut depth: i64 = 0
+  mut start: Option[i64] = None
+  mut i: i64 = 0
+  mut in_str = false
+  mut forms: Array[(i64, i64)] = []
+  n = src.length
+  while i < n
+    c = str_byte_at src i
+    if in_str
+      if c == 92
+        i += 1
+      elif c == 34
+        in_str = false
+    elif c == 59
+      while i < n and (str_byte_at src i) != 10
+        i += 1
+    elif c == 34
+      in_str = true
+    elif c == 40 or c == 91
+      if depth == 0 and start.is_none
+        start = Some i
+      depth += 1
+    elif c == 41 or c == 93
+      depth -= 1
+      if depth == 0
+        mut j = i + 1
+        while j < n and (str_byte_at src j) != 40 and (str_byte_at src j) != 91 and (str_byte_at src j) != 59 and (str_byte_at src j) != 10
+          j += 1
+        if let Some(s) = start
+          start = None
+          forms.push (s, j)
+    i += 1
+  for f in forms
+    if f.0 <= at and at < (if f.1 > f.0 + 1 then f.1 else f.0 + 1)
+      return Some f
+  mut last_before: Option[(i64, i64)] = None
+  for f in forms
+    if f.0 <= at
+      last_before = Some f
+  if last_before.is_some
+    return last_before
+  forms.first
+
+def lang name:String -> Option[Lang]
+  resolved = if (is_builtin name) or (grammars.is_known name) then name else "bash"
+  unsafe
+    mut idx: i64 = 0
+    while idx < _LANG_CACHE_NAMES.length
+      if _LANG_CACHE_NAMES[idx] == resolved
+        return _LANG_CACHE_VALS[idx]
+      idx += 1
+  l = make resolved
+  if l.is_some or (is_builtin resolved)
+    unsafe
+      _LANG_CACHE_NAMES.push resolved
+      _LANG_CACHE_VALS.push l
+  l
+
+## The editor's language for the program at the prompt (a REPL), or "bash".
+pub def language_for program:String -> String
+  slash = str_rfind program "/"
+  bslash = str_rfind program "\\"
+  cut_i = if slash > bslash then slash else bslash
+  base = if cut_i >= 0 then program[(cut_i + 1):] else program
+  mut p = (_ben_trim_start_matches base "-").to_lower
+  p = _ben_trim_end_matches p ".exe"
+  if (p.starts_with "python") or (p == "ipython") or (p == "bpython") or (p == "ptpython")
+    "python"
+  elif (p == "node") or (p == "deno") or (p == "bun")
+    "javascript"
+  elif (p == "ts-node") or (p == "tsx")
+    "typescript"
+  elif (p == "irb") or (p == "pry")
+    "ruby"
+  elif p.starts_with "lua"
+    "lua"
+  elif (p == "psql") or (p == "mysql") or (p == "mariadb") or (p == "sqlite3") or (p == "duckdb") or (p == "pgcli") or (p == "mycli") or (p == "litecli") or (p == "clickhouse-client")
+    "sql"
+  elif (p == "evcxr") or (p == "irust")
+    "rust"
+  elif (p == "gore") or (p == "yaegi")
+    "go"
+  elif (p == "bensh") or (p == "tessh")
+    "bensh"
+  elif p == "cling"
+    "cpp"
+  elif p == "jshell"
+    "java"
+  else
+    "bash"
+
+## What a text is written in, when it says so clearly (a shebang, JSON, or
+## several lines with unmistakable marks); "" otherwise (it's a command).
+pub def detect_language text:String -> String
+  t = text.trim_start
+  all_lines = str_lines t
+  if let Some(first) = all_lines.first
+    if first.starts_with "#!"
+      for pair in [("python", "python"), ("node", "javascript"), ("ruby", "ruby"), ("lua", "lua"), ("bash", "bash"), ("zsh", "bash"), ("sh", "bash")]
+        if first.contains pair.0
+          return pair.1
+  mut lines: Array[String] = []
+  for l in all_lines
+    if not l.trim.is_empty
+      lines.push l
+  if ((t.starts_with "{") or (t.starts_with "[")) and (json.try_parse t.trim).is_ok
+    return "json"
+  if lines.length < 2
+    l = t.trim
+    for entry in [(["print(", "import ", "from ", "def ", "lambda "], "python"), (["console.log(", "const ", "let ", "function "], "javascript"), (["println!(", "let mut ", "fn main"], "rust"), (["fmt.Print"], "go"), (["puts ", "p "], "ruby"), (["System.out.print"], "java"), (["printf(\""], "c"), (["std::cout", "#include", "using namespace std", "import std;", "std::print", "std::vector", "std::string", "auto main("], "cpp"), (["SELECT ", "select "], "sql")]
+      for mk in entry.0
+        if l.starts_with mk
+          return entry.1
+    if (l.contains "std::") and (l.contains "(") and (not (l.contains "!(")) and (not (l.starts_with "use ")) and (not (l.starts_with "let "))
+      return "cpp"
+    eq = str_index_of l " = "
+    if eq >= 0
+      name = l[:eq]
+      rest = l[(eq + 3):]
+      if (_is_ident name) and (not rest.trim.is_empty)
+        return "python"
+    return ""
+  mut py_cnt: i64 = 0
+  mut py_colon: i64 = 0
+  mut rs_cnt: i64 = 0
+  mut go_cnt: i64 = 0
+  mut go_walrus: i64 = 0
+  mut js_cnt: i64 = 0
+  mut js_arrow: i64 = 0
+  mut sql_cnt: i64 = 0
+  mut c_cnt: i64 = 0
+  mut html_cnt: i64 = 0
+  mut yaml_cnt: i64 = 0
+  for l in lines
+    lt = l.trim_start
+    for m in ["def ", "import ", "from ", "class ", "elif ", "print("]
+      if lt.starts_with m
+        py_cnt += 1
+        break
+    if l.trim_end.ends_with ":"
+      py_colon += 1
+    for m in ["fn ", "let mut ", "use ", "impl ", "pub fn ", "struct ", "#[derive"]
+      if lt.starts_with m
+        rs_cnt += 1
+        break
+    for m in ["func ", "package ", "import (", ":= "]
+      if lt.starts_with m
+        go_cnt += 1
+        break
+    if l.contains " := "
+      go_walrus += 1
+    for m in ["const ", "function ", "console.log", "export ", "import {"]
+      if lt.starts_with m
+        js_cnt += 1
+        break
+    if l.contains "=> "
+      js_arrow += 1
+    lu = lt.to_upper
+    for m in ["SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE ", "FROM ", "WHERE "]
+      if lu.starts_with m
+        sql_cnt += 1
+        break
+    for m in ["#include", "int main", "printf("]
+      if lt.starts_with m
+        c_cnt += 1
+        break
+    for m in ["<!doctype", "<html", "<div", "<p>", "<body"]
+      if lt.starts_with m
+        html_cnt += 1
+        break
+    if ((lt.starts_with "- ") or (lt.contains ": ")) and (not (lt.contains "=")) and (not (lt.contains "|"))
+      yaml_cnt += 1
+  scores = [("python", py_cnt * 2 + py_colon), ("rust", rs_cnt * 2), ("go", go_cnt * 2 + go_walrus), ("javascript", js_cnt * 2 + js_arrow), ("sql", sql_cnt * 2), ("c", c_cnt * 2), ("html", html_cnt * 2), ("yaml", yaml_cnt)]
+  mut best_lang = ""
+  mut best_sc: i64 = -1
+  for pair in scores
+    if pair.1 >= best_sc
+      best_sc = pair.1
+      best_lang = pair.0
+  if best_sc >= 3 and best_sc * 2 >= lines.length
+    best_lang
+  else
+    ""
+
+pub def is_builtin name:String -> bool
+  LANGUAGES.any (fn (pair:(String, String)) = pair.0 == name)
+
+## The languages for the editor's menu (JSON [[name, label]]).
+pub def languages_json -> String
+  mut out: Array[json.Json] = []
+  for pair in LANGUAGES
+    out.push (json.from_array [json.from_str pair.0, json.from_str pair.1])
+  for n in grammars.known
+    if (not (is_builtin n)) and (n != "tsx")
+      raw_lbl = (n.replace "-" " ").replace "_" " "
+      label = if raw_lbl.is_empty then raw_lbl else "${raw_lbl[0:1].to_upper}${raw_lbl[1:]}"
+      out.push (json.from_array [json.from_str n, json.from_str label])
+  json.stringify (json.from_array out)
+
+## Code as HTML, each highlighted piece in `<span class="t-KIND">`, escaped.
+pub def highlight_html lang_name:String text:String -> String
+  l_opt = lang lang_name
+  if l_opt.is_none
+    return _escape_html text
+  l = l_opt.unwrap
+  mut p = Parser.new
+  if (p.set_language l.language).is_err
+    return _escape_html text
+  deadline = (os_monotonic_ms ()) + 300
+  t_opt = parse p text (Some deadline)
+  if t_opt.is_none
+    return _escape_html text
+  tree = t_opt.unwrap
+  n = text.length
+  mut kind: Array[Option[String]] = []
+  mut ki: i64 = 0
+  while ki < n
+    kind.push None
+    ki += 1
+  sp_opt = capture_spans_within lang_name l tree.root_node text (Some deadline)
+  if sp_opt.is_none
+    return _escape_html text
+  for sp in sp_opt.unwrap
+    mut b = sp.0
+    while b < sp.1 and b < n
+      kind[b] = Some sp.2
+      b += 1
+  mut out = ""
+  mut i: i64 = 0
+  while i < n
+    k = kind[i]
+    mut j = i + 1
+    while j < n and ((kind[j] == k) or (not (_is_char_boundary text j)))
+      j += 1
+    esc = _escape_html text[i:j]
+    match k
+      Some(kk) ->
+        out += "<span class=\"t-$kk\">$esc</span>"
+      None ->
+        out += esc
+    i = j
+  out
+
+## A capture's color kind: its first part ("keyword.control" is "keyword"),
+## with Markdown markup mapped to code kinds.
+def kind_of name:String -> String
+  match name
+    "text.title" -> "keyword"
+    "markup.heading" -> "keyword"
+    "text.literal" -> "string"
+    "markup.raw" -> "string"
+    "markup.raw.block" -> "string"
+    "text.uri" -> "function"
+    "text.reference" -> "function"
+    "markup.link" -> "function"
+    "markup.link.url" -> "function"
+    "markup.link.label" -> "function"
+    "text.emphasis" -> "attribute"
+    "text.strong" -> "attribute"
+    "markup.italic" -> "attribute"
+    "markup.bold" -> "attribute"
+    "markup.list" -> "punctuation"
+    "markup.quote" -> "punctuation"
+    _ ->
+      dot = str_index_of name "."
+      if dot >= 0 then name[:dot] else name
+
+## {"spans": [[start, length, kind]], "errors": [[start, length, message]]}
+pub def analyze lang_name:String text:String -> String
+  if lang_name == "markdown"
+    return markdown_analysis text
+  l_opt = lang lang_name
+  if l_opt.is_none
+    return "{\"spans\":[],\"errors\":[]}"
+  l = l_opt.unwrap
+  mut p = Parser.new
+  if (p.set_language l.language).is_err
+    return "{\"spans\":[],\"errors\":[]}"
+  t_opt = parse p text (Some ((os_monotonic_ms ()) + 2000))
+  if t_opt.is_none
+    return "{\"spans\":[],\"errors\":[]}"
+  tree = t_opt.unwrap
+  (u16_at, total_u16) = _utf16_table text
+  mut spans_json: Array[json.Json] = []
+  if lang_name == "qmljs"
+    mut js_list: Array[(Node, String)] = []
+    js_by_kind tree.root_node js_list
+    for item in js_list
+      s = u16_at[item.0.start_byte] ?? 0
+      e = u16_at[item.0.end_byte] ?? 0
+      if e > s
+        spans_json.push (json.from_array [json.from_i64 s, json.from_i64 (e - s), json.from_str item.1])
+  for sp in capture_spans lang_name l tree.root_node text
+    s = u16_at[sp.0] ?? 0
+    e = u16_at[sp.1] ?? 0
+    if e > s
+      spans_json.push (json.from_array [json.from_i64 s, json.from_i64 (e - s), json.from_str sp.2])
+  mut err_nodes: Array[Node] = []
+  collect_errors tree.root_node err_nodes
+  mut errs_json: Array[json.Json] = []
+  max_s = if total_u16 > 1 then total_u16 - 1 else 0
+  for nd in err_nodes
+    mut s = u16_at[nd.start_byte] ?? 0
+    e = u16_at[nd.end_byte] ?? 0
+    len = if e > s then e - s else 1
+    if s > max_s
+      s = max_s
+    msg = if _node_is_missing nd then "missing ${nd.kind}" else "syntax error"
+    errs_json.push (json.from_array [json.from_i64 s, json.from_i64 len, json.from_str msg])
+  json.stringify (json.from_entries [("spans", json.from_array spans_json), ("errors", json.from_array errs_json)])
+
+## `text` parsed with optional trailing newline (so grammars like Helix Perl
+## don't stall) and bounded timeout.
+def parse inout p:Parser text:String deadline:Option[i64] -> Option[Tree]
+  if let Some(dl) = deadline
+    now = os_monotonic_ms ()
+    rem = if dl > now then (dl - now) * 1000 else 1000
+    _parser_set_timeout p rem
+  else
+    _parser_set_timeout p 0
+  inp = if text.ends_with "\n" then text else "$text\n"
+  p.parse inp None
+
+## A language's highlight spans as byte ranges: (start, end, kind).
+def byte_spans lang_name:String text:String -> Option[Array[(i64, i64, String)]]
+  l = (lang lang_name)?
+  mut p = Parser.new
+  (p.set_language l.language).ok?
+  tree = (parse p text (Some ((os_monotonic_ms ()) + 2000)))?
+  mut out: Array[(i64, i64, String)] = []
+  for sp in capture_spans lang_name l tree.root_node text
+    if KINDS.contains sp.2
+      out.push sp
+  Some out
+
+def capture_spans lang_name:String l:Lang root:Node text:String -> Array[(i64, i64, String)]
+  (capture_spans_within lang_name l root text None) ?? []
+
+def capture_spans_within lang_name:String l:Lang root:Node text:String deadline:Option[i64] -> Option[Array[(i64, i64, String)]]
+  names = l.query.capture_names
+  mut out: Array[(i64, i64, String)] = []
+  mut cursor = QueryCursor.new
+  source = if root.end_byte > text.length then "$text\n" else text
+  mut caps = cursor.captures l.query root source
+  while let Some(pair) = caps.next
+    if let Some(dl) = deadline
+      if (os_monotonic_ms ()) > dl
+        return None
+    m = pair.0
+    i = pair.1
+    if i < m.captures.length
+      c = m.captures[i]
+      s = c.node.start_byte
+      eb = c.node.end_byte
+      e = if eb < text.length then eb else text.length
+      if e > s
+        cname = if c.index < names.length then names[c.index] else ""
+        out.push (s, e, kind_of cname)
+  if (lang_name == "bensh") or (lang_name == "tessh")
+    out = split_bensh_strings text out
+  Some out
+
+const KINDS: Array[String] = ["keyword", "string", "comment", "number", "constant", "function", "operator", "property", "variable", "embedded", "type", "constructor", "punctuation", "escape", "attribute", "tag", "label", "namespace", "special"]
+
+def fence_language info:String -> Option[String]
+  mut w = ""
+  trimmed_i = _ben_trim_start_matches info.trim_start "."
+  mut wi: i64 = 0
+  while wi < trimmed_i.length
+    ch = str_byte_at trimmed_i wi
+    if ch == 32 or ch == 9 or ch == 44 or ch == 123
+      break
+    wi += 1
+  w = trimmed_i[:wi].to_lower
+  name = match w
+    "" -> return None
+    "sh" -> "bash"
+    "shell" -> "bash"
+    "zsh" -> "bash"
+    "console" -> "bash"
+    "shellsession" -> "bash"
+    "bash" -> "bash"
+    "js" -> "javascript"
+    "mjs" -> "javascript"
+    "cjs" -> "javascript"
+    "jsx" -> "javascript"
+    "javascript" -> "javascript"
+    "ts" -> "typescript"
+    "typescript" -> "typescript"
+    "py" -> "python"
+    "python3" -> "python"
+    "python" -> "python"
+    "rs" -> "rust"
+    "rust" -> "rust"
+    "yml" -> "yaml"
+    "yaml" -> "yaml"
+    "c++" -> "cpp"
+    "cc" -> "cpp"
+    "cxx" -> "cpp"
+    "hpp" -> "cpp"
+    "cpp" -> "cpp"
+    "h" -> "c"
+    "rb" -> "ruby"
+    "golang" -> "go"
+    "qml" -> "qmljs"
+    "htm" -> "html"
+    "jsonc" -> "json"
+    "json5" -> "json"
+    "md" -> return None
+    "markdown" -> return None
+    "ps1" -> "powershell"
+    "pwsh" -> "powershell"
+    "kt" -> "kotlin"
+    "cs" -> "c-sharp"
+    "csharp" -> "c-sharp"
+    "hs" -> "haskell"
+    "ex" -> "elixir"
+    "exs" -> "elixir"
+    "dockerfile" -> "dockerfile"
+    "docker" -> "dockerfile"
+    "make" -> "make"
+    "makefile" -> "make"
+    "tex" -> "latex"
+    "latex" -> "latex"
+    _ -> w
+  if (is_builtin name) or (grammars.available.contains name)
+    return Some name
+  if grammars.is_known name
+    mut should_ask = false
+    unsafe
+      if not (_ASKED_GRAMMARS.contains name)
+        _ASKED_GRAMMARS.push name
+        should_ask = true
+    if should_ask
+      n = name
+      _ = spawn fn ()
+        _ = grammars.ensure n
+  None
+
+def _scan_inline_md text:String start:i64 end_idx:i64 inout spans:Array[(i64, i64, String)] inout styles:Array[(i64, i64, String)] -> ()
+  mut i = start
+  while i < end_idx
+    bi = str_byte_at text i
+    if bi == 92 and i + 1 < end_idx and (_is_ascii_punct (str_byte_at text (i + 1)))
+      spans.push (i, i + 2, "escape")
+      i += 2
+      continue
+    if bi == 96
+      mut ticks: i64 = 1
+      while i + ticks < end_idx and (str_byte_at text (i + ticks)) == 96
+        ticks += 1
+      delim = text[i:(i + ticks)]
+      rel = str_index_of text[(i + ticks):end_idx] delim
+      if rel >= 0
+        ce = i + ticks + rel + ticks
+        spans.push (i, ce, "string")
+        spans.push (i, i + ticks, "punctuation")
+        spans.push (ce - ticks, ce, "punctuation")
+        i = ce
+        continue
+      i += ticks
+      continue
+    if i + 1 < end_idx and text[i:(i + 2)] == "**"
+      rel = str_index_of text[(i + 2):end_idx] "**"
+      if rel >= 0
+        se = i + 2 + rel + 2
+        styles.push (i, se, "=bold")
+        spans.push (i, i + 2, "punctuation")
+        spans.push (se - 2, se, "punctuation")
+        _scan_inline_md text (i + 2) (se - 2) spans styles
+        i = se
+        continue
+    if i + 1 < end_idx and text[i:(i + 2)] == "~~"
+      rel = str_index_of text[(i + 2):end_idx] "~~"
+      if rel >= 0
+        se = i + 2 + rel + 2
+        styles.push (i, se, "=strike")
+        spans.push (i, se, "comment")
+        i = se
+        continue
+    if bi == 42 and i + 1 < end_idx and (str_byte_at text (i + 1)) != 32
+      rel = str_index_of text[(i + 1):end_idx] "*"
+      if rel > 0
+        se = i + 1 + rel + 1
+        styles.push (i, se, "=italic")
+        spans.push (i, i + 1, "punctuation")
+        spans.push (se - 1, se, "punctuation")
+        i = se
+        continue
+    if bi == 91 or (bi == 33 and i + 1 < end_idx and (str_byte_at text (i + 1)) == 91)
+      is_img = bi == 33
+      lb_off = if is_img then 1 else 0
+      cb = str_index_of text[(i + lb_off + 1):end_idx] "]("
+      if cb >= 0
+        after_cb = i + lb_off + 1 + cb + 2
+        cp = str_index_of text[after_cb:end_idx] ")"
+        if cp >= 0
+          close_p = after_cb + cp
+          le = close_p + 1
+          lbl_end = i + lb_off + 1 + cb
+          spans.push (i, le, "comment")
+          spans.push (i + lb_off + 1, lbl_end, if is_img then "attribute" else "function")
+          styles.push (i + lb_off + 1, lbl_end, "=underline")
+          if is_img
+            spans.push (i, i + 1, "operator")
+          i = le
+          continue
+    if bi == 60
+      rel = str_index_of text[(i + 1):end_idx] ">"
+      if rel > 0
+        inner = text[(i + 1):(i + 1 + rel)]
+        if inner.contains "://" or inner.contains "@"
+          spans.push (i, i + 1 + rel + 1, "function")
+          styles.push (i + 1, i + 1 + rel, "=underline")
+          i = i + 1 + rel + 1
+          continue
+    i += 1
+
+## Markdown as text, highlighted with spans and style markers ("=bold", "=italic",
+## "=strike", "=underline") + nested syntax highlighting on fenced code blocks.
+def markdown_analysis text:String -> String
+  mut spans: Array[(i64, i64, String)] = []
+  mut styles: Array[(i64, i64, String)] = []
+  n = text.length
+  mut pos: i64 = 0
+  mut in_fence = false
+  mut fence_marker = "```"
+  mut fence_lang: Option[String] = None
+  mut fence_body_start: i64 = 0
+  mut first_line = true
+  while pos < n
+    nl = str_index_of text[pos:] "\n"
+    line_end = if nl >= 0 then pos + nl else n
+    next_pos = if nl >= 0 then line_end + 1 else n
+    line = text[pos:line_end]
+    ltr = line.trim_start
+    if first_line and line.trim == "---"
+      rel_end = str_index_of text[next_pos:] "\n---"
+      if rel_end >= 0
+        me = next_pos + rel_end + 4
+        spans.push (pos, me, "punctuation")
+        if next_pos < next_pos + rel_end
+          spans.push (next_pos, next_pos + rel_end, "variable")
+          if let Some(inner) = byte_spans "yaml" text[next_pos:(next_pos + rel_end)]
+            for isp in inner
+              spans.push (next_pos + isp.0, next_pos + isp.1, isp.2)
+        pos = if me < n and (str_byte_at text me) == 10 then me + 1 else me
+        first_line = false
+        continue
+    first_line = false
+    if in_fence
+      if ltr.starts_with fence_marker
+        spans.push (pos, line_end, "punctuation")
+        if let Some(fl) = fence_lang
+          if fence_body_start < pos
+            spans.push (fence_body_start, pos, "variable")
+            if let Some(inner) = byte_spans fl text[fence_body_start:pos]
+              for isp in inner
+                spans.push (fence_body_start + isp.0, fence_body_start + isp.1, isp.2)
+        in_fence = false
+        fence_lang = None
+        pos = next_pos
+        continue
+      if fence_lang.is_none
+        spans.push (pos, line_end, "string")
+      pos = next_pos
+      continue
+    if (ltr.starts_with "```") or (ltr.starts_with "~~~")
+      fence_marker = ltr[0:3]
+      info = ltr[3:].trim
+      spans.push (pos, line_end, "string")
+      spans.push (pos, line_end, "punctuation")
+      if not info.is_empty
+        if let Some(ii) = line.find info
+          spans.push (pos + ii, pos + ii + info.length, "type")
+      fence_lang = fence_language info
+      in_fence = true
+      fence_body_start = next_pos
+      pos = next_pos
+      continue
+    mut hashes: i64 = 0
+    while hashes < 6 and hashes < ltr.length and (str_byte_at ltr hashes) == 35
+      hashes += 1
+    if hashes > 0 and (hashes == ltr.length or (str_byte_at ltr hashes) == 32)
+      hkind = match hashes
+        1 -> "keyword"
+        2 -> "function"
+        3 -> "property"
+        _ -> "type"
+      spans.push (pos, line_end, hkind)
+      styles.push (pos, line_end, "=bold")
+      lead = line.length - ltr.length
+      spans.push (pos + lead, pos + lead + hashes, "punctuation")
+      pos = next_pos
+      continue
+    if line.trim == "---" or line.trim == "***" or line.trim == "___"
+      spans.push (pos, line_end, "punctuation")
+      pos = next_pos
+      continue
+    if ltr.starts_with ">"
+      lead = line.length - ltr.length
+      mut gt_end = lead
+      while gt_end < line.length and ((str_byte_at line gt_end) == 62 or (str_byte_at line gt_end) == 32)
+        gt_end += 1
+      spans.push (pos, line_end, "comment")
+      styles.push (pos, line_end, "=italic")
+      spans.push (pos + lead, pos + gt_end, "operator")
+      _scan_inline_md text (pos + gt_end) line_end spans styles
+      pos = next_pos
+      continue
+    if (ltr.starts_with "- ") or (ltr.starts_with "* ") or (ltr.starts_with "+ ")
+      lead = line.length - ltr.length
+      spans.push (pos + lead, pos + lead + 1, "operator")
+      mut body_s = pos + lead + 2
+      if body_s + 3 <= line_end and (text[body_s:(body_s + 3)] == "[ ]" or text[body_s:(body_s + 3)] == "[x]" or text[body_s:(body_s + 3)] == "[X]")
+        spans.push (body_s, body_s + 3, "constant")
+        body_s += 3
+      _scan_inline_md text body_s line_end spans styles
+      pos = next_pos
+      continue
+    _scan_inline_md text pos line_end spans styles
+    pos = next_pos
+  (u16_at, _) = _utf16_table text
+  mut all_items: Array[json.Json] = []
+  for sp in spans
+    s = if sp.0 < text.length then sp.0 else text.length
+    e = if sp.1 < text.length then sp.1 else text.length
+    if e > s
+      us = u16_at[s] ?? 0
+      ue = u16_at[e] ?? 0
+      if ue > us
+        all_items.push (json.from_array [json.from_i64 us, json.from_i64 (ue - us), json.from_str sp.2])
+  for st in styles
+    s = if st.0 < text.length then st.0 else text.length
+    e = if st.1 < text.length then st.1 else text.length
+    if e > s
+      us = u16_at[s] ?? 0
+      ue = u16_at[e] ?? 0
+      if ue > us
+        all_items.push (json.from_array [json.from_i64 us, json.from_i64 (ue - us), json.from_str st.2])
+  json.stringify (json.from_entries [("spans", json.from_array all_items), ("errors", json.from_array [])])
+
+def js_by_kind node:Node inout out:Array[(Node, String)] -> ()
+  KEYWORDS = ["if", "else", "return", "const", "let", "var", "function", "for", "while", "do", "break", "continue", "new", "typeof", "instanceof", "in", "of", "try", "catch", "finally", "throw", "switch", "case", "default", "delete", "void", "this"]
+  kind = node.kind
+  mut k: Option[String] = None
+  if kind == "string" or kind == "template_string" or kind == "regex"
+    k = Some "string"
+  elif kind == "number"
+    k = Some "number"
+  elif kind == "true" or kind == "false" or kind == "null" or kind == "undefined"
+    k = Some "constant"
+  elif kind == "comment"
+    k = Some "comment"
+  elif (not node.is_named) and (KEYWORDS.contains kind)
+    k = Some "keyword"
+  if let Some(kk) = k
+    out.push (node, kk)
+    if kk != "string"
+      return ()
+  if kind == "call_expression"
+    if let Some(func) = _node_child_by_field node "function"
+      name_opt = if func.kind == "member_expression" then _node_child_by_field func "property" else Some func
+      if let Some(nm) = name_opt
+        nk = nm.kind
+        if nk == "identifier" or nk == "property_identifier"
+          out.push (nm, "function")
+  cnt = node.child_count
+  mut ci: i64 = 0
+  while ci < cnt
+    ch = node.child ci
+    js_by_kind ch out
+    ci += 1
+
+def collect_errors node:Node inout out:Array[Node] -> ()
+  if (_node_is_error node) or (_node_is_missing node)
+    out.push node
+    return ()
+  if not node.has_error
+    return ()
+  cnt = node.child_count
+  mut ci: i64 = 0
+  while ci < cnt
+    ch = node.child ci
+    collect_errors ch out
+    ci += 1
+
+@test
+def test_markdown_reads_well -> ()
+  mut out = analyze "markdown" "## Two\n\n**b** *i* ~~s~~ `c` [l](u) \\*\n\n```rust\nfn f() {}\n```\n"
+  for want in ["\"function\"", "\"=bold\"", "\"=italic\"", "\"=strike\"", "\"=underline\"", "\"string\"", "\"escape\"", "\"keyword\"", "\"punctuation\""]
+    assert (out.contains want)
+
+test "markdown_reads_well"
+  test_markdown_reads_well
+
+@test
+def test_bensh_interpolation_is_code -> ()
+  mut h = highlight_html "bensh" "print \"a \$name b \$(len \$xs) \${n:.2f} \${f}.txt \$self.x \\n\" 'raw \$n'"
+  for want in ["<span class=\"t-string\">\"a </span><span class=\"t-variable\">\$name</span>", "<span class=\"t-embedded\">\$(</span><span class=\"t-function\">len</span> <span class=\"t-variable\">\$xs</span><span class=\"t-embedded\">)</span>", "<span class=\"t-embedded\">\${</span><span class=\"t-variable\">n</span><span class=\"t-attribute\">:.2f</span><span class=\"t-embedded\">}</span>", "<span class=\"t-embedded\">}</span><span class=\"t-string\">.txt </span><span class=\"t-variable\">\$self.x</span>", "<span class=\"t-escape\">\\n</span><span class=\"t-string\">\"</span>", "<span class=\"t-string\">'raw \$n'</span>"]
+    assert (h.contains want)
+  mut h = highlight_html "tessh" "print \"n: \${len \"a b\"} done\""
+  mut want = "<span class=\"t-embedded\">\${</span><span class=\"t-function\">len</span> <span class=\"t-string\">\"a b\"</span><span class=\"t-embedded\">}</span><span class=\"t-string\"> done\"</span>"
+  assert (h.contains want)
+
+test "bensh_interpolation_is_code"
+  test_bensh_interpolation_is_code
+
+@test
+def test_markdown_has_colors -> ()
+  mut out = analyze "markdown" "# Title\n\n```\ncode\n```\n"
+  assert (out.contains "\"keyword\"")
+  assert (out.contains "\"string\"")
+  assert (not (out.contains "\"text\""))
+
+test "markdown_has_colors"
+  test_markdown_has_colors
+
+@test
+def test_bash_spans_and_errors -> ()
+  mut v: json.Json = (json.try_parse (analyze "bash" "echo \"hi\" | grep h # note")).unwrap
+  mut kinds: Array[String] = []
+  for s in v["spans"].as_array.unwrap
+    kinds.push s[2].as_str.unwrap
+  assert (kinds.contains "string")
+  assert (kinds.contains "comment")
+  assert v["errors"].as_array.unwrap.is_empty
+  mut bad: json.Json = (json.try_parse (analyze "bash" "if [ x ]; then echo")).unwrap
+  assert (not bad["errors"].as_array.unwrap.is_empty)
+
+test "bash_spans_and_errors"
+  test_bash_spans_and_errors
+
+@test
+def test_utf16_offsets -> ()
+  mut v: json.Json = (json.try_parse (analyze "bash" "echo 終端 \"x\"")).unwrap
+  mut found_s: i64 = -1
+  for s in v["spans"].as_array.unwrap
+    if s[2] == "string"
+      found_s = s[0].as_i64.unwrap
+      break
+  assert_eq found_s 8
+
+test "utf16_offsets"
+  test_utf16_offsets
+
+@test
+def test_languages -> ()
+  assert_eq (language_for "/usr/bin/python3.12") "python"
+  assert_eq (language_for "-zsh") "bash"
+  assert_eq (language_for "node") "javascript"
+  assert_eq (language_for "psql") "sql"
+  assert_eq (detect_language "#!/usr/bin/env python3\nprint(1)") "python"
+  assert_eq (detect_language "def f(x):\n    return x\nimport os\n") "python"
+  assert_eq (detect_language "git status && ls -la") ""
+  assert_eq (detect_language "{\"a\": 1}") "json"
+  for pair in LANGUAGES
+    assert (lang pair.0).is_some
+
+test "languages"
+  test_languages
+
+## Does `text` fail to parse as `lang_name`?
+pub def has_errors lang_name:String text:String -> bool
+  l_opt = lang lang_name
+  if l_opt.is_none
+    return false
+  mut p = Parser.new
+  if (p.set_language l_opt.unwrap.language).is_err
+    return false
+  (parse p text (Some ((os_monotonic_ms ()) + 2000))).is_some_and (fn (t:Tree) = t.root_node.has_error)
+
+## The shell's own syntax check (`zsh -n`, `bash -n`, `fish -n`): JSON
+## [[start, length, message]] in UTF-16 units.
+pub def shell_check shell:String text:String -> String
+  slash = str_rfind shell "/"
+  sh_base = if slash >= 0 then shell[(slash + 1):] else shell
+  if sh_base == "bensh" or sh_base == "tessh"
+    return bensh_check text
+  sh = if ["zsh", "bash", "fish", "sh", "dash", "ksh"].contains sh_base then sh_base else "bash"
+  mut out_res = ((((process.Command.new sh).arg "-n").stdin 1).stdout 2).stderr 1
+  mut sp_res = out_res.spawn
+  if sp_res.is_err
+    return "[]"
+  mut c = sp_res.unwrap
+  if let Some(mut i_pipe) = c.stdin
+    _ = i_pipe.write_all "$text\n"
+    i_pipe.close
+  c.stdin = None
+  mut w_res = c.wait_with_output
+  if w_res.is_err
+    return "[]"
+  out = w_res.unwrap
+  if out.status.success
+    return "[]"
+  err = out.stderr
+  lines = text.split "\n"
+  mut starts: Array[i64] = []
+  mut acc: i64 = 0
+  for l in lines
+    starts.push acc
+    acc += (_utf16_len l) + 1
+  mut err_lines: Array[String] = []
+  for l in str_lines err
+    if not l.trim.is_empty
+      err_lines.push l
+      if err_lines.length >= 3
+        break
+  mut found: Array[json.Json] = []
+  for e in err_lines
+    mut line_no = lines.length
+    for tok in (e.replace ":" " ").split " "
+      if let Some(n) = tok.trim.parse[i64]
+        line_no = n
+        break
+    max_lines = if lines.length > 1 then lines.length else 1
+    if line_no < 1
+      line_no = 1
+    elif line_no > max_lines
+      line_no = max_lines
+    li = line_no - 1
+    mut msg = (_ben_trim_start_matches e "$sh:").trim
+    msg = (_ben_trim_start_chars msg ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":"]).trim
+    if msg.starts_with "line "
+      msg = (_ben_trim_start_chars msg[5:] ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":"]).trim
+    l_u16 = if li < lines.length then _utf16_len lines[li] else 0
+    l_len = if l_u16 > 1 then l_u16 else 1
+    found.push (json.from_array [json.from_i64 (starts[li] ?? 0), json.from_i64 l_len, json.from_str msg])
+  json.stringify (json.from_array found)
+
+## bensh's own check (`bensh --check --json`).
+pub def bensh_check text:String -> String
+  prog_opt = bensh_program
+  if prog_opt.is_none
+    return "[]"
+  prog = prog_opt.unwrap
+  mut args = ["--check", "--json"]
+  if settings.load.bensh_type_check
+    args.push "--types"
+  sp_res = (((((process.Command.new "$prog").args args).stdin 1).stdout 1).stderr 2).spawn
+  if sp_res.is_err
+    return "[]"
+  mut c = sp_res.unwrap
+  if let Some(mut i_pipe) = c.stdin
+    _ = i_pipe.write_all text
+    i_pipe.close
+  c.stdin = None
+  w_res = c.wait_with_output
+  if w_res.is_err
+    return "[]"
+  p_res = json.try_parse w_res.unwrap.stdout
+  if p_res.is_err
+    return "[]"
+  v = p_res.unwrap
+  lines = text.split "\n"
+  mut found: Array[json.Json] = []
+  for e in (v.as_array ?? [])
+    line_raw = e["line"].as_i64 ?? 1
+    line = if line_raw > 1 then line_raw else 1
+    col = e["col"].as_i64 ?? 0
+    r_end = e["end_col"].as_i64 ?? 0
+    mut start: i64 = 0
+    mut li: i64 = 0
+    while li < line - 1 and li < lines.length
+      start += (_utf16_len lines[li]) + 1
+      li += 1
+    l = if line - 1 < lines.length then lines[line - 1] else ""
+    a = _utf16_prefix_len l col
+    end_c = if r_end > col + 1 then r_end else col + 1
+    b = _utf16_prefix_len l end_c
+    base_msg = e["message"].as_str ?? ""
+    mut msg = base_msg
+    if let Some(sv) = e["severity"].as_str
+      if sv != "error"
+        msg = "$sv: $base_msg"
+    len = if b - a > 1 then b - a else 1
+    found.push (json.from_array [json.from_i64 (start + a), json.from_i64 len, json.from_str msg])
+  json.stringify (json.from_array found)
+
+## The bensh program (or legacy tessh): next to Tessera's own, else on PATH.
+pub def bensh_program -> Option[Path]
+  exe = env.current_exe.ok?
+  dir = exe.parent
+  for name in ["bensh", "tessh"]
+    for p in [dir.join name, dir.join "../libexec/tessera/$name"]
+      if p.is_file
+        return Some p
+  if let Some(path) = env.get "PATH"
+    for name in ["bensh", "tessh"]
+      for d in env.split_paths path
+        cand = d.join name
+        if cand.is_file
+          return Some cand
+  None
+
+## bensh's completions for `ask` ({"text", "cursor", "cwd"}).
+pub def bensh_complete ask:json.Json -> Option[String]
+  prog = bensh_program?
+  built = (fs.metadata prog).map (fn (m) = m.length) ?? 0
+  unsafe
+    if _SRV_CHILD_INIT and _SRV_BUILT != built
+      if let Some(mut old) = _SRV_CHILD
+        _ = old.kill
+        _ = old.wait
+      _SRV_CHILD = None
+      _SRV_CHILD_INIT = false
+      _SRV_STDIN = None
+      _SRV_LINES = None
+  for _ in 0..2
+    mut need_start = false
+    unsafe
+      need_start = not _SRV_CHILD_INIT
+    if need_start
+      mut child = (((((process.Command.new "$prog").args ["--complete", "--serve"]).stdin 1).stdout 1).stderr 2).spawn.ok?
+      mut stdin_p = child.stdin?
+      child.stdin = None
+      stdout_p = child.stdout?
+      child.stdout = None
+      ch = make_chan[String] 0
+      _ = spawn fn ()
+        mut rd = stdout_p
+        while true
+          mut ln = ""
+          n_rd = rd.read_line ln
+          if n_rd.is_err or ((n_rd ?? 0) <= 0)
+            break
+          _ = ch.send (_ben_trim_end_chars ln ["\n", "\r"])
+      unsafe
+        _SRV_CHILD = Some child
+        _SRV_STDIN = Some stdin_p
+        _SRV_LINES = Some ch
+        _SRV_BUILT = built
+        _SRV_CHILD_INIT = true
+    mut sent = false
+    unsafe
+      if let Some(ref_ch) = _SRV_LINES
+        while ref_ch.try_recv.is_some
+          ()
+      if let Some(mut si) = _SRV_STDIN
+        payload = "${json.stringify ask}\n"
+        sent = (si.write_all payload).is_ok and si.flush.is_ok
+      if sent
+        if let Some(ref_ch) = _SRV_LINES
+          if let Some(l) = ref_ch.recv_timeout 3000
+            return Some l
+      if let Some(mut old) = _SRV_CHILD
+        _ = old.kill
+        _ = old.wait
+      _SRV_CHILD = None
+      _SRV_CHILD_INIT = false
+      _SRV_STDIN = None
+      _SRV_LINES = None
+    if sent
+      return None
+  None
+
+@test
+def test_checks -> ()
+  if ((process.Command.new "bash").arg "--version").output.is_err
+    return ()
+  assert_eq (shell_check "bash" "echo hi && ls -la") "[]"
+  assert_ne (shell_check "bash" "echo (hi") "[]"
+  assert_ne (shell_check "bash" "if true; then echo x") "[]"
+
+test "checks"
+  test_checks
+
+## A highlights query with a rule this tree-sitter can't read keeps the rest.
+@test
+def test_bad_rule_left_out -> ()
+  l_opt = make "rust"
+  assert l_opt.is_some
+  lang = l_opt.unwrap.language
+  src = "${grammars.highlights "rust"}\n((no_such_node) @keyword)\n(identifier) @variable\n"
+  assert (Query.new lang src).is_err
+  q = (salvaged_query lang src).expect "salvaged"
+  assert ((_query_pattern_count q) > 10)
+
+test "bad_rule_left_out"
+  test_bad_rule_left_out
+
+@test
+def test_last_node_read_with_its_newline -> ()
+  for code in ["let x = y", "fn main() { foo }\nSOME_CONST", "x"]
+    mut h = highlight_html "rust" code
+    sp_i = str_rfind code " "
+    nl_i = str_rfind code "\n"
+    cut_i = if sp_i > nl_i then sp_i else nl_i
+    last_w = if cut_i >= 0 then code[(cut_i + 1):] else code
+    assert (h.contains last_w)
+
+test "last_node_read_with_its_newline"
+  test_last_node_read_with_its_newline
+
+@test
+def test_perl_number_literals -> ()
+  if (lang "perl").is_none or (not (grammars.available.contains "perl"))
+    return ()
+  code = "0\n12345\n4_294_967_296       # underscore for legibility\n0xff                # hex\n0Xdead_beef         # more hex\n0b01_1011           # binary\n0B110               # more binary\n0377                # octal (begins with 0 not followed by [bBxX])\n0o12_345            # alternative octal (introduced in Perl 5.33.5)"
+  t = os_monotonic_ms ()
+  h = highlight_html "perl" code
+  assert (((os_monotonic_ms ()) - t) < 2000)
+  assert (((h.contains "0xff") and (h.ends_with "5.33.5)</span>")) or (h.ends_with "5.33.5)"))
+
+test "perl_number_literals"
+  test_perl_number_literals

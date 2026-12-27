@@ -1,0 +1,483 @@
+## Auto-ported from images.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import encoding
+import crypto
+import ghostty_vt
+import image
+import libc
+import shell_words
+from ghostty_vt import Allocator
+from ghostty_vt import Bytes
+from ghostty_vt import DecodePng
+from ghostty_vt import DecodedImage
+from ghostty_vt import Terminal
+from ghostty_vt import StyleColor
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def _push_u32_be inout out:Array[u8] v:i64 -> ()
+  out.push (trunc_u8 ((v >> 24) & 255))
+  out.push (trunc_u8 ((v >> 16) & 255))
+  out.push (trunc_u8 ((v >> 8) & 255))
+  out.push (trunc_u8 (v & 255))
+
+def _push_u16_le inout out:Array[u8] v:i64 -> ()
+  out.push (trunc_u8 (v & 255))
+  out.push (trunc_u8 ((v >> 8) & 255))
+
+def _push_png_chunk inout out:Array[u8] tag:Array[u8] payload:Array[u8] -> ()
+  _push_u32_be out payload.length
+  mut body: Array[u8] = []
+  body.extend_from_slice tag
+  body.extend_from_slice payload
+  out.extend_from_slice body
+  crc = crypto.crc32 body
+  _push_u32_be out crc
+
+## Encodes RGBA8 pixels into a valid PNG byte array using stored deflate blocks.
+def _encode_png_rgba w:i64 h:i64 rgba:Array[u8] -> Array[u8]
+  mut out: Array[u8] = [137, 80, 78, 71, 13, 10, 26, 10]
+  mut ihdr: Array[u8] = []
+  _push_u32_be ihdr w
+  _push_u32_be ihdr h
+  ihdr.push 8
+  ihdr.push 6
+  ihdr.push 0
+  ihdr.push 0
+  ihdr.push 0
+  _push_png_chunk out [73, 72, 68, 82] ihdr
+
+  mut raw: Array[u8] = []
+  mut y: i64 = 0
+  while y < h
+    raw.push 0
+    row_start = y * w * 4
+    mut x: i64 = 0
+    while x < w * 4
+      raw.push rgba[row_start + x]
+      x += 1
+    y += 1
+
+  mut s1: i64 = 1
+  mut s2: i64 = 0
+  for b in raw
+    s1 = (s1 + (b as i64)) % 65521
+    s2 = (s2 + s1) % 65521
+  adler = (s2 << 16) | s1
+
+  mut idat: Array[u8] = [120, 1]
+  mut off: i64 = 0
+  while off < raw.length
+    mut blk = raw.length - off
+    if blk > 65535
+      blk = 65535
+    is_last = if (off + blk) >= raw.length then 1 else 0
+    idat.push (trunc_u8 is_last)
+    _push_u16_le idat blk
+    _push_u16_le idat (65535 ^ blk)
+    mut k: i64 = 0
+    while k < blk
+      idat.push raw[off + k]
+      k += 1
+    off += blk
+  _push_u32_be idat adler
+  _push_png_chunk out [73, 68, 65, 84] idat
+  _push_png_chunk out [73, 69, 78, 68] []
+  out
+
+def _rgb_to_rgba rgb:Array[u8] -> Array[u8]
+  mut out: Array[u8] = []
+  mut i: i64 = 0
+  while i + 2 < rgb.length
+    out.push rgb[i]
+    out.push rgb[i + 1]
+    out.push rgb[i + 2]
+    out.push 255
+    i += 3
+  out
+
+def _utf8_first_cp s:String -> i64
+  if s.is_empty
+    return 0
+  b0 = str_byte_at s 0
+  if b0 < 128
+    return b0
+  if (b0 & 224) == 192 and s.length >= 2
+    return ((b0 & 31) << 6) | ((str_byte_at s 1) & 63)
+  if (b0 & 240) == 224 and s.length >= 3
+    return ((b0 & 15) << 12) | (((str_byte_at s 1) & 63) << 6) | ((str_byte_at s 2) & 63)
+  if (b0 & 248) == 240 and s.length >= 4
+    return ((b0 & 7) << 18) | (((str_byte_at s 1) & 63) << 12) | (((str_byte_at s 2) & 63) << 6) | ((str_byte_at s 3) & 63)
+  b0
+
+## Decodes PNG (and, for the conversions below, other formats) to RGBA.
+struct Decoder
+
+impl DecodePng for Decoder
+  def decode_png inout self alloc:Allocator data:Array[u8] -> Option[DecodedImage]
+    mut img = (image.load_from_memory data).ok?
+    mut w = img.width_val
+    mut h = img.height_val
+    mut raw = _rgb_to_rgba img.pixels
+    mut bytes = (Bytes.new_with_alloc alloc raw.length).ok?
+    bytes.copy_from_slice raw
+    Some (DecodedImage { width: trunc_u32 w, height: trunc_u32 h, data: bytes })
+
+## Turn image support on for a terminal (and its thread: the decoder is
+## per thread).
+pub def enable inout term:Terminal -> ()
+  ghostty_vt.set_png_decoder (Some Decoder)
+  term.set_kitty_image_storage_limit ((320 * 1024) * 1024)
+  term.set_kitty_image_from_file_allowed false
+  term.set_kitty_image_from_temp_file_allowed false
+  term.set_kitty_image_from_shared_mem_allowed false
+
+## A picture (any format `image` reads) as the kitty commands that show it
+## at the cursor, then a newline: its own size, or `max_cols` wide when it's
+## wider than that (0: no limit; `cell_w`: a cell's width in pixels).
+pub def kitty_display data:Array[u8] max_cols:u32 cell_w:u32 -> Option[Array[u8]]
+  mut img = (image.load_from_memory data).ok?
+  cw = cell_w as i64
+  mc = max_cols as i64
+  mut natural = if cw > 0 then ((img.width_val + cw - 1) / cw) else 0
+  mut cols = if mc > 0 and (natural == 0 or natural > mc) then mc else 0
+  mut png = _encode_png_rgba img.width_val img.height_val (_rgb_to_rgba img.pixels)
+  mut b64 = encoding.STANDARD.encode png
+  mut b64_bytes = libc.string_to_bytes b64
+  mut out: Array[u8] = []
+  mut i: i64 = 0
+  mut off: i64 = 0
+  while off < b64_bytes.length
+    mut end = off + 4096
+    if end > b64_bytes.length
+      end = b64_bytes.length
+    mut more = if end < b64_bytes.length then 1 else 0
+    if i == 0
+      mut size = if cols > 0 then ",c=$cols" else ""
+      out.extend_from_slice (libc.string_to_bytes "\x1b_Ga=T,f=100,q=2,C=0$size,m=$more;")
+    else
+      out.extend_from_slice (libc.string_to_bytes "\x1b_Gm=$more;")
+    mut ci = off
+    while ci < end
+      out.push b64_bytes[ci]
+      ci += 1
+    out.extend_from_slice [27, 92]
+    off = end
+    i += 1
+  out.extend_from_slice [13, 10]
+  Some out
+
+## iTerm2's inline image ("OSC 1337 ; File=[args] : base64 BEL"): the
+## picture, if the arguments say inline=1.
+pub def iterm2_file payload:Array[u8] -> Option[Array[u8]]
+  mut s = libc.bytes_to_string payload
+  _sp1 = s
+  _pfx2 = "File="
+  mut rest = (if (_sp1.starts_with _pfx2) == true then Some _sp1[_pfx2.length:] else None) ?? s
+  _so3 = rest
+  _dlm4 = ":"
+  _soi5 = str_index_of _so3 _dlm4
+  mut (args, data) = (if _soi5 >= 0 then Some (_so3[0:_soi5], _so3[(_soi5 + _dlm4.length):]) else None)?
+  mut inline = (args.split ";").any (fn (a) = a.trim == "inline=1")
+  if not inline
+    return None
+  (encoding.STANDARD.decode data.trim).ok
+
+## Undo the tty's output processing (ONLCR turns each "\n" a program writes
+## into "\r\n"; nothing else becomes "\r\n"), giving back a file's bytes.
+pub def un_onlcr data:Array[u8] -> Array[u8]
+  mut out: Array[u8] = []
+  mut i = 0
+  while i < data.length
+    if (data[i] == 13) and ((data.get (i + 1)) == (Some 10))
+      out.push 10
+      i += 2
+    else
+      out.push data[i]
+      i += 1
+  out
+
+## Whether output starts like an image file (as the tty passes it on).
+pub def output_is_image data:Array[u8] -> bool
+  _mn6 = data.length
+  _mn7 = 32
+  is_image (un_onlcr data[:if (_mn6 < _mn7) == true then _mn6 else _mn7])
+
+## Whether bytes start like an image file.
+pub def is_image data:Array[u8] -> bool
+  (((((data.starts_with [137, 80, 78, 71, 13, 10, 26, 10]) or (data.starts_with [0xff, 0xd8, 0xff])) or (data.starts_with [71, 73, 70, 56, 55, 97])) or (data.starts_with [71, 73, 70, 56, 57, 97])) or (((data.length > 12) and (data[0:4] == [82, 73, 70, 70])) and (data[8:12] == [87, 69, 66, 80]))) or (data.starts_with [66, 77])
+
+pub const PLACEHOLDER: String = "\u{10EEEE}"
+const DIACRITICS: Array[u32] = [0x0305, 0x030D, 0x030E, 0x0310, 0x0312, 0x033D, 0x033E, 0x033F, 0x0346, 0x034A, 0x034B, 0x034C, 0x0350, 0x0351, 0x0352, 0x0357, 0x035B, 0x0363, 0x0364, 0x0365, 0x0366, 0x0367, 0x0368, 0x0369, 0x036A, 0x036B, 0x036C, 0x036D, 0x036E, 0x036F, 0x0483, 0x0484, 0x0485, 0x0486, 0x0487, 0x0592, 0x0593, 0x0594, 0x0595, 0x0597, 0x0598, 0x0599, 0x059C, 0x059D, 0x059E, 0x059F, 0x05A0, 0x05A1, 0x05A8, 0x05A9, 0x05AB, 0x05AC, 0x05AF, 0x05C4, 0x0610, 0x0611, 0x0612, 0x0613, 0x0614, 0x0615, 0x0616, 0x0617, 0x0657, 0x0658, 0x0659, 0x065A, 0x065B, 0x065D, 0x065E, 0x06D6, 0x06D7, 0x06D8, 0x06D9, 0x06DA, 0x06DB, 0x06DC, 0x06DF, 0x06E0, 0x06E1, 0x06E2, 0x06E4, 0x06E7, 0x06E8, 0x06EB, 0x06EC, 0x0730, 0x0732, 0x0733, 0x0735, 0x0736, 0x073A, 0x073D, 0x073F, 0x0740, 0x0741, 0x0743, 0x0745, 0x0747, 0x0749, 0x074A, 0x07EB, 0x07EC, 0x07ED, 0x07EE, 0x07EF, 0x07F0, 0x07F1, 0x07F3, 0x0816, 0x0817, 0x0818, 0x0819, 0x081B, 0x081C, 0x081D, 0x081E, 0x081F, 0x0820, 0x0821, 0x0822, 0x0823, 0x0825, 0x0826, 0x0827, 0x0829, 0x082A, 0x082B, 0x082C, 0x082D, 0x0951, 0x0953, 0x0954, 0x0F82, 0x0F83, 0x0F86, 0x0F87, 0x135D, 0x135E, 0x135F, 0x17DD, 0x193A, 0x1A17, 0x1A75, 0x1A76, 0x1A77, 0x1A78, 0x1A79, 0x1A7A, 0x1A7B, 0x1A7C, 0x1B6B, 0x1B6D, 0x1B6E, 0x1B6F, 0x1B70, 0x1B71, 0x1B72, 0x1B73, 0x1CD0, 0x1CD1, 0x1CD2, 0x1CDA, 0x1CDB, 0x1CE0, 0x1DC0, 0x1DC1, 0x1DC3, 0x1DC4, 0x1DC5, 0x1DC6, 0x1DC7, 0x1DC8, 0x1DC9, 0x1DCB, 0x1DCC, 0x1DD1, 0x1DD2, 0x1DD3, 0x1DD4, 0x1DD5, 0x1DD6, 0x1DD7, 0x1DD8, 0x1DD9, 0x1DDA, 0x1DDB, 0x1DDC, 0x1DDD, 0x1DDE, 0x1DDF, 0x1DE0, 0x1DE1, 0x1DE2, 0x1DE3, 0x1DE4, 0x1DE5, 0x1DE6, 0x1DFE, 0x20D0, 0x20D1, 0x20D4, 0x20D5, 0x20D6, 0x20D7, 0x20DB, 0x20DC, 0x20E1, 0x20E7, 0x20E9, 0x20F0, 0x2CEF, 0x2CF0, 0x2CF1, 0x2DE0, 0x2DE1, 0x2DE2, 0x2DE3, 0x2DE4, 0x2DE5, 0x2DE6, 0x2DE7, 0x2DE8, 0x2DE9, 0x2DEA, 0x2DEB, 0x2DEC, 0x2DED, 0x2DEE, 0x2DEF, 0x2DF0, 0x2DF1, 0x2DF2, 0x2DF3, 0x2DF4, 0x2DF5, 0x2DF6, 0x2DF7, 0x2DF8, 0x2DF9, 0x2DFA, 0x2DFB, 0x2DFC, 0x2DFD, 0x2DFE, 0x2DFF, 0xA66F, 0xA67C, 0xA67D, 0xA6F0, 0xA6F1, 0xA8E0, 0xA8E1, 0xA8E2, 0xA8E3, 0xA8E4, 0xA8E5, 0xA8E6, 0xA8E7, 0xA8E8, 0xA8E9, 0xA8EA, 0xA8EB, 0xA8EC, 0xA8ED, 0xA8EE, 0xA8EF, 0xA8F0, 0xA8F1, 0xAAB0, 0xAAB2, 0xAAB3, 0xAAB7, 0xAAB8, 0xAABE, 0xAABF, 0xAAC1, 0xFE20, 0xFE21, 0xFE22, 0xFE23, 0xFE24, 0xFE25, 0xFE26, 0x10A0F, 0x10A38, 0x1D185, 0x1D186, 0x1D187, 0x1D188, 0x1D189, 0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244]
+def diacritic c:String -> Option[u32]
+  cp = trunc_u32 (_utf8_first_cp c)
+  mut lo: i64 = 0
+  mut hi: i64 = DIACRITICS.length - 1
+  while lo <= hi
+    mid = (lo + hi) / 2
+    v = DIACRITICS[mid]
+    if v == cp
+      return Some (trunc_u32 mid)
+    elif v < cp
+      lo = mid + 1
+    else
+      hi = mid - 1
+  None
+
+def color_id c:ghostty_vt.StyleColor -> u32
+  match c
+    StyleColor.None ->
+      0
+    StyleColor.Palette(p) ->
+      trunc_u32 p
+    StyleColor.Rgb(c) ->
+      mut c = c
+      (((trunc_u32 c.r) << 16) | ((trunc_u32 c.g) << 8)) | (trunc_u32 c.b)
+
+## A run of placeholder cells on one row: from viewport column `x`, `width`
+## cells showing the image's cells from (`row`, `col`).
+@derive(Debug, Eq)
+pub struct PhRun
+  x: u16
+  image_id: u32
+  placement_id: u32
+  row: u32
+  col: u32
+  width: u32
+  high: Option[u32]
+
+## A placeholder cell at column `x` (its text: U+10EEEE and the marks),
+## added to the row's runs; false when it isn't one.
+pub def placeholder_cell inout runs:Array[PhRun] x:u16 text:String fg:ghostty_vt.StyleColor underline:ghostty_vt.StyleColor -> bool
+  mut cs = _ben_utf8_chars text
+  if cs.is_empty or cs[0] != PLACEHOLDER
+    return false
+  mut low = color_id fg
+  mut pid = color_id underline
+  mut marks: Array[Option[u32]] = []
+  mut mi: i64 = 1
+  while mi < cs.length and mi <= 3
+    marks.push (diacritic cs[mi])
+    mi += 1
+  mut row = if marks.length >= 1 then marks[0] else None
+  mut col = if marks.length >= 2 then marks[1] else None
+  mut high = (if marks.length >= 3 then marks[2] else None).filter (fn (h) = h < 256)
+  if runs.length > 0
+    mut last_i = runs.length - 1
+    mut p = runs[last_i]
+    if (((((((trunc_u32 p.x) + p.width) == (trunc_u32 x)) and ((p.image_id & 0xffffff) == low)) and (p.placement_id == pid)) and (row.is_none_or (fn (r) = r == p.row))) and (col.is_none_or (fn (c) = c == (p.col + p.width)))) and (high.is_none_or (fn (h) = (Some h) == p.high))
+      p.width += 1
+      runs[last_i] = p
+      return true
+  runs.push (PhRun { x: x, image_id: low | ((high ?? 0) << 24), placement_id: pid, row: row ?? 0, col: col ?? 0, width: 1, high: high })
+  true
+
+pub def png_1x1 -> Array[u8]
+  _encode_png_rgba 2 2 [255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255]
+
+@test
+def test_through_a_tty -> ()
+  mut png = png_1x1
+  mut tty = []
+  for b in png
+    if b == 10
+      tty.extend_from_slice [13, 10]
+    else
+      tty.push b
+  assert (output_is_image tty)
+  assert_eq (un_onlcr tty) png
+
+test "through_a_tty"
+  test_through_a_tty
+
+@test
+def test_iterm2_inline -> ()
+  mut png = png_1x1
+  mut b64 = encoding.STANDARD.encode png
+  mut p = "File=name=eA==;size=${png.length};inline=1:$b64"
+  assert_eq (iterm2_file p.bytes).unwrap png
+  assert (iterm2_file [70, 105, 108, 101, 61, 105, 110, 108, 105, 110, 101, 61, 48, 58, 65, 65, 65, 65]).is_none
+
+test "iterm2_inline"
+  test_iterm2_inline
+
+## What a file shown by a viewer command (cat README.md, bat data.json,
+## head -50 x.csv) is, from its name: "" when it isn't one of those.
+pub def kind_from_command cmd:String -> String
+  mut segs: Array[String] = []
+  mut cur = ""
+  mut ci: i64 = 0
+  while ci < cmd.length
+    b = str_byte_at cmd ci
+    if b == 59 or b == 38 or b == 124
+      if not cur.trim.is_empty
+        segs.push cur
+      cur = ""
+    else
+      cur += str_from_byte b
+    ci += 1
+  if not cur.trim.is_empty
+    segs.push cur
+  mut last = if segs.is_empty then cmd else segs[-1]
+  mut words = (shell_words.split last) ?? []
+  if words.is_empty
+    return ""
+  mut first = words[0]
+  mut slash_i = str_rfind first "/"
+  mut prog = if slash_i >= 0 then first[(slash_i + 1):] else first
+  if not ((prog == "cat") or (prog == "bat") or (prog == "batcat") or (prog == "head") or (prog == "tail") or (prog == "less") or (prog == "more") or (prog == "glow") or (prog == "mdcat") or (prog == "jq") or (prog == "type") or (prog == "Get-Content"))
+    return ""
+  mut file = ""
+  mut wi = words.length - 1
+  while wi >= 1
+    w = words[wi]
+    if not (w.starts_with "-")
+      file = w
+      break
+    wi -= 1
+  if file.is_empty
+    return ""
+  _rsoi13 = str_rfind file "."
+  mut ext = if _rsoi13 >= 0 then file[(_rsoi13 + 1):].to_lower else ""
+  match ext
+    "md" ->
+      "markdown"
+    "markdown" ->
+      "markdown"
+    "mdx" ->
+      "markdown"
+    "json" ->
+      "json"
+    "jsonl" ->
+      "json"
+    "ndjson" ->
+      "json"
+    "geojson" ->
+      "json"
+    "csv" ->
+      "csv"
+    "tsv" ->
+      "tsv"
+    "html" ->
+      "html"
+    "htm" ->
+      "html"
+    "svg" ->
+      "svg"
+    "diff" ->
+      "diff"
+    "patch" ->
+      "diff"
+    _ ->
+      ""
+
+## What a command's text output is, for a rich view: "json", "csv", "tsv",
+## "html", "svg", "markdown", or "" (plain text). Clear-cut cases only.
+pub def detect_text text:String -> String
+  mut t = text.trim
+  if t.length < 2
+    return ""
+  mut lower: String = ((_ben_arr_take_str (_ben_utf8_chars t) (256 as i64)).string.join "").to_lower
+  if (lower.starts_with "<svg") or ((lower.starts_with "<?xml") and (lower.contains "<svg"))
+    return "svg"
+  mut md_headings = ((str_lines t).filter (fn (l:String) = ((l.starts_with "# ") or (l.starts_with "## ")) or (l.starts_with "### "))).length
+  if ((lower.starts_with "<!doctype html") or (lower.starts_with "<html")) or (((lower.starts_with "<") and (md_headings < 2)) and ((((lower.contains "<body") or (lower.contains "<div")) or (lower.contains "<table")) or (lower.contains "<p>")))
+    return "html"
+  if ((t.starts_with "{") and (t.ends_with "}")) or ((t.starts_with "[") and (t.ends_with "]"))
+    if (json.try_parse t).is_ok and (t.length > 20)
+      return "json"
+    if ((str_lines t).length > 1) and ((str_lines t).all (fn (l:String) = l.trim.is_empty or (json.try_parse l).is_ok))
+      return "json"
+  mut lines: Array[String] = _ben_arr_take_str ((str_lines t).filter (fn (l:String) = not l.trim.is_empty)) (200 as i64)
+  if lines.length >= 3
+    for _for14 in [("\t", "tsv"), (",", "csv")]
+      mut sep = _for14.0
+      mut kind = _for14.1
+      mut counts: Array[i64] = lines.map (fn (l:String) = (l.matches sep).length)
+      if (counts[0] >= 1) and (counts.all (fn (c) = c == counts[0]))
+        return kind
+  mut md_marks = (lines.filter (fn (l:String) = ((((((l.starts_with "# ") or (l.starts_with "## ")) or (l.starts_with "- ")) or (l.starts_with "* ")) or (l.starts_with "```")) or (l.starts_with "| ")) or (l.starts_with "> "))).length
+  if (not (t.starts_with "#!")) and ((((lines.length >= 3) and ((md_marks * 3) >= lines.length)) and (lines.any (fn (l:String) = l.starts_with "#"))) or ((md_headings >= 2) and ((t.contains "](") or (t.contains "```"))))
+    return "markdown"
+  ""
+
+## Terminal output as plain text: escape sequences and carriage returns out.
+pub def plain_text raw:Array[u8] -> String
+  mut s = libc.bytes_to_string (un_onlcr raw)
+  mut out = ""
+  mut chars = _ben_utf8_chars s
+  mut idx: i64 = 0
+  while idx < chars.length
+    c = chars[idx]
+    idx += 1
+    if c == "\u{1b}"
+      if idx < chars.length
+        nx = chars[idx]
+        if nx == "["
+          idx += 1
+          while idx < chars.length
+            x = chars[idx]
+            idx += 1
+            if (x >= "@") and (x <= "~")
+              break
+        elif nx == "]" or nx == "P" or nx == "_"
+          idx += 1
+          while idx < chars.length
+            x = chars[idx]
+            idx += 1
+            if x == "\u{7}"
+              break
+            if x == "\u{1b}" and idx < chars.length and chars[idx] == "\\"
+              idx += 1
+              break
+        else
+          idx += 1
+    elif c != "\r"
+      out += c
+  out
+
+@test
+def test_kinds -> ()
+  assert_eq (detect_text "{\"name\": \"tessera\", \"stars\": 3}") "json"
+  assert_eq (detect_text "a,b,c\n1,2,3\n4,5,6\n") "csv"
+  assert_eq (detect_text "<!DOCTYPE html><html><body>x</body></html>") "html"
+  assert_eq (detect_text "<svg xmlns='http://www.w3.org/2000/svg'></svg>") "svg"
+  assert_eq (detect_text "# Title\n\n- one\n- two\n") "markdown"
+  assert_eq (kind_from_command "cat README.md") "markdown"
+  assert_eq (kind_from_command "bat -p data.json") "json"
+  assert_eq (kind_from_command "git add README.md") ""
+  assert_eq (kind_from_command "cd ~/src/Kog; cat README.md") "markdown"
+  assert_eq (detect_text "<p align=center>x</p>\n\n# One\n\n[a](b)\n\n## Two\n\nmore text here\n") "markdown"
+  assert_eq (detect_text "#!/bin/sh\n# build it\nmake\n# then test\nmake test\nexit 0\n") ""
+  assert_eq (detect_text "total 12\ndrwxr-xr-x 2 ben users 4096 src\n-rw-r--r-- 1 ben users 3 a, b\n") ""
+  assert_eq (plain_text [27, 91, 51, 49, 109, 114, 101, 100, 27, 91, 48, 109, 13, 10, 110, 101, 120, 116]) "red\nnext"
+
+test "kinds"
+  test_kinds
+

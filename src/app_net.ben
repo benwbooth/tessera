@@ -1,0 +1,10 @@
+## Auto-ported from net.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import net
+from net import UnixListener
+from net import UnixStream
+from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+## The handle Qt watches for readability (a socket notifier).
+pub def raw s:UnixStream -> i64
+  s.fd
+

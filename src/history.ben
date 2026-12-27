@@ -1,0 +1,372 @@
+## Auto-ported from history.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import datetime
+import settings
+import syntax
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+@derive(Json, FromJson, Debug, Eq)
+pub struct Entry
+  cmd: String
+  ## Unix seconds (0: unknown).
+  @serde(default)
+  t: u64
+  @serde(default)
+  cwd: String
+  ## The editor's language it was run in ("" for a shell's history file,
+  ## or before this was kept: the editor's language now).
+  @serde(default, skip_serializing_if = "String::is_empty")
+  lang: String
+
+def own_file -> Path
+  settings.state_dir.join "history.jsonl"
+
+def home -> Path
+  ((env.get "HOME").map (fn (_p) = Path _p)) ?? Path ""
+
+def now -> u64
+  ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
+
+## Record a command run from the editor.
+pub def add cmd:String cwd:String lang:String -> ()
+  mut cmd = cmd.trim_end
+  if cmd.trim.is_empty
+    return ()
+  fs.mkdir_p settings.state_dir
+  _ifl0 = ((fs.OpenOptions.new.create true).append true).open own_file
+  if (_ifl0.is_ok)
+    mut f = (_ifl0.unwrap)
+    mut line = (Ok ((Entry { cmd: cmd, t: now, cwd: cwd, lang: lang }).to_json)) ?? ""
+    f += "$line" + "\n"
+    Ok ()
+
+## zsh: ": 1700000000:0;command" (extended) or plain lines; a line ending in
+## a backslash continues.
+pub def parse_zsh text:String -> Array[Entry]
+  mut out = []
+  mut cur: Option[Entry] = None
+  for line in str_lines text
+    if let Some(_ifb1) = cur
+      mut e = _ifb1
+      e.cmd += "\n"
+      _ss2 = line
+      _sfx3 = "\\"
+      e.cmd += (if (_ss2.ends_with _sfx3) == true then Some _ss2[0:(_ss2.length - _sfx3.length)] else None) ?? line
+      if line.ends_with "\\"
+        cur = Some e
+      else
+        out.push e
+        cur = None
+      continue
+    _mv15 = do
+      _sp4 = line
+      _pfx5 = ": "
+      _call9 = (if (_sp4.starts_with _pfx5) == true then Some _sp4[_pfx5.length:] else None).and_then fn (r)
+        _so6 = r
+        _dlm7 = ";"
+        _soi8 = str_index_of _so6 _dlm7
+        if _soi8 >= 0 then Some (_so6[0:_soi8], _so6[(_soi8 + _dlm7.length):]) else None
+      _ms10 = _call9
+      mut _mf11 = false
+      mut _mres12: Option[(i64, String)] = None
+      if not _mf11
+        if (_ms10.is_some)
+          mut meta = ((_ms10.unwrap)).0
+          mut cmd = ((_ms10.unwrap)).1
+          _mf11 = true
+          _call14 = (meta.split ":").next.and_then fn (s)
+            _prs13 = s.trim.parse[i64]
+            (if (_prs13.is_some) == true then Ok (_prs13.unwrap) else Err "parse error").ok
+          _mres12 = Some ((_call14 ?? 0, cmd))
+      if not _mf11
+        if (_ms10.is_none)
+          _mf11 = true
+          _mres12 = Some ((0, line))
+      _mres12.unwrap
+    mut (t, cmd) = _mv15
+    _ss16 = cmd
+    _sfx17 = "\\"
+    mut e = Entry { cmd: (if (_ss16.ends_with _sfx17) == true then Some _ss16[0:(_ss16.length - _sfx17.length)] else None) ?? cmd, t: t, cwd: "", lang: "" }
+    if cmd.ends_with "\\"
+      cur = Some e
+    else
+      out.push e
+  if let Some(rem) = cur
+    out.push rem
+  out
+
+## bash: plain lines, each optionally after a "#1700000000" timestamp line.
+pub def parse_bash text:String -> Array[Entry]
+  mut out: Array[Entry] = []
+  mut t = 0
+  for line in str_lines text
+    _sp18 = line
+    _pfx19 = "#"
+    _call21 = (if (_sp18.starts_with _pfx19) == true then Some _sp18[_pfx19.length:] else None).and_then fn (s)
+      _prs20 = s.trim.parse[u64]
+      (if (_prs20.is_some) == true then Ok (_prs20.unwrap) else Err "parse error").ok
+    _ifl22 = _call21
+    if (_ifl22.is_some)
+      mut ts = (_ifl22.unwrap)
+      t = ts
+      continue
+    out.push (Entry { cmd: line, t: t, cwd: "", lang: "" })
+    t = 0
+  out
+
+## fish: "- cmd: ...\n  when: 1700000000".
+pub def parse_fish text:String -> Array[Entry]
+  mut out: Array[Entry] = []
+  for line in str_lines text
+    _sp23 = line
+    _pfx24 = "- cmd: "
+    _ifl25 = if (_sp23.starts_with _pfx24) == true then Some _sp23[_pfx24.length:] else None
+    if (_ifl25.is_some)
+      mut c = (_ifl25.unwrap)
+      out.push (Entry { cmd: (c.replace "\\n" "\n").replace "\\\\" "\\", t: 0, cwd: "", lang: "" })
+    else
+      _sp26 = line.trim
+      _pfx27 = "when: "
+      _ifl28 = if (_sp26.starts_with _pfx27) == true then Some _sp26[_pfx27.length:] else None
+      if (_ifl28.is_some)
+        mut w = (_ifl28.unwrap)
+        if not out.is_empty
+          _prs30 = w.trim.parse[i64]
+          out[out.length - 1].t = (_prs30 ?? 0) as u64
+  out
+
+def read_lossy p:Path -> Option[String]
+  (fs.read_text "$p").ok
+
+## Every command, oldest first, each once (at its latest use).
+pub def all -> Array[Entry]
+  mut lists: Array[Array[Entry]] = []
+  mut h = home
+  _opt31 = ((env.get "HISTFILE").map (fn (_p) = Path _p)).filter (fn (p) = p.contains "zsh")
+  mut zsh = _opt31 ?? (h.join ".zsh_history")
+  for _for32 in [(zsh, parse_zsh), (h.join ".bash_history", parse_bash), (h.join ".local/share/fish/fish_history", parse_fish)]
+    mut path = _for32.0
+    mut parse = _for32.1
+    if let Some(_ifb33) = read_lossy path
+      mut text = _ifb33
+      lists.push (parse text)
+  _opt34 = (env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)
+  mut data = _opt34 ?? (h.join ".local/share")
+  for _for35 in [("bensh/history", "bensh"), ("tessh/history", "bensh")]
+    mut rel = _for35.0
+    mut lang = _for35.1
+    if let Some(_ifb36) = read_lossy (data.join rel)
+      mut text = _ifb36
+      _call37 = ((str_lines text).filter (fn (l:String) = not l.trim.is_empty)).map fn (l_in:String)
+        mut l = l_in
+        Entry { cmd: l.replace "<\\n>" "\n", t: 0, cwd: "", lang: lang }
+      lists.push _call37
+  if let Some(_ifb38) = read_lossy own_file
+    mut text = _ifb38
+    mut own_entries: Array[Entry] = []
+    for l in str_lines text
+      if let Ok(jv) = json.try_parse l
+        if let Some(cmd_s) = jv["cmd"].as_str
+          own_entries.push (Entry { cmd: cmd_s, t: (jv["t"].as_i64 ?? 0) as u64, cwd: jv["cwd"].as_str ?? "", lang: jv["lang"].as_str ?? "" })
+    lists.push own_entries
+  merge lists
+
+## Merge histories: by time where known (an entry without one keeps its
+## place after the timed entry before it), then each command once, at its
+## latest position.
+pub def merge lists:Array[Array[Entry]] -> Array[Entry]
+  mut all: Array[(u64, i64, Entry)] = []
+  mut seq = 0
+  for list in lists
+    mut last_t = 0
+    for _e in list
+      mut e = _e
+      if e.t == 0
+        e.t = last_t
+      else
+        last_t = e.t
+      mut t = e.t
+      all.push (t, seq, e)
+      seq += 1
+  all.sort_by fn (a, b)
+    _ord40 = if (a.0 < b.0) == true then -1 else (if (a.0 > b.0) == true then 1 else 0)
+    if (_ord40 != 0) == true then _ord40 else (if (a.1 < b.1) == true then -1 else (if (a.1 > b.1) == true then 1 else 0))
+  mut seen = Set {}
+  mut out: Array[Entry] = []
+  for _for41 in all.rev
+    mut e = _for41.2
+    mut key = e.cmd.trim
+    if key.is_empty or (not (seen.insert key))
+      continue
+    out.push e
+  out.reverse
+  mut n = out.length
+  if n > 50000
+    out.drain 0..(n - 50000)
+  out
+
+## For the history dropdown: matches for `query`, newest first, as
+## completion items ({label, insert, detail, kind}).
+pub def search query:String default_lang:String -> String
+  mut q = query.trim.to_lower
+  mut words: Array[String] = q.split_whitespace
+  mut now = now
+  _call42 = all.rev.filter fn (e)
+    mut c = e.cmd.to_lower
+    words.all (fn (w:String) = c.contains w)
+  _call43 = (_call42.take 300).map fn (e_in)
+    mut e = e_in
+    mut label = e.cmd.replace "\n" " \u{21b5} "
+    mut lang = if (e.lang.is_empty) == true then default_lang else e.lang
+    Dict { "label": label, "insert": e.cmd, "detail": when now e.t e.cwd, "kind": "history", "spans": label_spans e.cmd lang }
+  mut items: Array[json.Json] = _call43
+  _ts44 = Dict { "start": 0, "end": 0, "items": items, "pending": false, "history": true }
+  "$_ts44"
+
+## The command's syntax colors ([[start, length, kind]], UTF-16) for its
+## one-line label, where each line break is " ↵ ".
+def label_spans cmd:String lang:String -> json.Json
+  mut a: json.Json = (json.try_parse (syntax.analyze lang cmd)) ?? json.Json.Null
+  mut at = []
+  mut l = 0
+  for c in _ben_utf8_chars cmd
+    for _ in 0..c.len_utf16
+      at.push l
+    l += if (c == "\n") == true then 3 else (trunc_u64 c.len_utf16)
+  at.push l
+  _call48 = a["spans"].as_array.map fn (v:Array[json.Json])
+    _call47 = v.filter_map fn (s:json.Json)
+      mut (st, len, kind) = (s[0].as_u64?, s[1].as_u64?, s[2].as_str?)
+      _ca45 = do
+        mut o: u64 = st
+        (at.get (trunc_i64 o)) ?? l
+      _ca46 = do
+        mut o: u64 = st + len
+        (at.get (trunc_i64 o)) ?? l
+      mut (b, e) = (_ca45, _ca46)
+      Some [b, if (e > b) == true then (e - b) else 0, kind]
+    _call47
+  mut spans: Array[json.Json] = _call48 ?? []
+  json.from_array spans
+
+def when now:u64 t:u64 cwd:String -> String
+  _ifv53 = do
+    if (t == 0) or (t > now)
+      ""
+    else
+      mut d = now - t
+      _mv52 = do
+        _ms49 = d
+        mut _mf50 = false
+        mut _mres51: Option[String] = None
+        if not _mf50
+          if ((_ms49 >= 0) and (_ms49 <= 59))
+            _mf50 = true
+            _mres51 = Some ("just now")
+        if not _mf50
+          if ((_ms49 >= 60) and (_ms49 <= 3599))
+            _mf50 = true
+            _mres51 = Some ("${d / 60} min ago")
+        if not _mf50
+          if ((_ms49 >= 3600) and (_ms49 <= 86399))
+            _mf50 = true
+            _mres51 = Some ("${d / 3600} h ago")
+        if not _mf50
+          _mf50 = true
+          _mres51 = Some ("${d / 86400} days ago")
+        _mres51.unwrap
+      _mv52
+  mut ago = _ifv53
+  mut home = "${home.display}"
+  mut cwd = if ((not home.is_empty) and (cwd.starts_with home)) == true then "~${cwd[home.length:]}" else cwd
+  _mv57 = do
+    _ms54 = (ago.is_empty, cwd.is_empty)
+    mut _mf55 = false
+    mut _mres56: Option[String] = None
+    if not _mf55
+      if ((_ms54.0 == false) and (_ms54.1 == false))
+        _mf55 = true
+        _mres56 = Some ("$ago \u$b7 $cwd")
+    if not _mf55
+      if ((_ms54.0 == false) and (_ms54.1 == true))
+        _mf55 = true
+        _mres56 = Some (ago)
+    if not _mf55
+      if ((_ms54.0 == true) and (_ms54.1 == false))
+        _mf55 = true
+        _mres56 = Some (cwd)
+    if not _mf55
+      _mf55 = true
+      _mres56 = Some ("")
+    _mres56.unwrap
+  _mv57
+
+## Every command (newest last) for Up/Down in the editor, as a JSON array.
+## Whether a history entry's language is a shell's (any shell's line can be
+## suggested in any shell's editor; ""/unknown counts as one).
+pub def is_shell_lang l:String -> bool
+  (l == "") or (l == "bash") or (l == "sh") or (l == "zsh") or (l == "fish") or (l == "bensh") or (l == "tessh") or (l == "nu") or (l == "nushell") or (l == "powershell") or (l == "pwsh") or (l == "elvish") or (l == "xonsh") or (l == "dash") or (l == "ksh") or (l == "shell")
+
+## {command: language} for the last `limit` entries written in something
+## other than a shell (Python's `if True:`): a shell's suggestions leave them
+## out, another language's keeps to its own.
+pub def langs_json limit:i64 -> String
+  mut a = all
+  _ss58 = a.length
+  mut start = if (_ss58 > limit) == true then (_ss58 - limit) else 0
+  mut pairs: Array[(String, json.Json)] = []
+  for e in a[start:]
+    if not (is_shell_lang e.lang)
+      pairs.push (e.cmd, json.from_str e.lang)
+  json.stringify (json.from_entries pairs)
+
+pub def all_json limit:i64 -> String
+  mut a = all
+  _ss59 = a.length
+  mut start = if (_ss59 > limit) == true then (_ss59 - limit) else 0
+  json.stringify (json.from_array (a[start:].map (fn (e:Entry) = json.from_str e.cmd)))
+
+@test
+def test_formats -> ()
+  mut z = parse_zsh ": 100:0;ls -la\n: 200:0;for x in a; do\\\necho \$x\\\ndone\n"
+  assert_eq z[0] (Entry { cmd: "ls -la", t: 100, cwd: "", lang: "" })
+  assert_eq z[1].cmd "for x in a; do\necho \$x\ndone"
+  mut b = parse_bash "#150\ngit status\nmake\n"
+  assert_eq (b[0].t, b[1].t) (150, 0)
+  mut f = parse_fish "- cmd: cargo build\n  when: 300\n"
+  assert_eq f[0].t 300
+
+test "formats"
+  test_formats
+
+@test
+def test_merged_once_in_time_order -> ()
+  mut a = [Entry { cmd: "ls", t: 100, cwd: "", lang: "" }, Entry { cmd: "make", t: 300, cwd: "", lang: "" }]
+  mut b = [Entry { cmd: "git", t: 200, cwd: "", lang: "" }, Entry { cmd: "ls", t: 400, cwd: "", lang: "" }]
+  mut m: Array[String] = (merge [a, b]).map (fn (e:Entry) = e.cmd)
+  assert_eq m ["git", "make", "ls"]
+
+test "merged_once_in_time_order"
+  test_merged_once_in_time_order
+

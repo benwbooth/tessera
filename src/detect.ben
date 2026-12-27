@@ -1,0 +1,573 @@
+## Auto-ported from detect.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import env
+import ffi
+import fs
+import grammars
+import libc
+import process
+import sync
+
+def _ben_fmt_float val:f64 prec:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0.0
+    neg = true
+    v = -v
+  mut scale: f64 = 1.0
+  mut p: i64 = 0
+  while p < prec
+    scale = scale * 10.0
+    p += 1
+  whole = (trunc_i32 (math_floor v)) as i64
+  iscale = (trunc_i32 scale) as i64
+  mut frac = (trunc_i32 ((v - (whole as f64)) * scale + 0.5)) as i64
+  mut w_out = whole
+  if iscale > 0 and frac >= iscale
+    w_out += 1
+    frac -= iscale
+  sgn = if neg == true then "-" else ""
+  if prec <= 0
+    return "$sgn$w_out"
+  mut fs = "$frac"
+  while fs.length < prec
+    fs = "0$fs"
+  "$sgn$w_out.$fs"
+## Linguist-style detector in pure BenLang (filename, extension, shebang, and heuristics).
+def _basename path:String -> String
+  mut i = str_rfind path "/"
+  mut j = str_rfind path "\\"
+  mut k = if j > i then j else i
+  if k >= 0 then path[(k + 1):] else path
+
+def _ext_lower name:String -> String
+  dot = str_rfind name "."
+  if dot <= 0 or dot >= (name.length - 1)
+    return ""
+  name[(dot + 1):].to_ascii_lower
+
+def _shebang_lang head_str:String -> String
+  if not (head_str.starts_with "#!")
+    return ""
+  nl = str_index_of head_str "\n"
+  first = (if nl >= 0 then head_str[2:nl] else head_str[2:]).trim.to_ascii_lower
+  if first.contains "python"
+    return "python"
+  if first.contains "ruby"
+    return "ruby"
+  if first.contains "perl"
+    return "perl"
+  if first.contains "node" or first.contains "deno" or first.contains "bun"
+    return "javascript"
+  if first.contains "bash" or first.contains "zsh" or first.ends_with "/sh" or first.contains "env sh"
+    return "bash"
+  if first.contains "fish"
+    return "fish"
+  if first.contains "lua"
+    return "lua"
+  if first.contains "php"
+    return "php"
+  ""
+
+def _is_whitespace_only bytes:Array[u8] -> bool
+  for b in bytes
+    v = b as i64
+    if v != 32 and v != 9 and v != 10 and v != 13 and v != 12
+      return false
+  true
+
+def linguist file_name:String head:Array[u8] -> Option[String]
+  mut base = _basename file_name
+  if (base.is_empty or (base == ".")) or (base == "..")
+    return None
+  mut lower = base.to_ascii_lower
+  mut head_s = libc.bytes_to_string head
+  if lower == "jenkinsfile" or lower == "build.gradle"
+    return Some "groovy"
+  if lower == "makefile" or lower == "gnumakefile"
+    return Some "make"
+  if lower == "dockerfile"
+    return Some "dockerfile"
+  if lower == "cmakelists.txt"
+    return Some "cmake"
+  if lower == ".gitignore" or lower == ".ignore" or lower == ".dockerignore"
+    return Some "gitignore"
+  if lower == ".bashrc" or lower == ".zshrc" or lower == ".profile"
+    return Some "bash"
+  if lower == "cargo.toml" or lower == "build.toml"
+    return Some "toml"
+  sb = _shebang_lang head_s
+  if not sb.is_empty
+    return Some sb
+  ext = _ext_lower base
+  if ext == "txt" or ext == "text"
+    return Some ""
+  if ext == "pl"
+    if (head_s.contains ":-") or (head_s.contains "?-")
+      return Some "prolog"
+    if (head_s.contains "use ") or (head_s.contains "my \$") or (head_s.contains "sub ")
+      return Some "perl"
+    return Some "perl"
+  if ext == "ex" or ext == "exs"
+    return Some "elixir"
+  if ext == "properties"
+    return Some "properties"
+  if ext == "rs"
+    return Some "rust"
+  if ext == "ben"
+    return Some "bensh"
+  if ext == "py"
+    return Some "python"
+  if ext == "js" or ext == "mjs" or ext == "cjs"
+    return Some "javascript"
+  if ext == "ts"
+    return Some "typescript"
+  if ext == "tsx"
+    return Some "tsx"
+  if ext == "jsx"
+    return Some "jsx"
+  if ext == "json" or ext == "jsonl"
+    return Some "json"
+  if ext == "toml"
+    return Some "toml"
+  if ext == "yaml" or ext == "yml"
+    return Some "yaml"
+  if ext == "md" or ext == "markdown"
+    return Some "markdown"
+  if ext == "sh" or ext == "bash" or ext == "zsh"
+    return Some "bash"
+  if ext == "c" or ext == "h"
+    return Some "c"
+  if ext == "cpp" or ext == "cc" or ext == "cxx" or ext == "hpp"
+    return Some "cpp"
+  if ext == "go"
+    return Some "go"
+  if ext == "java"
+    return Some "java"
+  if ext == "rb"
+    return Some "ruby"
+  if ext == "lua"
+    return Some "lua"
+  if ext == "sql"
+    return Some "sql"
+  if ext == "css"
+    return Some "css"
+  if ext == "html" or ext == "htm"
+    return Some "html"
+  if ext == "xml" or ext == "svg"
+    return Some "xml"
+  if ext == "nix"
+    return Some "nix"
+  if ext == "hs"
+    return Some "haskell"
+  if ext == "zig"
+    return Some "zig"
+  if ext == "kt" or ext == "kts"
+    return Some "kotlin"
+  if ext == "qml"
+    return Some "qml"
+  None
+
+## What these bytes are written in ("" when unknown or not highlighted).
+pub def language_of bytes:Array[u8] -> String
+  if _is_whitespace_only bytes
+    return ""
+  if bytes.starts_with [35, 33]
+    if let Some(l) = (linguist "snippet" bytes).filter (fn (x:String) = not x.is_empty)
+      return l
+  mut s = (libc.bytes_to_string bytes).trim
+  if s.starts_with "{" or s.starts_with "["
+    return "json"
+  if s.starts_with "<!DOCTYPE html" or s.starts_with "<html"
+    return "html"
+  if s.starts_with "<?xml" or s.starts_with "<svg"
+    return "xml"
+  if (s.contains "fn main(") or (s.contains "let mut ") or (s.contains "println!(") or (s.contains "use std::")
+    return "rust"
+  if ((s.contains "def ") and (s.contains ":")) or (s.contains "if __name__ ==") or ((s.contains "import ") and (not (s.contains ";")))
+    return "python"
+  if (s.contains "package main") and (s.contains "func ")
+    return "go"
+  if (s.contains "#include <") or (s.contains "#include \"")
+    if (s.contains "std::") or (s.contains "class ")
+      return "cpp"
+    return "c"
+  if (s.contains "function ") or (s.contains "const ") or (s.contains "console.log(")
+    return "javascript"
+  ""
+
+## Names that say "plain text".
+def plain_name name:String -> bool
+  mut n = name.to_ascii_lower
+  ext = _ext_lower n
+  ext == "txt" or ext == "text"
+
+## The same for a file: here (`local`: read from disk) or on another host (`head`).
+pub def language_of_file path:String local:bool head_in:String -> String
+  mut name = _basename path
+  mut head = if local then (read_head path) else (libc.string_to_bytes head_in)
+  mut plain = plain_name name
+  if let Some(l) = linguist name head
+    if (not l.is_empty) or (not plain)
+      return l
+  mut head_s = libc.bytes_to_string head
+  if looks_like_properties head_s
+    return "properties"
+  language_of head
+
+## Java .properties content: every line that isn't blank or a # / !
+## comment is key=value or key: value (no spaces in the key, no [section]),
+## at least five of them.
+def looks_like_properties text:String -> bool
+  mut pairs = 0
+  mut seen_lines = 0
+  for raw_l in str_lines text
+    l = raw_l.trim
+    if l.is_empty
+      continue
+    seen_lines += 1
+    if seen_lines > 400
+      break
+    if (l.starts_with "#") or (l.starts_with "!")
+      continue
+    eq_i = str_index_of l "="
+    col_i = str_index_of l ":"
+    mut i = eq_i
+    if i < 0 or (col_i >= 0 and col_i < i)
+      i = col_i
+    if i < 0
+      return false
+    mut key = l[:i].trim_end
+    if (key.is_empty or (key.contains " ") or (key.contains "\t")) or (key.starts_with "[")
+      return false
+    pairs += 1
+  pairs >= 5
+
+## A file's first 64 KB (empty if it can't be read).
+def read_head path:String -> Array[u8]
+  mut buf: Array[u8] = []
+  if let Ok(f) = fs.File.open path
+    if f.fd >= 0
+      unsafe
+        h = ffi.dlopen ""
+        fn_rd = ffi.dlsym h "read"
+        cbuf = ffi.alloc 65536
+        if fn_rd != 0 and cbuf != 0
+          while buf.length < 65536
+            r = ffi.call3 fn_rd f.fd cbuf (65536 - buf.length)
+            if r <= 0
+              break
+            mut i: i64 = 0
+            while i < r
+              buf.push (ffi.read_u8 cbuf i)
+              i += 1
+        if cbuf != 0
+          ffi.free cbuf
+      _ = libc.close f.fd
+  buf
+
+def tessera_name label:String -> String
+  match label
+    "python" ->
+      "python"
+    "javascript" ->
+      "javascript"
+    "typescript" ->
+      "typescript"
+    "rust" ->
+      "rust"
+    "go" ->
+      "go"
+    "c" ->
+      "c"
+    "cpp" ->
+      "cpp"
+    "cs" ->
+      "c-sharp"
+    "java" ->
+      "java"
+    "kotlin" ->
+      "kotlin"
+    "scala" ->
+      "scala"
+    "swift" ->
+      "swift"
+    "dart" ->
+      "dart"
+    "ruby" ->
+      "ruby"
+    "gemfile" ->
+      "ruby"
+    "gemspec" ->
+      "ruby"
+    "lua" ->
+      "lua"
+    "php" ->
+      "php"
+    "perl" ->
+      "perl"
+    "r" ->
+      "r"
+    "julia" ->
+      "julia"
+    "haskell" ->
+      "haskell"
+    "ocaml" ->
+      "ocaml"
+    "elixir" ->
+      "elixir"
+    "erlang" ->
+      "erlang"
+    "clojure" ->
+      "clojure"
+    "lisp" ->
+      "commonlisp"
+    "zig" ->
+      "zig"
+    "groovy" ->
+      "groovy"
+    "gradle" ->
+      "groovy"
+    "shell" ->
+      "bash"
+    "powershell" ->
+      "powershell"
+    "batch" ->
+      "batch"
+    "awk" ->
+      "awk"
+    "tcl" ->
+      "tcl"
+    "html" ->
+      "html"
+    "css" ->
+      "css"
+    "scss" ->
+      "scss"
+    "vue" ->
+      "vue"
+    "xml" ->
+      "xml"
+    "xsd" ->
+      "xml"
+    "svg" ->
+      "xml"
+    "csproj" ->
+      "xml"
+    "vcxproj" ->
+      "xml"
+    "rdf" ->
+      "xml"
+    "gml" ->
+      "xml"
+    "kml" ->
+      "xml"
+    "gpx" ->
+      "xml"
+    "sgml" ->
+      "xml"
+    "json" ->
+      "json"
+    "geojson" ->
+      "json"
+    "ipynb" ->
+      "json"
+    "jsonl" ->
+      "json"
+    "yaml" ->
+      "yaml"
+    "toml" ->
+      "toml"
+    "ini" ->
+      "ini"
+    "markdown" ->
+      "markdown"
+    "rst" ->
+      "rst"
+    "latex" ->
+      "latex"
+    "bib" ->
+      "latex"
+    "sql" ->
+      "sql"
+    "dockerfile" ->
+      "dockerfile"
+    "makefile" ->
+      "make"
+    "cmake" ->
+      "cmake"
+    "diff" ->
+      "diff"
+    "proto" ->
+      "proto"
+    "textproto" ->
+      "proto"
+    "hcl" ->
+      "hcl"
+    "solidity" ->
+      "solidity"
+    "verilog" ->
+      "verilog"
+    "vhdl" ->
+      "vhdl"
+    "fortran" ->
+      "fortran"
+    "pascal" ->
+      "pascal"
+    "matlab" ->
+      "matlab"
+    "objectivec" ->
+      "objc"
+    "csv" ->
+      "csv"
+    "tsv" ->
+      "tsv"
+    "llvm_ir" ->
+      "llvm"
+    "asm" ->
+      "asm"
+    "jinja" ->
+      "jinja2"
+    "handlebars" ->
+      "handlebars"
+    "twig" ->
+      "twig"
+    "erb" ->
+      "embedded-template"
+    "m4" ->
+      "m4"
+    "prolog" ->
+      "prolog"
+    "cobol" ->
+      "cobol"
+    "smali" ->
+      "smali"
+    "po" ->
+      "po"
+    "ignorefile" ->
+      "gitignore"
+    "gitattributes" ->
+      "gitignore"
+    "gitmodules" ->
+      "git-config"
+    "htaccess" ->
+      "apache"
+    _ ->
+      ""
+
+## Linguist's name for a language as the name Tessera highlights it by
+## ("" for none, or a grammar Tessera can't get).
+def linguist_name name:String -> String
+  _mv6 = do
+    match name
+      "Text" -> return ""
+      "C++" -> "cpp"
+      "Cuda" -> "cpp"
+      "Metal" -> "cpp"
+      "Objective-C++" -> "cpp"
+      "Unified Parallel C" -> "cpp"
+      "C#" -> "c-sharp"
+      "F#" -> "fsharp"
+      "Shell" -> "bash"
+      "Tcsh" -> "bash"
+      "OpenRC runscript" -> "bash"
+      "Gentoo Ebuild" -> "bash"
+      "Gentoo Eclass" -> "bash"
+      "Alpine Abuild" -> "bash"
+      "Java Properties" -> "properties"
+      "Emacs Lisp" -> "elisp"
+      "Makefile" -> "make"
+      "TeX" -> "latex"
+      "QML" -> "qmljs"
+      "JSON with Comments" -> "json"
+      "Jupyter Notebook" -> "json"
+      "JSONLD" -> "json"
+      "Git Config" -> "git-config"
+      "Git Attributes" -> "gitattributes"
+      "Ignore List" -> "gitignore"
+      "Gettext Catalog" -> "po"
+      "Protocol Buffer" -> "proto"
+      "Cap'n Proto" -> "capnp"
+      "reStructuredText" -> "rst"
+      "Assembly" -> "nasm"
+      "Unix Assembly" -> "gas"
+      "Linker Script" -> "ld"
+      "HTML+ERB" -> "embedded-template"
+      "JavaScript+ERB" -> "embedded-template"
+      "HTML+EEX" -> "eex"
+      "HTML+Django" -> "htmldjango"
+      "SVG" -> "xml"
+      "XML Property List" -> "xml"
+      "XSLT" -> "xml"
+      "Maven POM" -> "xml"
+      "Ant Build System" -> "xml"
+      "XProc" -> "xml"
+      "COLLADA" -> "xml"
+      "Web Ontology Language" -> "xml"
+      "PLSQL" -> "sql"
+      "PLpgSQL" -> "sql"
+      "TSQL" -> "sql"
+      "SQLPL" -> "sql"
+      "HiveQL" -> "sql"
+      "Graphviz (DOT)" -> "dot"
+      "Standard ML" -> "sml"
+      "SystemVerilog" -> "verilog"
+      "EditorConfig" -> "ini"
+      "desktop" -> "ini"
+      "Gradle" -> "groovy"
+      "Starlark" -> "python"
+      "Raku" -> "perl"
+      "Pod 6" -> "perl"
+      "Awk" -> "awk"
+      "Nu" -> "nu"
+      "SSH Config" -> "sshclientconfig"
+      "RobotFramework" -> "robot"
+      "Regular Expression" -> "regex"
+      "Open Policy Agent" -> "rego"
+      "Literate Haskell" -> "haskell"
+      "Literate Agda" -> "agda"
+      "JSX" -> "javascript"
+      "Python console" -> "python"
+      "Racket" -> "scheme"
+      "Diff" -> "diff"
+      "Darcs Patch" -> "diff"
+      _ -> ""
+  mut n = _mv6
+  mut n = if (n.is_empty) == true then (name.to_lower.replace " " "-") else n
+  if grammars.is_known n
+    n
+  else
+    ""
+
+
+
+@test
+def test_linguist_by_name -> ()
+  assert_eq (linguist "app.properties" [35, 32, 115, 101, 116, 116, 105, 110, 103, 115, 10, 104, 111, 115, 116, 61, 101, 120, 97, 109, 112, 108, 101, 46, 111, 114, 103, 10, 112, 111, 114, 116, 61, 51, 56, 57, 10]) (Some "properties")
+  assert_eq (linguist "Jenkinsfile" [112, 105, 112, 101, 108, 105, 110, 101, 32, 123, 32, 97, 103, 101, 110, 116, 32, 97, 110, 121, 32, 125, 10]) (Some "groovy")
+  assert_eq (linguist "build.gradle" [112, 108, 117, 103, 105, 110, 115, 32, 123, 32, 105, 100, 32, 39, 106, 97, 118, 97, 39, 32, 125, 10]) (Some "groovy")
+  assert_eq (linguist ".gitignore" [116, 97, 114, 103, 101, 116, 47, 10]) (Some "gitignore")
+  assert_eq (linguist "x.ex" [100, 101, 102, 109, 111, 100, 117, 108, 101, 32, 88, 32, 100, 111, 10, 101, 110, 100, 10]) (Some "elixir")
+  assert_eq (linguist "a.pl" [35, 33, 47, 117, 115, 114, 47, 98, 105, 110, 47, 112, 101, 114, 108, 10, 117, 115, 101, 32, 115, 116, 114, 105, 99, 116, 59, 10, 109, 121, 32, 36, 120, 32, 61, 32, 49, 59, 10, 112, 114, 105, 110, 116, 32, 34, 36, 120, 92, 110, 34, 59, 10]) (Some "perl")
+  assert_eq (linguist "a.pl" [112, 97, 114, 101, 110, 116, 40, 116, 111, 109, 44, 32, 98, 111, 98, 41, 46, 10, 97, 110, 99, 101, 115, 116, 111, 114, 40, 88, 44, 32, 89, 41, 32, 58, 45, 32, 112, 97, 114, 101, 110, 116, 40, 88, 44, 32, 89, 41, 46, 10]) (Some "prolog")
+  assert_eq (linguist "deploy" [35, 33, 47, 117, 115, 114, 47, 98, 105, 110, 47, 101, 110, 118, 32, 114, 117, 98, 121, 10, 112, 117, 116, 115, 32, 49, 10]) (Some "ruby")
+  assert_eq (linguist "notes.txt" [107, 101, 121, 61, 118, 97, 108, 117, 101, 10]) (Some "")
+  assert_eq (linguist "data.zzq" [104, 101, 108, 108, 111, 10]) None
+  assert (looks_like_properties "# JXplorer\na=1\nb.c=2\nd: 3\ne=\nf=x y\n")
+  assert (not (looks_like_properties "Buy milk.\na=1\nb=2\nc=3\nd=4\ne=5\n"))
+  assert (not (looks_like_properties "[core]\na=1\nb=2\nc=3\nd=4\ne=5\n"))
+
+test "linguist_by_name"
+  test_linguist_by_name
+
+@test
+def test_knows_common_languages -> ()
+  mut xml = [60, 63, 120, 109, 108, 32, 118, 101, 114, 115, 105, 111, 110, 61, 34, 49, 46, 48, 34, 32, 101, 110, 99, 111, 100, 105, 110, 103, 61, 34, 117, 116, 102, 45, 56, 34, 32, 63, 62, 10, 60, 110, 108, 111, 103, 32, 120, 109, 108, 110, 115, 61, 34, 104, 116, 116, 112, 58, 47, 47, 119, 119, 119, 46, 110, 108, 111, 103, 45, 112, 114, 111, 106, 101, 99, 116, 46, 111, 114, 103, 47, 115, 99, 104, 101, 109, 97, 115, 47, 78, 76, 111, 103, 46, 120, 115, 100, 34, 62, 10, 32, 32, 60, 116, 97, 114, 103, 101, 116, 115, 62, 10, 32, 32, 32, 32, 60, 116, 97, 114, 103, 101, 116, 32, 110, 97, 109, 101, 61, 34, 108, 111, 103, 102, 105, 108, 101, 34, 32, 120, 115, 105, 58, 116, 121, 112, 101, 61, 34, 70, 105, 108, 101, 34, 32, 102, 105, 108, 101, 78, 97, 109, 101, 61, 34, 46, 47, 97, 112, 112, 108, 111, 103, 46, 116, 120, 116, 34, 47, 62, 10, 32, 32, 60, 47, 116, 97, 114, 103, 101, 116, 115, 62, 10, 32, 32, 60, 114, 117, 108, 101, 115, 62, 10, 32, 32, 32, 32, 60, 108, 111, 103, 103, 101, 114, 32, 110, 97, 109, 101, 61, 34, 42, 34, 32, 109, 105, 110, 108, 101, 118, 101, 108, 61, 34, 73, 110, 102, 111, 34, 32, 119, 114, 105, 116, 101, 84, 111, 61, 34, 108, 111, 103, 102, 105, 108, 101, 34, 32, 47, 62, 10, 32, 32, 60, 47, 114, 117, 108, 101, 115, 62, 10, 60, 47, 110, 108, 111, 103, 62, 10]
+  assert_eq (language_of xml) "xml"
+  mut py = [105, 109, 112, 111, 114, 116, 32, 111, 115, 10, 10, 100, 101, 102, 32, 109, 97, 105, 110, 40, 41, 58, 10, 32, 32, 32, 32, 102, 111, 114, 32, 110, 97, 109, 101, 32, 105, 110, 32, 111, 115, 46, 108, 105, 115, 116, 100, 105, 114, 40, 39, 46, 39, 41, 58, 10, 32, 32, 32, 32, 32, 32, 32, 32, 112, 114, 105, 110, 116, 40, 110, 97, 109, 101, 41, 10, 10, 105, 102, 32, 95, 95, 110, 97, 109, 101, 95, 95, 32, 61, 61, 32, 39, 95, 95, 109, 97, 105, 110, 95, 95, 39, 58, 10, 32, 32, 32, 32, 109, 97, 105, 110, 40, 41, 10]
+  assert_eq (language_of py) "python"
+  mut rs = [117, 115, 101, 32, 115, 116, 100, 58, 58, 99, 111, 108, 108, 101, 99, 116, 105, 111, 110, 115, 58, 58, 72, 97, 115, 104, 77, 97, 112, 59, 10, 10, 102, 110, 32, 109, 97, 105, 110, 40, 41, 32, 123, 10, 32, 32, 32, 32, 108, 101, 116, 32, 109, 117, 116, 32, 109, 32, 61, 32, 72, 97, 115, 104, 77, 97, 112, 58, 58, 110, 101, 119, 40, 41, 59, 10, 32, 32, 32, 32, 109, 46, 105, 110, 115, 101, 114, 116, 40, 49, 44, 32, 34, 111, 110, 101, 34, 41, 59, 10, 32, 32, 32, 32, 112, 114, 105, 110, 116, 108, 110, 33, 40, 34, 123, 58, 63, 125, 34, 44, 32, 109, 41, 59, 10, 125, 10]
+  assert_eq (language_of rs) "rust"
+
+test "knows_common_languages"
+  test_knows_common_languages
+

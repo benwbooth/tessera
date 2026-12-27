@@ -1,2083 +1,324 @@
-## Tessera — Pure BenLang Terminal & Notebook (Zero Python, Zero Rust, Zero Stubs)
-import ai_rec
+## Auto-ported from main.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import fs
+import env
+import path
+import process
+import net
+import ai
+import background
+import bridge
+import cells
+import chats
+import client
+import cmdline
+import complete
+import manopts
+import carapace
 import contrast
 import daemon
-import encoding
-import env
-import files_csv
-import fs
-import jupyter_bensh
+import detect
+import files
+import find
 import kde
+import grammars
+import gui_link
+import guides
+import history
+import images
+import image_places
+import jobs
+import jupyter
+import keymap
+import app_net as net
+import nixcmds
+import procinfo
+import replay_cwd
 import launchers
-import manopts
-import process
+import lsp
+import manual
+import prompt
+import prompt_widgets
 import proto
-import pty_vt
+import record
+import mux
+import remote
+import rpc
 import settings
 import shell_integration
-import string
-import theme_qml
-import ui
-import ui_views
-import vt_engine
-import wayland
-from ui import ui_shot_path, window_width, window_height, window_scale, mouse_x, mouse_y, key_code, key_char, ui_scroll_dy, ui_scroll_value, window_minimize, window_toggle_maximize, window_start_move
+import replk
+import shellk
+import snapshot
+import syntax
+import tables
+import session
+import snippets
+import nix_command_not_found
+import app_ui
+from gui_link import Exec
+from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def _init_user_host -> String
-  u = env.get_env_or "USER" "ben"
-  ht = (process.get_hostname).trim
-  mut h = "localhost"
-  if not ht.is_empty
-    h = ht
-  "$u($h)"
-
-def _empty_pty dir:String sh:String -> PtySession
-  PtySession {
-    id: "headless", pid: -1, master_fd: -1, cols: 100, rows: 30,
-    cwd: dir, shell: sh, alive: false, exit_code: 0,
-    ghostty_available: false, scrollback: [], live_line: "", cur_fg: 7, last_cmd: "",
-    vt: vt_engine.vt_new 100 30
-  }
-
-def _spawn_pty_if_live live:bool sh:String dir:String -> PtySession
-  if live
-    return pty_vt.portable_pty_spawn sh dir 100 30
-  _empty_pty dir sh
-
-def _starter_notebook_cells dir:String -> Array[NotebookCell]
-  [
-    NotebookCell {
-      id: 1,
-      kind: "code",
-      source: "ls",
-      output: "",
-      output_kind: "filebrowser",
-      kernel: "tessera-shell",
-      exec_count: 1,
-      collapsed: false,
-      cwd: dir
-    },
-    NotebookCell {
-      id: 2,
-      kind: "code",
-      source: "a = 1; print (a + 41)",
-      output: "42",
-      output_kind: "text",
-      kernel: "bensh",
-      exec_count: 2,
-      collapsed: false,
-      cwd: dir
-    }
-  ]
-
-def _sort_fb_entries entries:Array[FileEntry] sort_key:String -> Array[FileEntry]
-  if sort_key == "name" or entries.length <= 1
-    return entries
-  mut arr: Array[FileEntry] = []
-  for e in entries
-    arr.push e
-  mut i: i64 = 0
-  while i < arr.length
-    mut j: i64 = i + 1
-    while j < arr.length
-      mut swap = false
-      if sort_key == "size"
-        if arr[j].size > arr[i].size
-          swap = true
-      elif sort_key == "modified"
-        if arr[j].modified > arr[i].modified
-          swap = true
-      if swap
-        tmp = arr[i]
-        arr.set i arr[j]
-        arr.set j tmp
-      j += 1
-    i += 1
-  arr
-
-def _make_default_tab id:i64 title:String mode:String cwd:String kernel:String show_hidden:bool folders_first:bool live_pty:bool shell_cmd:String -> TabState
-  mut dir = cwd
-  if dir.is_empty
-    dir = env.get_env_or "HOME" "/tmp"
-  entries = files_csv.list_directory_entries dir show_hidden folders_first
-  gb = pty_vt.git_branch_in dir
-  mut cells: Array[NotebookCell] = []
-  if mode == "notebook"
-    cells = _starter_notebook_cells dir
-  TabState {
-    id: id,
-    title: title,
-    view_mode: mode,
-    page: "",
-    cwd: dir,
-    git_branch: gb,
-    split_mode: "single",
-    active_pane: 0,
-    split_cwd: dir,
-    split_git_branch: gb,
-    split_vt_lines: [],
-    split_scroll_y: 0,
-    pty: _spawn_pty_if_live live_pty shell_cmd dir,
-    split_pty: _empty_pty dir shell_cmd,
-    maximized: false,
-    kernel: kernel,
-    cells: cells,
-    vt_lines: [],
-    fb_dir: dir,
-    fb_history: [],
-    fb_view: "details",
-    fb_sort: "name",
-    fb_page: 0,
-    fb_hidden: show_hidden,
-    fb_folders_first: folders_first,
-    fb_entries: entries,
-    open_file_path: "",
-    open_file_lang: "",
-    open_file_lines: [],
-    open_file_page: 0,
-    csv_data: CsvTableData { path: "", columns: [], rows: [], total_rows: 0, sql_query: "", filter_text: "", error: "" }
-  }
-
-def _clear_focus inout st:AppUiState -> ()
-  st.compose_focus = false
-  st.assistant_focus = false
-  st.find_focus = false
-  st.theme_query_focus = false
-  st.csv_filter_focus = false
-  ()
-
-def _compose_active st:AppUiState -> bool
-  st.compose_focus and st.compose_visible and st.prefs.input_editor
-
-def _push_paste_history inout st:AppUiState text:String -> ()
-  if text.is_empty
+def main -> ()
+  grammars.check_from_args
+  mut args: Array[String] = env.args
+  if ((args.get 1).map (fn (_s:String) = _s)) == (Some "daemon")
+    if let Err(_ifb0) = daemon.run
+      mut e = _ifb0
+      eprint "tessera daemon: $e"
+      process.exit 1
     return ()
-  copy_txt = "$text"
-  st.clipboard_text = copy_txt
-  mut next_h: Array[String] = [copy_txt]
-  for item in st.paste_history
-    if item != copy_txt and next_h.length < 20
-      next_h.push "$item"
-  st.paste_history = next_h
-  ()
-
-def _clipboard_set inout st:AppUiState text:String -> ()
-  if text.is_empty
-    return ()
-  _push_paste_history st text
-  if not st.prefs.clipboard_access
-    return ()
-  ## Native OSC 52 + in-process clipboard (zero external wl-copy/xclip shell-outs)
-  b64 = encoding.base64_encode text
-  if st.tabs.length > 0 and st.current_tab >= 0 and st.current_tab < st.tabs.length
-    st.tabs[st.current_tab].pty.vt.clipboard_b64 = b64
-  ()
-
-def _clipboard_get st:AppUiState -> String
-  if st.prefs.clipboard_access
-    if st.tabs.length > 0 and st.current_tab >= 0 and st.current_tab < st.tabs.length
-      b64 = st.tabs[st.current_tab].pty.vt.clipboard_b64
-      if not b64.is_empty
-        dec = encoding.base64_decode b64
-        if dec.is_ok
-          v = dec.value_or ""
-          if not v.is_empty
-            return v
-  if not st.clipboard_text.is_empty
-    return st.clipboard_text
-  if st.paste_history.length > 0
-    return st.paste_history[0]
-  ""
-
-def _apply_triggers inout st:AppUiState inout lines:Array[VtLine] -> ()
-  triggers = st.prefs.profiles[0].triggers
-  if triggers.is_empty or lines.is_empty
-    return ()
-  mut li: i64 = 0
-  if lines.length > 20
-    li = lines.length - 20
-  while li < lines.length
-    mut vl = lines[li]
-    for tr in triggers
-      if tr.enabled and (not tr.pattern.is_empty)
-        if pty_vt.vt_match_text vl.text tr.pattern true
-          if tr.action == "highlight"
-            if tr.param == "red"
-              vl.fg_ansi = 1
-            elif tr.param == "green"
-              vl.fg_ansi = 2
-            elif tr.param == "yellow"
-              vl.fg_ansi = 3
-            else
-              vl.fg_ansi = 5
-            lines.set li vl
-          elif tr.action == "notify"
-            st.status_msg = "Trigger: ${vl.text}"
-          elif tr.action == "bell"
-            st.status_msg = "Bell trigger matched: ${tr.pattern}"
-    li += 1
-  ()
-
-def _refresh_find inout st:AppUiState -> ()
-  tab = st.tabs[st.current_tab]
-  st.find_hits = pty_vt.vt_find_lines tab.vt_lines st.find_query st.find_regex
-  if st.find_hits.length == 0
-    st.find_idx = -1
-  elif st.find_idx < 0 or st.find_idx >= st.find_hits.length
-    st.find_idx = st.find_hits.length - 1
-  ()
-
-def _run_in_single_tab inout st:AppUiState inout tab:TabState cmd:String target_pane:i64 -> ()
-  trimmed = cmd.trim
-  if trimmed.is_empty
-    return ()
-  if target_pane == 1 and tab.split_mode != "single"
-    res = jupyter_bensh.shellk_exec tab.kernel trimmed tab.split_cwd
-    if res.new_cwd != tab.split_cwd and (not res.new_cwd.is_empty)
-      tab.split_cwd = res.new_cwd
-      tab.split_git_branch = pty_vt.git_branch_in tab.split_cwd
-    tab.split_vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
-    for ln in res.output.lines
-      tab.split_vt_lines.push (VtLine { text: ln, fg_ansi: 7, is_prompt: false, is_cmd: false, mark_kind: "" })
-    _apply_triggers st tab.split_vt_lines
-    return ()
-
-  next_id = tab.cells.length + 1
-  if trimmed == "ls" or (trimmed.starts_with "ls ")
-    mut target = tab.cwd
-    if trimmed.starts_with "ls "
-      arg = trimmed[3:].trim
-      if not arg.is_empty and (not (arg.starts_with "-"))
-        if arg.starts_with "/"
-          target = arg
-        else
-          target = "${tab.cwd}/$arg"
-    tab.fb_history.push tab.fb_dir
-    tab.fb_dir = target
-    tab.fb_page = 0
-    tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries target tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-    tab.cells.push (NotebookCell {
-      id: next_id,
-      kind: "code",
-      source: trimmed,
-      output: "",
-      output_kind: "filebrowser",
-      kernel: "tessera-shell",
-      exec_count: next_id,
-      collapsed: false,
-      cwd: target
-    })
-  elif trimmed.starts_with "cd "
-    arg = trimmed[3:].trim
-    mut ndir = tab.cwd
-    if arg == "~" or arg.is_empty
-      ndir = env.get_env_or "HOME" "/tmp"
-    elif arg.starts_with "/"
-      ndir = arg
-    else
-      ndir = "${tab.cwd}/$arg"
-    if fs.path_exists ndir
-      tab.cwd = ndir
-      tab.fb_history.push tab.fb_dir
-      tab.fb_dir = ndir
-      tab.fb_page = 0
-      tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries ndir tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-      tab.git_branch = pty_vt.git_branch_in ndir
-      tab.title = fs.basename ndir
-      if tab.title.is_empty
-        tab.title = "~"
-      tab.vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
-    else
-      tab.vt_lines.push (VtLine { text: "cd: no such directory: $ndir", fg_ansi: 1, is_prompt: false, is_cmd: false, mark_kind: "" })
-  else
-    res = jupyter_bensh.shellk_exec tab.kernel trimmed tab.cwd
-    if res.new_cwd != tab.cwd and (not res.new_cwd.is_empty)
-      tab.cwd = res.new_cwd
-      tab.git_branch = pty_vt.git_branch_in tab.cwd
-    tab.cells.push (NotebookCell {
-      id: next_id,
-      kind: "code",
-      source: trimmed,
-      output: res.output,
-      output_kind: "text",
-      kernel: tab.kernel,
-      exec_count: next_id,
-      collapsed: false,
-      cwd: tab.cwd
-    })
-    tab.vt_lines.push (VtLine { text: "> $trimmed", fg_ansi: 2, is_prompt: false, is_cmd: true, mark_kind: "C" })
-    for ln in res.output.lines
-      tab.vt_lines.push (VtLine { text: ln, fg_ansi: 7, is_prompt: false, is_cmd: false, mark_kind: "" })
-    _apply_triggers st tab.vt_lines
-  ()
-
-def _run_command_in_tab inout st:AppUiState cmd:String -> ()
-  trimmed = cmd.trim
-  if trimmed.is_empty
-    return ()
-  if trimmed.starts_with "#"
-    req = trimmed[1:].trim
-    if not req.is_empty
-      ans = ai_rec.ai_chat_ask st.assistant_provider st.prefs.ai.assistant_model req
-      st.assistant_msgs.push (ChatMsg { role: "user", content: req })
-      st.assistant_msgs.push (ChatMsg { role: "assistant", content: ans })
-      st.assistant_open = true
-      st.status_msg = "AI answered: $req"
-    return ()
-
-  st.cmd_history.push trimmed
-  st.cmd_history_idx = st.cmd_history.length
-
-  if st.broadcast_mode == "all"
-    mut ti: i64 = 0
-    while ti < st.tabs.length
-      mut tb = st.tabs[ti]
-      _run_in_single_tab st tb trimmed 0
-      if tb.split_mode != "single"
-        _run_in_single_tab st tb trimmed 1
-      st.tabs.set ti tb
-      ti += 1
-  elif st.broadcast_mode == "tab"
-    mut tab = st.tabs[st.current_tab]
-    _run_in_single_tab st tab trimmed 0
-    if tab.split_mode != "single"
-      _run_in_single_tab st tab trimmed 1
-    st.tabs.set st.current_tab tab
-  else
-    mut tab = st.tabs[st.current_tab]
-    _run_in_single_tab st tab trimmed tab.active_pane
-    st.tabs.set st.current_tab tab
-
-  if st.find_open
-    _refresh_find st
-  ()
-
-def _write_to_active_pty inout st:AppUiState data:String -> ()
-  if data.is_empty
-    return ()
-  tab = st.tabs[st.current_tab]
-  if tab.split_mode != "single" and tab.active_pane == 1 and tab.split_pty.master_fd >= 0
-    _ = pty_vt.pty_write tab.split_pty data
-  elif tab.pty.master_fd >= 0
-    _ = pty_vt.pty_write tab.pty data
-  ()
-
-def _paste_text inout st:AppUiState text:String -> ()
-  if text.is_empty
-    return ()
-  _push_paste_history st text
-  if st.assistant_focus
-    st.assistant_input += text
-  elif st.theme_query_focus
-    st.theme_query += text
-    st.theme_page = 0
-  elif st.csv_filter_focus
-    st.csv_filter_text += text
-  elif st.find_open and st.find_focus
-    st.find_query += text
-    _refresh_find st
-  elif _compose_active st
-    st.compose_text += text
-  else
-    tab = st.tabs[st.current_tab]
-    mut payload = text
-    if tab.active_pane == 1 and tab.split_pty.master_fd >= 0
-      payload = vt_engine.vt_encode_paste tab.split_pty.vt text
-      _ = pty_vt.pty_write tab.split_pty payload
-    elif tab.pty.master_fd >= 0
-      payload = vt_engine.vt_encode_paste tab.pty.vt text
-      _ = pty_vt.pty_write tab.pty payload
-  ()
-
-def _open_fb_entry inout st:AppUiState idx:i64 -> ()
-  mut tab = st.tabs[st.current_tab]
-  if idx < 0 or idx >= tab.fb_entries.length
-    return ()
-  ent = tab.fb_entries[idx]
-  if ent.is_dir
-    tab.fb_history.push tab.fb_dir
-    tab.fb_dir = ent.path
-    tab.fb_page = 0
-    tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries ent.path tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-    st.tabs.set st.current_tab tab
-    return ()
-  low = string.to_ascii_lower ent.name
-  if low.ends_with ".csv" or low.ends_with ".tsv"
-    tab.csv_data = files_csv.csv_table_load ent.path "" ""
-    st.csv_filter_text = ""
-    st.tabs.set st.current_tab tab
-    return ()
-  if low.ends_with ".ipynb"
-    loaded = jupyter_bensh.ipynb_load ent.path
-    if loaded.length > 0
-      tab.cells = loaded
-      tab.view_mode = "notebook"
-    st.tabs.set st.current_tab tab
-    return ()
-  body = (fs.read_text ent.path) ?? ""
-  lang = files_csv.detect_language ent.path body
-  tab.open_file_path = ent.path
-  tab.open_file_lang = lang
-  tab.open_file_lines = body.lines
-  tab.open_file_page = 0
-  st.tabs.set st.current_tab tab
-
-def _toggle_pref_bool inout st:AppUiState key:String -> ()
-  if key == "restore_sessions"
-    st.prefs.restore_sessions = not st.prefs.restore_sessions
-  elif key == "local_mode"
-    st.prefs.local_mode = not st.prefs.local_mode
-  elif key == "copy_on_select"
-    st.prefs.copy_on_select = not st.prefs.copy_on_select
-  elif key == "input_editor"
-    st.prefs.input_editor = not st.prefs.input_editor
-    if not st.prefs.input_editor
-      st.compose_focus = false
-  elif key == "editor_prompt"
-    st.prefs.editor_prompt = not st.prefs.editor_prompt
-  elif key == "always_show_tabs"
-    st.prefs.always_show_tabs = not st.prefs.always_show_tabs
-  elif key == "tab_close_buttons"
-    st.prefs.tab_close_buttons = not st.prefs.tab_close_buttons
-  elif key == "show_activity"
-    st.prefs.show_activity = not st.prefs.show_activity
-  elif key == "dim_inactive"
-    st.prefs.dim_inactive = not st.prefs.dim_inactive
-  _ = settings.save_settings st.prefs
-
-def _handle_action inout st:AppUiState canvas:i64 act:String -> bool
-  if act.is_empty
-    return false
-  if act == "window:close"
-    return true
-  if act == "window:minimize"
-    window_minimize
-    return false
-  if act == "window:maximize"
-    window_toggle_maximize
-    return false
-  if act == "window:drag"
-    window_start_move
-    return false
-  if act == "menu:close" or act == "popup:close"
-    st.active_menu = ""
-    st.active_submenu = ""
-    return false
-  if act == "menu:app"
-    if st.active_menu == "app"
-      st.active_menu = ""
-      st.active_submenu = ""
-    else
-      st.active_menu = "app"
-      st.active_submenu = ""
-    return false
-  if act.starts_with "menu:sub:"
-    sub = act[9:]
-    st.active_menu = "app"
-    if st.active_submenu == sub
-      st.active_submenu = ""
-    else
-      st.active_submenu = sub
-    return false
-  if act == "menu:new_tab"
-    st.active_submenu = ""
-    if st.active_menu == "new_tab"
-      st.active_menu = ""
-    else
-      st.active_menu = "new_tab"
-    return false
-  if act == "menu:prompt_add"
-    st.active_submenu = ""
-    if st.active_menu == "prompt_add"
-      st.active_menu = ""
-    else
-      st.active_menu = "prompt_add"
-    return false
-
-  st.active_menu = ""
-  st.active_submenu = ""
-
-  if act == "status:clear"
-    st.status_msg = ""
-  elif act == "edit:copy"
-    mut copied = ""
-    if _compose_active st and (not st.compose_text.is_empty)
-      copied = st.compose_text
-    else
-      tab = st.tabs[st.current_tab]
-      if st.block_select_idx >= 0 and st.block_select_idx < tab.cells.length
-        copied = tab.cells[st.block_select_idx].output
-        if copied.is_empty
-          copied = tab.cells[st.block_select_idx].source
-      elif tab.active_pane == 1 and tab.split_vt_lines.length > 0
-        copied = tab.split_vt_lines[(tab.split_vt_lines.length - 1)].text
-      elif tab.vt_lines.length > 0
-        copied = tab.vt_lines[(tab.vt_lines.length - 1)].text
-    if not copied.is_empty
-      _clipboard_set st copied
-      st.status_msg = "Copied to clipboard (${copied.length} chars)"
-  elif act == "edit:paste"
-    txt = _clipboard_get st
-    if not txt.is_empty
-      _paste_text st txt
-  elif act.starts_with "edit:paste_hist:"
-    pidx = string.parse_i64 act[16:] -1
-    if pidx >= 0 and pidx < st.paste_history.length
-      chosen = "${st.paste_history[pidx]}"
-      _paste_text st chosen
-  elif act.starts_with "tab:select:"
-    idx = string.parse_i64 act[11:] 0
-    if idx >= 0 and idx < st.tabs.length
-      st.current_tab = idx
-      st.scroll_y = 0
-  elif act.starts_with "tab:close:"
-    idx = string.parse_i64 act[10:] 0
-    if st.tabs.length > 1 and idx >= 0 and idx < st.tabs.length
-      st.closed_tabs.push st.tabs[idx]
-      mut next_tabs: Array[TabState] = []
-      mut ti: i64 = 0
-      while ti < st.tabs.length
-        if ti != idx
-          next_tabs.push st.tabs[ti]
-        ti += 1
-      st.tabs = next_tabs
-      if st.current_tab >= st.tabs.length
-        st.current_tab = st.tabs.length - 1
-  elif act == "tab:undo_close"
-    if st.closed_tabs.length > 0
-      last_i = st.closed_tabs.length - 1
-      restored = st.closed_tabs[last_i]
-      mut rem: Array[TabState] = []
-      mut ri: i64 = 0
-      while ri < last_i
-        rem.push st.closed_tabs[ri]
-        ri += 1
-      st.closed_tabs = rem
-      st.tabs.push restored
-      st.current_tab = st.tabs.length - 1
-      st.status_msg = "Restored tab: ${restored.title}"
-  elif act == "tab:new:terminal" or act == "tab:new:notebook"
-    mut mode = "terminal"
-    mut tname = "~"
-    if act == "tab:new:notebook"
-      mode = "notebook"
-      tname = "Notebook"
-    cur_cwd = st.tabs[st.current_tab].cwd
-    nid = st.tabs.length + 1
-    st.tabs.push (_make_default_tab nid tname mode cur_cwd st.prefs.notebook_kernel false true st.interactive_pty st.prefs.profiles[0].command)
-    st.current_tab = st.tabs.length - 1
-    st.scroll_y = 0
-  elif act.starts_with "tab:new:shell:"
-    sh_name = act[14:]
-    cur_cwd = st.tabs[st.current_tab].cwd
-    nid = st.tabs.length + 1
-    mut sh_bin = process.which sh_name
-    if sh_bin.is_empty
-      sh_bin = "/bin/sh"
-    st.tabs.push (_make_default_tab nid sh_name "terminal" cur_cwd "shellk-$sh_name" false true st.interactive_pty sh_bin)
-    st.current_tab = st.tabs.length - 1
-    st.scroll_y = 0
-  elif act.starts_with "tab:new:ssh:"
-    sh_host = act[12:]
-    cur_cwd = st.tabs[st.current_tab].cwd
-    nid = st.tabs.length + 1
-    sock_res = daemon.ssh_connect sh_host
-    mut ntab = _make_default_tab nid "ssh:$sh_host" "terminal" cur_cwd st.prefs.notebook_kernel false true false ""
-    if sock_res.starts_with "error:"
-      ntab.vt_lines.push (VtLine { text: sock_res, fg_ansi: 1, is_prompt: false, is_cmd: false, mark_kind: "" })
-      st.status_msg = sock_res
-    else
-      ntab.vt_lines.push (VtLine { text: "Connected to $sh_host via $sock_res", fg_ansi: 2, is_prompt: false, is_cmd: false, mark_kind: "" })
-      if st.interactive_pty
-        mut ssh_args: Array[String] = []
-        if not sh_host.trim.is_empty
-          ssh_args.push sh_host.trim
-        ntab.pty = pty_vt.portable_pty_spawn_argv "ssh" ssh_args cur_cwd 100 30
-      st.status_msg = "Connected SSH: $sh_host"
-    st.tabs.push ntab
-    st.current_tab = st.tabs.length - 1
-  elif act == "pane:toggle_mode"
-    mut tab = st.tabs[st.current_tab]
-    if tab.view_mode == "notebook"
-      tab.view_mode = "terminal"
-    else
-      tab.view_mode = "notebook"
-      if tab.cells.is_empty
-        tab.cells = _starter_notebook_cells tab.cwd
-    st.tabs.set st.current_tab tab
-  elif act == "pane:toggle_split" or act == "pane:split_h"
-    mut tab = st.tabs[st.current_tab]
-    if act == "pane:toggle_split" and tab.split_mode != "single"
-      pty_vt.pty_close tab.split_pty
-      tab.split_mode = "single"
-      tab.active_pane = 0
-      tab.maximized = false
-    else
-      tab.split_mode = "horizontal"
-      tab.split_cwd = tab.cwd
-      tab.split_git_branch = tab.git_branch
-      tab.split_scroll_y = 0
-      if tab.split_pty.master_fd < 0
-        tab.split_pty = _spawn_pty_if_live st.interactive_pty st.prefs.profiles[0].command tab.cwd
-    st.tabs.set st.current_tab tab
-  elif act == "pane:split_v"
-    mut tab = st.tabs[st.current_tab]
-    tab.split_mode = "vertical"
-    tab.split_cwd = tab.cwd
-    tab.split_git_branch = tab.git_branch
-    tab.split_scroll_y = 0
-    if tab.split_pty.master_fd < 0
-      tab.split_pty = _spawn_pty_if_live st.interactive_pty st.prefs.profiles[0].command tab.cwd
-    st.tabs.set st.current_tab tab
-  elif act == "pane:close_split"
-    mut tab = st.tabs[st.current_tab]
-    pty_vt.pty_close tab.split_pty
-    tab.split_mode = "single"
-    tab.active_pane = 0
-    tab.maximized = false
-    st.tabs.set st.current_tab tab
-  elif act == "pane:focus:0"
-    _clear_focus st
-    mut tab = st.tabs[st.current_tab]
-    tab.active_pane = 0
-    st.tabs.set st.current_tab tab
-  elif act == "pane:focus:1"
-    _clear_focus st
-    mut tab = st.tabs[st.current_tab]
-    tab.active_pane = 1
-    st.tabs.set st.current_tab tab
-  elif act == "pane:maximize"
-    mut tab = st.tabs[st.current_tab]
-    tab.maximized = not tab.maximized
-    st.tabs.set st.current_tab tab
-  elif act == "pane:clear"
-    mut tab = st.tabs[st.current_tab]
-    tab.vt_lines = []
-    tab.split_vt_lines = []
-    st.tabs.set st.current_tab tab
-    if st.find_open
-      _refresh_find st
-    st.status_msg = "Cleared scrollback buffer"
-  elif act == "pane:broadcast"
-    if st.broadcast_mode == "off"
-      st.broadcast_mode = "tab"
-    elif st.broadcast_mode == "tab"
-      st.broadcast_mode = "all"
-    else
-      st.broadcast_mode = "off"
-  elif act == "view:zoom_in"
-    if st.font_zoom < 8
-      st.font_zoom += 1
-  elif act == "view:zoom_out"
-    if st.font_zoom > -4
-      st.font_zoom -= 1
-  elif act == "view:zoom_reset"
-    st.font_zoom = 0
-  elif act == "compose:toggle"
-    st.compose_visible = not st.compose_visible
-    if st.compose_visible and st.prefs.input_editor
-      _clear_focus st
-      st.compose_focus = true
-    else
-      st.compose_focus = false
-  elif act == "compose:show_syntax"
-    err = jupyter_bensh.bensh_check_syntax st.compose_text
-    if not err.is_empty
-      st.status_msg = "Syntax: $err"
-  elif act == "fb:back"
-    mut tab = st.tabs[st.current_tab]
-    if tab.fb_history.length > 0
-      prev = tab.fb_history[(tab.fb_history.length - 1)]
-      mut rem: Array[String] = []
-      mut hi: i64 = 0
-      while hi + 1 < tab.fb_history.length
-        rem.push tab.fb_history[hi]
-        hi += 1
-      tab.fb_history = rem
-      tab.fb_dir = prev
-      tab.fb_page = 0
-      tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries prev tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-      st.tabs.set st.current_tab tab
-  elif act == "fb:up"
-    mut tab = st.tabs[st.current_tab]
-    par = fs.parent_dir tab.fb_dir
-    if not par.is_empty and par != tab.fb_dir
-      tab.fb_history.push tab.fb_dir
-      tab.fb_dir = par
-      tab.fb_page = 0
-      tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries par tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-      st.tabs.set st.current_tab tab
-  elif act == "fb:cd_here"
-    mut tab = st.tabs[st.current_tab]
-    tab.cwd = tab.fb_dir
-    tab.git_branch = pty_vt.git_branch_in tab.cwd
-    st.tabs.set st.current_tab tab
-  elif act == "fb:toggle_view"
-    mut tab = st.tabs[st.current_tab]
-    if tab.fb_view == "details"
-      tab.fb_view = "list"
-    else
-      tab.fb_view = "details"
-    st.tabs.set st.current_tab tab
-  elif act == "fb:cycle_sort"
-    mut tab = st.tabs[st.current_tab]
-    if tab.fb_sort == "name"
-      tab.fb_sort = "size"
-    elif tab.fb_sort == "size"
-      tab.fb_sort = "modified"
-    else
-      tab.fb_sort = "name"
-    tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries tab.fb_dir tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-    st.tabs.set st.current_tab tab
-  elif act == "fb:page:prev"
-    mut tab = st.tabs[st.current_tab]
-    if tab.fb_page > 0
-      tab.fb_page -= 1
-      st.tabs.set st.current_tab tab
-  elif act == "fb:page:next"
-    mut tab = st.tabs[st.current_tab]
-    if (tab.fb_page + 1) * 12 < tab.fb_entries.length
-      tab.fb_page += 1
-      st.tabs.set st.current_tab tab
-  elif act == "fb:toggle_hidden"
-    mut tab = st.tabs[st.current_tab]
-    tab.fb_hidden = not tab.fb_hidden
-    tab.fb_page = 0
-    tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries tab.fb_dir tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-    st.tabs.set st.current_tab tab
-  elif act == "fb:toggle_folders_first"
-    mut tab = st.tabs[st.current_tab]
-    tab.fb_folders_first = not tab.fb_folders_first
-    tab.fb_page = 0
-    tab.fb_entries = _sort_fb_entries (files_csv.list_directory_entries tab.fb_dir tab.fb_hidden tab.fb_folders_first) tab.fb_sort
-    st.tabs.set st.current_tab tab
-  elif act.starts_with "fb:open:"
-    idx = string.parse_i64 act[8:] -1
-    _open_fb_entry st idx
-  elif act == "fileview:prev"
-    mut tab = st.tabs[st.current_tab]
-    if tab.open_file_page > 0
-      tab.open_file_page -= 1
-      st.tabs.set st.current_tab tab
-  elif act == "fileview:next"
-    mut tab = st.tabs[st.current_tab]
-    if (tab.open_file_page + 1) * 24 < tab.open_file_lines.length
-      tab.open_file_page += 1
-      st.tabs.set st.current_tab tab
-  elif act == "fileview:close"
-    mut tab = st.tabs[st.current_tab]
-    tab.open_file_path = ""
-    tab.open_file_lines = []
-    tab.open_file_page = 0
-    st.tabs.set st.current_tab tab
-  elif act == "csv:filter_focus"
-    _clear_focus st
-    st.csv_filter_focus = true
-  elif act == "csv:apply_filter"
-    mut tab = st.tabs[st.current_tab]
-    if not tab.csv_data.path.is_empty
-      q = st.csv_filter_text.trim
-      low = string.to_ascii_lower q
-      if low.starts_with "select "
-        tab.csv_data = files_csv.csv_table_load tab.csv_data.path "" q
-      else
-        tab.csv_data = files_csv.csv_table_load tab.csv_data.path q ""
-      st.tabs.set st.current_tab tab
-  elif act == "csv:close"
-    mut tab = st.tabs[st.current_tab]
-    tab.csv_data = CsvTableData { path: "", columns: [], rows: [], total_rows: 0, sql_query: "", filter_text: "", error: "" }
-    st.csv_filter_text = ""
-    st.csv_filter_focus = false
-    st.tabs.set st.current_tab tab
-  elif act.starts_with "cell:select:"
-    st.block_select_idx = string.parse_i64 act[12:] -1
-  elif act.starts_with "cell:collapse:"
-    cidx = string.parse_i64 act[14:] -1
-    mut tab = st.tabs[st.current_tab]
-    if cidx >= 0 and cidx < tab.cells.length
-      mut cell = tab.cells[cidx]
-      cell.collapsed = not cell.collapsed
-      tab.cells.set cidx cell
-      st.tabs.set st.current_tab tab
-  elif act.starts_with "cell:edit:"
-    cidx = string.parse_i64 act[10:] -1
-    tab = st.tabs[st.current_tab]
-    if cidx >= 0 and cidx < tab.cells.length
-      st.compose_text = tab.cells[cidx].source
-      st.compose_visible = true
-      _clear_focus st
-      st.compose_focus = true
-  elif act.starts_with "cell:delete:"
-    cidx = string.parse_i64 act[12:] -1
-    mut tab = st.tabs[st.current_tab]
-    if cidx >= 0 and cidx < tab.cells.length
-      mut next_cells: Array[NotebookCell] = []
-      mut ci: i64 = 0
-      while ci < tab.cells.length
-        if ci != cidx
-          next_cells.push tab.cells[ci]
-        ci += 1
-      tab.cells = next_cells
-      st.tabs.set st.current_tab tab
-  elif act.starts_with "cell:run:"
-    cidx = string.parse_i64 act[9:] -1
-    mut tab = st.tabs[st.current_tab]
-    if cidx >= 0 and cidx < tab.cells.length
-      mut cell = tab.cells[cidx]
-      r = jupyter_bensh.shellk_exec cell.kernel cell.source tab.cwd
-      cell.output = r.output
-      cell.exec_count += 1
-      tab.cells.set cidx cell
-      st.tabs.set st.current_tab tab
-  elif act == "compose:focus"
-    _clear_focus st
-    if st.prefs.input_editor
-      st.compose_focus = true
-  elif act == "find:focus"
-    _clear_focus st
-    st.find_focus = true
-  elif act == "compose:submit"
-    txt = st.compose_text
-    st.compose_text = ""
-    st.compose_completions = []
-    st.compose_comp_idx = 0
-    _run_command_in_tab st txt
-  elif act.starts_with "compose:complete:"
-    cidx = string.parse_i64 act[17:] -1
-    if cidx >= 0 and cidx < st.compose_completions.length
-      st.compose_text = st.compose_completions[cidx]
-      _clear_focus st
-      st.compose_focus = true
-  elif act == "find:toggle" or act == "find:close"
-    if act == "find:close"
-      st.find_open = false
-    else
-      st.find_open = not st.find_open
-    _clear_focus st
-    if st.find_open
-      st.find_focus = true
-      _refresh_find st
-    elif st.prefs.input_editor and st.compose_visible
-      st.compose_focus = true
-  elif act == "find:regex"
-    st.find_regex = not st.find_regex
-    _refresh_find st
-  elif act == "find:prev"
-    if st.find_hits.length > 0
-      if st.find_idx > 0
-        st.find_idx -= 1
-      else
-        st.find_idx = st.find_hits.length - 1
-  elif act == "find:next"
-    if st.find_hits.length > 0
-      st.find_idx = (st.find_idx + 1) % st.find_hits.length
-  elif act == "modal:kernels"
-    st.kernels_open = true
-  elif act == "modal:close"
-    st.kernels_open = false
-  elif act.starts_with "kernel:pick:"
-    kname = act[12:]
-    mut tab = st.tabs[st.current_tab]
-    tab.kernel = kname
-    st.tabs.set st.current_tab tab
-    st.kernels_open = false
-  elif act == "nb:save_ipynb"
-    tab = st.tabs[st.current_tab]
-    out_nb = "${tab.cwd}/tessera_notebook.ipynb"
-    if jupyter_bensh.ipynb_save out_nb tab.cells
-      st.status_msg = "Saved $out_nb"
-    st.kernels_open = false
-  elif act == "nb:add_code"
-    mut tab = st.tabs[st.current_tab]
-    nid = tab.cells.length + 1
-    tab.cells.push (NotebookCell { id: nid, kind: "code", source: "print \"cell $nid\"", output: "cell $nid", output_kind: "text", kernel: tab.kernel, exec_count: nid, collapsed: false, cwd: tab.cwd })
-    st.tabs.set st.current_tab tab
-  elif act == "nb:add_md"
-    mut tab = st.tabs[st.current_tab]
-    nid = tab.cells.length + 1
-    tab.cells.push (NotebookCell { id: nid, kind: "markdown", source: "## Notes\nInteractive **Tessera** markdown & RichViewer cell.", output: "", output_kind: "markdown", kernel: "markdown", exec_count: 0, collapsed: false, cwd: tab.cwd })
-    st.tabs.set st.current_tab tab
-  elif act == "nb:run_all"
-    mut tab = st.tabs[st.current_tab]
-    mut ci: i64 = 0
-    while ci < tab.cells.length
-      mut c = tab.cells[ci]
-      if c.kind == "code" and c.output_kind != "filebrowser"
-        r = jupyter_bensh.shellk_exec c.kernel c.source tab.cwd
-        c.output = r.output
-        c.exec_count += 1
-        tab.cells.set ci c
-      ci += 1
-    st.tabs.set st.current_tab tab
-  elif act == "prompt:dir"
-    _run_command_in_tab st "ls"
-  elif act == "prompt:git"
-    _run_command_in_tab st "git status -sb"
-  elif act == "prompt:host"
-    _run_command_in_tab st "uname -a"
-  elif act == "prompt:collapse"
-    st.prompt_collapsed = not st.prompt_collapsed
-  elif act == "prompt:toggle:dir"
-    st.prompt_show_dir = not st.prompt_show_dir
-  elif act == "prompt:toggle:git"
-    st.prompt_show_git = not st.prompt_show_git
-  elif act == "prompt:toggle:host"
-    st.prompt_show_host = not st.prompt_show_host
-  elif act == "assistant:toggle"
-    st.assistant_open = not st.assistant_open
-    _clear_focus st
-    if st.assistant_open
-      st.assistant_focus = true
-    elif st.prefs.input_editor and st.compose_visible
-      st.compose_focus = true
-  elif act == "assistant:focus"
-    _clear_focus st
-    st.assistant_focus = true
-  elif act == "assistant:send"
-    q = st.assistant_input.trim
-    if not q.is_empty
-      st.assistant_msgs.push (ChatMsg { role: "user", content: q })
-      ans = ai_rec.ai_chat_ask st.assistant_provider st.prefs.ai.assistant_model q
-      st.assistant_msgs.push (ChatMsg { role: "assistant", content: ans })
-      st.assistant_input = ""
-  elif act == "prefs:open" or act == "prefs:open_prompt" or act == "prefs:open_profiles"
-    mut tab = st.tabs[st.current_tab]
-    tab.page = "prefs"
-    tab.title = "Preferences"
-    st.prefs_scroll_y = 0
-    if act == "prefs:open_prompt"
-      st.prefs_page = "prompt"
-    elif act == "prefs:open_profiles"
-      st.prefs_page = "profiles"
-    st.tabs.set st.current_tab tab
-  elif act == "prefs:close" or act == "guide:close"
-    mut tab = st.tabs[st.current_tab]
-    tab.page = ""
-    tab.title = fs.basename tab.cwd
-    if tab.title.is_empty
-      tab.title = "~"
-    st.tabs.set st.current_tab tab
-    _clear_focus st
-    if st.prefs.input_editor and st.compose_visible
-      st.compose_focus = true
-  elif act == "guide:open"
-    mut tab = st.tabs[st.current_tab]
-    tab.page = "guide"
-    tab.title = "Guide"
-    st.guide_scroll_y = 0
-    st.tabs.set st.current_tab tab
-  elif act == "guide:export_html"
-    if (fs.write_text "/tmp/tessera_bensh_guide.html" (ai_rec.guides_page_html "bensh")).is_ok
-      st.status_msg = "Exported /tmp/tessera_bensh_guide.html"
-  elif act.starts_with "prefs:page:"
-    st.prefs_page = act[11:]
-    st.prefs_scroll_y = 0
-    st.theme_query_focus = false
-  elif act == "prefs:tquery:focus"
-    _clear_focus st
-    st.theme_query_focus = true
-  elif act.starts_with "prefs:toggle:"
-    _toggle_pref_bool st act[13:]
-  elif act.starts_with "prefs:tfilter:"
-    st.theme_filter = act[14:]
-    st.theme_page = 0
-  elif act == "prefs:tpage:prev"
-    if st.theme_page > 0
-      st.theme_page -= 1
-  elif act == "prefs:tpage:next"
-    st.theme_page += 1
-  elif act.starts_with "prefs:set_theme:"
-    tname = act[16:]
-    st.active_theme = settings.find_theme st.themes tname
-    mut prof = st.prefs.profiles[0]
-    prof.theme = st.active_theme.name
-    st.prefs.profiles.set 0 prof
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:font_inc"
-    mut prof = st.prefs.profiles[0]
-    if prof.font_size < 24
-      prof.font_size += 1
-      st.prefs.profiles.set 0 prof
-      _ = settings.save_settings st.prefs
-  elif act == "prefs:font_dec"
-    mut prof = st.prefs.profiles[0]
-    if prof.font_size > 8
-      prof.font_size -= 1
-      st.prefs.profiles.set 0 prof
-      _ = settings.save_settings st.prefs
-  elif act == "prefs:cycle_cursor"
-    mut prof = st.prefs.profiles[0]
-    if prof.cursor_style == "block"
-      prof.cursor_style = "bar"
-    elif prof.cursor_style == "bar"
-      prof.cursor_style = "underline"
-    else
-      prof.cursor_style = "block"
-    st.prefs.profiles.set 0 prof
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:contrast_inc"
-    mut prof = st.prefs.profiles[0]
-    if prof.minimum_contrast < 100
-      prof.minimum_contrast += 10
-      st.prefs.profiles.set 0 prof
-      _ = settings.save_settings st.prefs
-  elif act == "prefs:contrast_dec"
-    mut prof = st.prefs.profiles[0]
-    if prof.minimum_contrast >= 10
-      prof.minimum_contrast -= 10
-      st.prefs.profiles.set 0 prof
-      _ = settings.save_settings st.prefs
-  elif act == "prefs:cycle_scrollback"
-    mut prof = st.prefs.profiles[0]
-    if prof.scrollback <= 5000
-      prof.scrollback = 10000
-    elif prof.scrollback <= 10000
-      prof.scrollback = 50000
-    else
-      prof.scrollback = 5000
-    st.prefs.profiles.set 0 prof
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:toggle_cursor_blink"
-    mut prof = st.prefs.profiles[0]
-    prof.cursor_blink = not prof.cursor_blink
-    st.prefs.profiles.set 0 prof
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:toggle_show_marks"
-    mut prof = st.prefs.profiles[0]
-    prof.show_marks = not prof.show_marks
-    st.prefs.profiles.set 0 prof
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:cycle_prompt_engine"
-    if st.prefs.prompt_engine == "auto"
-      st.prefs.prompt_engine = "starship"
-    elif st.prefs.prompt_engine == "starship"
-      st.prefs.prompt_engine = "builtin"
-    else
-      st.prefs.prompt_engine = "auto"
-    _ = settings.save_settings st.prefs
-  elif act.starts_with "prefs:ai_provider:"
-    st.assistant_provider = act[18:]
-    st.prefs.ai.assistant_provider = st.assistant_provider
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:toggle_ai_inline"
-    st.prefs.ai.inline_enabled = not st.prefs.ai.inline_enabled
-    _ = settings.save_settings st.prefs
-  elif act == "prefs:toggle_ai_check"
-    st.prefs.ai.check_enabled = not st.prefs.ai.check_enabled
-    _ = settings.save_settings st.prefs
-  elif act.starts_with "prefs:toggle_trigger:"
-    tidx = string.parse_i64 act[19:] -1
-    mut prof = st.prefs.profiles[0]
-    if tidx >= 0 and tidx < prof.triggers.length
-      mut tr = prof.triggers[tidx]
-      tr.enabled = not tr.enabled
-      prof.triggers.set tidx tr
-      st.prefs.profiles.set 0 prof
-      _ = settings.save_settings st.prefs
-  elif act == "rec:asciicast"
-    mut lines: Array[String] = []
-    for vl in st.tabs[st.current_tab].vt_lines
-      lines.push vl.text
-    cast_p = "${st.tabs[st.current_tab].cwd}/tessera_session.cast"
-    if ai_rec.asciicast_write cast_p 100 30 lines
-      st.status_msg = "Saved $cast_p"
-  elif act == "rec:snapshot"
-    if ai_rec.snapshot_canvas canvas "/tmp/tessera_snapshot.png"
-      st.status_msg = "Saved /tmp/tessera_snapshot.png"
-  false
-
-def _handle_key inout st:AppUiState canvas:i64 kc:i64 ch:String mods:i64 -> bool
-  shift = (mods & 1) != 0
-  ctrl = (mods & 4) != 0
-  alt = (mods & 8) != 0
-
-  ## Global iTerm2 / Tessera keyboard shortcuts
-  if ctrl and shift
-    if kc == 46
-      ## Ctrl+Shift+C: Copy
-      return _handle_action st canvas "edit:copy"
-    if kc == 47
-      ## Ctrl+Shift+V: Paste
-      return _handle_action st canvas "edit:paste"
-    if kc == 20
-      ## Ctrl+Shift+T: New Terminal Tab
-      return _handle_action st canvas "tab:new:terminal"
-    if kc == 36
-      ## Ctrl+Shift+J: New Notebook Tab
-      return _handle_action st canvas "tab:new:notebook"
-    if kc == 17
-      ## Ctrl+Shift+W: Close Current Tab
-      return _handle_action st canvas "tab:close:${st.current_tab}"
-    if kc == 44
-      ## Ctrl+Shift+Z: Undo Close Tab
-      return _handle_action st canvas "tab:undo_close"
-    if kc == 32
-      ## Ctrl+Shift+D: Split Right (Horizontal)
-      return _handle_action st canvas "pane:split_h"
-    if kc == 18
-      ## Ctrl+Shift+E: Split Down (Vertical)
-      return _handle_action st canvas "pane:split_v"
-    if kc == 28
-      ## Ctrl+Shift+Return: Maximize Active Pane
-      return _handle_action st canvas "pane:maximize"
-    if kc == 33
-      ## Ctrl+Shift+F: Find in Scrollback
-      return _handle_action st canvas "find:toggle"
-    if kc == 23
-      ## Ctrl+Shift+I: Toggle AI Assistant
-      return _handle_action st canvas "assistant:toggle"
-    if kc == 37
-      ## Ctrl+Shift+K: Clear Buffer
-      return _handle_action st canvas "pane:clear"
-    if kc == 35
-      ## Ctrl+Shift+H: Toggle ComposeBox input editor
-      return _handle_action st canvas "compose:toggle"
-    if kc == 16
-      ## Ctrl+Shift+Q: Quit Tessera
-      return true
-    if kc == 26 or kc == 27
-      ## Ctrl+Shift+[ / ]: Cycle active split pane
-      mut tab = st.tabs[st.current_tab]
-      if tab.split_mode != "single"
-        if tab.active_pane == 0
-          tab.active_pane = 1
-        else
-          tab.active_pane = 0
-        st.tabs.set st.current_tab tab
-      return false
-    if kc == 15
-      ## Ctrl+Shift+Tab: Previous Tab
-      if st.tabs.length > 1
-        st.current_tab = (st.current_tab + st.tabs.length - 1) % st.tabs.length
-        st.scroll_y = 0
-      return false
-
-  if ctrl and (not shift) and (not alt)
-    if kc == 51
-      ## Ctrl+,: Open Preferences
-      return _handle_action st canvas "prefs:open"
-    if kc == 13
-      ## Ctrl+=: Zoom In
-      return _handle_action st canvas "view:zoom_in"
-    if kc == 12
-      ## Ctrl+-: Zoom Out
-      return _handle_action st canvas "view:zoom_out"
-    if kc == 11
-      ## Ctrl+0: Reset Zoom
-      return _handle_action st canvas "view:zoom_reset"
-    if kc == 15 or kc == 109
-      ## Ctrl+Tab / Ctrl+PgDown: Next Tab
-      if st.tabs.length > 1
-        st.current_tab = (st.current_tab + 1) % st.tabs.length
-        st.scroll_y = 0
-      return false
-    if kc == 104
-      ## Ctrl+PgUp: Previous Tab
-      if st.tabs.length > 1
-        st.current_tab = (st.current_tab + st.tabs.length - 1) % st.tabs.length
-        st.scroll_y = 0
-      return false
-    if kc == 46 and (not (_compose_active st))
-      ## Ctrl+C to live PTY
-      _write_to_active_pty st (str_from_byte 3)
-      return false
-    if kc == 32 and (not (_compose_active st))
-      ## Ctrl+D to live PTY
-      _write_to_active_pty st (str_from_byte 4)
-      return false
-    if kc == 38
-      ## Ctrl+L: Clear Buffer
-      return _handle_action st canvas "pane:clear"
-
-  if alt and (not ctrl) and kc >= 2 and kc <= 10
-    ## Alt+1..9: Switch to Tab N
-    tidx = kc - 2
-    if tidx < st.tabs.length
-      st.current_tab = tidx
-      st.scroll_y = 0
-    return false
-
-  if kc == 61
-    ## F3 / Shift+F3: Find prev / next match
-    if st.find_open
-      if shift
-        return _handle_action st canvas "find:next"
-      return _handle_action st canvas "find:prev"
-
-  if kc == 1
-    ## Esc closes active menu/modal/find
-    st.active_menu = ""
-    st.active_submenu = ""
-    st.kernels_open = false
-    if st.find_open
-      st.find_open = false
-      st.find_focus = false
-      if st.prefs.input_editor and st.compose_visible
-        st.compose_focus = true
-    return false
-
-  if kc == 15
-    ## Tab completion in ComposeBox (cycles through candidates), else send Tab to PTY
-    if _compose_active st
-      cands = jupyter_bensh.carapace_manopts_complete st.compose_text st.tabs[st.current_tab].cwd
-      st.compose_completions = cands
-      if cands.length > 0
-        idx = st.compose_comp_idx % cands.length
-        st.compose_text = cands[idx]
-        st.compose_comp_idx = (idx + 1) % cands.length
-      return false
-    _write_to_active_pty st "\t"
-    return false
-
-  if kc == 103 and (_compose_active st)
-    ## Up arrow: previous command in history
-    if st.cmd_history.length > 0
-      if st.cmd_history_idx > 0
-        st.cmd_history_idx -= 1
-      st.compose_text = st.cmd_history[st.cmd_history_idx]
-    return false
-
-  if kc == 108 and (_compose_active st)
-    ## Down arrow: next command in history
-    if st.cmd_history.length > 0
-      if st.cmd_history_idx + 1 < st.cmd_history.length
-        st.cmd_history_idx += 1
-        st.compose_text = st.cmd_history[st.cmd_history_idx]
-      else
-        st.cmd_history_idx = st.cmd_history.length
-        st.compose_text = ""
-    return false
-
-  if kc == 28
-    ## Enter submits focused input, or forwards CR to active pane's live PTY
-    if st.assistant_focus and (not st.assistant_input.is_empty)
-      return _handle_action st canvas "assistant:send"
-    elif st.find_open and st.find_focus
-      if shift
-        return _handle_action st canvas "find:next"
-      return _handle_action st canvas "find:prev"
-    elif st.csv_filter_focus
-      return _handle_action st canvas "csv:apply_filter"
-    elif _compose_active st
-      return _handle_action st canvas "compose:submit"
-    else
-      _write_to_active_pty st "\r"
-      return false
-
-  ## Text input routing to focused field, else forward directly to active pane's live PTY
-  if st.assistant_focus
-    st.assistant_input = ui.key_edit st.assistant_input kc ch
-  elif st.theme_query_focus
-    st.theme_query = ui.key_edit st.theme_query kc ch
-    st.theme_page = 0
-  elif st.csv_filter_focus
-    st.csv_filter_text = ui.key_edit st.csv_filter_text kc ch
-  elif st.find_open and st.find_focus
-    st.find_query = ui.key_edit st.find_query kc ch
-    _refresh_find st
-  elif _compose_active st
-    st.compose_text = ui.key_edit st.compose_text kc ch
-    st.compose_comp_idx = 0
-    st.compose_completions = jupyter_bensh.carapace_manopts_complete st.compose_text st.tabs[st.current_tab].cwd
-  elif st.find_open
-    st.find_query = ui.key_edit st.find_query kc ch
-    _refresh_find st
-  else
-    if kc == 14
-      _write_to_active_pty st (str_from_byte 127)
-    elif kc == 103
-      _write_to_active_pty st "\x1b[A"
-    elif kc == 108
-      _write_to_active_pty st "\x1b[B"
-    elif kc == 106
-      _write_to_active_pty st "\x1b[C"
-    elif kc == 105
-      _write_to_active_pty st "\x1b[D"
-    elif not ch.is_empty
-      _write_to_active_pty st ch
-  false
-
-## Surface wiring anchor for Tessera component parity:
-## PaneSplit, TabButtonX, broadcastMode, maximize, TerminalPane, FindBar,
-## BlockSelect, scrollback, ComposeBox, PromptBar, StarshipLine, NotebookView,
-## RichViewer, kernels, FileBrowser, FileView, CsvTable, Preferences, AppMenu,
-## AssistantPanel, GuidePage, ghostty, portable_pty, shell_integration,
-## tesserad, unix_socket, ssh_connect, zmtp, ipynb, shellk, bensh, nix_index,
-## carapace, settings.json, itermcolors, keymap, tree_sitter, detect, sqlite,
-## ollama, asciicast, snapshot.
-def _surface_registry_check -> Array[String]
-  [
-    "PaneSplit", "TabButtonX", "broadcastMode", "maximize",
-    "TerminalPane", "FindBar", "BlockSelect", "scrollback",
-    "ComposeBox", "PromptBar", "StarshipLine",
-    "NotebookView", "RichViewer", "kernels",
-    "FileBrowser", "FileView", "CsvTable",
-    "Preferences", "AppMenu", "AssistantPanel", "GuidePage",
-    "ghostty", "portable_pty", "shell_integration",
-    "tesserad", "unix_socket", "ssh_connect",
-    "zmtp", "ipynb", "shellk",
-    "bensh", "nix_index", "carapace",
-    "settings.json", "itermcolors", "keymap",
-    "tree_sitter", "detect", "sqlite",
-    "ollama", "asciicast", "snapshot"
-  ]
-
-def _vt_self_test -> i64
-  esc = str_from_byte 27
-  bel = str_from_byte 7
-  st = "${esc}\\"
-  mut vt = vt_engine.vt_new 20 6
-  vt_engine.vt_feed vt "${esc}[1;3;4:3;38;2;255;128;64;48;2;10;20;30;58;2;255;0;0mHi${esc}[0m"
-  c0 = vt.grid[0].cells[0]
-  if c0.ch != "H" or (not c0.bold) or (not c0.italic) or c0.underline != 3 or c0.fg.kind != 2 or c0.fg.r != 255 or c0.fg.g != 128 or c0.bg.b != 30 or c0.ul.r != 255
-    print "FAIL: sgr truecolor/undercurl"
-    return 1
-  vt_engine.vt_feed vt "${esc}]0;Tessera VT${bel}${esc}]7;file://host/home/ben/src${bel}${esc}]8;;https://ghostty.org${bel}Link${esc}]8;;${bel}${esc}]52;c;aGVsbG8=${bel}${esc}]133;A${bel}${esc}]133;B${bel}${esc}]133;C${bel}${esc}]133;D;0${bel}"
-  if vt.title != "Tessera VT" or vt.cwd != "/home/ben/src" or vt.clipboard_b64 != "aGVsbG8=" or vt.hyperlinks.length < 2 or vt.hyperlinks[1] != "https://ghostty.org" or vt.blocks.length != 1
-    print "FAIL: osc 0/7/8/52/133"
-    return 2
-  vt_engine.vt_feed vt "${esc}[?1049hALT${esc}[?1049l"
-  if vt.in_alt_screen or (vt_engine.vt_row_text vt 0) != "HiLink"
-    print "FAIL: alt screen"
-    return 3
-  vt_engine.vt_feed vt "${esc}[?2026h${esc}[?2004h${esc}[?1000;1006h"
-  if (not vt.sync_output) or (not vt.bracketed_paste) or vt.mouse_mode != 1000 or (not vt.mouse_sgr)
-    print "FAIL: dec modes 2026/2004/1000/1006"
-    return 4
-  if (vt_engine.vt_encode_paste vt "abc") != "${esc}[200~abc${esc}[201~" or (vt_engine.vt_encode_mouse vt 0 4 2 true) != "${esc}[<0;5;3M"
-    print "FAIL: paste/mouse encode"
-    return 5
-  vt_engine.vt_feed vt "${esc}[>1u${esc}[?u"
-  if (vt_engine.vt_encode_key vt "Enter" 2) != "${esc}[13;3u" or vt.replies.length == 0
-    print "FAIL: kitty keyboard"
-    return 6
-  vt_engine.vt_feed vt "${esc}[<1u"
-  vt_engine.vt_feed vt "${esc}_Ga=T,i=42,s=100,v=50;AAAA${st}${esc}Pq#0;2;0;0;0${st}"
-  if vt.images.length != 2 or vt.images[0].protocol != "kitty" or vt.images[1].protocol != "sixel"
-    print "FAIL: kitty gfx / sixel"
-    return 7
-  mut vt2 = vt_engine.vt_new 6 4
-  vt_engine.vt_feed vt2 "abcdefghij"
-  vt_engine.vt_resize vt2 12 4
-  if (vt_engine.vt_row_text vt2 0) != "abcdefghij"
-    print "FAIL: reflow got '${vt_engine.vt_row_text vt2 0}'"
-    return 8
-  print "PASS: Ghostty-parity VT engine (SGR truecolor/undercurl, OSC 0/7/8/52/133, alt-screen, mode 2026/2004/1006, Kitty kbd+gfx, Sixel, reflow)"
-  0
-
-def _make_initial_state work_dir:String open_ipynb:String open_prefs:String open_find:String live_pty:bool -> AppUiState
-  mut prefs = settings.load_settings
-  themes = settings.load_all_themes
-  active_theme = settings.find_theme themes prefs.profiles[0].theme
-
-  mut tab_title = fs.basename work_dir
-  if tab_title.is_empty or work_dir == (env.get_env_or "HOME" "")
-    tab_title = "~"
-  mut tab0 = _make_default_tab 1 tab_title "terminal" work_dir prefs.notebook_kernel false true live_pty prefs.profiles[0].command
-  if not open_ipynb.is_empty
-    nb_cells = jupyter_bensh.ipynb_load open_ipynb
-    if nb_cells.length > 0
-      tab0.cells = nb_cells
-      tab0.view_mode = "notebook"
-      tab0.title = fs.basename open_ipynb
-  if not open_prefs.is_empty
-    tab0.page = "prefs"
-    tab0.title = "Preferences"
-
-  mut pref_page = "general"
-  if not open_prefs.is_empty
-    pref_page = open_prefs
-
-  AppUiState {
-    tabs: [tab0],
-    closed_tabs: [],
-    current_tab: 0,
-    prefs: prefs,
-    themes: themes,
-    active_theme: active_theme,
-    theme_filter: "all",
-    theme_query: "",
-    theme_query_focus: false,
-    theme_page: 0,
-    prefs_page: pref_page,
-    prefs_scroll_y: 0,
-    guide_scroll_y: 0,
-    assistant_scroll_y: 0,
-    active_menu: "",
-    active_submenu: "",
-    ssh_hosts: settings.list_ssh_hosts,
-    paste_history: [],
-    clipboard_text: "",
-    interactive_pty: live_pty,
-    assistant_open: false,
-    assistant_input: "",
-    assistant_focus: false,
-    assistant_provider: prefs.ai.assistant_provider,
-    assistant_msgs: [
-      ChatMsg { role: "assistant", content: "Ask me about commands, shell errors, or bensh scripts." }
-    ],
-    find_open: not open_find.is_empty,
-    find_focus: not open_find.is_empty,
-    find_query: open_find,
-    find_regex: false,
-    find_hits: [],
-    find_idx: -1,
-    kernels_open: false,
-    prompt_collapsed: false,
-    prompt_show_dir: true,
-    prompt_show_git: true,
-    prompt_show_host: true,
-    compose_visible: true,
-    compose_text: "",
-    compose_focus: open_find.is_empty and prefs.input_editor,
-    compose_completions: [],
-    compose_comp_idx: 0,
-    cmd_history: [],
-    cmd_history_idx: 0,
-    csv_filter_focus: false,
-    csv_filter_text: "",
-    broadcast_mode: "off",
-    block_select_idx: -1,
-    font_zoom: 0,
-    scroll_y: 0,
-    hovered_action: "",
-    status_msg: "",
-    user_host: _init_user_host
-  }
-
-def _ui_parity_self_test -> i64
-  work_dir = env.get_env_or "PWD" "/tmp"
-  mut st = _make_initial_state work_dir "" "" "" false
-  if st.prefs.profiles.length > 0 and (not st.prefs.profiles[0].font_family.is_empty)
-    ui.set_mono_font st.prefs.profiles[0].font_family
-  canvas = ui.canvas_new 1100 720
-
-  ## 0. Default view PNG + real (x, y) ui.hit_test pixel clicks on ≡, submenu, backdrop, ⌄, and Notebook
-  t_def = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_def ""
-  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_default.png"
-  hit_app = ui.hit_test t_def 17 17
-  if hit_app != "menu:app"
-    print "FAIL: hit_test (17,17) expected menu:app, got '$hit_app'"
-    return 40
-  _ = _handle_action st canvas hit_app
-  if st.active_menu != "app"
-    print "FAIL: click menu:app did not open AppMenu"
-    return 41
-  t_app = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_app ""
-  hit_sub = ui.hit_test t_app 80 82
-  if not (hit_sub.starts_with "menu:sub:")
-    print "FAIL: hit_test (80,82) expected menu:sub:*, got '$hit_sub'"
-    return 42
-  _ = _handle_action st canvas hit_sub
-  if st.active_submenu.is_empty
-    print "FAIL: click '$hit_sub' did not open submenu"
-    return 43
-  t_sub = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_sub ""
-  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_appmenu.png"
-  hit_item = ui.hit_test t_sub 320 82
-  if hit_item.is_empty or hit_item == "menu:close"
-    print "FAIL: submenu item hit_test (320,82) intercepted by backdrop: '$hit_item'"
-    return 44
-  hit_dismiss = ui.hit_test t_sub 900 500
-  if hit_dismiss != "menu:close"
-    print "FAIL: backdrop hit_test (900,500) expected menu:close, got '$hit_dismiss'"
-    return 45
-  _ = _handle_action st canvas hit_dismiss
-  if not st.active_menu.is_empty
-    print "FAIL: backdrop click did not close menu"
-    return 46
-  t_after_close = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_after_close ""
-  hit_nt = ui.hit_test t_after_close 326 17
-  if hit_nt != "menu:new_tab"
-    print "FAIL: hit_test (326,17) expected menu:new_tab, got '$hit_nt'"
-    return 47
-  _ = _handle_action st canvas hit_nt
-  if st.active_menu != "new_tab"
-    print "FAIL: click ⌄ did not open New Tab menu"
-    return 48
-  t_nt = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_nt ""
-  _ = ui.canvas_save_png canvas "/tmp/tessera_verify_newtab.png"
-  _ = _handle_action st canvas "menu:close"
-  t_nb = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_nb ""
-  hit_nb = ui.hit_test t_nb 297 17
-  if hit_nb != "tab:new:notebook"
-    print "FAIL: hit_test (297,17) expected tab:new:notebook, got '$hit_nb'"
-    return 49
-  _ = _handle_action st canvas hit_nb
-  if st.tabs.length != 2 or st.tabs[1].view_mode != "notebook"
-    print "FAIL: click Notebook button did not create notebook tab"
-    return 50
-  _ = _handle_action st canvas "tab:close:1"
-  st.closed_tabs = []
-
-  ## 1. Categorized AppMenu + submenu at 846x554 (130% HiDPI) — must not clip!
-  _ = _handle_action st canvas "menu:app"
-  _ = _handle_action st canvas "menu:sub:edit"
-  if st.active_menu != "app" or st.active_submenu != "edit"
-    print "FAIL: categorized AppMenu + submenu"
-    return 1
-  hidpi_menu_c = ui.canvas_new 846 554
-  t_menu = ui_views.build_app_tree st 846 554
-  ui.render_tree_hovered hidpi_menu_c t_menu ""
-  _ = ui.save_ppm hidpi_menu_c "/tmp/tessera_test_menu_hidpi130.ppm"
-  _ = _handle_action st canvas "menu:close"
-  if not st.active_menu.is_empty or (not st.active_submenu.is_empty)
-    print "FAIL: menu:close failed"
-    return 2
-
-  ## 2. Ctrl+Shift+J (Notebook), Ctrl+Shift+W (Close), Ctrl+Shift+Z (Undo Close)
-  _ = _handle_key st canvas 36 "J" 5
-  if st.tabs.length != 2 or st.tabs[1].view_mode != "notebook"
-    print "FAIL: Ctrl+Shift+J notebook tab"
-    return 3
-  _ = _handle_key st canvas 17 "W" 5
-  if st.tabs.length != 1 or st.closed_tabs.length != 1
-    print "FAIL: Ctrl+Shift+W close tab"
-    return 4
-  _ = _handle_key st canvas 44 "Z" 5
-  if st.tabs.length != 2
-    print "FAIL: Ctrl+Shift+Z undo close tab"
-    return 5
-
-  ## 3. Command exec, History Up, FindBar regex + prev/next, Triggers
-  _ = _handle_action st canvas "tab:select:0"
-  st.compose_text = "echo alpha_ERROR_42"
-  _ = _handle_key st canvas 28 "" 0
-  if st.tabs[0].vt_lines.length < 2
-    print "FAIL: command execution in terminal tab"
-    return 6
-  _ = _handle_key st canvas 103 "" 0
-  if st.compose_text != "echo alpha_ERROR_42"
-    print "FAIL: Up arrow command history"
-    return 7
-  _ = _handle_key st canvas 33 "F" 5
-  st.find_query = "alpha.*42"
-  _ = _handle_action st canvas "find:regex"
-  if st.find_hits.length == 0
-    print "FAIL: FindBar regex match failed"
-    return 8
-  _ = _handle_action st canvas "find:prev"
-  _ = _handle_action st canvas "find:next"
-  _ = _handle_key st canvas 1 "" 0
-
-  ## 4. Clipboard Copy / Paste / Paste History (Ctrl+Shift+C / Ctrl+Shift+V)
-  st.compose_text = "clip_test_val"
-  _ = _handle_key st canvas 46 "C" 5
-  if st.clipboard_text != "clip_test_val" or st.paste_history.length == 0
-    print "FAIL: Ctrl+Shift+C clipboard copy"
-    return 9
-  st.compose_text = ""
-  _ = _handle_action st canvas "edit:paste_hist:0"
-  if st.compose_text != "clip_test_val"
-    print "FAIL: edit:paste_hist:0 paste"
-    return 10
-
-  ## 5. Live PTY focus fix: pane:focus:0 clears compose_focus; input_editor=false bypasses hidden ComposeBox
-  _ = _handle_action st canvas "pane:focus:0"
-  if st.compose_focus
-    print "FAIL: pane:focus:0 did not clear compose_focus"
-    return 11
-  st.compose_focus = true
-  st.prefs.input_editor = false
-  st.compose_text = ""
-  _ = _handle_key st canvas 30 "a" 0
-  if not st.compose_text.is_empty
-    print "FAIL: hidden ComposeBox swallowed key when input_editor=false"
-    return 12
-  st.prefs.input_editor = true
-  st.compose_focus = true
-
-  ## 6. Horizontal & Vertical Splits + Broadcast + Scrollable secondary pane
-  _ = _handle_key st canvas 32 "D" 5
-  if st.tabs[0].split_mode != "horizontal"
-    print "FAIL: Ctrl+Shift+D split horizontal"
-    return 13
-  _ = _handle_action st canvas "pane:broadcast"
-  st.compose_text = "echo split_sync"
-  _ = _handle_action st canvas "compose:submit"
-  if st.tabs[0].split_vt_lines.length == 0
-    print "FAIL: broadcast to split pane"
-    return 14
-  _ = _handle_key st canvas 18 "E" 5
-  if st.tabs[0].split_mode != "vertical"
-    print "FAIL: Ctrl+Shift+E split vertical"
-    return 15
-
-  ## 7. Light theme polarity (Tessera Light -> ui.hearth_light) & Contrast & Font size
-  _ = _handle_action st canvas "prefs:open"
-  _ = _handle_action st canvas "prefs:set_theme:Tessera Light"
-  if st.active_theme.dark
-    print "FAIL: Tessera Light should not be dark"
-    return 16
-  t_light = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_light ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_light.ppm"
-  _ = _handle_action st canvas "prefs:set_theme:Tessera OLED"
-  _ = _handle_action st canvas "prefs:close"
-
-  ## 8. nix_index_lookup space-separated parsing
-  pkgs = jupyter_bensh.nix_index_lookup "cowsay"
-  for pk in pkgs
-    if pk.contains " "
-      print "FAIL: nix_index_lookup returned unsplit package '$pk'"
-      return 17
-
-  ## 9. CSV SQLite filter & bensh real execution
-  tmp_csv = "/tmp/tessera_test_data.csv"
-  _ = fs.write_text tmp_csv "name,score\nalice,95\nbob,80\n"
-  csv = files_csv.csv_table_load tmp_csv "alice" ""
-  _ = fs.remove_file tmp_csv
-  if csv.rows.length != 1
-    print "FAIL: CsvTable SQLite filter"
-    return 18
-  br = jupyter_bensh.shellk_exec "bensh" "x = 20; print (x + 22)" work_dir
-  if br.output != "42"
-    print "FAIL: bensh real execution expected 42, got '${br.output}'"
-    return 19
-
-  ## 10. End-to-end real tesserad AF_UNIX daemon IPC test (T_VERSION, T_CREATE, T_LIST, T_RESIZE, T_INFO, T_KILL)
-  sock = "/tmp/tessera_ipc_test_${os_monotonic_ms ()}.sock"
-  mut self_exe = "./out/tessera_ben"
-  if cli_args.length > 0 and (not cli_args[0].is_empty)
-    self_exe = cli_args[0]
-  _ = process.spawn_detached self_exe ["tesserad", "--socket", sock, "serve"]
-  mut waited: i64 = 0
-  mut ver = ""
-  while waited < 20
-    ver = daemon.daemon_ping sock
-    if not ver.is_empty
-      break
-    process.sleep_ms 50
-    waited += 1
-  if not (ver.contains "tesserad")
-    print "FAIL: tesserad daemon ping failed"
-    return 20
-  cr = daemon.daemon_request sock 1 "{\"cwd\":\"/tmp\",\"shell\":\"/bin/sh\",\"cols\":80,\"rows\":24}"
-  if (not cr.ok) or (not (cr.payload.contains "sess-1"))
-    _ = daemon.daemon_request sock 5 "shutdown"
-    print "FAIL: tesserad T_CREATE failed: ${cr.payload}"
-    return 21
-  lr = daemon.daemon_request sock 6 ""
-  if (not lr.ok) or (not (lr.payload.contains "sess-1"))
-    _ = daemon.daemon_request sock 5 "shutdown"
-    print "FAIL: tesserad T_LIST did not include sess-1: ${lr.payload}"
-    return 22
-  rr = daemon.daemon_request sock 4 "{\"id\":\"sess-1\",\"cols\":120,\"rows\":40}"
-  if (not rr.ok) or (not (rr.payload.contains "120"))
-    _ = daemon.daemon_request sock 5 "shutdown"
-    print "FAIL: tesserad T_RESIZE failed: ${rr.payload}"
-    return 23
-  ir = daemon.daemon_request sock 9 "sess-1"
-  if (not ir.ok) or (not (ir.payload.contains "/tmp"))
-    _ = daemon.daemon_request sock 5 "shutdown"
-    print "FAIL: tesserad T_INFO failed: ${ir.payload}"
-    return 24
-  _ = daemon.daemon_request sock 5 "shutdown"
-
-  ## 11. Argv-aware PTY spawn (no stray -i, passes exact args like ssh <host>)
-  mut argv_pty = pty_vt.portable_pty_spawn_argv "echo" ["ssh_host_ok", "no_dash_i"] "/tmp" 80 24
-  mut argv_out = ""
-  mut aw: i64 = 0
-  while aw < 25
-    _ = pty_vt.pty_poll_read argv_pty
-    argv_out = argv_pty.live_line
-    for vl in argv_pty.scrollback
-      argv_out += "${vl.text}\n"
-    if argv_out.contains "ssh_host_ok"
-      break
-    process.sleep_ms 20
-    aw += 1
-  pty_vt.pty_close argv_pty
-  if (not (argv_out.contains "ssh_host_ok no_dash_i")) or (argv_out.contains "-i")
-    print "FAIL: portable_pty_spawn_argv expected 'ssh_host_ok no_dash_i' without -i, got '$argv_out'"
-    return 25
-
-  ## 12. Kernels sheet light-theme rendering (theme-derived surface, readable on light theme)
-  _ = _handle_action st canvas "prefs:set_theme:Tessera Light"
-  _ = _handle_action st canvas "modal:kernels"
-  t_klight = ui_views.build_app_tree st 1100 720
-  ui.render_tree_hovered canvas t_klight ""
-  _ = ui.save_ppm canvas "/tmp/tessera_test_kernels_light.ppm"
-  _ = _handle_action st canvas "modal:close"
-  _ = _handle_action st canvas "prefs:set_theme:Tessera OLED"
-
-  ## 13. AI reply JSON extraction (OpenAI/Ollama /v1/chat/completions, Ollama /api/chat, Anthropic /v1/messages)
-  oai_json = "{\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Run `df -h`\\nDone!\"}}]}"
-  oai_res = ai_rec.ai_extract_chat_reply oai_json
-  if oai_res != "Run `df -h`\nDone!"
-    print "FAIL: ai_extract_chat_reply /v1/chat/completions got '$oai_res'"
-    return 26
-  ol_json = "{\"model\":\"qwen3.5:4b\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello from Ollama\"},\"done\":true}"
-  ol_res = ai_rec.ai_extract_chat_reply ol_json
-  if ol_res != "Hello from Ollama"
-    print "FAIL: ai_extract_chat_reply /api/chat got '$ol_res'"
-    return 27
-  anth_json = "{\"id\":\"msg_1\",\"content\":[{\"type\":\"text\",\"text\":\"Hello from Claude\"}]}"
-  anth_res = ai_rec.ai_extract_chat_reply anth_json
-  if anth_res != "Hello from Claude"
-    print "FAIL: ai_extract_chat_reply /v1/messages got '$anth_res'"
-    return 28
-
-  ## 14. Anthropic required headers (x-api-key + anthropic-version: 2023-06-01)
-  anth_hdrs = ai_rec.ai_provider_headers "anthropic" "sk-ant-test"
-  mut has_key_hdr = false
-  mut has_ver_hdr = false
-  for h in anth_hdrs
-    if h == "x-api-key: sk-ant-test"
-      has_key_hdr = true
-    if h == "anthropic-version: 2023-06-01"
-      has_ver_hdr = true
-  if (not has_key_hdr) or (not has_ver_hdr)
-    print "FAIL: Anthropic headers missing x-api-key or anthropic-version"
-    return 29
-
-  ## 15. .ipynb round-trip with multi-line cells, brackets `]`, quotes, and string-valued `source`
-  tmp_nb = "/tmp/tessera_test_roundtrip.ipynb"
-  nb_src = "arr = [\"a]\", \"b\"]\nprint(arr[0])"
-  nb_out = "[ok] a]\nline2"
-  nb_cells = [
-    NotebookCell { id: 1, kind: "code", source: nb_src, output: nb_out, output_kind: "text", kernel: "bensh", exec_count: 1, collapsed: false, cwd: "/tmp" },
-    NotebookCell { id: 2, kind: "markdown", source: "# Title [1]\nBody line", output: "", output_kind: "text", kernel: "bensh", exec_count: 2, collapsed: false, cwd: "/tmp" }
-  ]
-  if not (jupyter_bensh.ipynb_save tmp_nb nb_cells)
-    print "FAIL: ipynb_save failed"
-    return 30
-  loaded_nb = jupyter_bensh.ipynb_load tmp_nb
-  _ = fs.remove_file tmp_nb
-  if loaded_nb.length != 2 or loaded_nb[0].source != nb_src or loaded_nb[0].output != nb_out or loaded_nb[1].kind != "markdown" or loaded_nb[1].source != "# Title [1]\nBody line"
-    print "FAIL: ipynb round-trip mismatch: len=${loaded_nb.length}"
-    return 31
-  tmp_nb2 = "/tmp/tessera_test_strsrc.ipynb"
-  _ = fs.write_text tmp_nb2 "{\"cells\":[{\"cell_type\":\"code\",\"metadata\":{},\"source\":\"x = [1, 2]\\nprint(x[1])\",\"outputs\":[{\"output_type\":\"stream\",\"text\":[\"2]\\n\",\"done\"]}]}],\"nbformat\":4,\"nbformat_minor\":5}"
-  loaded_nb2 = jupyter_bensh.ipynb_load tmp_nb2
-  _ = fs.remove_file tmp_nb2
-  if loaded_nb2.length != 1 or loaded_nb2[0].source != "x = [1, 2]\nprint(x[1])" or loaded_nb2[0].output != "2]\ndone"
-    print "FAIL: ipynb string-source load mismatch"
-    return 32
-
-  ## 16. Native FFI & stdlib verification (zero curl/convert/ls/hostname/wl-copy/sleep CLI shell-outs)
-  uh = _init_user_host
-  if (not (uh.contains "(")) or (not (uh.ends_with ")"))
-    print "FAIL: native get_hostname user_host='$uh'"
-    return 33
-  ents = files_csv.list_directory_entries work_dir true true
-  mut saw_file = false
-  mut saw_dir = false
-  for fe in ents
-    if fe.is_dir and (fe.perms.starts_with "d") and (not fe.modified.is_empty)
-      saw_dir = true
-    if (not fe.is_dir) and (fe.perms.starts_with "-") and fe.size > 0 and (not fe.owner.is_empty)
-      saw_file = true
-  if (not saw_dir) or (not saw_file)
-    print "FAIL: native read_dir+lstat directory listing (entries=${ents.length}, saw_dir=$saw_dir, saw_file=$saw_file)"
-    return 34
-  tmp_png = "/tmp/tessera_test_snap.png"
-  _ = fs.remove_file tmp_png
-  if (not (ai_rec.snapshot_canvas canvas tmp_png)) or (not (fs.path_exists tmp_png))
-    print "FAIL: native ui.canvas_save_png snapshot failed"
-    return 35
-  _ = fs.remove_file tmp_png
-  _clipboard_set st "osc52_native_clip"
-  if (_clipboard_get st) != "osc52_native_clip"
-    print "FAIL: native OSC 52 clipboard round-trip failed"
-    return 36
-
-  ## 17. Wired ben-port v2 transpiled core modules verification (contrast, proto, shell_integration, theme_qml, launchers, kde, manopts)
-  c_tgt = contrast.target 0.15
-  c_out = contrast.ensure 0xeee8d5 0xfdf6e3 c_tgt
-  if (contrast.ratio c_out 0xfdf6e3) < c_tgt or (contrast.ratio 0x000000 0xffffff) < 20.9
-    print "FAIL: transpiled contrast.ben WCAG ratio/ensure check"
-    return 37
-  if proto.T_CREATE != 1 or proto.T_VERSION_REPLY != 109 or (proto.socket_path false).is_empty
-    print "FAIL: transpiled proto.ben constants/socket_path check"
-    return 38
-  if not ((shell_integration.script_for "bash").contains "tessera") or (not ((shell_integration.script_for "zsh").contains "tessera"))
-    print "FAIL: transpiled shell_integration.ben @embed_str scripts check"
-    return 39
-  kde_out = kde.with_rule "" "tessera"
-  if not (kde_out.contains "[tessera-remember-window]") or (not (kde_out.contains "wmclass=tessera"))
-    print "FAIL: transpiled kde.ben with_rule check"
-    return 51
-  m_opts = manopts.parse_man "   -l, --long  Use long listing format\n   -a, --all  Do not ignore hidden entries\n"
-  m_meaning = manopts.bundle_meaning "-la" m_opts
-  if m_opts.length < 2 or (not (m_meaning.contains "-l")) or (not (m_meaning.contains "-a"))
-    print "FAIL: transpiled manopts.ben parse_man/bundle_meaning check"
-    return 52
-  l_shells = launchers.discover_shells
-  if l_shells.length == 0
-    print "FAIL: transpiled launchers.ben discover_shells check"
-    return 53
-  tq_ch = theme_qml.chrome (Color { r: 27, g: 29, b: 32, a: 255 }) (Color { r: 215, g: 218, b: 222, a: 255 })
-  if tq_ch.r < 0 or tq_ch.r > 255
-    print "FAIL: transpiled theme_qml.ben chrome check"
-    return 54
-
-  print "PASS: Tessera UI & interactive parity self-test (45/45 checks: real (x,y) ui.hit_test clicks on ≡/submenu/backdrop/⌄/Notebook, categorized AppMenu@130%, shortcuts, undo-close, regex find, native OSC52 clipboard+history, PTY focus, H/V splits, broadcast, light theme polarity + kernels sheet, argv PTY spawn, AI JSON reply + Anthropic headers, ipynb round-trip + string source, nix-index split, SQLite CSV, bensh, real tesserad AF_UNIX PTY IPC, native hostname/lstat/PNG, 7 wired ben-port v2 core modules)"
-  0
-
-def _print_cli_help -> ()
-  print "Tessera — Pure-BenLang Terminal & Notebook (tessera-ben 0.4.3)"
-  print "Usage:"
-  print "  tessera [OPTIONS] [FILE.ipynb]"
-  print "  tessera daemon [serve|start|version|connect HOST|--socket PATH]"
-  print "  tessera tesserad [serve|start|version|connect HOST|--socket PATH]"
-  print "  tessera command-not-found [--pick|--forget] <command>"
-  print "  tessera bensh [--check|--py|--repl] [SCRIPT.tsh]"
-  print "  tessera --guide-html bensh|bensh-advanced OUT.html"
-  print "  tessera ui-parity-test"
-  print "  tessera vt-self-test"
-  print "  tessera version"
-  print "Options:"
-  print "  --new-window              Do not restore previous session"
-  print "  --local                   Run without daemon"
-  print "  --admin                   Use admin daemon socket"
-  print "  --working-directory DIR   Start in directory DIR"
-  print "  --prefs PAGE              Open Preferences on PAGE"
-  print "  --find QUERY              Open FindBar with QUERY"
-  print "  --screenshot PATH         Save offscreen PNG/PPM screenshot"
-  print "  --hold                    Keep tab open after -e exits"
-  print "  -e CMD                    Execute command CMD"
-
-def _clamp_scroll v:i64 max_v:i64 -> i64
-  if v < 0
-    return 0
-  if max_v > 0 and v > max_v
-    return max_v
-  v
-
-def run_app -> i64
-  raw_args = cli_args
-  mut args: Array[String] = []
-  if raw_args.length > 1
-    args = raw_args[1:]
-  if args.length >= 1
-    cmd0 = args[0]
-    if cmd0 == "--help" or cmd0 == "-h" or cmd0 == "help"
-      _print_cli_help
-      return 0
-    if cmd0 == "version" or cmd0 == "--version" or cmd0 == "-V"
-      print "tessera-ben 0.4.3 (pure-BenLang)"
-      return 0
-    if cmd0 == "vt-self-test"
-      return _vt_self_test
-    if cmd0 == "ui-parity-test"
-      return _ui_parity_self_test
-    if cmd0 == "daemon" or cmd0 == "tesserad"
-      return daemon.daemon_cli args[1:]
-    if cmd0 == "command-not-found"
-      ## nix_command_not_found interactive & CLI resolver
-      return jupyter_bensh.nix_command_not_found_cli args[1:]
-    if cmd0 == "bensh"
-      bargs = args[1:]
-      for ba in bargs
-        if ba == "--repl"
-          return jupyter_bensh.bensh_repl
-      return jupyter_bensh.bensh_cli bargs
-    if cmd0 == "--guide-html"
-      if args.length < 3
-        print "usage: tessera --guide-html bensh|bensh-advanced OUT.html"
-        return 2
-      html = ai_rec.guides_page_html args[1]
-      wr = fs.write_text args[2] html
-      if wr.is_err
-        print "tessera --guide-html: write failed"
-        return 1
-      return 0
-
-  ## Parse window/exec flags: --new-window, --local, --admin, --screenshot, --prefs, --find, --tab, --working-directory, -e, --hold, .ipynb
-  mut exec_cmd = ""
-  mut work_dir = env.get_env_or "PWD" (env.get_env_or "HOME" "/tmp")
-  mut hold_tab = false
-  mut open_prefs = ""
-  mut open_find = ""
-  mut open_ipynb = ""
-  mut shot_flag = ""
-  mut i: i64 = 0
+  if ((args.get 1).map (fn (_s:String) = _s)) == (Some "command-not-found")
+    mut cnf_args: Array[String] = if args.length > 2 then args[2:] else []
+    process.exit (nix_command_not_found.cli cnf_args)
+  if ((args.get 1).map (fn (_s:String) = _s)) == (Some "--guide-html")
+    _le1 = (args.get 2, args.get 3)
+    if not (((_le1.0.is_some) and (_le1.1.is_some)))
+      eprint "usage: tessera --guide-html bensh|bensh-advanced OUT.html"
+      process.exit 2
+    mut lang = (_le1.0.unwrap)
+    mut out = (_le1.1.unwrap)
+    _call2 = (guides.page_html lang false).and_then fn (body)
+      (fs.write_text out body).map_err (fn (e) = e)
+    mut _mf3 = false
+    if not _mf3
+      if ((_call2.is_ok) and ((_call2.unwrap) == ()))
+        _mf3 = true
+        return ()
+    if not _mf3
+      match _call2
+        Err(e) ->
+          _mf3 = true
+          eprint "tessera --guide-html: $e"
+          process.exit 1
+        _ -> ()
+  mut exec_argv: Array[String] = []
+  mut exec_dir: Option[String] = None
+  mut hold = false
+  mut i = 1
   while i < args.length
-    a = args[i]
-    if a == "--new-window"
-      env.set_env "TESSERA_NO_RESTORE" "1"
-    elif a == "--local"
-      env.set_env "TESSERA_LOCAL" "1"
-    elif a == "--admin"
-      env.set_env "TESSERA_ADMIN" "1"
-    elif a == "--hold" or a == "-H"
-      hold_tab = true
-    elif a == "--screenshot" and i + 1 < args.length
-      shot_flag = args[i + 1]
-      env.set_env "BENUI_SCREENSHOT" shot_flag
-      i += 1
-    elif a == "--prefs" and i + 1 < args.length
-      open_prefs = args[i + 1]
-      i += 1
-    elif a == "--find" and i + 1 < args.length
-      open_find = args[i + 1]
-      i += 1
-    elif a == "--tab" and i + 1 < args.length
-      env.set_env "TESSERA_TAB_FILE" args[i + 1]
-      i += 1
-    elif (a == "--working-directory" or a == "--workdir" or a == "-d") and i + 1 < args.length
-      work_dir = args[i + 1]
-      i += 1
-    elif a.starts_with "--working-directory="
-      work_dir = a[20:]
-    elif a == "-e" or a == "--" or a == "-x" or a == "--execute"
-      if i + 1 < args.length
-        exec_cmd = args[(i + 1):].join " "
-      break
-    elif (string.to_ascii_lower a).ends_with ".ipynb"
-      open_ipynb = a
+    _m4 = args[i]
+    mut _mf5 = false
+    if not _mf5
+      if (_m4 == "--screenshot")
+        _mf5 = true
+        if let Some(_ifb6) = args.get (i + 1)
+          mut p = _ifb6
+          mut abs = (env.current_dir ?? "").join p
+          env.set_var "TESSERA_SCREENSHOT" abs
+          env.set_var "BENUI_SCREENSHOT" abs
+        i += 1
+    if not _mf5
+      if (_m4 == "--new-window")
+        _mf5 = true
+        env.set_var "TESSERA_NO_RESTORE" "1"
+    if not _mf5
+      if (_m4 == "--local")
+        _mf5 = true
+        env.set_var "TESSERA_LOCAL" "1"
+    if not _mf5
+      if (_m4 == "--admin")
+        _mf5 = true
+        env.set_var "TESSERA_NO_RESTORE" "1"
+        env.set_var "TESSERA_ADMIN" "1"
+        mut sock = proto.admin_socket_path
+        if let Err(_ifb7) = daemon.lock_down_admin_dir sock
+          mut e = _ifb7
+          eprint "tessera: can't prepare the administrator window: $e"
+          process.exit 1
+        env.set_var "TESSERA_SOCKET" sock
+    if not _mf5
+      if (_m4 == "--find")
+        _mf5 = true
+        if let Some(_ifb8) = args.get (i + 1)
+          mut q = _ifb8
+          env.set_var "TESSERA_FIND" q
+        i += 1
+    if not _mf5
+      if (_m4 == "--tab")
+        _mf5 = true
+        if let Some(_ifb9) = args.get (i + 1)
+          mut f = _ifb9
+          env.set_var "TESSERA_TAB_FILE" f
+        i += 1
+    if not _mf5
+      if (_m4 == "--prefs")
+        _mf5 = true
+        if let Some(_ifb10) = args.get (i + 1)
+          mut c = _ifb10
+          env.set_var "TESSERA_PREFS" c
+        i += 1
+    if not _mf5
+      if (_m4 == "--then")
+        _mf5 = true
+        if let Some(_ifb11) = args.get (i + 1)
+          mut c = _ifb11
+          env.set_var "TESSERA_THEN" c
+        i += 1
+    if not _mf5
+      if (_m4 == "--run")
+        _mf5 = true
+        if let Some(_ifb12) = args.get (i + 1)
+          mut c = _ifb12
+          env.set_var "TESSERA_RUN" c
+        i += 1
+    if not _mf5
+      mut a = _m4
+      if (a.to_lower.ends_with ".ipynb")
+        _mf5 = true
+        mut abs = (env.current_dir ?? "").join a
+        env.set_var "TESSERA_OPEN_DOC" abs
+    if not _mf5
+      if (_m4 == "-e")
+        _mf5 = true
+        exec_argv = args[i + 1:].to_vec
+        break
+    if not _mf5
+      if (_m4 == "--")
+        _mf5 = true
+        exec_argv = args[i + 1:].to_vec
+        break
+    if not _mf5
+      if (_m4 == "-x")
+        _mf5 = true
+        exec_argv = args[i + 1:].to_vec
+        break
+    if not _mf5
+      if (_m4 == "--execute")
+        _mf5 = true
+        exec_argv = args[i + 1:].to_vec
+        break
+    if not _mf5
+      if (_m4 == "--hold")
+        _mf5 = true
+        hold = true
+    if not _mf5
+      if (_m4 == "-H")
+        _mf5 = true
+        hold = true
+    if not _mf5
+      if (_m4 == "--working-directory")
+        _mf5 = true
+        exec_dir = args.get (i + 1)
+        i += 1
+    if not _mf5
+      if (_m4 == "--workdir")
+        _mf5 = true
+        exec_dir = args.get (i + 1)
+        i += 1
+    if not _mf5
+      if (_m4 == "-d")
+        _mf5 = true
+        exec_dir = args.get (i + 1)
+        i += 1
+    if not _mf5
+      mut a = _m4
+      if (a.starts_with "--working-directory=")
+        _mf5 = true
+        _ts13 = a["--working-directory=".length:]
+        exec_dir = Some "$_ts13"
+    if not _mf5
+      _mf5 = true
+      ()
     i += 1
+  if (not exec_argv.is_empty) or exec_dir.is_some
+    _tmp14 = fn ()
+      (env.current_dir.map (fn (d) = d)) ?? ""
+    mut cwd = exec_dir ?? ((env.current_dir.map (fn (d) = d)) ?? "")
+    mut e: Exec = if (exec_argv.is_empty) == true then (Exec { cmd: "", cwd: cwd, hold: true, token: gui_link.launch_token }) else (Exec.new exec_argv cwd hold)
+    if (env.get "TESSERA_NO_RESTORE").is_none and (gui_link.send e)
+      return ()
+    mut _su15: Exec = e
+    _su15.token = ""
+    env.set_var "TESSERA_EXEC" (_su15.to_json)
+  _opt16 = env.var "TESSERA_STYLE"
+  set_qt_env "QT_QUICK_CONTROLS_STYLE" (_opt16 ?? "Basic")
+  mut main_window = (env.get "TESSERA_NO_RESTORE").is_none and (env.get "TESSERA_SCREENSHOT").is_none and (env.get "BENUI_SCREENSHOT").is_none and (env.get "UIPROBE_SCRIPT").is_none
+  mut wayland = main_window and (env.get "WAYLAND_DISPLAY").is_some
+  mut session_file = settings.state_dir.join "window-session"
+  if wayland and (env.get "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER").is_none
+    set_qt_env "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER" "1"
+  mut session = if (wayland) == true then ((fs.read_text session_file) ?? "").trim else ""
+  bridge.tessera_create_app session
+  if (main_window and true)
+    kde.remember_window_position
+  bridge.tessera_set_icon ((env.get "CARGO_MANIFEST_DIR" ?? "") + "/icons/tessera.svg")
+  mut local = local_mode
+  _call19 = ((local.and_then (fn (_) = env.get "TESSERA_SOCKET")).map (fn (_p) = Path _p)).filter fn (p)
+    (p.file_name.is_some_and (fn (n) = n.starts_with "tessera-local-")) and (net.UnixStream.connect p).is_ok
+  mut shared = _call19
+  mut local = if (shared.is_some) == true then None else local
+  if shared.is_some
+    env.set_var "TESSERA_DAEMON_STATE" "current"
+  elif let Some(_ifb20) = local
+    mut sock = _ifb20
+    env.set_var "TESSERA_SOCKET" sock
+    env.set_var "TESSERA_LOCAL" "1"
+    if let Err(_ifb21) = daemon.run_in_process sock
+      mut e = _ifb21
+      eprint "tessera: can't start the local backend at ${sock.display}: $e"
+      process.exit 1
+    env.set_var "TESSERA_DAEMON_STATE" "current"
+  else
+    env.set_var "TESSERA_DAEMON_STATE" client.sync_daemon
+  restore_launch_env
+  mut code = app_ui.run_app session
+  gui_link.remove
+  background.drain (5 * 1000)
+  if let Some(_ifb24) = local
+    mut sock = _ifb24
+    daemon.end_in_process sock
+  if (wayland and true)
+    mut id = "${bridge.tessera_session_id}"
+    if (not id.is_empty) and (not (id.contains "_"))
+      fs.mkdir_p settings.state_dir
+      fs.write_text session_file id
+  process.exit code
 
-  _ = _surface_registry_check
-  live_pty = ui_shot_path.is_empty and (not (env.get_env_or "WAYLAND_DISPLAY" "").is_empty)
-  mut st = _make_initial_state work_dir open_ipynb open_prefs open_find live_pty
+## Local mode's socket, when this window runs without tesserad: asked for
+## (--local, TESSERA_LOCAL=1) or set in Preferences (local_mode). Never for
+## an administrator window (its daemon is locked down on purpose) or one
+## already pointed at a socket of its own.
+def local_mode -> Option[Path]
+  if (not true) or (env.get "TESSERA_ADMIN").is_some
+    return None
+  is_shot = (env.get "BENUI_SCREENSHOT").is_some or (env.get "TESSERA_SCREENSHOT").is_some or (env.get "UIPROBE_SCRIPT").is_some
+  if is_shot
+    _sdir = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+    mut dir = if (_sdir.is_some) == true then _sdir.unwrap else (env.temp_dir ())
+    return Some (dir.join "tessera-shot-${process.id}.sock")
+  mut asked = (env.var "TESSERA_LOCAL").map (fn (v:String) = (v != "0") and (not v.is_empty))
+  if not (asked ?? settings.load.local_mode)
+    return None
+  _opt25 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+  mut dir = if (_opt25.is_some) == true then _opt25.unwrap else (env.temp_dir ())
+  Some (dir.join "tessera-local-${process.id}.sock")
 
-  if not exec_cmd.is_empty
-    _run_command_in_tab st exec_cmd
-    if ui_shot_path.is_empty and (env.get_env_or "WAYLAND_DISPLAY" "").is_empty
-      for c in st.tabs[0].cells
-        if not c.output.is_empty
-          print c.output
-      return 0
+## Sets an environment variable Qt reads while starting, noting what it was
+## (as `__APP_ORIG_<name>`: empty = unset, else "=value") so
+## `restore_launch_env` puts it back once the window is loaded: programs this
+## app starts get the desktop's own. (QT_QUICK_CONTROLS_STYLE=Basic leaking
+## from our apps made KDE apps opened from them draw plain light controls,
+## 2026-11-25.)
+def set_qt_env name:String value:String -> ()
+  mut note = "__APP_ORIG_$name"
+  if (env.get note).is_none
+    _call26 = (env.get name).map fn (v)
+      mut s = "="
+      s.push v
+      s
+    mut was = _call26 ?? ""
+    env.set_var note was
+  env.set_var name value
 
-  if not (ui.window_open_app "Tessera" "tessera" true)
-    print "tessera-ben: ready"
-    return 0
-
-  mut win_w: i64 = 1100
-  mut win_h: i64 = 720
-  init_w = window_width
-  init_h = window_height
-  if init_w >= 480 and init_h >= 360
-    win_w = init_w
-    win_h = init_h
-  mut last_scale = window_scale
-
-  if st.prefs.profiles.length > 0 and (not st.prefs.profiles[0].font_family.is_empty)
-    _ = ui.set_mono_font st.prefs.profiles[0].font_family
-  canvas = ui.canvas_new win_w win_h
-  mut quit = false
-  while not quit
-    ## Poll EVERY tab's primary & split PTYs independently
-    mut pti: i64 = 0
-    while pti < st.tabs.length
-      mut tb = st.tabs[pti]
-      mut changed = false
-      if tb.pty.master_fd >= 0
-        if pty_vt.pty_poll_read tb.pty
-          tb.vt_lines = tb.pty.scrollback
-          if not tb.pty.cwd.is_empty and tb.pty.cwd != tb.cwd
-            tb.cwd = tb.pty.cwd
-            tb.git_branch = pty_vt.git_branch_in tb.cwd
-          _apply_triggers st tb.vt_lines
-          changed = true
-      if tb.split_pty.master_fd >= 0
-        if pty_vt.pty_poll_read tb.split_pty
-          tb.split_vt_lines = tb.split_pty.scrollback
-          if not tb.split_pty.cwd.is_empty and tb.split_pty.cwd != tb.split_cwd
-            tb.split_cwd = tb.split_pty.cwd
-            tb.split_git_branch = pty_vt.git_branch_in tb.split_cwd
-          _apply_triggers st tb.split_vt_lines
-          changed = true
-      if changed
-        st.tabs.set pti tb
-      pti += 1
-
-    cur_sc = window_scale
-    if cur_sc != last_scale and cur_sc >= 1 and cur_sc <= 4
-      last_scale = cur_sc
-      ui.canvas_resize canvas win_w win_h
-
-    tree = ui_views.build_app_tree st win_w win_h
-    cur_page = st.tabs[st.current_tab].page
-    if cur_page == "prefs"
-      st.prefs_scroll_y = ui_scroll_value tree
-    elif cur_page == "guide"
-      st.guide_scroll_y = ui_scroll_value tree
-    else
-      st.scroll_y = ui_scroll_value tree
-    ui.render_tree_hovered canvas tree st.hovered_action
-    if (not ui_shot_path.is_empty) and (ui_shot_path.ends_with ".png")
-      _ = ai_rec.snapshot_canvas canvas ui_shot_path
-      quit = true
-      continue
-    _ = ui.window_present canvas
-    ev = ui.window_wait_event_timeout 120
-    if ev < 0
-      quit = true
-    elif ev == 1
-      act = ui.hit_test tree mouse_x mouse_y
-      if _handle_action st canvas act
-        quit = true
-    elif ev == 2
-      nw = window_width
-      nh = window_height
-      if nw >= 480 and nh >= 360
-        win_w = nw
-        win_h = nh
-        ui.canvas_resize canvas win_w win_h
-        mut pcols = (win_w - 40) / 8
-        mut prows = (win_h - 140) / 18
-        if pcols < 20
-          pcols = 20
-        if prows < 6
-          prows = 6
-        mut rti: i64 = 0
-        while rti < st.tabs.length
-          mut rtb = st.tabs[rti]
-          if rtb.pty.master_fd >= 0
-            pty_vt.pty_resize rtb.pty pcols prows
-          if rtb.split_pty.master_fd >= 0
-            pty_vt.pty_resize rtb.split_pty pcols prows
-          st.tabs.set rti rtb
-          rti += 1
-    elif ev == 3
-      dy = ui_scroll_dy
-      if st.assistant_open and mouse_x >= win_w - 340
-        max_a = st.assistant_msgs.length * 140
-        st.assistant_scroll_y = _clamp_scroll (st.assistant_scroll_y + dy) max_a
-      elif cur_page == "prefs"
-        st.prefs_scroll_y = _clamp_scroll (st.prefs_scroll_y + dy) 2400
-      elif cur_page == "guide"
-        st.guide_scroll_y = _clamp_scroll (st.guide_scroll_y + dy) 2400
+## Puts back what `set_qt_env` (or the C++ start-up) changed, once the main
+## QML has loaded: Qt has read them all by then.
+def restore_launch_env -> ()
+  mut keys: Array[String] = ["QT_QUICK_CONTROLS_STYLE", "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER"]
+  for name in keys
+    note = "__APP_ORIG_$name"
+    if let Some(v) = env.get note
+      if v.starts_with "="
+        env.set_var name v[1:]
       else
-        mut cur_t = st.tabs[st.current_tab]
-        in_split = (cur_t.split_mode == "horizontal" and (not cur_t.maximized) and mouse_x >= (win_w / 2)) or (cur_t.split_mode == "vertical" and (not cur_t.maximized) and mouse_y >= (win_h / 2))
-        if in_split
-          max_s = cur_t.split_vt_lines.length * 24 + 200
-          cur_t.split_scroll_y = _clamp_scroll (cur_t.split_scroll_y + dy) max_s
-          st.tabs.set st.current_tab cur_t
-        else
-          st.scroll_y = _clamp_scroll (st.scroll_y + dy) 8000
-    elif ev == 4
-      kc = key_code
-      ch = key_char
-      mods = wayland.sget wayland.wl_state 36
-      if _handle_key st canvas kc ch mods
-        quit = true
-    elif ev == 5
-      st.hovered_action = ui.hit_test tree mouse_x mouse_y
-    elif ev == 6
-      if st.active_menu.is_empty
-        st.active_menu = "app"
-      else
-        st.active_menu = ""
-        st.active_submenu = ""
+        env.remove_var name
+      env.remove_var note
 
-  ## Close all per-tab & split PTYs cleanly
-  mut cti: i64 = 0
-  while cti < st.tabs.length
-    mut ctb = st.tabs[cti]
-    pty_vt.pty_close ctb.pty
-    pty_vt.pty_close ctb.split_pty
-    cti += 1
-  0
-
-exit run_app

@@ -1,409 +1,1655 @@
-## Tessera Daemon (`tesserad`) — Framed AF_UNIX Socket IPC, Real PTY Sessions, Session Restore & SSH Mux
-import env
-import ffi
-import fs
-import json
-import net
-import process
-import proto
-import pty_vt
+## Auto-ported from daemon.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import string
+import json
+import fs
+import env
+import path
+from path import Path
+import libc
+import ffi
+import sync
+from sync import Mutex, AtomicUsize, AtomicBool, Ordering
+import datetime
+import process
+import pty
+from pty import PtySize
+import dbus
+import net
+from net import UnixStream, UnixListener
+import proto
+from proto import T_CREATE, T_ATTACH, T_INPUT, T_RESIZE, T_KILL, T_LIST, T_JOB, T_KILL_ID, T_INFO, T_VERSION, T_UPGRADE, T_RPC, T_SUBSCRIBE, T_ATTACHED, T_OUTPUT, T_EXITED, T_SESSIONS, T_ERROR, T_JOB_REPLY, T_INFO_REPLY, T_VERSION_REPLY, T_UPGRADE_REPLY, T_TAKEN, T_RPC_REPLY, T_SUBSCRIBED, T_EVENT, T_CELL, Create, Attach, Resize, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity, exe_identity_of
+import rpc
+import jobs
+import cells
+from cells import Recorder, RunningCell
+import shell_integration
+import client
+from client import ProcInfo
+import procinfo
+import prompt
+import ghostty_vt
+from ghostty_vt import Terminal, TerminalOptions as Options
+import snapshot
+import images
+import settings
 
-def T_CREATE -> i64 = proto.T_CREATE
-def T_ATTACH -> i64 = proto.T_ATTACH
-def T_INPUT -> i64 = proto.T_INPUT
-def T_RESIZE -> i64 = proto.T_RESIZE
-def T_KILL -> i64 = proto.T_KILL
-def T_LIST -> i64 = proto.T_LIST
-def T_INFO -> i64 = proto.T_INFO
-def T_VERSION -> i64 = proto.T_VERSION
-def T_RPC -> i64 = proto.T_RPC
-def T_ATTACHED -> i64 = proto.T_ATTACHED
-def T_OUTPUT -> i64 = proto.T_OUTPUT
-def T_SESSIONS -> i64 = proto.T_SESSIONS
-def T_ERROR -> i64 = proto.T_ERROR
-def T_INFO_REPLY -> i64 = proto.T_INFO_REPLY
-def T_VERSION_REPLY -> i64 = proto.T_VERSION_REPLY
-def T_RPC_REPLY -> i64 = proto.T_RPC_REPLY
-
-struct DaemonFrame
-  ok: bool
-  tag: i64
-  payload: String
-
-struct SavedSession
-  id: String
-  cwd: String
-  shell: String
-  title: String
-  mode: String
-
-def _d_libc sym:String -> i64
-  unsafe
-    h = ffi.dlopen ""
-    ffi.dlsym h sym
-
-def _d_sext v:i64 -> i64
-  u = v & 4294967295
-  if u >= 2147483648
-    return u - 4294967296
-  u
-
-def default_socket_path -> String
-  sock_env = env.get_env_or "TESSERA_SOCKET" ""
-  if not sock_env.is_empty
-    return sock_env
-  xdg = env.get_env_or "XDG_RUNTIME_DIR" "/tmp"
-  "$xdg/tessera-ben.sock"
-
-def admin_socket_path -> String
-  xdg = env.get_env_or "XDG_RUNTIME_DIR" "/tmp"
-  "$xdg/tessera-admin.sock"
-
-def sessions_state_path -> String
-  home = env.get_env_or "HOME" "/tmp"
-  "$home/.local/state/tessera/sessions.json"
-
-def save_restorable_sessions items:Array[SavedSession] -> bool
-  home = env.get_env_or "HOME" "/tmp"
-  _ = fs.mkdir_p "$home/.local/state/tessera"
-  mut rows: Array[String] = []
-  for it in items
-    rows.push "{\"id\":${json.quote it.id},\"cwd\":${json.quote it.cwd},\"shell\":${json.quote it.shell},\"title\":${json.quote it.title},\"mode\":${json.quote it.mode}}"
-  body = "[${rows.join ","}]\n"
-  (fs.write_text sessions_state_path body).is_ok
-
-def load_restorable_sessions -> Array[SavedSession]
-  mut out: Array[SavedSession] = []
-  p = sessions_state_path
-  if not (fs.path_exists p)
-    return out
-  raw = (fs.read_text p) ?? ""
-  if raw.is_empty
-    return out
-  mut depth: i64 = 0
-  mut start: i64 = -1
-  mut i: i64 = 0
-  while i < raw.length
-    b = str_byte_at raw i
-    if b == 123
-      if depth == 0
-        start = i
-      depth += 1
-    elif b == 125
-      depth -= 1
-      if depth == 0 and start >= 0
-        obj = raw[start:(i + 1)]
-        j = json.parse obj
-        sid = (j.get "id").as_str ?? ""
-        if not sid.is_empty
-          out.push (SavedSession {
-            id: sid,
-            cwd: (j.get "cwd").as_str ?? "",
-            shell: (j.get "shell").as_str ?? "",
-            title: (j.get "title").as_str ?? "~",
-            mode: (j.get "mode").as_str ?? "terminal"
-          })
-        start = -1
-    i += 1
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
   out
 
-## Writes a framed message: 4-byte LE length (1 + payload.length), 1-byte tag, payload.
-def proto_write_frame fd:i64 tag:i64 payload:String -> bool
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+
+def _shutdown_fd fd:i64 -> ()
+  if fd >= 0
+    unsafe
+      fn_sd = ffi.dlsym (ffi.dlopen "") "shutdown"
+      if fn_sd != 0
+        _ = ffi.call2 fn_sd fd 2
+
+def _dup_cloexec fd:i64 -> Result[i64, String]
+  d = libc.fcntl fd 1030 0
+  if d < 0
+    return Err (libc.strerror (libc.errno ()))
+  Ok d
+
+def _set_cloexec fd:i64 on:bool -> ()
+  mut flags = libc.fcntl fd libc.F_GETFD 0
+  if flags >= 0
+    mut nxt = if on then (flags | libc.FD_CLOEXEC) else (flags & (-1 ^ libc.FD_CLOEXEC))
+    _ = libc.fcntl fd libc.F_SETFD nxt
+
+def _poll_in_ready fd:i64 -> bool
   if fd < 0
     return false
-  flen = payload.length + 1
-  if not (net.unix_write_u32_le fd flen)
-    return false
-  mut msg = str_from_byte (tag & 255)
-  msg += payload
-  (net.unix_write fd msg) == msg.length
-
-def proto_read_frame fd:i64 -> DaemonFrame
-  if fd < 0
-    return DaemonFrame { ok: false, tag: 0, payload: "" }
-  flen = net.unix_read_u32_le fd
-  if flen <= 0 or flen > 67108864
-    return DaemonFrame { ok: false, tag: 0, payload: "" }
-  raw = net.unix_read_n fd flen
-  if raw.length < 1
-    return DaemonFrame { ok: false, tag: 0, payload: "" }
-  tag = str_byte_at raw 0
-  payload = raw[1:]
-  DaemonFrame { ok: true, tag, payload }
-
-def unix_socket_listen path:String -> i64
-  _ = fs.remove_file path
+  mut ready = false
   unsafe
-    fn_socket = _d_libc "socket"
-    fn_bind = _d_libc "bind"
-    fn_listen = _d_libc "listen"
-    fn_close = _d_libc "close"
-    if fn_socket == 0 or fn_bind == 0 or fn_listen == 0
-      return -1
-    # AF_UNIX = 1, SOCK_STREAM|SOCK_CLOEXEC = 524289
-    fd = _d_sext (ffi.call3 fn_socket 1 524289 0)
-    if fd < 0
-      return -1
-    addr = ffi.alloc 110
-    ffi.memset addr 0 110
-    ffi.write_u8 addr 0 1
-    ffi.write_u8 addr 1 0
-    mut plen = path.length
-    if plen > 107
-      plen = 107
-    mut i: i64 = 0
-    while i < plen
-      ffi.write_u8 addr (2 + i) (str_byte_at path i)
-      i += 1
-    br = _d_sext (ffi.call3 fn_bind fd addr 110)
-    ffi.free addr
-    if br != 0
-      _ = ffi.call1 fn_close fd
-      return -1
-    lr = _d_sext (ffi.call2 fn_listen fd 32)
-    if lr != 0
-      _ = ffi.call1 fn_close fd
-      return -1
-    fd
+    fn_poll = ffi.dlsym (ffi.dlopen "") "poll"
+    if fn_poll != 0
+      pbuf = ffi.alloc 8
+      if pbuf != 0
+        ffi.write_i32 pbuf 0 fd
+        ffi.write_i16 pbuf 4 (libc.POLLIN)
+        ffi.write_i16 pbuf 6 0
+        rc = libc.c_i32 (ffi.call3 fn_poll pbuf 1 0)
+        if rc > 0
+          rev = ffi.read_i16 pbuf 6
+          if (rev & (libc.POLLIN)) != 0
+            ready = true
+        ffi.free pbuf
+  ready
 
-def _find_session_idx sessions:Array[PtySession] sid:String -> i64
-  mut i: i64 = 0
-  while i < sessions.length
-    if sessions[i].id == sid
-      return i
-    i += 1
+def _waitpid_raw pid:i64 opts:i64 -> Result[(i64, i64), String]
+  if pid <= 0
+    return Err "invalid pid"
+  mut rc: i64 = -1
+  mut st: i64 = 0
+  unsafe
+    fn_wp = ffi.dlsym (ffi.dlopen "") "waitpid"
+    if fn_wp == 0
+      return Err "missing waitpid"
+    sbuf = ffi.alloc 8
+    if sbuf == 0
+      return Err "alloc failed"
+    ffi.write_i32 sbuf 0 0
+    rc = libc.c_i32 (ffi.call3 fn_wp pid sbuf opts)
+    st = ffi.read_i32 sbuf 0
+    ffi.free sbuf
+  if rc < 0
+    return Err (libc.strerror (libc.errno ()))
+  Ok (rc, st)
+
+def _wait_exit_code pid:i64 -> i32
+  if pid <= 0
+    return -1
+  while true
+    match _waitpid_raw pid 0
+      Ok((r, st)) ->
+        if r >= 0
+          sig = st & 127
+          if sig == 0
+            return trunc_i32 ((st >> 8) & 255)
+          return trunc_i32 (128 + sig)
+      Err(e) ->
+        if not (e.contains "Interrupted")
+          return -1
   -1
 
-def _session_to_json s:PtySession -> String
-  mut alive_s = "false"
-  if s.alive
-    alive_s = "true"
-  "{\"id\":${json.quote s.id},\"pid\":${s.pid},\"cwd\":${json.quote s.cwd},\"shell\":${json.quote s.shell},\"cols\":${s.cols},\"rows\":${s.rows},\"alive\":$alive_s}"
-
-def _sessions_list_json sessions:Array[PtySession] -> String
-  mut parts: Array[String] = []
-  for s in sessions
-    parts.push (_session_to_json s)
-  "[${parts.join ","}]"
-
-def daemon_serve sock_path:String -> i64
-  lfd = unix_socket_listen sock_path
-  if lfd < 0
-    print "tesserad: failed to bind unix_socket at $sock_path"
-    return 1
-  mut running = true
-  mut sessions: Array[PtySession] = []
-  mut next_seq: i64 = 1
+def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(String, String)] cwd:String -> Result[(i64, u32), String]
+  pair = (pty.openpty sz)?
+  master_fd = pair.master_fd
+  slave_fd = pair.slave_fd
+  _ = libc.set_nonblocking master_fd false
+  argc = args.length + 1
+  mut pid: i64 = -1
   unsafe
-    fn_accept = _d_libc "accept"
-    while running and fn_accept != 0
-      cfd = _d_sext (ffi.call3 fn_accept lfd 0 0)
-      if cfd < 0
-        break
-      fr = proto_read_frame cfd
-      if fr.ok
-        if fr.tag == 10
-          ## T_VERSION
-          _ = proto_write_frame cfd 109 "tesserad 0.4.3 (pure-BenLang)"
-        elif fr.tag == 6
-          ## T_LIST: return live sessions
-          _ = proto_write_frame cfd 104 (_sessions_list_json sessions)
-        elif fr.tag == 1
-          ## T_CREATE: spawn a real PtySession with requested cwd/shell/cols/rows
-          mut cwd = env.get_env_or "HOME" "/tmp"
-          mut sh = env.get_env_or "SHELL" "/bin/sh"
-          mut cols: i64 = 100
-          mut rows: i64 = 30
-          if not fr.payload.trim.is_empty
-            j = json.parse fr.payload
-            c_arg = (j.get "cwd").as_str ?? ""
-            if not c_arg.is_empty
-              cwd = c_arg
-            s_arg = (j.get "shell").as_str ?? ""
-            if not s_arg.is_empty
-              sh = s_arg
-            cols = (j.get "cols").as_i64 ?? cols
-            rows = (j.get "rows").as_i64 ?? rows
-          mut p = pty_vt.portable_pty_spawn sh cwd cols rows
-          p.id = "sess-$next_seq"
-          next_seq += 1
-          sessions.push p
-          _ = proto_write_frame cfd 101 (_session_to_json p)
-        elif fr.tag == 2
-          ## T_ATTACH: attach to session by id and return metadata + current scrollback
-          mut sid = fr.payload.trim
-          if sid.starts_with "{"
-            j = json.parse sid
-            sid = (j.get "id").as_str ?? ""
-          sidx = _find_session_idx sessions sid
-          if sidx >= 0
-            mut s = sessions[sidx]
-            _ = pty_vt.pty_poll_read s
-            sessions.set sidx s
-            mut lines: Array[String] = []
-            for vl in s.scrollback
-              lines.push vl.text
-            out_txt = lines.join "\n"
-            _ = proto_write_frame cfd 101 "{\"id\":${json.quote s.id},\"cwd\":${json.quote s.cwd},\"shell\":${json.quote s.shell},\"pid\":${s.pid},\"output\":${json.quote out_txt}}"
-          else
-            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
-        elif fr.tag == 3
-          ## T_INPUT: write bytes to target session PTY and poll output
-          j = json.parse fr.payload
-          sid = (j.get "id").as_str ?? ""
-          data = (j.get "data").as_str ?? ""
-          sidx = _find_session_idx sessions sid
-          if sidx >= 0
-            mut s = sessions[sidx]
-            w = pty_vt.pty_write s data
-            _ = pty_vt.pty_poll_read s
-            sessions.set sidx s
-            mut lines: Array[String] = []
-            for vl in s.scrollback
-              lines.push vl.text
-            _ = proto_write_frame cfd 102 "{\"id\":${json.quote s.id},\"written\":$w,\"output\":${json.quote (lines.join "\n")}}"
-          else
-            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
-        elif fr.tag == 4
-          ## T_RESIZE: resize target session PTY
-          j = json.parse fr.payload
-          sid = (j.get "id").as_str ?? ""
-          cols = (j.get "cols").as_i64 ?? 100
-          rows = (j.get "rows").as_i64 ?? 30
-          sidx = _find_session_idx sessions sid
-          if sidx >= 0
-            mut s = sessions[sidx]
-            pty_vt.pty_resize s cols rows
-            sessions.set sidx s
-            _ = proto_write_frame cfd 111 "{\"ok\":true,\"cols\":$cols,\"rows\":$rows}"
-          else
-            _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
-        elif fr.tag == 9
-          ## T_INFO: return live session info
-          mut sid = fr.payload.trim
-          if sid.starts_with "{"
-            j = json.parse sid
-            sid = (j.get "id").as_str ?? ""
-          sidx = _find_session_idx sessions sid
-          if sidx >= 0
-            mut s = sessions[sidx]
-            _ = pty_vt.pty_poll_read s
-            sessions.set sidx s
-            _ = proto_write_frame cfd 108 (_session_to_json s)
-          elif sessions.length > 0
-            _ = proto_write_frame cfd 108 (_session_to_json sessions[0])
-          else
-            _ = proto_write_frame cfd 105 "{\"error\":\"no active session\"}"
-        elif fr.tag == 5
-          ## T_KILL: kill a single session if id given, or shut down daemon
-          mut sid = fr.payload.trim
-          if sid.starts_with "{"
-            j = json.parse sid
-            sid = (j.get "id").as_str ?? ""
-          if not sid.is_empty and sid != "shutdown"
-            sidx = _find_session_idx sessions sid
-            if sidx >= 0
-              mut s = sessions[sidx]
-              pty_vt.pty_close s
-              mut next_s: Array[PtySession] = []
-              mut ki: i64 = 0
-              while ki < sessions.length
-                if ki != sidx
-                  next_s.push sessions[ki]
-                ki += 1
-              sessions = next_s
-              _ = proto_write_frame cfd 111 "{\"killed\":${json.quote sid}}"
-            else
-              _ = proto_write_frame cfd 105 "{\"error\":\"session not found\"}"
-          else
-            mut ci: i64 = 0
-            while ci < sessions.length
-              mut s = sessions[ci]
-              pty_vt.pty_close s
-              ci += 1
-            sessions = []
-            _ = proto_write_frame cfd 111 "{\"stopped\":true}"
-            running = false
-        else
-          _ = proto_write_frame cfd 111 "{\"ok\":true}"
-      net.unix_close cfd
-  net.unix_close lfd
-  _ = fs.remove_file sock_path
-  0
+    h = ffi.dlopen ""
+    fn_fork = ffi.dlsym h "fork"
+    fn_setsid = ffi.dlsym h "setsid"
+    fn_ioctl = ffi.dlsym h "ioctl"
+    fn_execvp = ffi.dlsym h "execvp"
+    fn_chdir = ffi.dlsym h "chdir"
+    fn_setenv = ffi.dlsym h "setenv"
+    fn_exit = ffi.dlsym h "_exit"
+    argv_buf = ffi.alloc ((argc + 1) * 8)
+    prog_cs = ffi.cstr prog
+    mut cwd_cs: i64 = 0
+    if not cwd.is_empty
+      cwd_cs = ffi.cstr cwd
+    ffi.write_i64 argv_buf 0 prog_cs
+    mut ai: i64 = 0
+    while ai < args.length
+      ffi.write_i64 argv_buf ((ai + 1) * 8) (ffi.cstr args[ai])
+      ai += 1
+    ffi.write_i64 argv_buf (argc * 8) 0
+    mut ek_ptrs: Array[i64] = []
+    mut ev_ptrs: Array[i64] = []
+    mut ei: i64 = 0
+    while ei < envs.length
+      ek_ptrs.push (ffi.cstr envs[ei].0)
+      ev_ptrs.push (ffi.cstr envs[ei].1)
+      ei += 1
+    pid = libc.c_i32 (ffi.call0 fn_fork)
+    if pid == 0
+      _ = libc.close master_fd
+      _ = ffi.call0 fn_setsid
+      _ = ffi.call3 fn_ioctl slave_fd 21518 0
+      _ = libc.dup2 slave_fd 0
+      _ = libc.dup2 slave_fd 1
+      _ = libc.dup2 slave_fd 2
+      if slave_fd > 2
+        _ = libc.close slave_fd
+      if cwd_cs != 0 and fn_chdir != 0
+        _ = ffi.call1 fn_chdir cwd_cs
+      mut ej: i64 = 0
+      while ej < ek_ptrs.length
+        if fn_setenv != 0
+          _ = ffi.call3 fn_setenv ek_ptrs[ej] ev_ptrs[ej] 1
+        ej += 1
+      _ = ffi.call2 fn_execvp prog_cs argv_buf
+      _ = ffi.call1 fn_exit 127
+    _ = libc.close slave_fd
+    mut fi: i64 = 0
+    while fi < argc
+      ap = ffi.read_i64 argv_buf (fi * 8)
+      if ap != 0
+        ffi.free ap
+      fi += 1
+    ffi.free argv_buf
+    if cwd_cs != 0
+      ffi.free cwd_cs
+    mut ek_i: i64 = 0
+    while ek_i < ek_ptrs.length
+      ffi.free ek_ptrs[ek_i]
+      ffi.free ev_ptrs[ek_i]
+      ek_i += 1
+  if pid < 0
+    _ = libc.close master_fd
+    return Err "fork failed"
+  Ok (master_fd, trunc_u32 pid)
 
-def daemon_request sock_path:String tag:i64 payload:String -> DaemonFrame
-  fd = net.unix_connect sock_path 1000
-  if fd < 0
-    return DaemonFrame { ok: false, tag: 0, payload: "" }
-  _ = proto_write_frame fd tag payload
-  fr = proto_read_frame fd
-  net.unix_close fd
-  fr
+struct PtyMaster
+  fd: i64
 
-def daemon_ping sock_path:String -> String
-  fr = daemon_request sock_path 10 ""
-  if fr.ok
-    return fr.payload
-  ""
+impl PtyMaster
+  def resize self size:PtySize -> Result[(), String]
+    if pty.set_winsize self.fd size
+      return Ok ()
+    Err "TIOCSWINSZ failed"
 
-def ssh_connect host:String -> String
-  if host.is_empty
-    return "error: missing host"
-  xdg = env.get_env_or "XDG_RUNTIME_DIR" "/tmp"
-  safe_host = host.replace "@" "_" ":" "_" "/" "_"
-  local_sock = "$xdg/tessera-ssh-$safe_host.sock"
-  _ = fs.remove_file local_sock
-  res = process.run_cmd "ssh" ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "command -v tesserad || echo missing"]
-  if res.is_err
-    return "error: ssh_connect failed for $host"
-  local_sock
+  def process_group_leader self -> Option[u32]
+    p = libc.tcgetpgrp self.fd
+    if p > 0
+      Some (trunc_u32 p)
+    else
+      None
 
-def daemon_cli args:Array[String] -> i64
-  mut sock = default_socket_path
-  mut cmd = "serve"
-  mut host = ""
-  mut has_cmd = false
+  def write_bytes self data:Array[u8] -> Result[(), String]
+    if self.fd < 0 or data.is_empty
+      return Ok ()
+    mut off: i64 = 0
+    while off < data.length
+      w = libc.write_bytes self.fd data[off:]
+      if w <= 0
+        return Err "pty write failed"
+      off += w
+    Ok ()
+
+struct PtyProc
+  pid: u32
+
+impl PtyProc
+  def kill self -> ()
+    if self.pid > 0
+      _ = libc.kill (self.pid as i64) (libc.SIGHUP)
+
+struct Shared
+  client: Option[UnixStream]
+  ## Which connection `client` is (so a detaching one only clears itself).
+  client_gen: u64
+
+## Work for a session's emulator thread, which keeps its own copy of the
+## screen (libghostty) so a window attaching later gets it exactly.
+enum Emu
+  Output(Array[u8])
+  Resize(u16, u16)
+  Snapshot(Channel[Array[u8]])
+
+struct DSession
+  id: String
+  shell_pid: Option[u32]
+  created: u64
+  master: Mutex[PtyMaster]
+  write_fd: Mutex[i64]
+  child: Mutex[PtyProc]
+  shared: Mutex[Shared]
+  emu: Mutex[Channel[Emu]]
+  ## The PTY's current size: resizing to the same size is skipped (every
+  ## resize makes the shell redraw its prompt).
+  size: Mutex[(u16, u16)]
+  ## Scrollback lines its emulator keeps (for a resumed one after an upgrade).
+  lines: u32
+  ## Its notebook cells, kept as the output goes by (attached or not).
+  rec: Mutex[Recorder]
+  ## A notebook card's command moved to the background (jobs.rs): this
+  ## PTY, its shell and the command went with it; the pane got a new shell.
+  job: Mutex[Option[JobLink]]
+  ## Kept out of the sessions list (a window starting would attach it as
+  ## a tab): a background job's PTY, or a pane's shell set aside while its
+  ## job is in the foreground.
+  hidden: AtomicBool
+
+## Where a background job's PTY is: the registry has it under `key` while it
+## runs in the background, under `pane` (and the pane's new shell under
+## `key`) while it's in the foreground.
+struct JobLink
+  job: u64
+  pane: String
+  key: String
+  ## Its command's cell (in this PTY's recorder).
+  tid: u64
+  fg: bool
+
+## What a new session starts with beyond `Create`.
+struct Spawn
+  ## The registry key (default: a new id).
+  key: Option[String]
+  ## Its environment (default: tesserad's).
+  env: Array[(String, String)]
+  ## The window already attached (a pane's new shell after a hand-off).
+  client: Option[(UnixStream, u64)]
+  ## Its cells are kept with this session's (default: its own), numbered
+  ## from `next_cell` on.
+  rec_session: Option[String]
+  next_cell: u64
+
+impl Spawn
+  pub def default -> Spawn
+    Spawn
+      key: None
+      env: []
+      client: None
+      rec_session: None
+      next_cell: 0
+  pub def default_val -> Spawn = Spawn.default
+
+type Registry = Mutex[Dict[String, DSession]]
+
+def _empty_registry_dict -> Dict[String, DSession] = Dict {}
+def _empty_opt_str -> Option[String] = None
+def _empty_opt_job -> Option[JobLink] = None
+def _empty_opt_reg -> Option[Registry] = None
+
+def _new_registry -> Registry
+  Mutex.new (_empty_registry_dict ())
+
+## The elevated daemon's folder: owned by Administrators and open only to
+## them and SYSTEM, so a program running without elevation can't connect and
+## drive the administrator shells. Fails (and the daemon doesn't start) when
+## that can't be done, e.g. without elevation.
+pub def lock_down_admin_dir sock:Path -> Result[(), String]
+  mut dir = sock.parent
+  (fs.mkdir_p "$dir")?
+  Err "administrator windows are a Windows feature"
+
+static mut CONNECTIONS: AtomicUsize = AtomicUsize.new 0
+## Connections ever accepted: a window that came and went between two idle
+## ticks (its version check, before it asks for a shell) still counts.
+static mut ACCEPTED: AtomicUsize = AtomicUsize.new 0
+## A build to swap in once no kernel runs (T_UPGRADE while one did).
+static mut PENDING_UPGRADE: Mutex[Option[String]] = Mutex.new (_empty_opt_str ())
+## This daemon's build (see proto::exe_identity), fixed at startup.
+static mut IDENTITY: Mutex[String] = Mutex.new ""
+## Where this build was started from: a rebuild (devloop, a package
+## manager) puts the next one there, and it's swapped in.
+static mut START_EXE: Mutex[String] = Mutex.new ""
+## The listening socket's fd (handed to the next build on an upgrade).
+static mut LISTENER_FD: AtomicUsize = AtomicUsize.new -1
+## Local mode: this backend runs inside the window's process (no tesserad).
+static mut IN_PROCESS: AtomicBool = AtomicBool.new false
+static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new (_empty_opt_reg ())
+static mut ID_SEQ: AtomicUsize = AtomicUsize.new 0
+static mut GEN: AtomicUsize = AtomicUsize.new 1
+
+def _identity -> String
+  mut g = IDENTITY.raw_lock
+  if g.is_empty
+    g = exe_identity ()
+    IDENTITY.raw_store g
+  IDENTITY.unlock
+  g
+
+def start_exe -> String
+  mut g = START_EXE.raw_lock
+  if g.is_empty
+    g = ((env.current_exe ()).map (fn (p:Path) = _ben_trim_end_matches "${p.display}" " (deleted)")) ?? ""
+    START_EXE.raw_store g
+  START_EXE.unlock
+  g
+
+## Whether a newer build waits to be swapped in (for kernels or jobs).
+pub def upgrade_pending -> bool
+  mut g = PENDING_UPGRADE.raw_lock
+  res = g.is_some
+  PENDING_UPGRADE.raw_store g
+  PENDING_UPGRADE.unlock
+  res
+
+## What the windows are told while a newer build waits: what's in its way.
+pub def upgrade_event -> json.Json
+  json.from_entries [("type", json.from_str "daemon.update"), ("kernels", json.from_i64 (rpc.kernel_count ())), ("jobs", json.from_i64 (jobs.running_count ()))]
+
+pub def run -> Result[(), String]
+  _ = _identity ()
+  _ = start_exe ()
+  mut path = socket_path ()
+  mut args = env.args ()
+  mut resume_state: Option[String] = None
+  mut ai: i64 = 0
+  while ai + 1 < args.length
+    if args[ai] == "--resume"
+      resume_state = Some args[ai + 1]
+      break
+    ai += 1
+  if let Some(state) = resume_state
+    mut registry = _new_registry ()
+    mut listener = (resume state registry)?
+    return serve listener registry path
+  if (env.get "TESSERA_ADMIN").is_some
+    (lock_down_admin_dir path)?
+  if path.exists
+    if (UnixStream.connect "$path").is_ok
+      eprint "tessera daemon: already running at ${path.display}"
+      return Ok ()
+    _ = fs.remove_file "$path"
+  listener = (UnixListener.bind "$path")?
+  _ = fs.chmod "$path" 0o600
+  eprint "tessera daemon: listening at ${path.display}"
+  serve listener (_new_registry ()) path
+
+pub def in_process -> bool
+  IN_PROCESS.load 0
+
+## Local mode: serve `path` (only this window's) from a thread of this
+## process. Returns once it's listening.
+pub def run_in_process path:Path -> Result[(), String]
+  _warm_statics ()
+  IN_PROCESS.store true 0
+  _ = _identity ()
+  _ = fs.remove_file "$path"
+  listener = (UnixListener.bind "$path")?
+  _ = fs.chmod "$path" 0o600
+  spawn fn ()
+    if let Err(e) = serve listener (_new_registry ()) path
+      eprint "tessera: local backend: $e"
+  Ok ()
+
+## Local mode, the window closing: its kernels and the socket go (its
+## shells end with the process: their terminals close).
+pub def end_in_process path:Path -> ()
+  rpc.stop_all_kernels ()
+  _ = fs.remove_file "$path"
+
+def _get_registry -> Option[Registry]
+  mut g = REGISTRY.raw_lock
+  res = g
+  REGISTRY.raw_store g
+  REGISTRY.unlock
+  res
+
+def _set_registry reg:Registry -> ()
+  mut g = REGISTRY.raw_lock
+  g = Some reg
+  REGISTRY.raw_store g
+  REGISTRY.unlock
+
+## Session `id` takes over `from`'s cells and notebook (`from` is gone: its
+## screen was brought back from the saved layout in this new shell).
+pub def adopt_cells id:String r_from:String -> ()
+  mut s_opt: Option[DSession] = None
+  if let Some(reg_mtx) = _get_registry ()
+    mut rg = reg_mtx.raw_lock
+    s_opt = rg.get id
+    reg_mtx.raw_store rg
+    reg_mtx.unlock
+  if let Some(s) = s_opt
+    mut r = s.rec.raw_lock
+    r.adopt r_from
+    s.rec.raw_store r
+    s.rec.unlock
+  else
+    mut rec = Recorder.new id 0
+    rec.adopt r_from
+
+## Move tesserad into its own systemd user scope so restarting caller units doesn't kill shells.
+def own_scope -> ()
+  _le9 = fs.read_text "/proc/self/cgroup"
+  if _le9.is_err
+    return ()
+  mut cg = _le9.unwrap
+  mut cparts = cg.trim_end.split "/"
+  mut last_u = if cparts.length > 0 then cparts[cparts.length - 1] else ""
+  if ((last_u.starts_with "run-") and (last_u.ends_with ".scope")) or (env.get "TESSERA_NO_SCOPE").is_some
+    return ()
+  if not ((Path ((env.get "XDG_RUNTIME_DIR") ?? "")).join "bus").exists
+    return ()
+  mut pids: Array[u32] = [process.id ()]
   mut i: i64 = 0
-  while i < args.length
-    a = args[i]
-    if a == "--help" or a == "-h"
-      print "tesserad — Tessera persistent PTY & notebook daemon (pure-BenLang)"
-      print "Usage:"
-      print "  tessera daemon [serve|start|version|connect HOST|--socket PATH]"
-      print "  tessera tesserad [serve|start|version|connect HOST|--socket PATH]"
-      return 0
-    elif a == "--socket" and i + 1 < args.length
-      sock = args[i + 1]
-      i += 1
-    elif a == "version" or a == "--version"
-      print "tesserad 0.4.3 (pure-BenLang)"
-      return 0
-    elif a == "connect" and i + 1 < args.length
-      cmd = "connect"
-      host = args[i + 1]
-      has_cmd = true
-      i += 1
-    elif not (a.starts_with "-") and not has_cmd
-      cmd = a
-      has_cmd = true
+  while i < pids.length
+    mut p = pids[i]
+    for t in fs.list_dir "/proc/$p/task"
+      if let Ok(kids) = fs.read_text "/proc/$p/task/$t/children"
+        for tok in kids.split " "
+          mut ts = tok.trim
+          if not ts.is_empty
+            if let Some(kp) = ts.parse[u32]
+              if not (pids.contains kp)
+                pids.push kp
     i += 1
-  if cmd == "connect"
-    res = ssh_connect host
-    if res.starts_with "error:"
-      print res
-      return 1
-    print res
-    return 0
-  if cmd == "start"
-    existing = daemon_ping sock
-    if not existing.is_empty
-      print sock
-      return 0
-    mut exe = "tessera"
-    if cli_args.length > 0 and (not cli_args[0].is_empty)
-      exe = cli_args[0]
-    _ = process.spawn_detached exe ["tesserad", "--socket", sock, "serve"]
-    print sock
-    return 0
-  daemon_serve sock
+  mut unit = "tesserad-${process.id ()}.scope"
+  conn = dbus.connect (dbus.BUS_SESSION)
+  if conn == 0
+    eprint "tesserad: couldn't move into a scope of its own: no session bus"
+    return ()
+  mut msg = dbus.new_method_call "org.freedesktop.systemd1" "/org/freedesktop/systemd1" "org.freedesktop.systemd1.Manager" "StartTransientUnit"
+  if msg.ptr == 0
+    return ()
+  mut it = dbus.iter_init_append msg
+  _ = it.append_string unit
+  _ = it.append_string "fail"
+  mut props = it.open_container (dbus.TYPE_ARRAY) "(sv)" true
+  ## Entry 1: ("Description", v="Tessera's backend (tesserad)")
+  mut e1 = props.open_container (dbus.TYPE_STRUCT) "" false
+  _ = e1.append_string "Description"
+  _ = e1.append_variant_string "Tessera's backend (tesserad)"
+  _ = props.close_container e1
+  ## Entry 2: ("PIDs", v=au[...])
+  mut e2 = props.open_container (dbus.TYPE_STRUCT) "" false
+  _ = e2.append_string "PIDs"
+  mut v2 = e2.open_container (dbus.TYPE_VARIANT) "au" true
+  mut au = v2.open_container (dbus.TYPE_ARRAY) "u" true
+  for pid_v in pids
+    _ = au.append_u32 (pid_v as i64)
+  _ = v2.close_container au
+  _ = e2.close_container v2
+  _ = props.close_container e2
+  _ = it.close_container props
+  mut aux = it.open_container (dbus.TYPE_ARRAY) "(sa(sv))" true
+  _ = it.close_container aux
+  it.free
+  match dbus.send_and_block conn msg 3000
+    Ok(rep) ->
+      mut r = rep
+      dbus.msg_unref r
+      dbus.msg_unref msg
+      eprint "tesserad: moved into $unit with ${pids.length} processes"
+    Err(e) ->
+      dbus.msg_unref msg
+      eprint "tesserad: couldn't move into a scope of its own: $e"
+
+## A window connecting that the listener hasn't taken yet.
+def connection_waiting -> bool
+  _poll_in_ready (LISTENER_FD.load 0)
+
+def _mtime_ns_from_id id:String -> i64
+  mut parts = id.split ":"
+  if parts.length >= 2
+    parts[1].parse[i64] ?? 0
+  else
+    0
+
+## Initialize the lazy `static mut` atomics/mutexes on this thread before
+## serve() starts worker threads (their one-time init is not thread-safe).
+def _warm_statics -> ()
+  _ = CONNECTIONS.load 0
+  _ = ACCEPTED.load 0
+  _ = LISTENER_FD.load 0
+  _ = IN_PROCESS.load 0
+  _ = ID_SEQ.load 0
+  _ = GEN.load 0
+  mut pu = PENDING_UPGRADE.raw_lock
+  PENDING_UPGRADE.raw_store pu
+  PENDING_UPGRADE.unlock
+
+def serve listener:UnixListener registry:Registry path:Path -> Result[(), String]
+  _warm_statics ()
+  _set_registry registry
+  if not (in_process ())
+    own_scope ()
+  LISTENER_FD.store listener.fd 0
+  if not (in_process ())
+    spawn fn ()
+      mut idle: i64 = 0
+      mut accepted = ACCEPTED.load 0
+      mut seen = ""
+      mut failed = ""
+      mut told = ""
+      while true
+        sync.sleep_ms (1 * 1000)
+        mut now_accepted = ACCEPTED.load 0
+        mut rg = registry.raw_lock
+        mut reg_empty = rg.is_empty
+        registry.raw_store rg
+        registry.unlock
+        mut empty = reg_empty and ((CONNECTIONS.load 0) == 0) and (now_accepted == accepted) and (not (rpc.kernels_running ()))
+        accepted = now_accepted
+        idle = if empty then (idle + 1) else 0
+        mut disk = exe_identity_of (Path (start_exe ()))
+        mut mine = _identity ()
+        if (not disk.is_empty) and (not mine.is_empty) and (disk == seen) and (disk != mine) and (disk != failed) and ((_mtime_ns_from_id disk) > (_mtime_ns_from_id mine))
+          mut p = PENDING_UPGRADE.raw_lock
+          if p.is_none
+            eprint "tesserad: a newer build is at ${start_exe ()}"
+            p = Some (start_exe ())
+          PENDING_UPGRADE.raw_store p
+          PENDING_UPGRADE.unlock
+        seen = disk
+        mut pu_g = PENDING_UPGRADE.raw_lock
+        mut pending = pu_g
+        PENDING_UPGRADE.raw_store pu_g
+        PENDING_UPGRADE.unlock
+        if let Some(exe) = pending
+          if (not (rpc.kernels_running ())) and (not (jobs.any_running ()))
+            mut pu_t = PENDING_UPGRADE.raw_lock
+            pu_t = None
+            PENDING_UPGRADE.raw_store pu_t
+            PENDING_UPGRADE.unlock
+            mut err = exec_new_build registry exe
+            eprint "tesserad: deferred upgrade failed: $err"
+            failed = exe_identity_of (Path exe)
+          else
+            mut id = exe_identity_of (Path exe)
+            if id != told
+              told = id
+              rpc.broadcast (upgrade_event ())
+        if (idle >= 5) and (not (connection_waiting ()))
+          _ = fs.remove_file "$path"
+          process.exit 0
+  while true
+    match listener.accept ()
+      Ok(stream) ->
+        CONNECTIONS.fetch_add 1 0
+        ACCEPTED.fetch_add 1 0
+        spawn fn ()
+          if let Err(e) = handle_client stream registry
+            eprint "tessera daemon: client: $e"
+          CONNECTIONS.fetch_sub 1 0
+      Err(_) ->
+        break
+  Ok ()
+
+def now -> u64
+  trunc_u64 (datetime.now_utc.timestamp_millis / 1000)
+
+def new_id -> String
+  mut n = ID_SEQ.fetch_add 1 0
+  "${_ben_fmt_hex ((now ()) as i64) 0 false}-${process.id ()}-$n"
+
+def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String]
+  mut r_rows = if c.rows > 1 then (c.rows as i64) else 1
+  mut r_cols = if c.cols > 1 then (c.cols as i64) else 1
+  mut pty_sz = PtySize { rows: r_rows, cols: r_cols, pixel_width: 0, pixel_height: 0 }
+  mut prog = ""
+  mut args: Array[String] = []
+  if c.command.trim.is_empty
+    mut shell = (client.login_shell ()).or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
+    prog = shell
+    args = ["-l"]
+  else
+    mut shell = (client.login_shell ()).or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
+    prog = shell
+    args = ["-l", "-c", c.command]
+  mut cwd = if (not c.cwd.is_empty) and (Path c.cwd).is_dir then c.cwd else ((env.var "HOME").ok ?? "/")
+  mut envs: Array[(String, String)] = []
+  for ep in sp.env
+    envs.push ep
+  if not sp.env.is_empty
+    envs.push ("PWD", cwd)
+  envs.push ("TERM", if c.term.is_empty then "xterm-256color" else c.term)
+  envs.push ("COLORTERM", "truecolor")
+  envs.push ("TERM_PROGRAM", "Tessera")
+  envs.push ("TERM_PROGRAM_VERSION", env.get "CARGO_PKG_VERSION" ?? "0.4.3")
+  mut cb = pty.CommandBuilder.new prog
+  cb.args args
+  cb.cwd cwd
+  for ep in envs
+    cb.env ep.0 ep.1
+  shell_integration.inject cb
+  for ep in sp.env
+    if ep.0 == "ZDOTDIR"
+      cb.env "TESSERA_ZDOTDIR" ep.1
+      break
+  if (env.get "FLATPAK_ID").is_some
+    cb = host_command cb
+  mut env_pairs: Array[(String, String)] = []
+  mut ei: i64 = 0
+  while ei < cb.env_keys.length and ei < cb.env_vals.length
+    env_pairs.push (cb.env_keys[ei], cb.env_vals[ei])
+    ei += 1
+  mut (master_fd, child_pid) = (_spawn_pty_with_env pty_sz cb.prog cb.args env_pairs cb.cwd)?
+  mut shell_pid = Some child_pid
+  read_fd = (_dup_cloexec master_fd)?
+  mut write_fd = (_dup_cloexec master_fd)?
+  mut master = PtyMaster { fd: master_fd }
+  if not c.input.is_empty
+    _ = master.write_bytes (libc.string_to_bytes c.input)
+  mut emu_tx = make_chan[Emu] 64
+  e_cols = if c.cols > 2 then c.cols else 2
+  e_rows = if c.rows > 1 then c.rows else 1
+  lines = if c.scrollback > 0 then c.scrollback else 10000
+  spawn fn ()
+    emulate emu_tx e_cols e_rows lines
+  mut id = new_id ()
+  mut rec = Recorder.new (sp.rec_session ?? id) child_pid
+  rec.skip_ids sp.next_cell
+  mut key = sp.key ?? id
+  mut (cl_opt, cl_gen) = match sp.client
+    Some((cl, gg)) -> (Some cl, gg)
+    None -> (None, 0)
+  s = DSession
+    rec: Mutex.new rec
+    job: Mutex.new (_empty_opt_job ())
+    hidden: AtomicBool.new false
+    id: id
+    shell_pid: shell_pid
+    created: now ()
+    master: Mutex.new master
+    write_fd: Mutex.new write_fd
+    child: Mutex.new (PtyProc { pid: child_pid })
+    shared: Mutex.new (Shared { client: cl_opt, client_gen: cl_gen })
+    emu: Mutex.new emu_tx
+    size: Mutex.new (if c.cols > 1 then c.cols else 1, if c.rows > 1 then c.rows else 1)
+    lines: lines
+  mut rg = registry.raw_lock
+  rg[key] = s
+  registry.raw_store rg
+  registry.unlock
+  spawn fn ()
+    pump_output s read_fd registry
+  Ok s
+
+def _find_osc133_d buf:Array[u8] n:i64 -> i64
+  ## Matches "\x1b]133;D" = [27, 93, 49, 51, 51, 59, 68]
+  if n < 7
+    return n
+  mut i: i64 = 0
+  while i <= n - 7
+    if buf[i] == 27 and buf[i + 1] == 93 and buf[i + 2] == 49 and buf[i + 3] == 51 and buf[i + 4] == 51 and buf[i + 5] == 59 and buf[i + 6] == 68
+      return i
+    i += 1
+  n
+
+def pump_output s:DSession read_fd:i64 registry:Registry -> ()
+  while true
+    mut buf = libc.read_bytes read_fd 65536
+    if buf.is_empty
+      break
+    mut n = buf.length
+    mut eg = s.emu.raw_lock
+    _ = eg.send (Emu.Output buf)
+    s.emu.raw_store eg
+    s.emu.unlock
+    mut rg_rec = s.rec.raw_lock
+    mut starts = rg_rec.feed buf
+    s.rec.raw_store rg_rec
+    s.rec.unlock
+    mut sh = s.shared.raw_lock
+    mut jg = s.job.raw_lock
+    mut link = jg
+    s.job.raw_store jg
+    s.job.unlock
+    if let Some(l) = link
+      mut rg_rec2 = s.rec.raw_lock
+      mut cs_opt = rg_rec2.cell_state l.tid
+      s.rec.raw_store rg_rec2
+      s.rec.unlock
+      mut ended: Option[i64] = None
+      if let Some(cs) = cs_opt
+        if cs.1
+          ended = Some cs.2
+      mut fwd = if ended.is_some then (_find_osc133_d buf n) else n
+      if l.fg and (fwd > 0)
+        if let Some(c) = sh.client
+          if (write_frame c T_OUTPUT buf[:fwd]).is_err
+            sh.client = None
+      s.shared.raw_store sh
+      s.shared.unlock
+      if let Some(status) = ended
+        job_ended s l status registry
+      continue
+    if let Some(c) = sh.client
+      mut r_from: i64 = 0
+      mut ok = true
+      for st_p in starts
+        mut at = st_p.0
+        mut cid = st_p.1
+        if at > r_from
+          ok = ok and (write_frame c T_OUTPUT buf[r_from:at]).is_ok
+        ok = ok and (write_json c T_CELL (json.from_i64 (trunc_i64 cid))).is_ok
+        r_from = at
+      if r_from < n
+        ok = ok and (write_frame c T_OUTPUT buf[r_from:n]).is_ok
+      if not ok
+        sh.client = None
+    s.shared.raw_store sh
+    s.shared.unlock
+  _ = libc.close read_fd
+  mut wfd_g = s.write_fd.raw_lock
+  if wfd_g >= 0
+    _ = libc.close wfd_g
+    wfd_g = -1
+  s.write_fd.raw_store wfd_g
+  s.write_fd.unlock
+  mut m_g = s.master.raw_lock
+  if m_g.fd >= 0
+    _ = libc.close m_g.fd
+    m_g.fd = -1
+  s.master.raw_store m_g
+  s.master.unlock
+  mut ch_g = s.child.raw_lock
+  mut wait_pid = ch_g.pid as i64
+  s.child.raw_store ch_g
+  s.child.unlock
+  mut code: i32 = _wait_exit_code wait_pid
+  mut jg2 = s.job.raw_lock
+  mut link2 = jg2
+  s.job.raw_store jg2
+  s.job.unlock
+  if let Some(l) = link2
+    job_ended s l (code as i64) registry
+  mut key_opt: Option[String] = None
+  mut reg = registry.raw_lock
+  for k in reg.keys
+    if let Some(v) = reg.get k
+      if v.id == s.id
+        key_opt = Some k
+        break
+  if let Some(k) = key_opt
+    _ = reg.remove k
+  registry.raw_store reg
+  registry.unlock
+  if let Some(k) = key_opt
+    if not (s.hidden.load 0)
+      rpc.session_ended k
+  mut sh2 = s.shared.raw_lock
+  if let Some(c) = sh2.client
+    _ = write_json c T_EXITED (json.from_i64 (code as i64))
+    _shutdown_fd c.fd
+    c.close ()
+  sh2.client = None
+  s.shared.raw_store sh2
+  s.shared.unlock
+
+## What the window's terminal is put back to when a pane's PTY changes
+## under it: off the alternate screen, modes reset, mouse reports off.
+const PANE_RESET: Array[u8] = [27, 91, 63, 49, 48, 52, 57, 108, 27, 91, 33, 112, 27, 91, 63, 49, 48, 48, 48, 108, 27, 91, 63, 49, 48, 48, 50, 108, 27, 91, 63, 49, 48, 48, 51, 108, 27, 91, 63, 49, 48, 48, 54, 108, 27, 91, 63, 50, 48, 48, 52, 108, 27, 91, 63, 50, 53, 104, 13, 10]
+
+## Moves `from`'s attached window to `to`, `prefix` written to it first.
+def move_client r_from:DSession to:DSession prefix:Array[u8] -> ()
+  mut sh1 = r_from.shared.raw_lock
+  mut r_gen = sh1.client_gen
+  mut taken: Option[(UnixStream, u64)] = None
+  if let Some(cl) = sh1.client
+    taken = Some (cl, r_gen)
+  sh1.client = None
+  r_from.shared.raw_store sh1
+  r_from.shared.unlock
+  if taken.is_none
+    return ()
+  mut (c, client_g) = taken.unwrap
+  if (not prefix.is_empty) and (write_frame c T_OUTPUT prefix).is_err
+    return ()
+  mut sh2 = to.shared.raw_lock
+  sh2.client = Some c
+  sh2.client_gen = client_g
+  to.shared.raw_store sh2
+  to.shared.unlock
+
+def signal_group pgid:u32 sig:i64 -> ()
+  if pgid > 1
+    _ = libc.kill (-(pgid as i64)) sig
+
+## Ends a job's PTY: its old shell (and whatever's left in it) goes.
+def end_job_pty s:DSession -> ()
+  if let Some(pg) = foreground_pgid s
+    signal_group pg (libc.SIGHUP)
+  if let Some(p) = s.shell_pid
+    signal_group p (libc.SIGHUP)
+    _ = libc.kill (p as i64) (libc.SIGHUP)
+  mut cg = s.child.raw_lock
+  cg.kill ()
+  s.child.raw_store cg
+  s.child.unlock
+
+def _write_session_bytes s:DSession data:Array[u8] -> ()
+  if data.is_empty
+    return ()
+  mut wfd_g = s.write_fd.raw_lock
+  fd = wfd_g
+  s.write_fd.raw_store wfd_g
+  s.write_fd.unlock
+  if fd >= 0
+    _ = libc.write_bytes fd data
+
+## A job's command ended (`status`): kept in jobs.rs; in the foreground the
+## pane's shell comes back; the PTY goes.
+def job_ended s:DSession l:JobLink status:i64 registry:Registry -> ()
+  mut jg = s.job.raw_lock
+  mut had = jg.is_some
+  jg = None
+  s.job.raw_store jg
+  s.job.unlock
+  if not had
+    return ()
+  mut rg = s.rec.raw_lock
+  mut c_opt = rg.cell_text l.tid
+  s.rec.raw_store rg
+  s.rec.unlock
+  mut text = match c_opt
+    Some(c) -> c.0
+    None -> ""
+  jobs.tty_ended l.job (trunc_i32 status) text
+  if l.fg
+    mut r_g = registry.raw_lock
+    mut spare = r_g.get l.key
+    if spare.is_none
+      registry.raw_store r_g
+      registry.unlock
+      s.hidden.store false 0
+      return ()
+    mut n = spare.unwrap
+    _ = r_g.remove l.key
+    r_g[l.pane] = n
+    registry.raw_store r_g
+    registry.unlock
+    s.hidden.store true 0
+    n.hidden.store false 0
+    move_client s n []
+    mut sz_g = s.size.raw_lock
+    mut sz = sz_g
+    s.size.raw_store sz_g
+    s.size.unlock
+    resize n sz.0 sz.1
+    _write_session_bytes n [13]
+  end_job_pty s
+
+## The session holding job `job`'s PTY, and its link.
+def find_job registry:Registry job:u64 -> Option[(DSession, JobLink)]
+  mut rg = registry.raw_lock
+  mut found: Option[(DSession, JobLink)] = None
+  for k in rg.keys
+    if let Some(s) = rg.get k
+      mut jg = s.job.raw_lock
+      mut l_opt = jg
+      s.job.raw_store jg
+      s.job.unlock
+      if let Some(l) = l_opt
+        if l.job == job
+          found = Some (s, l)
+          break
+  registry.raw_store rg
+  registry.unlock
+  found
+
+## Pane `pane`'s running command becomes job `job`: its PTY (shell and all)
+## goes on as it is, out of sight, and the pane gets a new shell in the same
+## folder with the same exports, the window still attached. Gives {key, tid,
+## pid, command, cwd, exec}.
+pub def split pane:String job:u64 -> Result[json.Json, String]
+  mut reg_opt = _get_registry ()
+  if reg_opt.is_none
+    return Err "tesserad keeps no sessions here"
+  mut registry = reg_opt.unwrap
+  mut rg = registry.raw_lock
+  mut o_opt = rg.get pane
+  registry.raw_store rg
+  registry.unlock
+  if o_opt.is_none
+    return Err "no session $pane"
+  mut o = o_opt.unwrap
+  mut oj = o.job.raw_lock
+  has_job = oj.is_some
+  o.job.raw_store oj
+  o.job.unlock
+  if has_job
+    return Err "that's a background job already"
+  mut pg = (foreground_pgid o) ?? 0
+  if (pg == 0) or ((Some pg) == o.shell_pid)
+    return Err "nothing is running in the pane"
+  mut orc = o.rec.raw_lock
+  mut ri_opt = orc.running_info ()
+  o.rec.raw_store orc
+  o.rec.unlock
+  if ri_opt.is_none
+    return Err "the pane's shell didn't say what it runs (no shell integration?)"
+  mut (tid, command, cwd, exec) = ri_opt.unwrap
+  mut shell = o.shell_pid ?? 0
+  mut d_cwd = procinfo.cwd shell
+  mut dir = if d_cwd.is_empty then cwd else d_cwd
+  mut env_list = (prompt.shell_env shell) ?? []
+  mut filtered_env: Array[(String, String)] = []
+  for ep in env_list
+    if (not (ep.0.starts_with "BASH_FUNC_")) and (ep.0 != "_") and (ep.0 != "SHLVL") and (not (ep.0.starts_with "TESSERA_SHELL_INTEGRATION"))
+      filtered_env.push ep
+  mut term = ""
+  for ep in filtered_env
+    if ep.0 == "TERM"
+      term = ep.1
+      break
+  mut key = new_id ()
+  mut sh1 = o.shared.raw_lock
+  mut r_gen = sh1.client_gen
+  mut taken_client: Option[(UnixStream, u64)] = None
+  if let Some(cl) = sh1.client
+    taken_client = Some (cl, r_gen)
+  sh1.client = None
+  o.shared.raw_store sh1
+  o.shared.unlock
+  if let Some(cl_p) = taken_client
+    _ = write_frame cl_p.0 T_OUTPUT PANE_RESET
+  mut jg_w = o.job.raw_lock
+  jg_w = Some (JobLink { job: job, pane: pane, key: key, tid: tid, fg: false })
+  o.job.raw_store jg_w
+  o.job.unlock
+  o.hidden.store true 0
+  mut rg2 = registry.raw_lock
+  _ = rg2.remove pane
+  rg2[key] = o
+  registry.raw_store rg2
+  registry.unlock
+  mut sz_g = o.size.raw_lock
+  mut (cols, rows) = sz_g
+  o.size.raw_store sz_g
+  o.size.unlock
+  mut rec2 = o.rec.raw_lock
+  mut rec_session = rec2.session
+  mut next_cell = rec2.next_id
+  o.rec.raw_store rec2
+  o.rec.unlock
+  mut c = Create { cols: cols, rows: rows, cwd: dir, command: "", term: term, input: "", scrollback: o.lines }
+  mut sp = Spawn { key: Some pane, env: filtered_env, client: taken_client, rec_session: Some rec_session, next_cell: next_cell }
+  if let Err(e) = spawn_session c registry sp
+    mut rg3 = registry.raw_lock
+    _ = rg3.remove key
+    rg3[pane] = o
+    registry.raw_store rg3
+    registry.unlock
+    o.hidden.store false 0
+    mut jg_r = o.job.raw_lock
+    jg_r = None
+    o.job.raw_store jg_r
+    o.job.unlock
+    return Err "couldn't start a new shell for the pane: $e"
+  mut exec_j = (json.try_parse exec).ok ?? (json.from_entries [])
+  Ok (json.from_entries [("key", json.from_str key), ("tid", json.from_i64 (trunc_i64 tid)), ("pid", json.from_i64 (pg as i64)), ("command", json.from_str command), ("cwd", json.from_str cwd), ("exec", exec_j)])
+
+## Job `job` back in its pane: the pane's PTY again (its shell set aside
+## until the command ends), a terminal app's screen as it is now.
+pub def foreground job:u64 -> Result[(), String]
+  mut reg_opt = _get_registry ()
+  if reg_opt.is_none
+    return Err "tesserad keeps no sessions here"
+  mut registry = reg_opt.unwrap
+  mut fj_opt = find_job registry job
+  if fj_opt.is_none
+    return Err "that job's terminal is gone"
+  mut (o, l) = fj_opt.unwrap
+  if l.fg
+    return Ok ()
+  mut rg = registry.raw_lock
+  mut n_opt = rg.get l.pane
+  registry.raw_store rg
+  registry.unlock
+  if n_opt.is_none
+    return Err "its pane is gone"
+  mut n = n_opt.unwrap
+  mut pg = foreground_pgid n
+  if pg.is_some and (pg != n.shell_pid)
+    return Err "the pane is running something: wait for it, or move it to the background too"
+  mut orc = o.rec.raw_lock
+  mut cs_opt = orc.cell_state l.tid
+  o.rec.raw_store orc
+  o.rec.unlock
+  mut screen = match cs_opt
+    Some(cs) -> cs.0
+    None -> false
+  mut prefix: Array[u8] = [13, 10]
+  if screen
+    mut reply_ch = make_chan[Array[u8]] 1
+    mut eg = o.emu.raw_lock
+    _ = eg.send (Emu.Snapshot reply_ch)
+    o.emu.raw_store eg
+    o.emu.unlock
+    if let Some(snap_b) = reply_ch.recv_timeout (3 * 1000)
+      prefix = snap_b
+    else
+      prefix = []
+  mut rg2 = registry.raw_lock
+  rg2[l.pane] = o
+  rg2[l.key] = n
+  registry.raw_store rg2
+  registry.unlock
+  o.hidden.store false 0
+  n.hidden.store true 0
+  mut oj = o.job.raw_lock
+  if let Some(mut lk) = oj
+    lk.fg = true
+    oj = Some lk
+  o.job.raw_store oj
+  o.job.unlock
+  move_client n o prefix
+  mut n_sz = n.size.raw_lock
+  mut (cols, rows) = n_sz
+  n.size.raw_store n_sz
+  n.size.unlock
+  resize o cols rows
+  if let Some(fg_pg) = foreground_pgid o
+    signal_group fg_pg (libc.SIGWINCH)
+  Ok ()
+
+## Job `job`, brought to the foreground, back out of its pane: the pane's
+## own shell (set aside meanwhile) has it again.
+pub def background job:u64 -> Result[(), String]
+  mut reg_opt = _get_registry ()
+  if reg_opt.is_none
+    return Err "tesserad keeps no sessions here"
+  mut registry = reg_opt.unwrap
+  mut fj_opt = find_job registry job
+  if fj_opt.is_none
+    return Err "that job's terminal is gone"
+  mut (o, l) = fj_opt.unwrap
+  if not l.fg
+    return Ok ()
+  mut rg = registry.raw_lock
+  mut n_opt = rg.get l.key
+  registry.raw_store rg
+  registry.unlock
+  if n_opt.is_none
+    return Err "the pane's own shell is gone"
+  mut n = n_opt.unwrap
+  mut rg2 = registry.raw_lock
+  rg2[l.pane] = n
+  rg2[l.key] = o
+  registry.raw_store rg2
+  registry.unlock
+  o.hidden.store true 0
+  n.hidden.store false 0
+  mut oj = o.job.raw_lock
+  if let Some(mut lk) = oj
+    lk.fg = false
+    oj = Some lk
+  o.job.raw_store oj
+  o.job.unlock
+  move_client o n PANE_RESET
+  mut o_sz = o.size.raw_lock
+  mut sz = o_sz
+  o.size.raw_store o_sz
+  o.size.unlock
+  resize n sz.0 sz.1
+  _write_session_bytes n [13]
+  Ok ()
+
+## Whether job `job` is in its pane now.
+pub def job_fg job:u64 -> bool
+  if let Some(r) = _get_registry ()
+    if let Some(p) = find_job r job
+      return p.1.fg
+  false
+
+## Job `job`'s output so far: (text, on the alternate screen, in the foreground).
+pub def job_text job:u64 -> Option[(String, bool, bool)]
+  mut registry = (_get_registry ())?
+  mut (o, l) = (find_job registry job)?
+  mut orc = o.rec.raw_lock
+  mut c_opt = orc.cell_text l.tid
+  o.rec.raw_store orc
+  o.rec.unlock
+  mut c = c_opt?
+  Some (c.0, c.1, l.fg)
+
+def proc_info s:DSession -> ProcInfo
+  mut pgid = foreground_pgid s
+  mut job = foreground_job s
+  mut dir = match pgid
+    Some(p) -> procinfo.cwd p
+    None -> ""
+  if dir.is_empty
+    dir = match s.shell_pid
+      Some(p) -> procinfo.cwd p
+      None -> ""
+  mut shell = ""
+  if job.is_empty
+    mut p_opt = pgid.or_else (fn () = s.shell_pid)
+    shell = match p_opt
+      Some(p) -> procinfo.name p
+      None -> ""
+  else
+    shell = match s.shell_pid
+      Some(p) -> procinfo.name p
+      None -> ""
+  mut job_shell = ""
+  if (not job.is_empty)
+    if let Some(p) = pgid
+      job_shell = procinfo.shell_name p
+  mut nested: Option[(String, u32)] = None
+  if procinfo.is_shell job_shell
+    if let Some(p) = pgid
+      nested = Some (job_shell, p)
+  elif job == "nix"
+    if let Some(p) = pgid
+      if let Ok(ch_txt) = fs.read_text "/proc/$p/task/$p/children"
+        for x in ch_txt.split " "
+          mut xs = x.trim
+          if not xs.is_empty
+            if let Some(cp) = xs.parse[u32]
+              mut sn = procinfo.shell_name cp
+              if procinfo.is_shell sn
+                nested = Some (sn, cp)
+                break
+  if let Some(np) = nested
+    mut ndir = procinfo.cwd np.1
+    mut sp_dir = match s.shell_pid
+      Some(sp) -> procinfo.cwd sp
+      None -> ""
+    mut use_dir = if ndir.is_empty then sp_dir else ndir
+    return ProcInfo { job: "", cwd: use_dir, shell: np.0, pid: np.1 }
+  ProcInfo { job: job, cwd: dir, shell: shell, pid: s.shell_pid ?? 0 }
+
+def foreground_job s:DSession -> String
+  mut pg_opt = foreground_pgid s
+  if pg_opt.is_none
+    return ""
+  mut pgid = pg_opt.unwrap
+  if (Some pgid) == s.shell_pid
+    return ""
+  procinfo.name pgid
+
+## `cmd` run on the host through flatpak-spawn (its environment, folder
+## and arguments carried over; the default program is the user's login shell
+## there).
+def host_command cmd:pty.CommandBuilder -> pty.CommandBuilder
+  mut h = pty.CommandBuilder.new "flatpak-spawn"
+  h.arg "--host"
+  h.arg "--watch-bus"
+  if not cmd.cwd.is_empty
+    h.arg "--directory=${cmd.cwd}"
+    h.cwd cmd.cwd
+  mut ei: i64 = 0
+  while ei < cmd.env_keys.length and ei < cmd.env_vals.length
+    k = cmd.env_keys[ei]
+    v = cmd.env_vals[ei]
+    if k != "XDG_DATA_DIRS"
+      h.arg "--env=$k=$v"
+    ei += 1
+  if cmd.prog.is_empty
+    h.args ["sh", "-c", "exec \"\$(getent passwd \"\$(id -un)\" | cut -d: -f7)\" -l"]
+  else
+    h.arg cmd.prog
+    h.args cmd.args
+  h
+
+## The terminal's foreground process group.
+def foreground_pgid s:DSession -> Option[u32]
+  mut mg = s.master.raw_lock
+  res = mg.process_group_leader ()
+  s.master.raw_store mg
+  s.master.unlock
+  res
+
+## The emulator thread: libghostty types stay on the thread that made them.
+def emulate rx:Channel[Emu] cols:u16 rows:u16 lines:u32 -> ()
+  mut term_res = Terminal.new (Options { cols: cols, rows: rows, max_scrollback: snapshot.scrollback_bytes lines })
+  if term_res.is_err
+    return ()
+  mut term = term_res.unwrap
+  images.enable term
+  while let Some(msg) = rx.recv ()
+    match msg
+      Emu.Output(b) ->
+        term.vt_write b
+      Emu.Resize(c, r) ->
+        mut uc = if c > 2 then c else 2
+        mut ur = if r > 1 then r else 1
+        _ = term.resize uc ur 8 16
+      Emu.Snapshot(reply) ->
+        _ = reply.send (snapshot.snapshot term)
+  term.free
+
+def resize s:DSession cols:u16 rows:u16 -> ()
+  mut nc = if cols > 1 then cols else 1
+  mut nr = if rows > 1 then rows else 1
+  mut sz_g = s.size.raw_lock
+  if sz_g == (nc, nr)
+    s.size.raw_store sz_g
+    s.size.unlock
+    return ()
+  sz_g = (nc, nr)
+  s.size.raw_store sz_g
+  s.size.unlock
+  mut eg = s.emu.raw_lock
+  _ = eg.send (Emu.Resize (if cols > 2 then cols else 2) nr)
+  s.emu.raw_store eg
+  s.emu.unlock
+  mut mg = s.master.raw_lock
+  _ = mg.resize (PtySize { rows: nr as i64, cols: nc as i64, pixel_width: 0, pixel_height: 0 })
+  s.master.raw_store mg
+  s.master.unlock
+
+def _parse_json_bytes payload:Array[u8] -> Result[json.Json, String]
+  s = libc.bytes_to_string payload
+  json.try_parse s
+
+def _session_info_to_json info:SessionInfo -> json.Json
+  json.from_entries [("id", json.from_str info.id), ("attached", json.from_bool info.attached), ("created", json.from_i64 (trunc_i64 info.created))]
+
+def _proc_info_to_json p:ProcInfo -> json.Json
+  json.from_entries [("job", json.from_str p.job), ("cwd", json.from_str p.cwd), ("shell", json.from_str p.shell), ("pid", json.from_i64 (p.pid as i64))]
+
+def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
+  mut stream = stream_in
+  mut (tag, payload) = (read_frame stream)?
+  mut reattach = tag == T_ATTACH
+  mut key = ""
+  mut session_opt: Option[DSession] = None
+  if tag == T_LIST
+    mut rg = registry.raw_lock
+    mut arr: Array[json.Json] = []
+    for k in rg.keys
+      if let Some(s) = rg.get k
+        if not (s.hidden.load 0)
+          mut sh = s.shared.raw_lock
+          mut att = sh.client.is_some
+          s.shared.raw_store sh
+          s.shared.unlock
+          arr.push (_session_info_to_json (SessionInfo { id: k, attached: att, created: s.created }))
+    registry.raw_store rg
+    registry.unlock
+    return write_json stream T_SESSIONS (json.from_array arr)
+  elif tag == T_KILL_ID
+    mut jv = (_parse_json_bytes payload)?
+    mut id = jv.as_str ?? ""
+    mut rg = registry.raw_lock
+    mut s_opt = rg.get id
+    registry.raw_store rg
+    registry.unlock
+    if let Some(s) = s_opt
+      mut cg = s.child.raw_lock
+      cg.kill ()
+      s.child.raw_store cg
+      s.child.unlock
+    return Ok ()
+  elif tag == T_VERSION
+    return write_json stream T_VERSION_REPLY (json.from_str (_identity ()))
+  elif tag == T_RPC
+    return rpc.handle stream payload
+  elif tag == T_SUBSCRIBE
+    return rpc.subscribe stream
+  elif tag == T_UPGRADE
+    mut jv = (_parse_json_bytes payload)?
+    mut exe = jv["exe"].as_str ?? ""
+    if in_process ()
+      return write_json stream T_UPGRADE_REPLY (json.from_str "deferred")
+    if (rpc.kernels_running ()) or (jobs.any_running ())
+      mut p = PENDING_UPGRADE.raw_lock
+      p = Some exe
+      PENDING_UPGRADE.raw_store p
+      PENDING_UPGRADE.unlock
+      return write_json stream T_UPGRADE_REPLY (json.from_str "deferred")
+    (write_json stream T_UPGRADE_REPLY (json.from_str "upgrading"))?
+    mut err = exec_new_build registry exe
+    eprint "tessera daemon: upgrade failed: $err"
+    return Ok ()
+  elif tag == T_INFO
+    mut jv = (_parse_json_bytes payload)?
+    mut id = jv.as_str ?? ""
+    mut rg = registry.raw_lock
+    mut s_opt = rg.get id
+    registry.raw_store rg
+    registry.unlock
+    mut out_j = match s_opt
+      Some(s) -> _proc_info_to_json (proc_info s)
+      None -> _proc_info_to_json (ProcInfo.default ())
+    return write_json stream T_INFO_REPLY out_j
+  elif tag == T_JOB
+    mut jv = (_parse_json_bytes payload)?
+    mut id = jv.as_str ?? ""
+    mut rg = registry.raw_lock
+    mut s_opt = rg.get id
+    registry.raw_store rg
+    registry.unlock
+    mut job_s = match s_opt
+      Some(s) -> foreground_job s
+      None -> ""
+    return write_json stream T_JOB_REPLY (json.from_str job_s)
+  elif tag == T_CREATE
+    mut jv = (_parse_json_bytes payload)?
+    mut c = Create
+      cols: trunc_u16 (jv["cols"].as_i64 ?? 80)
+      rows: trunc_u16 (jv["rows"].as_i64 ?? 24)
+      cwd: jv["cwd"].as_str ?? ""
+      command: jv["command"].as_str ?? ""
+      term: jv["term"].as_str ?? ""
+      input: jv["input"].as_str ?? ""
+      scrollback: trunc_u32 (jv["scrollback"].as_i64 ?? 10000)
+    mut s = (spawn_session c registry (Spawn.default_val ()))?
+    key = s.id
+    session_opt = Some s
+  elif tag == T_ATTACH
+    mut jv = (_parse_json_bytes payload)?
+    mut aid = jv["id"].as_str ?? ""
+    mut acols = trunc_u16 (jv["cols"].as_i64 ?? 80)
+    mut arows = trunc_u16 (jv["rows"].as_i64 ?? 24)
+    mut rg = registry.raw_lock
+    mut s_opt = rg.get aid
+    registry.raw_store rg
+    registry.unlock
+    if s_opt.is_none
+      return write_json stream T_ERROR (json.from_str "no session $aid")
+    mut s = s_opt.unwrap
+    resize s acols arows
+    key = aid
+    session_opt = Some s
+  else
+    return write_json stream T_ERROR (json.from_str "expected create, attach or list")
+  mut session = session_opt.unwrap
+  mut my_gen = trunc_u64 (GEN.fetch_add 1 0)
+  mut old_opt: Option[UnixStream] = None
+  mut sh = session.shared.raw_lock
+  old_opt = sh.client
+  sh.client = None
+  session.shared.raw_store sh
+  session.shared.unlock
+  if let Some(old) = old_opt
+    _ = write_frame old T_TAKEN []
+    _shutdown_fd old.fd
+    old.close ()
+  mut out = (stream.try_clone ())?
+  (write_json out T_ATTACHED (json.from_str key))?
+  if reattach
+    mut reply_ch = make_chan[Array[u8]] 1
+    mut eg = session.emu.raw_lock
+    _ = eg.send (Emu.Snapshot reply_ch)
+    session.emu.raw_store eg
+    session.emu.unlock
+    if let Some(snap) = reply_ch.recv_timeout (3 * 1000)
+      if not snap.is_empty
+        (write_frame out T_OUTPUT snap)?
+  mut sh2 = session.shared.raw_lock
+  sh2.client = Some out
+  sh2.client_gen = my_gen
+  session.shared.raw_store sh2
+  session.shared.unlock
+  if reattach
+    if let Some(pg) = foreground_pgid session
+      mut pn = procinfo.name pg
+      if (pn == "bensh") or (pn == "tessh")
+        signal_group pg (libc.SIGWINCH)
+  attached_loop registry key stream my_gen
+  Ok ()
+
+## An attached window's input (keys, resizes) until it goes away: to
+## whichever session is under `key` now (a pane's PTY changes when its
+## command goes to the background or comes back).
+def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -> ()
+  mut stream = stream_in
+  while true
+    mut fr = read_frame stream
+    if fr.is_err
+      break
+    mut (tag, payload) = fr.unwrap
+    mut rg = registry.raw_lock
+    mut s_opt = rg.get key
+    registry.raw_store rg
+    registry.unlock
+    if s_opt.is_none
+      continue
+    mut session = s_opt.unwrap
+    if tag == T_INPUT
+      _write_session_bytes session payload
+    elif tag == T_RESIZE
+      if let Ok(jv) = _parse_json_bytes payload
+        mut rcols = trunc_u16 (jv["cols"].as_i64 ?? 80)
+        mut rrows = trunc_u16 (jv["rows"].as_i64 ?? 24)
+        resize session rcols rrows
+    elif tag == T_KILL
+      mut cg = session.child.raw_lock
+      cg.kill ()
+      session.child.raw_store cg
+      session.child.unlock
+      break
+  mut rg2 = registry.raw_lock
+  mut s_opt2 = rg2.get key
+  registry.raw_store rg2
+  registry.unlock
+  if let Some(session) = s_opt2
+    mut sh = session.shared.raw_lock
+    if sh.client.is_some and (sh.client_gen == my_gen)
+      sh.client = None
+    session.shared.raw_store sh
+    session.shared.unlock
+  stream.close ()
+
+## Upgrading a running daemon to a new build without ending any shell: the
+## old one hands its listening socket, every PTY and every attached window's
+## connection to the new executable across exec (same process, so the shells
+## stay its children), with each screen as a snapshot for the new emulators.
+struct SessionState
+  id: String
+  fd: i64
+  pid: Option[u32]
+  created: u64
+  cols: u16
+  rows: u16
+  lines: u32
+  snapshot: String
+  client_fd: Option[i64]
+  running: Option[RunningCell]
+
+def _session_state_to_json s:SessionState -> json.Json
+  mut pid_j = match s.pid
+    Some(p) -> json.from_i64 (p as i64)
+    None -> json.null_val ()
+  mut cfd_j = match s.client_fd
+    Some(c) -> json.from_i64 c
+    None -> json.null_val ()
+  mut entries: Array[(String, json.Json)] = [("id", json.from_str s.id), ("fd", json.from_i64 s.fd), ("pid", pid_j), ("created", json.from_i64 (trunc_i64 s.created)), ("cols", json.from_i64 (s.cols as i64)), ("rows", json.from_i64 (s.rows as i64)), ("lines", json.from_i64 (s.lines as i64)), ("snapshot", json.from_str s.snapshot), ("client_fd", cfd_j)]
+  if let Some(r) = s.running
+    entries.push ("running", json.from_entries [("id", json.from_i64 (trunc_i64 r.id)), ("command", json.from_str r.command), ("cwd", json.from_str r.cwd), ("started", json.from_i64 (trunc_i64 r.started)), ("screen", json.from_bool r.screen)])
+  else
+    entries.push ("running", json.null_val ())
+  json.from_entries entries
+
+## Hands everything to `exe` and execs it. Returns only on failure.
+pub def exec_new_build registry:Registry exe:String -> String
+  mut dir = settings.state_dir.join "upgrade"
+  if let Err(e) = fs.mkdir_p "$dir"
+    return "$e"
+  mut reg = registry.raw_lock
+  mut sessions: Array[(String, DSession)] = []
+  for k in reg.keys
+    if let Some(s) = reg.get k
+      sessions.push (k, s)
+  registry.raw_store reg
+  registry.unlock
+  mut states: Array[SessionState] = []
+  mut held_fds: Array[i64] = []
+  for pair in sessions
+    mut key = pair.0
+    mut s = pair.1
+    mut sh = s.shared.raw_lock
+    mut reply_ch = make_chan[Array[u8]] 1
+    mut eg = s.emu.raw_lock
+    _ = eg.send (Emu.Snapshot reply_ch)
+    s.emu.raw_store eg
+    s.emu.unlock
+    mut snap = (reply_ch.recv_timeout (3 * 1000)) ?? []
+    mut snap_path = dir.join "$key.vt"
+    if let Err(e) = fs.write_bytes "$snap_path" snap
+      s.shared.raw_store sh
+      s.shared.unlock
+      return "$e"
+    mut mg = s.master.raw_lock
+    mut fd = mg.fd
+    s.master.raw_store mg
+    s.master.unlock
+    if fd < 0
+      s.shared.raw_store sh
+      s.shared.unlock
+      return "a PTY without an fd"
+    _set_cloexec fd false
+    held_fds.push fd
+    mut client_fd: Option[i64] = None
+    if let Some(cl) = sh.client
+      _set_cloexec cl.fd false
+      client_fd = Some cl.fd
+      held_fds.push cl.fd
+    s.shared.raw_store sh
+    s.shared.unlock
+    mut sz_g = s.size.raw_lock
+    mut (cols, rows) = sz_g
+    s.size.raw_store sz_g
+    s.size.unlock
+    mut rg_rec = s.rec.raw_lock
+    mut running = rg_rec.running_cell ()
+    s.rec.raw_store rg_rec
+    s.rec.unlock
+    states.push (SessionState { running: running, id: key, fd: fd, pid: s.shell_pid, created: s.created, cols: cols, rows: rows, lines: s.lines, snapshot: "${snap_path.display}", client_fd: client_fd })
+  mut listener_fd = LISTENER_FD.load 0
+  _set_cloexec listener_fd false
+  mut state_path = dir.join "state.json"
+  mut st_json = json.from_entries [("listener_fd", json.from_i64 listener_fd), ("sessions", json.from_array (states.map _session_state_to_json))]
+  if let Err(e) = fs.write_text "$state_path" (json.stringify st_json)
+    return "$e"
+  eprint "tessera daemon: upgrading to $exe with ${states.length} sessions"
+  mut exec_c = process.Command.new exe
+  _ = exec_c.arg "daemon"
+  _ = exec_c.arg "--resume"
+  _ = exec_c.arg "$state_path"
+  mut err = exec_c.exec ()
+  _set_cloexec listener_fd true
+  for hfd in held_fds
+    _set_cloexec hfd true
+  err
+
+## The new build's side: everything the old one handed over.
+pub def resume state_path:String registry:Registry -> Result[UnixListener, String]
+  mut raw = (fs.read_text state_path)?
+  mut root = (json.try_parse raw)?
+  _ = fs.remove_file state_path
+  mut listener_fd = root["listener_fd"].as_i64 ?? -1
+  if listener_fd < 0
+    return Err "invalid listener fd in resume state"
+  _set_cloexec listener_fd true
+  mut listener = UnixListener { fd: listener_fd }
+  mut sess_arr = root["sessions"].as_array ?? []
+  for jst in sess_arr
+    mut id = jst["id"].as_str ?? ""
+    mut fd = jst["fd"].as_i64 ?? -1
+    if fd < 0
+      continue
+    _set_cloexec fd true
+    mut pid_opt: Option[u32] = match jst["pid"].as_i64
+      Some(p) -> Some (trunc_u32 p)
+      None -> None
+    mut created = trunc_u64 (jst["created"].as_i64 ?? 0)
+    mut cols = trunc_u16 (jst["cols"].as_i64 ?? 80)
+    mut rows = trunc_u16 (jst["rows"].as_i64 ?? 24)
+    lines = trunc_u32 (jst["lines"].as_i64 ?? 10000)
+    mut snap_path = jst["snapshot"].as_str ?? ""
+    mut client_fd_opt: Option[i64] = jst["client_fd"].as_i64
+    read_fd = (_dup_cloexec fd)?
+    mut write_fd = (_dup_cloexec fd)?
+    mut master = PtyMaster { fd: fd }
+    mut emu_tx = make_chan[Emu] 64
+    e_cols = if cols > 2 then cols else 2
+    e_rows = if rows > 1 then rows else 1
+    spawn fn ()
+      emulate emu_tx e_cols e_rows lines
+    if let Ok(snap) = fs.read_bytes snap_path
+      _ = emu_tx.send (Emu.Output snap)
+    _ = fs.remove_file snap_path
+    my_gen = trunc_u64 (GEN.fetch_add 1 0)
+    mut cl_opt: Option[UnixStream] = None
+    if let Some(cfd) = client_fd_opt
+      if cfd >= 0
+        _set_cloexec cfd true
+        cl_opt = Some (UnixStream { fd: cfd })
+    mut rec = Recorder.new id (pid_opt ?? 0)
+    mut run_cell: Option[RunningCell] = None
+    if jst["running"].is_object
+      if let Ok(rc) = RunningCell.from_json (json.stringify jst["running"])
+        run_cell = Some rc
+    if run_cell.is_none
+      if let Some(p) = pid_opt
+        run_cell = RunningCell.of_shell p
+    if let Some(r) = run_cell
+      rec.resume_running r
+    s = DSession
+      rec: Mutex.new rec
+      job: Mutex.new (_empty_opt_job ())
+      hidden: AtomicBool.new false
+      id: id
+      shell_pid: pid_opt
+      created: created
+      master: Mutex.new master
+      write_fd: Mutex.new write_fd
+      child: Mutex.new (PtyProc { pid: pid_opt ?? 0 })
+      shared: Mutex.new (Shared { client: cl_opt, client_gen: my_gen })
+      emu: Mutex.new emu_tx
+      size: Mutex.new (if cols > 1 then cols else 1, if rows > 1 then rows else 1)
+      lines: lines
+    mut rg = registry.raw_lock
+    rg[s.id] = s
+    registry.raw_store rg
+    registry.unlock
+    if let Some(c) = cl_opt
+      if let Ok(input) = c.try_clone ()
+        key2 = s.id
+        CONNECTIONS.fetch_add 1 0
+        spawn fn ()
+          attached_loop registry key2 input my_gen
+          CONNECTIONS.fetch_sub 1 0
+    spawn fn ()
+      pump_output s read_fd registry
+  eprint "tessera daemon: resumed after an upgrade"
+  Ok listener

@@ -1,0 +1,1194 @@
+## Auto-ported from remote.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+from path import Path
+import libc
+import sync
+from sync import Mutex
+import process
+from process import Command
+import encoding
+import crypto
+import ureq
+import net
+from net import UnixStream
+import settings
+import proto
+from proto import T_VERSION, T_VERSION_REPLY, T_UPGRADE, T_RPC, T_RPC_REPLY, T_CREATE, T_ATTACHED, T_LIST, T_KILL_ID, Create, SessionInfo, write_frame, write_json, read_frame
+import mux
+import client
+import files
+
+def _ben_fmt_dec val:i64 width:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0
+    neg = true
+    v = -v
+  mut s = "$v"
+  target_w = if neg == true then (width - 1) else width
+  while s.length < target_w
+    s = "0$s"
+  if neg
+    return "-$s"
+  s
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+
+def _ben_encode_utf16 s:String -> Array[u16]
+  mut out: Array[u16] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b0 = str_byte_at s i
+    mut cp: i64 = b0
+    mut step: i64 = 1
+    if (b0 & 224) == 192 and i + 1 < n
+      cp = ((b0 & 31) << 6) | ((str_byte_at s (i + 1)) & 63)
+      step = 2
+    elif (b0 & 240) == 224 and i + 2 < n
+      cp = ((b0 & 15) << 12) | (((str_byte_at s (i + 1)) & 63) << 6) | ((str_byte_at s (i + 2)) & 63)
+      step = 3
+    elif (b0 & 248) == 240 and i + 3 < n
+      cp = ((b0 & 7) << 18) | (((str_byte_at s (i + 1)) & 63) << 12) | (((str_byte_at s (i + 2)) & 63) << 6) | ((str_byte_at s (i + 3)) & 63)
+      step = 4
+    if cp <= 65535
+      out.push (trunc_u16 cp)
+    else
+      u = cp - 65536
+      out.push (trunc_u16 (55296 + (u >> 10)))
+      out.push (trunc_u16 (56320 + (u & 1023)))
+    i += step
+  out
+
+def _decode_utf16_le raw:Array[u8] -> Result[String, String]
+  if (raw.length % 2) != 0
+    return Err "odd utf16 byte length"
+  mut units: Array[i64] = []
+  mut i: i64 = 0
+  while i < raw.length
+    lo = raw[i] as i64
+    hi = raw[i + 1] as i64
+    units.push (lo | (hi << 8))
+    i += 2
+  mut out = ""
+  mut idx: i64 = 0
+  while idx < units.length
+    u1 = units[idx]
+    if u1 >= 0xd800 and u1 <= 0xdbff
+      if idx + 1 >= units.length
+        return Err "unpaired high surrogate"
+      u2 = units[idx + 1]
+      if u2 < 0xdc00 or u2 > 0xdfff
+        return Err "invalid low surrogate"
+      cp = 0x10000 + (((u1 - 0xd800) << 10) | (u2 - 0xdc00))
+      out += str_from_byte (240 | ((cp >> 18) & 7))
+      out += str_from_byte (128 | ((cp >> 12) & 63))
+      out += str_from_byte (128 | ((cp >> 6) & 63))
+      out += str_from_byte (128 | (cp & 63))
+      idx += 2
+    elif u1 >= 0xdc00 and u1 <= 0xdfff
+      return Err "unpaired low surrogate"
+    elif u1 < 128
+      out += str_from_byte u1
+      idx += 1
+    elif u1 < 2048
+      out += str_from_byte (192 | ((u1 >> 6) & 31))
+      out += str_from_byte (128 | (u1 & 63))
+      idx += 1
+    else
+      out += str_from_byte (224 | ((u1 >> 12) & 15))
+      out += str_from_byte (128 | ((u1 >> 6) & 63))
+      out += str_from_byte (128 | (u1 & 63))
+      idx += 1
+  Ok out
+
+## POSIX shell-word splitter matching `shell_words::split`.
+def _shell_split s:String -> Option[Array[String]]
+  mut words: Array[String] = []
+  mut word = ""
+  mut has_token = false
+  ## mode: 0 = unquoted, 1 = single-quoted, 2 = double-quoted
+  mut mode: i64 = 0
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    if mode == 0
+      if b == 32 or b == 9 or b == 10 or b == 13
+        if has_token
+          words.push word
+          word = ""
+          has_token = false
+        i += 1
+      elif b == 39
+        has_token = true
+        mode = 1
+        i += 1
+      elif b == 34
+        has_token = true
+        mode = 2
+        i += 1
+      elif b == 92
+        has_token = true
+        if i + 1 < n
+          nxt = str_byte_at s (i + 1)
+          if nxt == 10
+            i += 2
+          else
+            word += str_from_byte nxt
+            i += 2
+        else
+          return None
+      else
+        has_token = true
+        word += str_from_byte b
+        i += 1
+    elif mode == 1
+      if b == 39
+        mode = 0
+      else
+        word += str_from_byte b
+      i += 1
+    else
+      if b == 34
+        mode = 0
+        i += 1
+      elif b == 92
+        if i + 1 >= n
+          return None
+        nxt = str_byte_at s (i + 1)
+        if nxt == 10
+          i += 2
+        elif nxt == 34 or nxt == 92 or nxt == 36 or nxt == 96
+          word += str_from_byte nxt
+          i += 2
+        else
+          word += "\\"
+          word += str_from_byte nxt
+          i += 2
+      else
+        word += str_from_byte b
+        i += 1
+  if mode != 0
+    return None
+  if has_token
+    words.push word
+  Some words
+
+## POSIX shell single-word quoter matching `shell_words::quote`.
+def _shell_quote a:String -> String
+  if a.is_empty
+    return "''"
+  mut safe = true
+  mut i: i64 = 0
+  while i < a.length
+    b = str_byte_at a i
+    ok = (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 45 or b == 95 or b == 46 or b == 47 or b == 61 or b == 43 or b == 44 or b == 58 or b == 64
+    if not ok
+      safe = false
+      break
+    i += 1
+  if safe
+    a
+  else
+    mut rep = a.replace "'" "'\\''"
+    "'$rep'"
+
+def _le_u16 b:Array[u8] off:i64 -> u16
+  v = (b[off] as i64) | ((b[off + 1] as i64) << 8)
+  trunc_u16 v
+
+def _le_u32 b:Array[u8] off:i64 -> u32
+  v = (b[off] as i64) | ((b[off + 1] as i64) << 8) | ((b[off + 2] as i64) << 16) | ((b[off + 3] as i64) << 24)
+  trunc_u32 v
+
+def _le_u64 b:Array[u8] off:i64 -> i64
+  (b[off] as i64) | ((b[off + 1] as i64) << 8) | ((b[off + 2] as i64) << 16) | ((b[off + 3] as i64) << 24) | ((b[off + 4] as i64) << 32) | ((b[off + 5] as i64) << 40) | ((b[off + 6] as i64) << 48) | ((b[off + 7] as i64) << 56)
+
+def _empty_bool_dict -> Dict[String, bool] = Dict {}
+def _empty_lock_dict -> Dict[String, Mutex[()]] = Dict {}
+def _empty_err_dict -> Dict[String, String] = Dict {}
+
+## Where this host's tesserad listens there (like tmux's /tmp/tmux-UID).
+const REMOTE_SOCKET: String = "\${TESSERA_REMOTE_SOCKET:-/tmp/tessera-\$(id -u)/tesserad.sock}"
+
+## (Tests: variables for every command run there, `env A=1 B=2 ...`, so a
+## test "host" over ssh localhost gets folders of its own.)
+def remote_env -> String
+  (((env.var "TESSERA_TEST_SSH_ENV").ok.filter (fn (e:String) = not e.is_empty)).map (fn (e:String) = "env $e ")) ?? ""
+
+## The local socket forwarded to `host`'s tesserad, and the SSH control
+## socket, both short (a Unix socket's path is limited to ~100 bytes).
+def paths host:String -> (Path, Path)
+  digest = crypto.sha256_hex host
+  _opt0 = (env.get "XDG_RUNTIME_DIR").map (fn (_p:String) = Path _p)
+  mut base = (if (_opt0.is_some) == true then _opt0.unwrap else (env.temp_dir ())).join "tessera-ssh"
+  _ = fs.mkdir_p "$base"
+  _ = fs.chmod "$base" 448
+  mut tag = if digest.length >= 12 then digest[:12] else digest
+  (base.join "$tag.sock", base.join "$tag.ctl")
+
+## The local socket forwarded to `host`'s tesserad.
+pub def local_socket host:String -> Path
+  (paths host).0
+
+## A connection through `host`'s forwarded socket when it's set up already;
+## an error (at once) otherwise.
+pub def connect_ready host:String -> Result[UnixStream, String]
+  (UnixStream.connect "$((paths host).0)").map_err (fn (e:String) = "not connected to $host yet ($e)")
+
+## Hosts where tesserad may be installed this run (the user said so).
+static mut INSTALL_OK: Mutex[Dict[String, bool]] = Mutex.new (_empty_bool_dict ())
+static mut CHECKED: Mutex[Dict[String, bool]] = Mutex.new (_empty_bool_dict ())
+static mut LOCKS_MAP: Mutex[Dict[String, Mutex[()]]] = Mutex.new (_empty_lock_dict ())
+static mut ERRORS_MAP: Mutex[Dict[String, String]] = Mutex.new (_empty_err_dict ())
+
+## tesserad may be copied to `host` (asked, and the user said yes).
+pub def allow_install host:String -> ()
+  mut g = INSTALL_OK.raw_lock
+  g[host] = true
+  INSTALL_OK.raw_store g
+  INSTALL_OK.unlock
+
+## Whether tesserad may be installed on `host`: allowed this run, or
+## answered once for good (settings' ssh_hosts), or TESSERA_INSTALL_TESSERAD
+## (tesserad connect, tests).
+def install_allowed host:String -> bool
+  mut g = INSTALL_OK.raw_lock
+  allowed_run = g.get host ?? false
+  INSTALL_OK.raw_store g
+  INSTALL_OK.unlock
+  if allowed_run or (env.get "TESSERA_INSTALL_TESSERAD").is_some
+    return true
+  mut st = settings.load ()
+  match st.ssh_hosts.get host
+    Some(v) -> v.as_str == (Some "tesserad")
+    None -> false
+
+## The error a connection gives when tesserad isn't on the host and nobody
+## has said to install it: "tesserad-missing: <os> <arch>".
+pub const MISSING: String = "tesserad-missing:"
+
+## One setup per host at a time (two panes opening together share it).
+def lock_for_host host:String -> Mutex[()]
+  mut g = LOCKS_MAP.raw_lock
+  mut m = g.get host
+  mut out = Mutex.new ()
+  if let Some(existing) = m
+    out = existing
+  else
+    g[host] = out
+  LOCKS_MAP.raw_store g
+  LOCKS_MAP.unlock
+  out
+
+## The hosts this window has connected to (and still reaches).
+pub def connected_hosts -> Array[String]
+  mut g = CHECKED.raw_lock
+  mut keys: Array[String] = []
+  for k in g.keys
+    keys.push k
+  CHECKED.raw_store g
+  CHECKED.unlock
+  keys.filter (fn (h:String) = (UnixStream.connect "$((paths h).0)").is_ok)
+
+pub def last_error host:String -> String
+  mut g = ERRORS_MAP.raw_lock
+  res = g.get host ?? ""
+  ERRORS_MAP.raw_store g
+  ERRORS_MAP.unlock
+  res
+
+def r_fail host:String msg:String -> String
+  mut g = ERRORS_MAP.raw_lock
+  g[host] = msg
+  ERRORS_MAP.raw_store g
+  ERRORS_MAP.unlock
+  "$msg"
+
+def _is_checked host:String -> bool
+  mut g = CHECKED.raw_lock
+  res = g.get host ?? false
+  CHECKED.raw_store g
+  CHECKED.unlock
+  res
+
+def _mark_checked host:String -> ()
+  mut g = CHECKED.raw_lock
+  g[host] = true
+  CHECKED.raw_store g
+  CHECKED.unlock
+
+def _clear_error host:String -> ()
+  mut g = ERRORS_MAP.raw_lock
+  _ = g.remove host
+  ERRORS_MAP.raw_store g
+  ERRORS_MAP.unlock
+
+## A connection to `host`'s tesserad: through the forwarded socket, set up
+## (and tesserad started or deployed there) when it isn't yet.
+pub def connect host:String -> Result[UnixStream, String]
+  mut (local, ctl) = paths host
+  if (_is_checked host) and (answers local)
+    return UnixStream.connect "$local"
+  mut l = lock_for_host host
+  mut _g = l.raw_lock
+  defer
+    l.raw_store _g
+    l.unlock
+  if (_is_checked host) and (answers local)
+    return UnixStream.connect "$local"
+  _mark_checked host
+  (setup host local ctl)?
+  _clear_error host
+  UnixStream.connect "$local"
+
+## Whether tesserad answers through the forwarded socket. (A forward can be
+## up with nothing at its far end: tesserad there ended, its folder gone.)
+def answers local:Path -> bool
+  _le16 = UnixStream.connect "$local"
+  if _le16.is_err
+    return false
+  mut s = _le16.unwrap
+  _ = s.set_read_timeout (Some (10 * 1000))
+  mut _sc18 = (write_json s T_VERSION (json.null_val ())).is_ok
+  if _sc18
+    _ms17 = read_frame s
+    _sc18 = (_ms17.is_ok) and ((_ms17.unwrap).0 == T_VERSION_REPLY)
+  s.close ()
+  _sc18
+
+## `host` is `user@host`, an alias from ~/.ssh/config, and maybe options
+## after it ("-p 2222 box"): ssh's arguments for it.
+def host_args host:String -> Array[String]
+  (_shell_split host) ?? [host]
+
+def ssh ctl:Path host:String -> Command
+  mut c = process.Command.new "ssh"
+  _ = c.arg "-S"
+  _ = c.arg "$ctl"
+  _ = c.args ["-o", "ControlMaster=no"]
+  _ = c.args (host_args host)
+  _ = c.stdin 2
+  c
+
+def master_up ctl:Path host:String -> bool
+  mut c = process.Command.new "ssh"
+  _ = c.arg "-S"
+  _ = c.arg "$ctl"
+  _ = c.args ["-O", "check"]
+  _ = c.args (host_args host)
+  _ = c.stdin 2
+  _ = c.stdout 2
+  _ = c.stderr 2
+  c.status.is_ok_and (fn (s:process.ExitStatus) = s.success)
+
+def setup host:String local:Path ctl:Path -> Result[(), String]
+  if not (master_up ctl host)
+    _ = fs.remove_file "$ctl"
+    mut c = process.Command.new "ssh"
+    _ = c.args ["-M", "-N", "-o", "ControlPersist=no", "-o", "ServerAliveInterval=30", "-o", "StreamLocalBindUnlink=yes"]
+    _ = c.arg "-S"
+    _ = c.arg "$ctl"
+    _ = c.args (host_args host)
+    _ = c.stdin 2
+    _ = c.stdout 2
+    _ = c.stderr 1
+    _ = c.process_group 0
+    mut child = (c.spawn.map_err (fn (e:String) = r_fail host "Couldn't run ssh: $e"))?
+    mut start = os_monotonic_ms ()
+    while true
+      if master_up ctl host
+        break
+      _ifl21 = child.try_wait
+      if (_ifl21.is_ok) and ((_ifl21.unwrap).is_some)
+        mut st = (_ifl21.unwrap).unwrap
+        mut err = ""
+        if let Some(mut e) = child.stderr
+          _ = e.read_to_string err
+        return Err (r_fail host "ssh $host failed (${st.code ?? -1}): ${err.trim}")
+      if ((os_monotonic_ms ()) - start) > (90 * 1000)
+        _ = child.kill ()
+        return Err (r_fail host "ssh $host: no connection after 90 seconds")
+      sync.sleep_ms 100
+    child_snap = child
+    spawn fn ()
+      mut child_m = child_snap
+      _ = child_m.wait ()
+      ()
+  mut updated = false
+  _m24 = (start_remote ctl host false)?
+  mut _mf25 = false
+  match _m24
+    Started.Missing(os, arch) ->
+      if not (install_allowed host)
+        return Err (r_fail host "$MISSING $os $arch")
+      _mf25 = true
+      (deploy ctl host os arch)?
+    Started.Socket(_, which_opt) ->
+      if let Some(info) = which_opt
+        mut path = info.0
+        mut sum = info.1
+        mut os = info.2
+        mut arch = info.3
+        _mf25 = true
+        match update ctl host path sum os arch
+          Ok(u) -> updated = u
+          Err(e) -> eprint "tessera: $host: tesserad not updated: $e"
+      else
+        _mf25 = true
+  _m29 = (start_remote ctl host true)?
+  mut (remote_sock, which) = match _m29
+    Started.Socket(s, w) -> (s, w)
+    Started.Missing(_, _) -> return Err (r_fail host "tesserad was copied to $host but still can't be run there")
+  mut windows = which.is_some_and (fn (w:(String, String, String, String)) = (platform w.2 w.3).is_some_and (fn (p:(String, String)) = p.0 == "windows"))
+  mut force_mux = windows or (env.get "TESSERA_TEST_FORCE_MUX").is_some
+  if (not (answers local)) and (force_mux or (forward host ctl local remote_sock).is_err)
+    _opt32 = which.map (fn (w:(String, String, String, String)) = w.0)
+    mut path = (if _opt32.is_some then Ok _opt32.unwrap else Err (r_fail host "tesserad on $host can't be reached: its socket isn't forwarded, and its path isn't known"))?
+    mut c = ssh ctl host
+    _ = c.arg "--"
+    _ = c.arg (if windows then (windows_command "& ${ps_quote path} mux --socket ${ps_quote remote_sock}") else "${remote_env}TESSERA_REMOTE=1 ${_shell_quote path} mux --socket ${_shell_quote remote_sock}")
+    _ = c.stdin 1
+    _ = c.stdout 1
+    _ = c.stderr 2
+    mut child = c.spawn?
+    ((mux.tunnel child local).map_err (fn (e:String) = r_fail host "Couldn't reach tesserad on $host: $e"))?
+    mut start = os_monotonic_ms ()
+    while not (answers local)
+      if ((os_monotonic_ms ()) - start) > (10 * 1000)
+        return Err (r_fail host "tesserad on $host doesn't answer through its connection")
+      sync.sleep_ms 50
+  if updated
+    if let Some(info) = which
+      mut path = info.0
+      mut os = info.2
+      mut arch = info.3
+      if (platform os arch).is_some_and (fn (p:(String, String)) = p.0 != "windows")
+        swap_in local path
+  Ok ()
+
+## The local socket forwarded to tesserad's on the host (ssh -O forward on
+## the shared connection); an error when the sshd won't, or it doesn't
+## answer.
+def forward host:String ctl:Path local:Path remote_sock:String -> Result[(), String]
+  mut cancel_c = process.Command.new "ssh"
+  _ = cancel_c.arg "-S"
+  _ = cancel_c.arg "$ctl"
+  _ = cancel_c.args ["-O", "cancel", "-L"]
+  _ = cancel_c.arg "${local.display}:$remote_sock"
+  _ = cancel_c.args (host_args host)
+  _ = cancel_c.stdin 2
+  _ = cancel_c.stdout 2
+  _ = cancel_c.stderr 2
+  _ = cancel_c.status ()
+  _ = fs.remove_file "$local"
+  mut fwd_c = process.Command.new "ssh"
+  _ = fwd_c.arg "-S"
+  _ = fwd_c.arg "$ctl"
+  _ = fwd_c.args ["-O", "forward", "-L"]
+  _ = fwd_c.arg "${local.display}:$remote_sock"
+  _ = fwd_c.args (host_args host)
+  _ = fwd_c.stdin 2
+  mut fwd = fwd_c.output?
+  if not fwd.status.success
+    return Err (r_fail host "Couldn't forward tesserad's socket from $host: ${fwd.stderr.trim}")
+  mut start = os_monotonic_ms ()
+  while not (answers local)
+    if ((os_monotonic_ms ()) - start) > (5 * 1000)
+      return Err (r_fail host "tesserad on $host doesn't answer through the forwarded socket ${local.display}")
+    sync.sleep_ms 50
+  Ok ()
+
+enum Started
+  ## Its socket, and which tesserad runs it: (path, `cksum` "crc size",
+  ## os, arch).
+  Socket(String, Option[(String, String, String, String)])
+  Missing(os: String, arch: String)
+
+## The script run there: tesserad from PATH or where Tessera puts it;
+## started unless running (its socket printed), or exit 127 with
+## `uname -sm` when there's none.
+def start_script start:bool -> String
+  _fmt34 = if start == true then "TESSERA_REMOTE=1 exec \"\$T\" start --socket \"\$S\"" else "exit 0"
+  "T=\$(command -v tesserad 2>/dev/null); for d in \"\$HOME/.local/bin\" \"\$HOME\"; do [ -z \"\$T\" ] && [ -x \"\$d/tesserad\" ] && T=\"\$d/tesserad\"; done; if [ -z \"\$T\" ]; then echo \"TESSERAD-MISSING \$(uname -sm)\"; exit 127; fi; echo \"TESSERAD \$T \$(cksum < \"\$T\") \$(uname -sm)\"; S=\"$REMOTE_SOCKET\"; mkdir -p \"\$(dirname \"\$S\")\" && chmod 700 \"\$(dirname \"\$S\")\"; $_fmt34"
+
+def _parse_tesserad_line rest:String -> Option[(String, String, String, String)]
+  ## Format: "<path> <crc> <size> <os> <arch>" where <path> may contain spaces.
+  mut parts = rest.split " "
+  if parts.length < 5
+    return None
+  n = parts.length
+  arch = parts[n - 1]
+  os = parts[n - 2]
+  sz = parts[n - 3]
+  crc = parts[n - 4]
+  mut p_parts: Array[String] = []
+  mut i: i64 = 0
+  while i < n - 4
+    p_parts.push parts[i]
+    i += 1
+  path = p_parts.join " "
+  Some (path, "$crc $sz", os, arch)
+
+def start_remote ctl:Path host:String start:bool -> Result[Started, String]
+  mut c = ssh ctl host
+  _ = c.arg "--"
+  _ = c.arg "${remote_env}sh -c ${_shell_quote (start_script start)}"
+  mut out = c.output?
+  mut err = out.stderr
+  mut code_opt = out.status.code
+  mut is_win_err = (code_opt != (Some 0)) and (code_opt != (Some 127)) and ((err.contains "not recognized") or (err.contains "CommandNotFound") or (err.contains "is not recognised"))
+  if is_win_err
+    mut cw = ssh ctl host
+    _ = cw.arg "--"
+    _ = cw.arg (windows_command (windows_start_script start))
+    out = cw.output?
+  mut text = (out.stdout.replace "\r" "").trim
+  mut lines = text.split "\n"
+  for l in lines
+    if l.starts_with "TESSERAD-MISSING "
+      m = l[17:].trim
+      mut parts = m.split " "
+      mut os_s = if parts.length >= 1 then parts[0] else ""
+      mut arch_s = if parts.length >= 2 then parts[1] else ""
+      return Ok (Started.Missing os_s arch_s)
+  mut found = false
+  for l in lines
+    if l.starts_with "TESSERAD "
+      found = true
+      break
+  mut last_line = if lines.length > 0 then lines[lines.length - 1] else ""
+  if found and ((not start) or (not (last_line.starts_with "TESSERAD ")))
+    mut which: Option[(String, String, String, String)] = None
+    for l in lines
+      if l.starts_with "TESSERAD "
+        which = _parse_tesserad_line l[9:]
+        if which.is_some
+          break
+    return Ok (Started.Socket last_line which)
+  Err (r_fail host "Couldn't start tesserad on $host: ${readable_err out.stderr}")
+
+## stderr for a message: PowerShell's CLIXML progress records (it sends
+## them over SSH) left out, its error lines kept.
+def readable_err s:String -> String
+  if not (s.contains "#< CLIXML")
+    return s.trim
+  mut out: Array[String] = []
+  mut parts = s.split "<S S=\"Error\">"
+  mut idx: i64 = 1
+  while idx < parts.length
+    mut part = parts[idx]
+    mut sub = part.split "</S>"
+    mut first = if sub.length > 0 then sub[0] else ""
+    mut line = ((((first.replace "_x000D__x000A_" "").replace "&lt;" "<").replace "&gt;" ">").replace "&amp;" "&").trim
+    if not line.is_empty
+      out.push line
+    idx += 1
+  out.join " "
+
+## A PowerShell script as a command line any Windows shell (cmd.exe,
+## PowerShell) runs as it is: -EncodedCommand (UTF-16LE, base64), so nothing
+## in it needs quoting for either.
+def windows_command script:String -> String
+  mut utf16: Array[u8] = []
+  for u in _ben_encode_utf16 script
+    uv = u as i64
+    utf16.push (trunc_u8 (uv & 255))
+    utf16.push (trunc_u8 ((uv >> 8) & 255))
+  "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encoding.STANDARD.encode utf16}"
+
+## A string for PowerShell, in single quotes.
+def ps_quote s:String -> String
+  _fmt49 = s.replace "'" "''"
+  "'$_fmt49'"
+
+## Where Tessera puts tesserad on Windows.
+const WINDOWS_DIR: String = "(Join-Path \$env:LOCALAPPDATA 'Tessera\\bin')"
+
+## start_script, for Windows: tesserad from PATH or Tessera's folder, its
+## SHA-256 (no cksum there), started (out of the SSH session's job: it
+## stays when the connection ends).
+def windows_start_script start:bool -> String
+  _ifv50 = if start then "\$true" else "\$false"
+  "\$ErrorActionPreference = 'Stop'\n\$dir = $WINDOWS_DIR\n\$t = \$null\n\$c = Get-Command tesserad -ErrorAction SilentlyContinue\nif (\$c) { \$t = \$c.Source } elseif (Test-Path (Join-Path \$dir 'tesserad.exe')) { \$t = Join-Path \$dir 'tesserad.exe' }\n\$arch = \$env:PROCESSOR_ARCHITECTURE\nif (-not \$t) { \"TESSERAD-MISSING Windows \$arch\"; exit 0 }\n\$h = (Get-FileHash -Algorithm SHA256 -LiteralPath \$t).Hash.ToLower()\n\$n = (Get-Item -LiteralPath \$t).Length\n\"TESSERAD \$t sha256:\$h \$n Windows \$arch\"\nif (-not $_ifv50) { exit 0 }\n\$env:TESSERA_REMOTE = '1'\n\$sock = Join-Path \$env:LOCALAPPDATA 'Tessera\\daemon.sock'\n# Started through WMI when it isn't running: Windows' sshd ends everything\n# this session starts when the connection closes; WMI's isn't this session's.\n\$running = Get-Process tesserad -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$t }\nif (-not \$running) {\n  \$null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('\"{0}\" daemon --socket \"{1}\"' -f \$t, \$sock); CurrentDirectory = \$env:USERPROFILE }\n  for (\$i = 0; \$i -lt 50 -and -not (Test-Path -LiteralPath \$sock); \$i++) { Start-Sleep -Milliseconds 100 }\n}\n& \$t start --socket \$sock\nexit \$LASTEXITCODE\n"
+
+## scp through the host's shared connection, and the host as scp names it.
+## (scp speaks SFTP: remote paths are taken as they are, spaces and all,
+## not through a shell.)
+def scp_to ctl:Path host:String -> (Command, String)
+  mut scp = process.Command.new "scp"
+  _ = scp.args ["-q", "-o", "ControlMaster=no", "-o"]
+  _ = scp.arg "ControlPath=${ctl.display}"
+  mut args = host_args host
+  mut target = ""
+  if args.length > 0
+    target = args.pop ()
+  mut fixed_args: Array[String] = []
+  for a in args
+    fixed_args.push (if a == "-p" then "-P" else a)
+  _ = scp.args fixed_args
+  (scp, target)
+
+## A copy here of `path` on `host` (for what happens on this desktop:
+## opening it, a GIF of a recording): ~/.cache/tessera/remote/<host>/<path>,
+## fetched again each time.
+pub def fetch host:String path:String -> Result[Path, String]
+  mut (_, ctl) = paths host
+  (connect host)?
+  mut safe = ""
+  for c in _ben_utf8_chars host
+    b = if c.is_empty then -1 else (str_byte_at c 0)
+    ok = (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or ("@.-_".contains c)
+    safe += (if ok then c else "_")
+  _opt53 = (env.get "HOME").map (fn (_p:String) = Path _p)
+  mut home = (if _opt53.is_some then Ok _opt53.unwrap else Err "no HOME")?
+  mut local = ((home.join ".cache/tessera/remote").join safe).join (_ben_trim_start_matches path "/")
+  _ = fs.mkdir_p "${local.parent}"
+  mut scp_pair = scp_to ctl host
+  mut scp = scp_pair.0
+  mut target = scp_pair.1
+  _ = scp.arg "-r"
+  _ = scp.arg "$target:$path"
+  _ = scp.arg "$local"
+  _ = scp.stdin 2
+  mut out = scp.output?
+  if not out.status.success
+    return Err "Couldn't copy it from $host: ${out.stderr.trim}"
+  Ok local
+
+## Copy `local` (a file or folder here) into `dir` on `host`, under a name
+## not taken there: its path there.
+pub def upload host:String local:Path dir:String -> Result[String, String]
+  mut (_, ctl) = paths host
+  (connect host)?
+  mut name_opt = local.file_name
+  if name_opt.is_none
+    return Err "no name"
+  mut name = name_opt.unwrap
+  mut params = json.from_entries [("op", json.from_str "unused_name"), ("path", json.from_str dir), ("arg", json.from_str name)]
+  mut to_v = (client.rpc_within host "files" params (10 * 1000))?
+  mut to = to_v.as_str ?? ""
+  if to.is_empty
+    return Err "No place for $name in $dir on $host"
+  mut scp_pair = scp_to ctl host
+  mut scp = scp_pair.0
+  mut target = scp_pair.1
+  _ = scp.arg "-r"
+  _ = scp.arg "$local"
+  _ = scp.arg "$target:$to"
+  _ = scp.stdin 2
+  mut out = scp.output?
+  if not out.status.success
+    return Err "Couldn't copy $name to $host: ${out.stderr.trim}"
+  Ok to
+
+## Copy `path` on `host` into `dir` here, under a name not taken here.
+pub def download host:String path:String dir:Path -> Result[Path, String]
+  mut (_, ctl) = paths host
+  (connect host)?
+  mut name_opt = (Path path).file_name
+  if name_opt.is_none
+    return Err "no name"
+  mut name = name_opt.unwrap
+  mut to = files.unused_name dir name
+  mut scp_pair = scp_to ctl host
+  mut scp = scp_pair.0
+  mut target = scp_pair.1
+  _ = scp.arg "-r"
+  _ = scp.arg "$target:$path"
+  _ = scp.arg "$to"
+  _ = scp.stdin 2
+  mut out = scp.output?
+  if not out.status.success
+    return Err "Couldn't copy $name from $host: ${out.stderr.trim}"
+  Ok to
+
+## "sha256:<hex> <size>" for a file here (what Windows hosts report).
+def local_sha256 p:Path -> Option[String]
+  mut b = (fs.read_bytes "$p").ok?
+  mut h = crypto.sha256_bytes b
+  mut hex_s = ""
+  for x in h
+    hex_s += _ben_fmt_hex (x as i64) 2 false
+  Some "sha256:$hex_s ${b.length}"
+
+## `cksum`'s "crc size" for a file here.
+def local_cksum p:Path -> Option[String]
+  mut b = (fs.read_bytes "$p").ok?
+  mut crc: u32 = 0
+  for x in b
+    crc = crc ^ ((trunc_u32 x) << 24)
+    for _ in 0..8
+      crc = if (crc & 0x80000000) != 0 then ((crc << 1) ^ 0x04C11DB7) else (crc << 1)
+  mut n = b.length
+  while n != 0
+    crc = crc ^ ((trunc_u32 (n & 0xff)) << 24)
+    for _ in 0..8
+      crc = if (crc & 0x80000000) != 0 then ((crc << 1) ^ 0x04C11DB7) else (crc << 1)
+    n = n >> 8
+  mut inv = (crc ^ 0xffffffff) as i64
+  Some "$inv ${b.length}"
+
+## Copies this build's tesserad over one Tessera put there when it differs:
+## whether it did.
+def update ctl:Path host:String path:String sum:String os:String arch:String -> Result[bool, String]
+  _le61 = build_for os arch
+  if _le61.is_err
+    return Ok false
+  mut bin = _le61.unwrap
+  mut same = if sum.starts_with "sha256:" then ((local_sha256 bin) == (Some sum)) else ((local_cksum bin) == (Some sum))
+  if same
+    return Ok false
+  mut windows = (platform os arch).is_some_and (fn (p:(String, String)) = p.0 == "windows")
+  mut dir = (deploy_dir ctl host windows)?
+  mut ours = if windows then (path.to_lower == "$dir\\tesserad.exe".to_lower) else (path == "$dir/tesserad")
+  if not ours
+    return Ok false
+  (deploy ctl host os arch)?
+  Ok true
+
+## The running tesserad (through `local`) execs the build at `path` in its
+## place, its shells kept; deferred by it while kernels run.
+def swap_in local:Path path:String -> ()
+  _le62 = UnixStream.connect "$local"
+  if _le62.is_err
+    return ()
+  mut s = _le62.unwrap
+  _ = s.set_read_timeout (Some (10 * 1000))
+  if (write_json s T_UPGRADE (json.from_entries [("exe", json.from_str path)])).is_err
+    s.close ()
+    return ()
+  _ = read_frame s
+  s.close ()
+  mut start = os_monotonic_ms ()
+  while (((os_monotonic_ms ()) - start) < (10 * 1000)) and (not (answers local))
+    sync.sleep_ms 100
+
+## Where Tessera puts tesserad on `host`: ~/.local/bin, or ~ when that
+## can't be written.
+def deploy_dir ctl:Path host:String windows:bool -> Result[String, String]
+  mut cmd = if windows then (windows_command "\$d = $WINDOWS_DIR; New-Item -ItemType Directory -Force -Path \$d | Out-Null; \$d") else "${remote_env}sh -c 'mkdir -p \"\$HOME/.local/bin\" 2>/dev/null; if [ -w \"\$HOME/.local/bin\" ]; then echo \"\$HOME/.local/bin\"; else echo \"\$HOME\"; fi'"
+  mut c = ssh ctl host
+  _ = c.arg "--"
+  _ = c.arg cmd
+  mut out = c.output?
+  mut dir = (out.stdout.replace "\r" "").trim
+  if dir.is_empty
+    return Err (r_fail host "Couldn't find a folder for tesserad on $host")
+  Ok dir
+
+## Copy a static tesserad for `arch` to the host: ~/.local/bin, or ~.
+def deploy ctl:Path host:String os:String arch:String -> Result[(), String]
+  mut bin = ((build_for os arch).map_err (fn (e:String) = r_fail host "$host ($os $arch) has no tesserad, and $e."))?
+  mut windows = (platform os arch).is_some_and (fn (p:(String, String)) = p.0 == "windows")
+  mut dir = (deploy_dir ctl host windows)?
+  mut pid_v = process.id ()
+  mut tmp = if windows then "${dir.replace "\\" "/"}/tesserad.new.${pid_v}.exe" else "$dir/.tesserad.${pid_v}"
+  mut scp_pair = scp_to ctl host
+  mut scp = scp_pair.0
+  mut target = scp_pair.1
+  _ = scp.arg "$bin"
+  _ = scp.arg "$target:$tmp"
+  _ = scp.stdin 2
+  mut st = scp.output?
+  if not st.status.success
+    return Err (r_fail host "Couldn't copy tesserad to $host: ${st.stderr.trim}")
+  mut mv_c = ssh ctl host
+  _ = mv_c.arg "--"
+  if windows
+    mut exe = "$dir\\tesserad.exe"
+    mut script = "\$e = ${ps_quote exe}; \$o = ${ps_quote exe} + '.old'; Remove-Item -LiteralPath \$o -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath \$e) { Rename-Item -LiteralPath \$e -NewName 'tesserad.exe.old' }; Move-Item -Force -LiteralPath ${ps_quote tmp} -Destination \$e"
+    _ = mv_c.arg (windows_command script)
+  else
+    _ = mv_c.arg "chmod 755 ${_shell_quote tmp} && mv -f ${_shell_quote tmp} ${_shell_quote dir}/tesserad"
+  mut mv = mv_c.output?
+  if not mv.status.success
+    return Err (r_fail host "Couldn't install tesserad on $host: ${mv.stderr.trim}")
+  Ok ()
+
+## The platform a host runs, as tesserad's builds are named: ("linux" |
+## "macos" | "windows", "x86_64" | "aarch64"), from `uname -sm` (or what
+## Windows says).
+pub def platform os:String arch:String -> Option[(String, String)]
+  mut o = os.to_lower
+  mut norm_os = ""
+  if o == "linux"
+    norm_os = "linux"
+  elif o == "darwin" or o == "macos"
+    norm_os = "macos"
+  elif (o.starts_with "windows") or (o.starts_with "mingw") or (o.starts_with "msys") or (o.starts_with "cygwin")
+    norm_os = "windows"
+  if norm_os.is_empty
+    return None
+  mut a = arch.to_lower
+  mut norm_arch = match a
+    "x86_64" | "amd64" | "x64" -> "x86_64"
+    "aarch64" | "arm64" -> "aarch64"
+    _ -> return None
+  Some (norm_os, norm_arch)
+
+## The file name of tesserad's build for a platform.
+pub def build_name os:String arch:String -> String
+  if os == "windows"
+    "tesserad-$arch-windows.exe"
+  else
+    "tesserad-$arch-$os"
+
+## A tesserad for a host running `os`/`arch` (uname -sm): one of this
+## computer's (TESSERA_TESSERAD_STATIC, a file or a folder of builds; the
+## package's own in libexec; this build when it fits), else the one the
+## release has, downloaded.
+pub def build_for os:String arch:String -> Result[Path, String]
+  _opt73 = platform os arch
+  mut (nos, narch) = (if _opt73.is_some then Ok _opt73.unwrap else Err "there's no tesserad for $os $arch")?
+  mut name = build_name nos narch
+  if let Some(p) = local_build nos narch name
+    return Ok p
+  download_release nos narch name
+
+def local_build os:String arch:String name:String -> Option[Path]
+  mut cands: Array[Path] = []
+  if let Some(p_s) = env.get "TESSERA_TESSERAD_STATIC"
+    mut p = Path p_s
+    if p.is_dir
+      cands.push (p.join name)
+    else
+      cands.push p
+  if let Ok(exe) = env.current_exe ()
+    mut dir = exe.parent
+    cands.push (dir.join name)
+    cands.push ((dir.join "../libexec/tessera").join name)
+    cands.push (dir.join "tesserad")
+  cands.find (fn (p:Path) = p.is_file and (runs_on p os arch))
+
+## The release's tesserad for a platform, into ~/.cache/tessera/<tag>/:
+## this version's release (v<version>), then tesserad-dev (built by hand
+## from the latest commit). TESSERA_TESSERAD_TAG names another to try first
+## (a dev build: tesserad-dev). A copy already there is checked for a newer
+## one (curl -z), so tesserad-dev's stays current.
+def download_release os:String arch:String name:String -> Result[Path, String]
+  _opt77 = env.get "HOME"
+  mut home = Path ((if _opt77.is_some then Ok _opt77.unwrap else Err "no HOME")?)
+  mut tags: Array[String] = []
+  if let Ok(t) = env.var "TESSERA_TESSERAD_TAG"
+    tags.push t
+  _fmt79 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
+  for t in ["v$_fmt79", "tesserad-dev"]
+    if not (tags.contains t)
+      tags.push t
+  mut tried: Array[String] = []
+  mut pid_v = process.id ()
+  for tag in tags
+    mut dir = (home.join ".cache/tessera").join tag
+    mut file = dir.join name
+    mut url = "https://github.com/benwbooth/tessera/releases/download/$tag/$name"
+    mut tmp = dir.join ".$name.$pid_v"
+    _ = fs.mkdir_p "$dir"
+    mut agent = (ureq.builder.timeout_read (300 * 1000)).build
+    mut req = agent.get url
+    if let Ok(st) = fs.metadata "$file"
+      if let Ok(m) = st.modified
+        if m > 0
+          req = req.set "If-Modified-Since" (httpdate m)
+    mut got = false
+    if let Ok(r) = req.call
+      if r.status_code == 200
+        if (fs.write_bytes "$tmp" r.body_bytes_val).is_ok
+          got = true
+    if got and tmp.is_file and (runs_on tmp os arch)
+      _ = fs.chmod "$tmp" 0o755
+      _ = fs.move_path "$tmp" "$file"
+    _ = fs.remove_file "$tmp"
+    if file.is_file and (runs_on file os arch)
+      return Ok file
+    tried.push url
+  _fmt88 = tried.join ", "
+  Err "there's no $name here, and none to download ($_fmt88)"
+
+def _div_euclid a:i64 b:i64 -> i64
+  mut q = a / b
+  mut r = a % b
+  if r < 0
+    if b > 0
+      q -= 1
+    else
+      q += 1
+  q
+
+## An HTTP date ("Thu, 04 Dec 2026 16:00:00 GMT") for If-Modified-Since.
+def httpdate secs:i64 -> String
+  mut days = _div_euclid secs 86400
+  mut rem = ((secs % 86400) + 86400) % 86400
+  mut z = days + 719468
+  mut era = _div_euclid z 146097
+  mut doe = z - (era * 146097)
+  mut yoe = (((doe - (doe / 1460)) + (doe / 36524)) - (doe / 146096)) / 365
+  mut doy = doe - (((365 * yoe) + (yoe / 4)) - (yoe / 100))
+  mut mp = ((5 * doy) + 2) / 153
+  mut d = (doy - (((153 * mp) + 2) / 5)) + 1
+  mut m = if mp < 10 then (mp + 3) else (mp - 9)
+  mut y = (yoe + (era * 400)) + (if m <= 2 then 1 else 0)
+  mut wds = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"]
+  mut mons = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  mut wd = wds[((days % 7) + 7) % 7]
+  mut mon = mons[m - 1]
+  "$wd, ${_ben_fmt_dec d 2} $mon $y ${_ben_fmt_dec (rem / 3600) 2}:${_ben_fmt_dec ((rem % 3600) / 60) 2}:${_ben_fmt_dec (rem % 60) 2} GMT"
+
+## Whether `p` is a tesserad that runs on `os`/`arch`: a static ELF for
+## Linux (any distribution), a Mach-O for macOS, a PE .exe for Windows.
+def runs_on p:Path os:String arch:String -> bool
+  match os
+    "linux" -> elf_static_for p arch
+    "macos" -> macho_for p arch
+    "windows" -> pe_for p arch
+    _ -> false
+
+def macho_for p:Path arch:String -> bool
+  _le89 = fs.read_bytes "$p"
+  if _le89.is_err
+    return false
+  mut b = _le89.unwrap
+  if b.length < 8
+    return false
+  if b[0] != 0xcf or b[1] != 0xfa or b[2] != 0xed or b[3] != 0xfe
+    return false
+  mut cpu = (_le_u32 b 4) as i64
+  mut want = match arch
+    "x86_64" -> 0x01000007
+    "aarch64" -> 0x0100000c
+    _ -> return false
+  cpu == want
+
+def pe_for p:Path arch:String -> bool
+  _le91 = fs.read_bytes "$p"
+  if _le91.is_err
+    return false
+  mut b = _le91.unwrap
+  if b.length < 0x40 or b[0] != 77 or b[1] != 90
+    return false
+  mut pe = (_le_u32 b 0x3c) as i64
+  if pe < 0 or pe + 6 > b.length
+    return false
+  if b[pe] != 80 or b[pe + 1] != 69 or b[pe + 2] != 0 or b[pe + 3] != 0
+    return false
+  mut machine = (_le_u16 b (pe + 4)) as i64
+  mut want = match arch
+    "x86_64" -> 0x8664
+    "aarch64" -> 0xaa64
+    _ -> return false
+  machine == want
+
+## Whether `p` is an ELF executable for `arch` with no dynamic loader.
+def elf_static_for p:Path arch:String -> bool
+  _le93 = fs.read_bytes "$p"
+  if _le93.is_err
+    return false
+  mut b = _le93.unwrap
+  if b.length < 64 or b[0] != 127 or b[1] != 69 or b[2] != 76 or b[3] != 70 or b[4] != 2 or b[5] != 1
+    return false
+  mut machine = (_le_u16 b 18) as i64
+  mut want = match arch
+    "x86_64" -> 62
+    "aarch64" -> 183
+    _ -> return false
+  if machine != want
+    return false
+  mut phoff = _le_u64 b 32
+  mut phentsize = (_le_u16 b 54) as i64
+  mut phnum = (_le_u16 b 56) as i64
+  mut i: i64 = 0
+  while i < phnum
+    mut o = phoff + (i * phentsize)
+    if o >= 0 and o + 4 <= b.length
+      if ((_le_u32 b o) as i64) == 3
+        return false
+    i += 1
+  true
+
+@test
+def test_host_args_split -> ()
+  assert_eq (host_args "-p 2222 me@box") ["-p", "2222", "me@box"]
+  assert_eq (host_args "nas") ["nas"]
+
+test "host_args_split"
+  test_host_args_split ()
+
+def ssh_localhost tag:String -> ()
+  mut pid_v = process.id ()
+  mut scratch = (env.temp_dir ()).join "tsr-$tag-$pid_v"
+  mut home = scratch.join "home"
+  _ = fs.mkdir_p "$home"
+  mut rsock = (scratch.join "r").join "tessera-test.sock"
+  _ = fs.mkdir_p "${rsock.parent}"
+  env.set_var "XDG_RUNTIME_DIR" "$scratch"
+  env.set_var "TESSERA_INSTALL_TESSERAD" "1"
+  env.set_var "TESSERA_TEST_SSH_ENV" "HOME=$home XDG_STATE_HOME=$home/state PATH=/run/current-system/sw/bin:/usr/bin:/bin TESSERA_REMOTE_SOCKET=$rsock"
+  mut host = "localhost"
+  mut s = (connect host).unwrap
+  assert (home.join ".local/bin/tesserad").is_file
+  mut rpc_p = json.from_entries [("method", json.from_str "host.info"), ("params", json.from_entries [])]
+  _ = write_json s T_RPC rpc_p
+  mut (rt, p) = (read_frame s).unwrap
+  assert_eq rt T_RPC_REPLY
+  mut info = (json.try_parse (libc.bytes_to_string p)).unwrap
+  assert_eq (info["home"].as_str) (Some "$home")
+  assert ((info["state_dir"].as_str ?? "").starts_with "$home")
+  mut c = (connect host).unwrap
+  mut cr_j = json.from_entries [("cols", json.from_i64 80), ("rows", json.from_i64 24), ("cwd", json.from_str ""), ("command", json.from_str "sleep 60"), ("term", json.from_str ""), ("input", json.from_str ""), ("scrollback", json.from_i64 100)]
+  _ = write_json c T_CREATE cr_j
+  mut (ct, cp) = (read_frame c).unwrap
+  assert_eq ct T_ATTACHED
+  mut id = ((json.try_parse (libc.bytes_to_string cp)).unwrap.as_str) ?? ""
+  sync.sleep_ms 300
+  mut l = (connect host).unwrap
+  _ = write_frame l T_LIST []
+  mut (_, lp) = (read_frame l).unwrap
+  mut sess_arr = (json.try_parse (libc.bytes_to_string lp)).unwrap.as_array ?? []
+  mut found_s = false
+  for item in sess_arr
+    if (item["id"].as_str == (Some id)) and (item["attached"].as_bool == (Some false))
+      found_s = true
+  assert found_s
+  mut here = scratch.join "dropped.txt"
+  _ = fs.write_text "$here" "from here"
+  mut there = (upload host here "$home").unwrap
+  assert_eq there "${home.join "dropped.txt"}"
+  mut again = (upload host here "$home").unwrap
+  assert_ne again there
+  mut ex_p = json.from_entries [("op", json.from_str "exists"), ("path", json.from_str there)]
+  mut exists_v = (client.rpc host "files" ex_p).unwrap
+  assert_eq exists_v.as_str (Some "true")
+  mut back_dir = scratch.join "back"
+  _ = fs.mkdir_p "$back_dir"
+  mut back = (download host there back_dir).unwrap
+  assert_eq (fs.read_text "$back").unwrap "from here"
+  env.set_var "HOME" "$scratch"
+  mut copy = (fetch host there).unwrap
+  assert ("$copy".starts_with "$scratch")
+  assert_eq (fs.read_text "$copy").unwrap "from here"
+  mut k = (connect host).unwrap
+  _ = write_json k T_KILL_ID (json.from_str id)
+  mut (_, ctl) = paths host
+  mut exit_c = process.Command.new "ssh"
+  _ = exit_c.arg "-S"
+  _ = exit_c.arg "$ctl"
+  _ = exit_c.args ["-O", "exit", host]
+  _ = exit_c.output ()
+  _ = fs.remove_tree "$scratch"
+
+@test
+def test_platforms_and_their_builds -> ()
+  assert_eq (platform "Linux" "x86_64") (Some ("linux", "x86_64"))
+  assert_eq (platform "Linux" "aarch64") (Some ("linux", "aarch64"))
+  assert_eq (platform "Darwin" "arm64") (Some ("macos", "aarch64"))
+  assert_eq (platform "Darwin" "x86_64") (Some ("macos", "x86_64"))
+  assert_eq (platform "Windows_NT" "AMD64") (Some ("windows", "x86_64"))
+  assert_eq (platform "FreeBSD" "amd64") None
+  assert_eq (build_name "macos" "aarch64") "tesserad-aarch64-macos"
+  assert_eq (build_name "windows" "x86_64") "tesserad-x86_64-windows.exe"
+  mut d = (env.temp_dir ()).join "tsr-bin-${process.id ()}"
+  _ = fs.mkdir_p "$d"
+  mut macho: Array[u8] = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 0x01]
+  while macho.length < 64
+    macho.push 0
+  _ = fs.write_bytes "${d.join "m"}" macho
+  assert (runs_on (d.join "m") "macos" "aarch64")
+  assert (not (runs_on (d.join "m") "macos" "x86_64"))
+  assert (not (runs_on (d.join "m") "linux" "aarch64"))
+  mut pe: Array[u8] = []
+  while pe.length < 0x100
+    pe.push 0
+  pe[0] = 77
+  pe[1] = 90
+  pe[0x3c] = 0x80
+  pe[0x80] = 80
+  pe[0x81] = 69
+  pe[0x82] = 0
+  pe[0x83] = 0
+  pe[0x84] = trunc_u8 (0x8664 & 255)
+  pe[0x85] = trunc_u8 ((0x8664 >> 8) & 255)
+  _ = fs.write_bytes "${d.join "w"}" pe
+  assert (runs_on (d.join "w") "windows" "x86_64")
+  assert (not (runs_on (d.join "w") "windows" "aarch64"))
+  _ = fs.remove_tree "$d"
+
+test "platforms_and_their_builds"
+  test_platforms_and_their_builds ()
+
+## The PowerShell sent to Windows hosts, written out for a parser to
+## check (TESSERA_DUMP_PS=<folder>); and its command line decodes back.
+@test
+def test_windows_scripts -> ()
+  mut s = windows_start_script true
+  assert ((s.contains "Get-FileHash") and (s.contains "& \$t start"))
+  mut cmd = windows_command s
+  mut parts = cmd.split " "
+  mut b64 = parts[parts.length - 1]
+  mut raw = (encoding.STANDARD.decode b64).unwrap
+  mut back = (_decode_utf16_le raw).unwrap
+  assert_eq back s
+  assert_eq (ps_quote "C:\\Users\\O'Neil") "'C:\\Users\\O''Neil'"
+  if let Some(d) = env.get "TESSERA_DUMP_PS"
+    _ = fs.write_text "${(Path d).join "start.ps1"}" s
+    _ = fs.write_text "${(Path d).join "dir.ps1"}" "\$d = $WINDOWS_DIR; New-Item -ItemType Directory -Force -Path \$d | Out-Null; \$d"
+
+test "windows_scripts"
+  test_windows_scripts ()
+
+@test
+def test_this_build_is_not_static -> ()
+  mut exe = (env.current_exe ()).unwrap
+  assert (not (elf_static_for exe (process.cpu_arch ())))
+
+test "this_build_is_not_static"
+  test_this_build_is_not_static ()

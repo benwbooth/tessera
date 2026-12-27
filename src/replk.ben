@@ -1,0 +1,1138 @@
+## Auto-ported from replk.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import libc
+import sync
+import process
+import regex
+import encoding
+import ffi
+import snippets
+import jupyter
+import prompt
+import procinfo
+import replay_cwd
+from sync import AtomicBool
+from sync import Ordering
+
+def _bytes_starts_with hay:Array[u8] pfx:Array[u8] -> bool
+  if hay.length < pfx.length
+    return false
+  mut i: i64 = 0
+  while i < pfx.length
+    if hay[i] != pfx[i]
+      return false
+    i += 1
+  true
+
+def _proc_env -> Dict[String, String]
+  mut d: Dict[String, String] = Dict {}
+  if let Ok(bs) = fs.read_bytes "/proc/self/environ"
+    mut cur = ""
+    for b in bs
+      if b == 0
+        if not cur.is_empty
+          eq = str_index_of cur "="
+          if eq >= 0
+            d.insert cur[:eq] cur[(eq + 1):]
+          cur = ""
+      else
+        cur += str_from_byte (b as i64)
+  d
+
+def _str_of_bytes bs:Array[u8] -> String
+  libc.bytes_to_string bs
+
+def _bytes_of_str s:String -> Array[u8]
+  libc.string_to_bytes s
+
+def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+  if needle.is_empty or hay.length < needle.length
+    return None
+  mut i: i64 = 0
+  limit = hay.length - needle.length
+  while i <= limit
+    mut ok = true
+    mut j: i64 = 0
+    while j < needle.length
+      if hay[i + j] != needle[j]
+        ok = false
+        break
+      j += 1
+    if ok
+      return Some i
+    i += 1
+  None
+
+def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+  mut i = start
+  while i < bs.length
+    if bs[i] == target
+      return Some i
+    i += 1
+  None
+
+def _ends_with_prefix_len bs:Array[u8] pat:Array[u8] -> i64
+  mut max_l = pat.length
+  if (bs.length + 1) < max_l
+    max_l = bs.length + 1
+  mut l = max_l - 1
+  while l >= 1
+    if bs.length >= l
+      mut ok = true
+      mut j: i64 = 0
+      base = bs.length - l
+      while j < l
+        if bs[base + j] != pat[j]
+          ok = false
+          break
+        j += 1
+      if ok
+        return l
+    l -= 1
+  0
+
+def _spawn_merged_pipes cmd:process.Command -> Result[(i64, i64, i64), String]
+  if cmd.prog.is_empty
+    return Err "empty command"
+  mut in_p = libc.pipe
+  mut out_p = libc.pipe
+  if in_p.length < 2 or out_p.length < 2
+    return Err "pipe failed"
+  in_r = in_p[0]
+  in_w = in_p[1]
+  out_r = out_p[0]
+  out_w = out_p[1]
+  mut pid: i64 = -1
+  unsafe
+    h = ffi.dlopen ""
+    fn_fork = ffi.dlsym h "fork"
+    fn_chdir = ffi.dlsym h "chdir"
+    fn_setenv = ffi.dlsym h "setenv"
+    fn_unsetenv = ffi.dlsym h "unsetenv"
+    fn_setpgid = ffi.dlsym h "setpgid"
+    fn_execvp = ffi.dlsym h "execvp"
+    fn_exit = ffi.dlsym h "_exit"
+    argc = cmd.cmd_args.length + 1
+    argv = ffi.alloc ((argc + 1) * 8)
+    p0 = ffi.cstr cmd.prog
+    ffi.write_i64 argv 0 p0
+    mut ai: i64 = 0
+    while ai < cmd.cmd_args.length
+      ffi.write_i64 argv ((ai + 1) * 8) (ffi.cstr cmd.cmd_args[ai])
+      ai += 1
+    ffi.write_i64 argv (argc * 8) 0
+    cd_c = if not cmd.cwd.is_empty then (ffi.cstr cmd.cwd) else 0
+    rm_cnt = cmd.rm_envs.length
+    rm_cs = ffi.alloc (if rm_cnt > 0 then (rm_cnt * 8) else 8)
+    mut rmi: i64 = 0
+    while rmi < rm_cnt
+      ffi.write_i64 rm_cs (rmi * 8) (ffi.cstr cmd.rm_envs[rmi])
+      rmi += 1
+    env_cnt = cmd.env_keys.length
+    ek_cs = ffi.alloc (if env_cnt > 0 then (env_cnt * 8) else 8)
+    ev_cs = ffi.alloc (if env_cnt > 0 then (env_cnt * 8) else 8)
+    mut evi: i64 = 0
+    while evi < env_cnt
+      ffi.write_i64 ek_cs (evi * 8) (ffi.cstr cmd.env_keys[evi])
+      ffi.write_i64 ev_cs (evi * 8) (ffi.cstr cmd.env_vals[evi])
+      evi += 1
+    has_pg = cmd.pgrp.is_some
+    pg_val = cmd.pgrp ?? 0
+
+    pid = libc.c_i32 (ffi.call0 fn_fork)
+    if pid == 0
+      if has_pg and fn_setpgid != 0
+        _ = ffi.call2 fn_setpgid 0 pg_val
+      _ = libc.dup2 in_r 0
+      _ = libc.dup2 out_w 1
+      _ = libc.dup2 out_w 2
+      _ = libc.close in_r
+      _ = libc.close in_w
+      _ = libc.close out_r
+      _ = libc.close out_w
+      if cd_c != 0 and fn_chdir != 0
+        _ = ffi.call1 fn_chdir cd_c
+      if fn_unsetenv != 0
+        mut rj: i64 = 0
+        while rj < rm_cnt
+          _ = ffi.call1 fn_unsetenv (ffi.read_i64 rm_cs (rj * 8))
+          rj += 1
+      if fn_setenv != 0
+        mut ej: i64 = 0
+        while ej < env_cnt
+          _ = ffi.call3 fn_setenv (ffi.read_i64 ek_cs (ej * 8)) (ffi.read_i64 ev_cs (ej * 8)) 1
+          ej += 1
+      _ = ffi.call2 fn_execvp p0 argv
+      _ = ffi.call1 fn_exit 127
+
+    _ = libc.close in_r
+    _ = libc.close out_w
+    if cd_c != 0
+      ffi.free cd_c
+    mut rmk: i64 = 0
+    while rmk < rm_cnt
+      ffi.free (ffi.read_i64 rm_cs (rmk * 8))
+      rmk += 1
+    ffi.free rm_cs
+    mut evk: i64 = 0
+    while evk < env_cnt
+      ffi.free (ffi.read_i64 ek_cs (evk * 8))
+      ffi.free (ffi.read_i64 ev_cs (evk * 8))
+      evk += 1
+    ffi.free ek_cs
+    ffi.free ev_cs
+    mut fi: i64 = 0
+    while fi < argc
+      sp = ffi.read_i64 argv (fi * 8)
+      if sp != 0
+        ffi.free sp
+      fi += 1
+    ffi.free argv
+
+  if pid < 0
+    _ = libc.close in_w
+    _ = libc.close out_r
+    return Err "fork failed"
+  Ok (pid, in_w, out_r)
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+pub type Sink = fn (json.Json) -> ()
+const DONE: Array[u8] = [27, 93, 55, 55, 55, 55, 59, 116, 101, 115, 115, 101, 114, 97, 45, 100, 111, 110, 101, 59]
+## How a cell's code reaches a driver: one line of base64, or of hex (for
+## languages with no base64 of their own).
+@derive(Eq)
+enum Enc
+  B64
+  Hex
+
+enum How
+  ## `prog args.. <driver file>`, fed one encoded line per run.
+  Driver(ext: String, enc: Enc, code: String)
+  ## The language's own REPL, fed the code as it is, then `mark` (code
+  ## that prints the done mark); `init` first, once.
+  Raw(init: String, mark: String)
+  ## Earlier cells and this one run as one program (snippets::command);
+  ## `entry`: a cell with the program's entry point (a main), which runs
+  ## but isn't kept for the next runs (two mains wouldn't build); a run
+  ## with none gets `stub`, an empty one, where the language needs it;
+  ## lines matching `hoist` (imports, where the language wants them first)
+  ## go to the top, once each.
+  Replay(entry: Option[String], stub: String, hoist: Option[String])
+
+struct Lang
+  lang: String
+  display: String
+  ## The program and its nixpkgs attribute (fetched when it isn't installed).
+  prog: String
+  pkg: String
+  args: Array[String]
+  how: How
+
+const LANGS: Array[Lang] = [Lang { lang: "perl", display: "Perl", prog: "perl", pkg: "perl", args: [], how: How.Driver "pl" Enc.B64 PERL }, Lang { lang: "php", display: "PHP", prog: "php", pkg: "php", args: [], how: How.Driver "php" Enc.B64 PHP }, Lang { lang: "elixir", display: "Elixir", prog: "elixir", pkg: "elixir", args: [], how: How.Driver "exs" Enc.B64 ELIXIR }, Lang { lang: "erlang", display: "Erlang", prog: "escript", pkg: "erlang", args: [], how: How.Driver "erl" Enc.B64 ERLANG }, Lang { lang: "groovy", display: "Groovy", prog: "groovy", pkg: "groovy", args: [], how: How.Driver "groovy" Enc.B64 GROOVY }, Lang { lang: "tcl", display: "Tcl", prog: "tclsh", pkg: "tcl", args: [], how: How.Driver "tcl" Enc.B64 TCL }, Lang { lang: "clojure", display: "Clojure (Babashka)", prog: "bb", pkg: "babashka", args: [], how: How.Driver "clj" Enc.B64 CLOJURE }, Lang { lang: "racket", display: "Racket", prog: "racket", pkg: "racket", args: [], how: How.Driver "rkt" Enc.B64 RACKET }, Lang { lang: "common-lisp", display: "Common Lisp (SBCL)", prog: "sbcl", pkg: "sbcl", args: ["--script"], how: How.Driver "lisp" Enc.Hex LISP }, Lang { lang: "fennel", display: "Fennel", prog: "fennel", pkg: "luaPackages.fennel", args: [], how: How.Driver "fnl" Enc.Hex FENNEL }, Lang { lang: "janet", display: "Janet", prog: "janet", pkg: "janet", args: [], how: How.Driver "janet" Enc.Hex JANET }, Lang { lang: "prolog", display: "Prolog (SWI)", prog: "swipl", pkg: "swi-prolog", args: [], how: How.Driver "pl" Enc.B64 PROLOG }, Lang { lang: "elisp", display: "Emacs Lisp", prog: "emacs", pkg: "emacs-nox", args: ["-Q", "--batch", "-l"], how: How.Driver "el" Enc.B64 ELISP }, Lang { lang: "sql", display: "SQL (SQLite, in memory)", prog: "sqlite3", pkg: "sqlite", args: ["-batch"], how: How.Raw ".mode table\n.headers on\n" ";\n.print \"\\033]7777;tessera-done;0\\007\"\n" }, Lang { lang: "ocaml", display: "OCaml", prog: "ocaml", pkg: "ocaml", args: ["-noprompt", "-nopromptcont", "-no-version", "-color", "never"], how: How.Raw "" ";;\nlet () = print_string \"\\027]7777;tessera-done;0\\007\";;\n" }, Lang { lang: "sml", display: "Standard ML (Poly/ML)", prog: "poly", pkg: "polyml", args: ["-q", "--error-exit"], how: How.Raw "PolyML.Compiler.prompt1 := \"\"; PolyML.Compiler.prompt2 := \"\";\n" ";\nprint \"\\^[]7777;tessera-done;0\\^G\";\n" }, Lang { lang: "fsharp", display: "F# (dotnet fsi)", prog: "dotnet", pkg: "dotnet-sdk", args: ["fsi", "--nologo", "--quiet", "--readline-"], how: How.Raw "" "\n;;\nprintf \"\\u001b]7777;tessera-done;0\\u0007\";;\n" }, Lang { lang: "java", display: "Java (JShell)", prog: "jshell", pkg: "jdk", args: ["--feedback", "concise"], how: How.Raw "/set mode tessera concise -quiet\n/set prompt tessera \"\" \"\"\n/set feedback tessera\n" "\nSystem.out.print(\"\\u001b]7777;tessera-done;0\\u0007\");\n" }, Lang { lang: "dart", display: "Dart", prog: "dart", pkg: "dart", args: [], how: How.Replay (Some r"\bmain\s*\(") "void main() {}" (Some r"^\s*import\s") }, Lang { lang: "swift", display: "Swift", prog: "swift", pkg: "swift", args: [], how: How.Replay None "" (Some r"^\s*import\s") }, Lang { lang: "zig", display: "Zig", prog: "zig", pkg: "zig", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "pub fn main() void {}" None }, Lang { lang: "nim", display: "Nim", prog: "nim", pkg: "nim", args: [], how: How.Replay None "" None }, Lang { lang: "crystal", display: "Crystal", prog: "crystal", pkg: "crystal", args: [], how: How.Replay None "" None }, Lang { lang: "d", display: "D", prog: "ldc2", pkg: "ldc", args: [], how: How.Replay (Some r"\bmain\s*\(") "void main() {}" None }, Lang { lang: "v", display: "V", prog: "v", pkg: "vlang", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "fn main() {}" (Some r"^\s*(module|import)\s") }, Lang { lang: "c-sharp", display: "C#", prog: "dotnet", pkg: "dotnet-sdk", args: [], how: How.Replay (Some r"\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(") "" (Some r"^\s*using\s+[\w.]+\s*;") }, Lang { lang: "fortran", display: "Fortran", prog: "gfortran", pkg: "gfortran", args: [], how: How.Replay (Some r"(?im)^\s*program\b") "program main\nend program main" None }, Lang { lang: "hare", display: "Hare", prog: "hare", pkg: "hare", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "export fn main() void = void;" (Some r"^\s*use\s") }, Lang { lang: "koka", display: "Koka", prog: "koka", pkg: "koka", args: [], how: How.Replay (Some r"\bfun\s+main\s*\(") "fun main() ()" (Some r"^\s*import\s") }, Lang { lang: "lean", display: "Lean", prog: "lean", pkg: "lean4", args: [], how: How.Replay (Some r"\bdef\s+main\b") "" (Some r"^\s*import\s") }, Lang { lang: "luau", display: "Luau", prog: "luau", pkg: "luau", args: [], how: How.Replay None "" None }, Lang { lang: "odin", display: "Odin", prog: "odin", pkg: "odin", args: [], how: How.Replay (Some r"\bmain\s*::") "main :: proc() {}" (Some r"^\s*(package|import)\s") }, Lang { lang: "pascal", display: "Pascal", prog: "fpc", pkg: "fpc", args: [], how: How.Replay (Some r"(?im)^\s*end\s*\.\s*$") "begin\nend." (Some r"^\s*(program|uses)\s") }, Lang { lang: "gleam", display: "Gleam", prog: "gleam", pkg: "gleam", args: [], how: How.Replay (Some r"\bpub\s+fn\s+main\s*\(") "pub fn main() { Nil }" (Some r"^\s*import\s") }, Lang { lang: "koto", display: "Koto", prog: "koto", pkg: "koto", args: [], how: How.Replay None "" None }, Lang { lang: "inko", display: "Inko", prog: "inko", pkg: "inko", args: [], how: How.Replay (Some r"\bclass\s+async\s+Main\b|\btype\s+async\s+Main\b") "type async Main {\n  fn async main {}\n}" (Some r"^\s*import\s") }, Lang { lang: "forth", display: "Forth (gforth)", prog: "gforth", pkg: "gforth", args: [], how: How.Replay None "" None }, Lang { lang: "amber", display: "Amber", prog: "amber", pkg: "amber-lang", args: [], how: How.Replay None "" None }]
+def lang_of spec:String -> Option[Lang]
+  _sp0 = spec
+  _pfx1 = "tessera-repl-"
+  mut l = (if (_sp0.starts_with _pfx1) == true then Some _sp0[_pfx1.length:] else None)?
+  LANGS.find (fn (x) = x.lang == l)
+
+pub def is_spec name:String -> bool
+  (lang_of name).is_some
+
+def on_path prog:String -> Option[String]
+  _call2 = (env.get "PATH").and_then fn (p)
+    ((env.split_paths p).map (fn (d) = d.join prog)).find (fn (f) = f.is_file)
+  _call2.map (fn (f) = "$f")
+
+## The kernels it offers (for the notebook's list): "tessera-repl-<lang>",
+## each where its language can run (installed, or Nix can fetch it).
+pub def specs -> Array[json.Json]
+  _call6 = (LANGS.filter (fn (l) = (snippets.runnable l.lang) or (on_path l.prog).is_some)).map fn (l)
+    _ms3 = l.how
+    mut _mr4: Option[bool] = Some false
+    mut _mm5 = false
+    if not _mm5
+      match _ms3
+        How.Replay(_, _, _) ->
+          _mm5 = true
+          _mr4 = Some (true)
+        _ -> ()
+    mut display = if (_mr4 ?? false) == true then "${l.display} (earlier cells run again)" else "${l.display}"
+    json.from_entries [("name", json.from_str "tessera-repl-${l.lang}"), ("display", json.from_str display), ("language", json.from_str l.lang)]
+  _call6
+
+## Whether `spec` needs Nix to start (its program isn't installed).
+pub def needs_nix spec:String -> bool
+  (lang_of spec).is_some_and fn (l:Lang)
+    _ms7 = l.how
+    mut _mr8: Option[bool] = Some false
+    mut _mm9 = false
+    if not _mm9
+      match _ms7
+        How.Replay(_, _, _) ->
+          _mm9 = true
+          _mr8 = Some (true)
+        _ -> ()
+    (not (_mr8 ?? false)) and (on_path l.prog).is_none
+
+## The program: installed, else from Nix (built once, kept).
+def program l:Lang status:fn (String) -> () -> Option[String]
+  if let Some(_ifb10) = on_path l.prog
+    mut p = _ifb10
+    return Some p
+  mut argv: Array[String] = (["nix", "shell", "nixpkgs#${l.pkg}", "-c", l.prog].map (fn (s) = "$s"))
+  if let Some(_ifb11) = jupyter.nix_kept argv
+    mut p = _ifb11
+    return Some p
+  status "Getting ${l.prog} with Nix (the first time only)…"
+  (jupyter.nix_cached argv (fn (_) = ())).map (fn (_cp0) = _cp0.0[0])
+
+def encode enc:Enc code:String -> String
+  match enc
+    Enc.B64 ->
+      encoding.STANDARD.encode_str code
+    Enc.Hex ->
+      mut out = ""
+      for b in _bytes_of_str code
+        out += "${_ben_fmt_hex (b as i64) 2 false}"
+      out
+
+struct Run
+  cell: String
+  ## Replay: the cell's code (kept once it runs with no error).
+  code: String
+  cwd: String
+
+pub struct Kernel
+  lang: Lang
+  prog: String
+  dir: Path
+  cwd: Mutex[String]
+  replay_base: Mutex[String]
+  requested_cwd: Mutex[String]
+  pane_pid: sync.AtomicUsize
+  executing: sync.AtomicBool
+  directory_blocked: sync.AtomicBool
+  env: Dict[String, String]
+  child_pid: Mutex[u32]
+  feed: Mutex[Option[process.ChildPipe]]
+  runs: Mutex[Array[Run]]
+  ## Replay: the cells kept, and what they printed last time (stdout, stderr).
+  kept: Mutex[(Array[String], (Array[u8], Array[u8]))]
+  ## Replay: the run going now (its process group, to interrupt).
+  replay_pid: Mutex[u32]
+  count: Mutex[i64]
+  busy: Mutex[String]
+  started: i64
+  sink: Sink
+
+def _empty_kernels -> Dict[String, Kernel]
+  mut d: Dict[String, Kernel] = Dict {}
+  d
+
+static mut _REPLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels ())
+def kernels -> Mutex[Dict[String, Kernel]]
+  _REPLK_KERNELS
+
+pub def has key:String -> bool
+  kernels.with_lock (fn (_mg12) = _mg12.contains_key key)
+
+def get key:String -> Option[Kernel]
+  kernels.with_lock (fn (_mg13) = _mg13.get key)
+
+## Start `tessera-repl-<lang>` for a notebook (key), in the pane's shell's
+## folder and environment (pid).
+pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
+  stop key
+  _le14 = lang_of spec
+  if _le14.is_none
+    return ()
+  l = (_le14.unwrap)
+  _sp27 = fn ()
+    sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str "Starting ${l.display}…")])
+    _ms15 = l.how
+    mut _mr16: Option[bool] = Some false
+    mut _mm17 = false
+    if not _mm17
+      match _ms15
+        How.Replay(_, _, _) ->
+          _mm17 = true
+          _mr16 = Some (true)
+        _ -> ()
+    mut replay = _mr16 ?? false
+    _ifv19 = do
+      if (replay and true)
+        ""
+      else
+        _m18 = program l (fn (m:String) -> () = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
+        match _m18
+          Some(p) ->
+            mut p = p
+            p
+          None ->
+            sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "${l.prog} isn't installed, and Nix couldn't get it.")])
+            return ()
+            ()
+    mut prog = _ifv19
+    _opt20 = prompt.shell_env pid
+    mut env_map: Dict[String, String] = Dict {}
+    if let Some(pairs) = _opt20
+      for ep in pairs
+        env_map.insert ep.0 ep.1
+    else
+      env_map = _proc_env ()
+    if l.lang == "fennel"
+      mut version = ((((process.Command.new prog).args ["-e", "(print _VERSION)"]).output.ok.filter (fn (o) = o.status.success)).map (fn (o) = _ben_trim_start_matches o.stdout.trim "Lua ")) ?? ""
+      _m21 = jupyter.lua_cpath version (env_map.get "LUA_CPATH")
+      match _m21
+        Ok(path) ->
+          env_map.insert "LUA_CPATH" path
+        Err(error) ->
+          sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str error)])
+          return ()
+    _call23 = (_ben_utf8_chars key).map fn (c:String)
+      _asc22 = c
+      if ((((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 48) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 57)) or (((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 65) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 90)) or (((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 97) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 122))) == true then c else "_"
+    mut tag: String = _call23.string.join ""
+    _opt24 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+    mut dir = ((if (_opt24.is_some) == true then _opt24.unwrap else (env.temp_dir ())).join "tessera-replk").join "${process.id}-$tag"
+    _ = fs.remove_dir_all dir
+    if (fs.mkdir_p dir).is_err
+      sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Couldn't make its folder.")])
+      return ()
+    mut no_feed: Option[process.ChildPipe] = None
+    mut no_runs: Array[Run] = []
+    mut no_kept_s: Array[String] = []
+    mut b0: Array[u8] = []
+    mut b1: Array[u8] = []
+    mut init_kept: (Array[String], (Array[u8], Array[u8])) = (no_kept_s, (b0, b1))
+    mut k = Kernel { lang: l, prog: prog, dir: dir, replay_base: Mutex.new cwd, requested_cwd: Mutex.new cwd, cwd: Mutex.new (if ((Path cwd).is_dir) == true then cwd else ((env.get "HOME") ?? "")), pane_pid: sync.AtomicUsize.new pid, executing: sync.AtomicBool.new false, directory_blocked: sync.AtomicBool.new false, env: env_map, child_pid: Mutex.new 0, feed: Mutex.new no_feed, runs: Mutex.new no_runs, kept: Mutex.new init_kept, replay_pid: Mutex.new 0, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms (), sink: sink }
+    if not replay
+      if let Err(_ifb25) = k.spawn
+        mut e = _ifb25
+        sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
+        return ()
+    kernels.with_lock (fn (_mg26) = _mg26.insert key k)
+    sink (json.from_entries [("type", json.from_str "info"), ("language", json.from_str l.lang), ("version", json.from_str ""), ("cwd", json.from_str k.cwd.get), ("directory_mode", json.from_str (jupyter.directory_mode l.lang))])
+    sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
+    ()
+  spawn _sp27
+
+impl Kernel
+  def command self program:String args:Array[String] -> process.Command
+    mut cmd = process.Command.new program
+    _ = cmd.args args
+    mut cur = _proc_env ()
+    for k in cur.keys
+      if not (self.env.contains_key k)
+        _ = cmd.env_remove k
+    mut pairs: Array[(String, String)] = []
+    for k in self.env.keys
+      pairs.push (k, (self.env.get k) ?? "")
+    _ = cmd.envs pairs
+    _ = cmd.env "TERM" "xterm-256color"
+    _ = cmd.current_dir self.cwd.get
+    _ = cmd.env "TESSERA_CWD_FILE" "${self.dir}/cwd"
+    _ = cmd.process_group 0
+    cmd
+
+  ## The interpreter, kept running: its output read for marks.
+  def spawn self -> Result[(), String]
+    mut args: Array[String] = self.lang.args.map (fn (s:String) = s)
+    match self.lang.how
+      How.Driver(ext, _, code) ->
+        mut f = self.dir.join "driver.$ext"
+        ((fs.write_text f code).map_err (fn (e) = "$e"))?
+        args.push "$f"
+      _ -> ()
+    mut cmd = self.command self.prog args
+    mut (cpid, in_w, out_r) = (_spawn_merged_pipes cmd)?
+    mut stdin_pipe = process.ChildPipe { fd: in_w }
+    match self.lang.how
+      How.Raw(init, mark) ->
+        self.executing.store true 0
+        self.runs.with_lock (fn (inout _mg32:Array[Run]) = _mg32.push (Run { cell: "", code: "", cwd: self.cwd.get }))
+        _ = stdin_pipe.write_all "$init$mark"
+      _ -> ()
+    self.feed.set (Some stdin_pipe)
+    self.child_pid.set (trunc_u32 cpid)
+    k = self
+    out_r_snap = out_r
+    _sp42 = fn ()
+      mut pending: Array[u8] = []
+      while true
+        chunk = libc.read_bytes out_r_snap 8192
+        if chunk.is_empty
+          break
+        for b in chunk
+          pending.push b
+        while true
+          mut mi = _find_sub_bytes pending DONE
+          if mi.is_none
+            break
+          i = mi.unwrap
+          mut mend = _find_byte pending i 7
+          if mend.is_none
+            break
+          r_end = mend.unwrap
+          mut st_str = _str_of_bytes pending[(i + DONE.length):r_end]
+          mut status: i64 = st_str.trim.parse[i64] ?? 0
+          mut before: Array[u8] = pending[:i]
+          pending = pending[(r_end + 1):]
+          k.emit before
+          k.finished status
+        keep = _ends_with_prefix_len pending DONE
+        send = pending.length - keep
+        if send > 0
+          mut s: Array[u8] = pending[:send]
+          pending = pending[send:]
+          k.emit s
+      _ = libc.close out_r_snap
+      k.busy.set "dead"
+      while not (k.runs.with_lock (fn (_mg41) = _mg41.is_empty))
+        k.emit (_bytes_of_str "${k.lang.display} stopped.\n")
+        k.finished 1
+      k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "${k.lang.display} stopped.")])
+      ()
+    spawn _sp42
+    Ok ()
+
+  def emit self data:Array[u8] -> ()
+    if data.is_empty
+      return ()
+    mut cell = self.runs.with_lock (fn (_mg43:Array[Run]) = if _mg43.is_empty then "" else _mg43[0].cell)
+    if cell.is_empty
+      return ()
+    mut text = _str_of_bytes data
+    mut out_obj = json.from_entries [("output_type", json.from_str "stream"), ("name", json.from_str "stdout"), ("text", json.from_str text)]
+    self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", out_obj)])
+
+  def finished self status:i64 -> ()
+    _le45 = self.runs.with_lock (fn (inout _mg44:Array[Run]) -> Option[Run] = if _mg44.is_empty then None else (Some (_mg44.remove 0)))
+    if _le45.is_none
+      return ()
+    mut run = (_le45.unwrap)
+    _opt47 = ((fs.read_text (self.dir.join "cwd")).ok.map (fn (p) = _ben_trim_end_matches (_ben_trim_end_matches p "\n") "\r")).filter (fn (p) = not p.is_empty)
+    mut cpid = self.child_pid.get
+    mut pwd_fallback = if cpid > 0 then (procinfo.cwd cpid) else ""
+    mut pwd = _opt47 ?? pwd_fallback
+    mut observed = not pwd.is_empty
+    mut pwd = if (observed) == true then pwd else self.cwd.get
+    self.cwd.set pwd
+    if run.cell.is_empty
+      _ms48 = self.lang.how
+      mut _mr49: Option[bool] = Some false
+      mut _mm50 = false
+      if not _mm50
+        match _ms48
+          How.Replay(_, _, _) ->
+            _mm50 = true
+            _mr49 = Some (true)
+          _ -> ()
+      if not (_mr49 ?? false)
+        self.dispatch
+      return ()
+    _blk53 = do
+      _mtx51 = self.count
+      mut c = _mtx51.raw_lock
+      mut _held52 = true
+      defer
+        if _held52
+          _mtx51.raw_store c
+          _mtx51.unlock
+      c += 1
+      c
+    mut n = _blk53
+    if self.runs.with_lock (fn (_mg54) = _mg54.is_empty)
+      self.busy.set "idle"
+    mut pid = self.pane_pid.load 0
+    _ifv58 = do
+      if self.directory_blocked.swap false 0
+        "blocked"
+      else
+        _ms55 = self.lang.how
+        mut _mr56: Option[bool] = Some false
+        mut _mm57 = false
+        if not _mm57
+          match _ms55
+            How.Replay(_, _, _) ->
+              _mm57 = true
+              _mr56 = Some (true)
+            _ -> ()
+        if _mr56 ?? false
+          if (observed and true)
+            "mutable"
+          else
+            "unavailable"
+        else
+          jupyter.directory_mode self.lang.lang
+    mut mode = _ifv58
+    if ((pid > 0) and (pwd != run.cwd)) and (mode == "mutable")
+      jupyter.write_apply pid [] [] (Some pwd)
+    mut requested = self.requested_cwd.get
+    mut warning = jupyter.directory_warning mode pwd requested
+    mut cwd_after_j = if (observed) == true then json.from_str pwd else json.null_val ()
+    self.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str run.cell), ("status", json.from_str (if (status == 0) == true then "ok" else "error")), ("exit", json.from_i64 status), ("count", json.from_i64 n), ("cwd", json.from_str run.cwd), ("cwd_after", cwd_after_j), ("directory_mode", json.from_str mode), ("directory_warning", json.from_str warning)])
+    if self.runs.with_lock (fn (_mg59) = _mg59.is_empty)
+      self.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
+    _ms60 = self.lang.how
+    mut _mr61: Option[bool] = Some false
+    mut _mm62 = false
+    if not _mm62
+      match _ms60
+        How.Replay(_, _, _) ->
+          _mm62 = true
+          _mr61 = Some (true)
+        _ -> ()
+    if not (_mr61 ?? false)
+      self.dispatch
+
+  def send self cell:String code:String -> bool
+    _mtx63 = self.runs
+    mut runs = _mtx63.raw_lock
+    mut _held64 = true
+    defer
+      if _held64
+        _mtx63.raw_store runs
+        _mtx63.unlock
+    runs.push (Run { cell: cell, code: code, cwd: "" })
+    if _held64
+      _mtx63.raw_store runs
+      _mtx63.unlock
+      _held64 = false
+    if not (self.executing.swap true 0)
+      self.dispatch
+    true
+
+  def dispatch self -> ()
+    _mtx65 = self.runs
+    mut runs = _mtx65.raw_lock
+    mut _held66 = true
+    defer
+      if _held66
+        _mtx65.raw_store runs
+        _mtx65.unlock
+    if runs.is_empty
+      self.executing.store false 0
+      return ()
+    mut run = runs[0]
+    run.cwd = self.cwd.get
+    runs[0] = run
+    mut code = run.code
+    mut cell = run.cell
+    if _held66
+      _mtx65.raw_store runs
+      _mtx65.unlock
+      _held66 = false
+    mut pid = self.pane_pid.load 0
+    if let Some(_ifb68) = jupyter.pending_cwd pid
+      mut pending = _ifb68
+      self.requested_cwd.set pending
+    mut _sc72 = ((not cell.is_empty) and (pid > 0))
+    if _sc72
+      _ms69 = self.lang.how
+      mut _mr70: Option[bool] = Some false
+      mut _mm71 = false
+      if not _mm71
+        match _ms69
+          How.Replay(_, _, _) ->
+            _mm71 = true
+            _mr70 = Some (true)
+          _ -> ()
+      _sc72 = (not (_mr70 ?? false))
+    if (_sc72 and ((jupyter.directory_mode self.lang.lang) == "mutable")) and (not (jupyter.same_directory self.cwd.get self.requested_cwd.get))
+      self.directory_blocked.store true 0
+      self.finished 126
+      return ()
+    mut code = if (self.lang.lang == "perl") == true then (perl_toplevel_our code) else code
+    mut code = code
+    _mv76 = do
+      _m73 = self.lang.how
+      match _m73
+        How.Driver(_, enc, _) ->
+          mut enc = enc
+          "${encode enc code}\n"
+        How.Raw(_, mark) ->
+          mut mark = mark
+          mut probe = (jupyter.cwd_probe_code self.lang.lang (self.dir.join "cwd")) ?? ""
+          _ifv75 = do
+            if (self.lang.lang == "ocaml") or (self.lang.lang == "fsharp")
+              ";;\n"
+            else
+              _ms74 = self.lang.lang
+              if (_ms74 == "sml") or (_ms74 == "sql")
+                ";\n"
+              else
+                ""
+          "${code.trim_end}\n$_ifv75$probe\n$mark"
+        How.Replay(_, _, _) ->
+          self.replay_next
+          return ()
+          ()
+    mut text = _mv76
+    mut ok = false
+    if let Some(f_in) = self.feed.get
+      mut f = f_in
+      ok = (f.write_all text).is_ok
+    if not ok
+      self.finished 127
+
+  ## Replay: the run at the front of the queue, as one program with the
+  ## cells kept before it.
+  def replay_next self -> ()
+    _le79 = self.runs.with_lock (fn (_mg78:Array[Run]) -> Option[String] = if _mg78.is_empty then None else (Some _mg78[0].code))
+    if _le79.is_none
+      return ()
+    code = (_le79.unwrap)
+    k = self
+    _sp100 = fn ()
+      mut (kept, before) = k.kept.get
+      _mv81 = do
+        _m80 = k.lang.how
+        match _m80
+          How.Replay(entry, stub, hoist) ->
+            mut entry = entry
+            mut stub = stub
+            mut hoist = hoist
+            (entry, stub, hoist)
+          _ -> (None, "", None)
+      mut (entry_re, stub, hoist) = _mv81
+      _tmp82 = fn (c:String)
+        entry_re.is_some_and fn (re)
+          (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
+      mut all = kept
+      mut _sc84 = (k.lang.lang == "c-sharp")
+      if _sc84
+        _ca83 = do
+          mut c: String = code
+          entry_re.is_some_and fn (re)
+            (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
+        _sc84 = _ca83
+      if (_sc84 and true)
+        k.replay_base.set k.cwd.get
+      elif let Some(_ifb85) = replay_restore k.lang.lang k.cwd.get
+        mut restore = _ifb85
+        all.push restore
+      all.push code
+      mut _sc88 = (not stub.is_empty)
+      if _sc88
+        _call87 = all.any fn (c:String)
+          _ca86 = do
+            mut c: String = c
+            entry_re.is_some_and fn (re)
+              (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
+          _ca86
+        _sc88 = (not _call87)
+      if (_sc88 and true)
+        all.push "$stub"
+      _mv93 = do
+        _m89 = hoist.and_then (fn (h) = (regex.Regex.new h).ok)
+        match _m89
+          Some(re) ->
+            mut re = re
+            mut top: Array[String] = []
+            mut rest: Array[String] = []
+            for c in all
+              mut body: Array[String] = []
+              mut conditional = 0
+              for l in str_lines c
+                if l.trim_start.starts_with "#if "
+                  conditional += 1
+                if (re.is_match l) and (conditional == 0)
+                  if not (top.contains l)
+                    top.push l
+                else
+                  body.push l
+                if l.trim == "#endif"
+                  _ss90 = 1
+                  conditional = if (conditional > _ss90) == true then (conditional - _ss90) else 0
+              rest.push (body.join "\n")
+            _fmt91 = top.join "\n"
+            _fmt92 = rest.join "\n\n"
+            "$_fmt91\n\n$_fmt92"
+          None -> all.join "\n\n"
+      mut program = _mv93
+      mut cmd_line = snippets.command k.lang.lang program k.cwd.get "bash"
+      mut empty_out: Array[u8] = []
+      mut (status, out, err) = if (cmd_line.is_empty) == true then (127, empty_out, _bytes_of_str "Tessera can't run ${k.lang.display} here (no ${k.lang.prog}, and no Nix to fetch it).\n") else (k.run_replay cmd_line)
+      mut err = strip_nix_noise err
+      _ca95 = if (not before.0.is_empty) and (_bytes_starts_with out before.0) then out[before.0.length:] else out
+      k.emit _ca95
+      _ca96 = if (not before.1.is_empty) and (_bytes_starts_with err before.1) then err[before.1.length:] else err
+      k.emit _ca96
+      _ca97 = do
+        mut c: String = code
+        entry_re.is_some_and fn (re)
+          (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
+      mut entry = _ca97
+      if (status == 0) and (not entry)
+        _mtx98 = k.kept
+        mut g = _mtx98.raw_lock
+        mut _held99 = true
+        defer
+          if _held99
+            _mtx98.raw_store g
+            _mtx98.unlock
+        g.0.push code
+        g.1 = (out, err)
+      k.finished status
+      if (entry and true)
+        k.replay_base.set k.cwd.get
+      k.dispatch
+      ()
+    spawn _sp100
+
+  ## The program, run: its status, stdout and stderr.
+  def run_replay self line:String -> (i64, Array[u8], Array[u8])
+    mut cmd = self.command "bash" ["-c", line]
+    mut base = self.replay_base.get
+    _ = cmd.stdin 2
+    _ = cmd.current_dir base
+    fs.remove_file (self.dir.join "cwd")
+    _call101 = replay_cwd.output cmd self.lang.lang base fn (pid)
+      self.replay_pid.set pid
+    mut result = _call101
+    self.replay_pid.set 0
+    _mv106 = do
+      _ms102 = result
+      mut _mf103 = false
+      mut _mres104: Option[(i64, Array[u8], Array[u8])] = None
+      if not _mf103
+        if (_ms102.is_ok)
+          mut o = ((_ms102.unwrap)).0
+          mut cwd = ((_ms102.unwrap)).1
+          _mf103 = true
+          if let Some(_ifb105) = cwd
+            mut cwd = _ifb105
+            fs.write_text (self.dir.join "cwd") cwd
+          _mres104 = Some ((trunc_i64 (o.status.code ?? 1), o.stdout, o.stderr))
+      if not _mf103
+        match _ms102
+          Err(e) ->
+            _mf103 = true
+            mut empty_b: Array[u8] = []
+            _mres104 = Some ((127, empty_b, _bytes_of_str "Couldn't observe the program's directory: $e\n"))
+          _ -> ()
+      _mres104.unwrap
+    _mv106
+
+  def interrupt self -> ()
+    _mv108 = do
+      _m107 = self.replay_pid.get
+      match _m107
+        0 -> self.child_pid.get
+        _ ->
+          mut p = _m107
+          p
+    mut pid = _mv108
+    if pid > 0
+      _ = libc.kill (-(trunc_i32 pid)) libc.SIGINT
+
+  def stop self -> ()
+    _mtx_f = self.feed
+    mut fd_opt = _mtx_f.raw_lock
+    if let Some(fp_in) = fd_opt
+      mut fp = fp_in
+      fp.close
+    fd_opt = None
+    _mtx_f.raw_store fd_opt
+    _mtx_f.unlock
+
+    mut cpid = self.child_pid.get
+    if cpid > 0
+      self.child_pid.set 0
+      _ = libc.kill (-(trunc_i32 cpid)) libc.SIGTERM
+      _ = libc.kill (cpid as i64) libc.SIGKILL
+      unsafe
+        fn_wp = ffi.dlsym (ffi.dlopen "") "waitpid"
+        if fn_wp != 0
+          _ = ffi.call3 fn_wp (cpid as i64) 0 0
+    mut p = self.replay_pid.get
+    if p > 0
+      _ = libc.kill (-(trunc_i32 p)) libc.SIGTERM
+    _ = fs.remove_dir_all self.dir
+
+
+## Earlier cells are replayed from their original base. Restore the latest
+## notebook directory at the boundary before evaluating the new cell, using
+## the language's own API (never rewriting or dropping previous code).
+def replay_restore language:String cwd:String -> Option[String]
+  mut q = json.stringify (json.from_str cwd)
+  match language
+    "swift" -> Some "#if os(Linux)\nimport Glibc\n#else\nimport Darwin\n#endif\n_ = chdir($q)"
+    "nim" -> Some "when defined(nimscript):\n  cd($q)\nelse:\n  import std/os\n  setCurrentDir($q)"
+    "crystal" -> Some "Dir.cd($q)"
+    "c-sharp" -> Some "System.IO.Directory.SetCurrentDirectory($q);"
+    "forth" ->
+      mut hex_s = ""
+      for b in _bytes_of_str cwd
+        hex_s += "\\x${_ben_fmt_hex (b as i64) 2 false}"
+      Some "s\\\" $hex_s\" set-dir throw"
+    "amber" ->
+      _fmt112 = q.replace "{" "\\{"
+      Some "let tessera_cwd = $_fmt112\ntrust \$ cd -- \"{tessera_cwd}\" \$"
+    _ -> None
+
+## Perl code with its top-level `my` declarations (outside any braces,
+## strings and comments) made `our`.
+def perl_toplevel_our code:String -> String
+  mut b: Array[String] = _ben_utf8_chars code
+  mut out = ""
+  mut depth: i64 = 0
+  mut i: i64 = 0
+  while i < b.length
+    mut c = b[i]
+    if c == "#"
+      while (i < b.length) and (b[i] != "\n")
+        out += b[i]
+        i += 1
+      continue
+    if c == "'" or c == "\""
+      out += c
+      i += 1
+      while (i < b.length) and (b[i] != c)
+        if (b[i] == "\\") and ((i + 1) < b.length)
+          out += b[i]
+          i += 1
+        out += b[i]
+        i += 1
+      if i < b.length
+        out += b[i]
+        i += 1
+      continue
+    if c == "{"
+      depth += 1
+    elif c == "}"
+      depth -= 1
+    elif c == "m" and depth <= 0 and ((i + 2) < b.length) and (b[i + 1] == "y")
+      mut prev_ok = true
+      if i > 0
+        mut p = b[i - 1]
+        mut pb = if p.is_empty then 0 else (str_byte_at p 0)
+        mut p_alnum = ((pb >= 48 and pb <= 57) or (pb >= 65 and pb <= 90) or (pb >= 97 and pb <= 122))
+        if p_alnum or p == "_" or p == "\$" or p == "@" or p == "%"
+          prev_ok = false
+      mut n = b[i + 2]
+      mut next_ok = n == " " or n == "\t" or n == "\n" or n == "\r" or n == "\$" or n == "@" or n == "%" or n == "("
+      if prev_ok and next_ok
+        out += "our"
+        i += 2
+        continue
+    out += c
+    i += 1
+  out
+
+## Nix's word about fetching what a run needs (the first time): not the program's.
+def strip_nix_noise err:Array[u8] -> Array[u8]
+  mut text = _str_of_bytes err
+  mut out = ""
+  mut in_list = false
+  for line in str_lines text
+    mut t = line.trim_end
+    if ((t.starts_with "these ") or (t.starts_with "this ")) and ((t.contains " will be fetched") or (t.contains " will be built"))
+      in_list = true
+      continue
+    if in_list and ((t.starts_with "  /nix/store/") or (t.starts_with "/nix/store/"))
+      continue
+    in_list = false
+    if (((t.starts_with "copying path '/nix/store/") or (t.starts_with "building '/nix/store/")) or (t.starts_with "fetching ")) or (t.starts_with "error (ignored): SQLite database")
+      continue
+    out += "$line\n"
+  _bytes_of_str out
+
+pub def execute key:String cell:String code:String -> bool
+  _le115 = get key
+  if _le115.is_none
+    return false
+  mut k = (_le115.unwrap)
+  k.busy.set "busy"
+  k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "busy")])
+  k.send cell code
+
+pub def sync key:String pid:u32 cwd:String -> bool
+  _le116 = get key
+  if _le116.is_none
+    return false
+  mut k = (_le116.unwrap)
+  k.pane_pid.store pid 0
+  mut pending = jupyter.pending_cwd pid
+  mut cwd = pending ?? cwd
+  k.requested_cwd.set cwd
+  if (cwd.is_empty or (not (Path cwd).is_dir)) or (k.cwd.get == cwd)
+    return true
+  _ms117 = k.lang.how
+  mut _mr118: Option[bool] = Some false
+  mut _mm119 = false
+  if not _mm119
+    match _ms117
+      How.Replay(_, _, _) ->
+        _mm119 = true
+        _mr118 = Some (true)
+      _ -> ()
+  if _mr118 ?? false
+    k.cwd.set cwd
+    if (replay_restore k.lang.lang cwd).is_none or k.kept.get.0.is_empty
+      k.replay_base.set cwd
+    return true
+  if (jupyter.directory_mode k.lang.lang) == "fixed"
+    return true
+  if let Some(_ifb120) = jupyter.directory_change_code k.lang.lang cwd
+    mut code = _ifb120
+    k.send "" code
+    true
+  else
+    false
+
+pub def interrupt key:String -> ()
+  if let Some(_ifb121) = get key
+    mut k = _ifb121
+    k.interrupt
+
+pub def stop key:String -> ()
+  mut _mtx_ks = kernels ()
+  mut ks = _mtx_ks.raw_lock
+  mut k_opt = ks.get key
+  _ = ks.remove key
+  _mtx_ks.raw_store ks
+  _mtx_ks.unlock
+  if let Some(k) = k_opt
+    k.stop
+    k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Stopped.")])
+
+## For the notebook's kernels list (as jupyter::running's entries).
+pub def running -> Array[json.Json]
+  mut ks = kernels.get
+  mut out: Array[json.Json] = []
+  for key in ks.keys
+    if let Some(k) = ks.get key
+      mut pid = k.child_pid.get
+      mut rss: i64 = 0
+      if let Ok(st) = fs.read_text "/proc/$pid/status"
+        for l in str_lines st
+          if l.starts_with "VmRSS:"
+            if let Some(col1) = l.split_whitespace.nth 1
+              rss = col1.parse[i64] ?? 0
+            break
+      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-repl-${k.lang.lang}"), ("display", json.from_str k.lang.display), ("language", json.from_str k.lang.lang), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 (((os_monotonic_ms ()) - k.started) / 1000))])
+  out
+
+const PERL: String = "use MIME::Base64;\nuse Cwd ();\nbinmode STDOUT, ':utf8';\n\$| = 1; select(STDERR); \$| = 1; select(STDOUT);\nwhile (my \$__tessera_l = <STDIN>) {\n  my \$__tessera_c = decode_base64(\$__tessera_l);\n  utf8::decode(\$__tessera_c);\n  my \$__tessera_s = 0;\n  { no strict; no warnings; package main; eval \$__tessera_c; }\n  if (\$@) { print \"\\e[31m\$@\\e[0m\"; \$__tessera_s = 1 }\n  if (open(my \$f, '>', \$ENV{TESSERA_CWD_FILE})) { print \$f Cwd::getcwd(); close(\$f); }\n  print \"\\e]7777;tessera-done;\$__tessera_s\\a\";\n}\n"
+const PHP: String = "<?php\n\$__tessera_in = fopen('php://stdin', 'r');\nwhile ((\$__tessera_l = fgets(\$__tessera_in)) !== false) {\n  \$__tessera_c = base64_decode(trim(\$__tessera_l));\n  \$__tessera_c = preg_replace('/^\\s*<\\?php/', '', \$__tessera_c);\n  \$__tessera_s = 0;\n  try { eval(\$__tessera_c); } catch (\\Throwable \$__tessera_e) { echo \"\\033[31m\", get_class(\$__tessera_e), \": \", \$__tessera_e->getMessage(), \"\\033[0m\\n\"; \$__tessera_s = 1; }\n  file_put_contents(getenv('TESSERA_CWD_FILE'), getcwd());\n  echo \"\\033]7777;tessera-done;\$__tessera_s\\007\";\n  flush();\n}\n"
+const ELIXIR: String = "defmodule TesseraRepl do\n  def loop(b) do\n    case IO.read(:stdio, :line) do\n      :eof -> :ok\n      {:error, _} -> :ok\n      l ->\n        c = Base.decode64!(String.trim(l))\n        {b, s} =\n          try do\n            {v, nb} = Code.eval_string(c, b)\n            IO.puts(inspect(v, pretty: true))\n            {nb, 0}\n          rescue\n            e -> IO.puts(\"\\e[31m\" <> Exception.format(:error, e, __STACKTRACE__) <> \"\\e[0m\"); {b, 1}\n          catch\n            k, e -> IO.puts(\"\\e[31m\" <> Exception.format(k, e, __STACKTRACE__) <> \"\\e[0m\"); {b, 1}\n          end\n        File.write!(System.get_env(\"TESSERA_CWD_FILE\"), File.cwd!())\n        IO.write(\"\\e]7777;tessera-done;#{s}\\a\")\n        loop(b)\n    end\n  end\nend\nTesseraRepl.loop([])\n"
+const ERLANG: String = "#!/usr/bin/env escript\nmain(_) -> io:setopts([binary, {encoding, unicode}]), loop(erl_eval:new_bindings()).\nloop(B) ->\n  case io:get_line(\"\") of\n    eof -> ok;\n    {error, _} -> ok;\n    L ->\n      C = unicode:characters_to_list(base64:decode(string:trim(L))),\n      T = string:trim(C, trailing),\n      C2 = case T of \"\" -> \"ok.\"; _ -> case lists:last(T) of \$. -> T; _ -> T ++ \".\" end end,\n      {B2, S} = try\n          {ok, Ts, _} = erl_scan:string(C2),\n          {ok, Es} = erl_parse:parse_exprs(Ts),\n          {value, V, NB} = erl_eval:exprs(Es, B),\n          io:format(\"~tp~n\", [V]),\n          {NB, 0}\n        catch K:E -> io:format(\"\\e[31m~p: ~tp\\e[0m~n\", [K, E]), {B, 1}\n        end,\n      {ok, Cwd} = file:get_cwd(),\n      file:write_file(os:getenv(\"TESSERA_CWD_FILE\"), unicode:characters_to_binary(Cwd)),\n      io:format(\"\\e]7777;tessera-done;~p~c\", [S, 7]),\n      loop(B2)\n  end.\n"
+const GROOVY: String = "def __tesseraShell = new GroovyShell(new Binding())\ndef __tesseraIn = new BufferedReader(new InputStreamReader(System.in, 'UTF-8'))\nString __tesseraLine\nwhile ((__tesseraLine = __tesseraIn.readLine()) != null) {\n  def c = new String(__tesseraLine.trim().decodeBase64(), 'UTF-8')\n  int s = 0\n  try { def v = __tesseraShell.evaluate(c); if (v != null) println v }\n  catch (Throwable e) { println \"\\u001b[31m\${e}\\u001b[0m\"; s = 1 }\n  new File(System.getenv('TESSERA_CWD_FILE')).text = new File('.').canonicalPath\n  System.out.print(\"\\u001b]7777;tessera-done;\${s}\\u0007\"); System.out.flush()\n}\n"
+const TCL: String = "fconfigure stdout -buffering none\nwhile {[gets stdin __tessera_l] >= 0} {\n  set __tessera_c [encoding convertfrom utf-8 [binary decode base64 \$__tessera_l]]\n  set __tessera_s 0\n  if {[catch {uplevel #0 \$__tessera_c} __tessera_r]} {\n    puts \"\\x1b\\[31m\$::errorInfo\\x1b\\[0m\"\n    set __tessera_s 1\n  } elseif {\$__tessera_r ne \"\"} {\n    puts \$__tessera_r\n  }\n  set __tessera_f [open \$::env(TESSERA_CWD_FILE) w]\n  puts -nonewline \$__tessera_f [pwd]\n  close \$__tessera_f\n  puts -nonewline \"\\x1b\\]7777;tessera-done;\$__tessera_s\\x07\"\n  flush stdout\n}\n"
+const CLOJURE: String = "(require '[clojure.string :as str])\n(loop []\n  (when-let [l (read-line)]\n    (let [c (String. (.decode (java.util.Base64/getDecoder) (str/trim l)) \"UTF-8\")\n          s (try (let [v (load-string c)] (when-not (nil? v) (prn v)) 0)\n                 (catch Throwable e (println (str \"\\u001b[31m\" (or (ex-message e) e) \"\\u001b[0m\")) 1))]\n      (spit (System/getenv \"TESSERA_CWD_FILE\") (.getCanonicalPath (java.io.File. \".\")))\n      (print (str \"\\u001b]7777;tessera-done;\" s \"\\u0007\"))\n      (flush)\n      (recur))))\n"
+const RACKET: String = "#lang racket/base\n(require net/base64)\n(define ns (make-base-namespace))\n(let loop ()\n  (define l (read-line))\n  (unless (eof-object? l)\n    (define c (bytes->string/utf-8 (base64-decode (string->bytes/utf-8 l))))\n    (define s\n      (with-handlers ([(lambda (e) #t) (lambda (e) (printf \"\\e[31m~a\\e[0m\\n\" (if (exn? e) (exn-message e) e)) 1)])\n        (define in (open-input-string c))\n        (let rd ()\n          (define f (read in))\n          (unless (eof-object? f)\n            (call-with-values (lambda () (eval f ns))\n              (lambda vs (for-each (lambda (v) (unless (void? v) (println v))) vs)))\n            (rd)))\n        0))\n    (call-with-output-file (getenv \"TESSERA_CWD_FILE\") #:exists 'truncate\n      (lambda (p) (display (current-directory) p)))\n    (printf \"\\e]7777;tessera-done;~a\\a\" s)\n    (flush-output)\n    (loop)))\n"
+const LISP: String = "(require :sb-posix)\n(defun tessera-unhex (s)\n  (let ((b (make-array (floor (length s) 2) :element-type '(unsigned-byte 8))))\n    (dotimes (i (length b)) (setf (aref b i) (parse-integer s :start (* 2 i) :end (+ 2 (* 2 i)) :radix 16)))\n    (sb-ext:octets-to-string b :external-format :utf-8)))\n(loop for l = (read-line *standard-input* nil) while l do\n  (let ((s 0))\n    (handler-case\n        (with-input-from-string (in (tessera-unhex (string-trim '(#\\Space #\\Return #\\Newline) l)))\n          (loop for f = (read in nil in) until (eq f in)\n                do (let ((vals (multiple-value-list (eval f))))\n                     (when vals (format t \"~{~S~^~%~}~%\" vals)))))\n      (error (e) (format t \"~C[31m~A~C[0m~%\" #\\Esc e #\\Esc) (setf s 1)))\n    (with-open-file (f (sb-ext:posix-getenv \"TESSERA_CWD_FILE\") :direction :output :if-exists :supersede)\n      (princ (namestring (truename *default-pathname-defaults*)) f))\n    (format t \"~C]7777;tessera-done;~D~C\" #\\Esc s (code-char 7))\n    (finish-output)))\n"
+const FENNEL: String = "(local fennel (require :fennel))\n(local lfs (require :lfs))\n(fn unhex [s] (pick-values 1 (s:gsub \"%x%x\" (fn [h] (string.char (tonumber h 16))))))\n(each [l (io.lines)]\n  (let [c (unhex (pick-values 1 (l:gsub \"%s\" \"\")))\n        (ok? err) (pcall (fn []\n                           (let [v (fennel.eval c {:env _G :allowedGlobals false})]\n                             (when (not= nil v) (print (fennel.view v))))))]\n    (when (not ok?) (print (.. \"\\027[31m\" (tostring err) \"\\027[0m\")))\n    (let [f (io.open (os.getenv \"TESSERA_CWD_FILE\") \"w\")]\n      (f:write (lfs.currentdir)) (f:close))\n    (io.write (.. \"\\027]7777;tessera-done;\" (if ok? 0 1) \"\\007\"))\n    (io.flush)))\n"
+const JANET: String = "(defn unhex [s]\n  (def b @\"\")\n  (loop [i :range [0 (length s) 2]]\n    (buffer/push-byte b (scan-number (string/slice s i (+ i 2)) 16)))\n  (string b))\n(while true\n  (def l (file/read stdin :line))\n  (if (nil? l) (os/exit 0))\n  (def c (unhex (string/trim l)))\n  (var s 0)\n  (try (do (def v (eval-string c)) (unless (nil? v) (pp v)))\n       ([e] (print \"\\e[31m\" e \"\\e[0m\") (set s 1)))\n  (with [f (file/open (os/getenv \"TESSERA_CWD_FILE\") :w)] (file/write f (os/cwd)))\n  (prin \"\\e]7777;tessera-done;\" s \"\\x07\")\n  (flush))\n"
+const PROLOG: String = ":- use_module(library(base64)).\n:- initialization(main, main).\nmain :- read_line_to_string(user_input, L), ( L == end_of_file -> halt ; run_line(L), main ).\nrun_line(L) :-\n    base64(C0, L), atom_string(C0, C),\n    (   catch(run_cell(C), E, (print_message(error, E), S = 1))\n    ->  ( var(S) -> S = 0 ; true )\n    ;   format(\"\\e[31mfalse.\\e[0m~n\"), S = 1\n    ),\n    working_directory(Cwd, Cwd), getenv('TESSERA_CWD_FILE', CwdFile),\n    setup_call_cleanup(open(CwdFile, write, CwdOut), format(CwdOut, '~w', [Cwd]), close(CwdOut)),\n    format(\"\\e]7777;tessera-done;~w\\a\", [S]), flush_output.\nrun_cell(C) :-\n    split_string(C, \"\", \" \\t\\n\", [T]),\n    (   sub_string(T, 0, 2, _, \"?-\")\n    ->  sub_string(T, 2, _, 0, Q),\n        term_string(G, Q, [variable_names(Vs)]),\n        ( call(G) -> print_bindings(Vs) ; fail )\n    ;   flag(tessera_cell, N, N + 1), atom_concat(tessera_cell_, N, Id),\n        open_string(C, St), load_files(Id, [stream(St), silent(true)])\n    ).\nprint_bindings([]) :- format(\"true.~n\").\nprint_bindings([V|Vs]) :- forall(member(N = X, [V|Vs]), format(\"~w = ~q~n\", [N, X])).\n"
+const ELISP: String = "(setq debug-on-error nil)\n(while t\n  (let* ((l (condition-case nil (read-from-minibuffer \"\") (error (kill-emacs 0))))\n         (c (decode-coding-string (base64-decode-string l) 'utf-8))\n         (s 0) (pos 0) (v nil) (any nil))\n    (condition-case e\n        (catch 'done\n          (while t\n            (let ((r (condition-case nil (read-from-string c pos) (end-of-file (throw 'done nil)))))\n              (setq v (eval (car r) t) pos (cdr r) any t))))\n      (error (setq s 1) (princ (format \"\\e[31m%s\\e[0m\\n\" (error-message-string e)))))\n    (when (and any (= s 0)) (princ (format \"%S\\n\" v)))\n    (with-temp-file (getenv \"TESSERA_CWD_FILE\") (insert (expand-file-name default-directory)))\n    (princ (format \"\\e]7777;tessera-done;%d\\a\" s))))\n"
+def run_in lang:String codes:Array[String] -> Array[(String, i64)]
+  _ch127 = make_chan[json.Json] 0
+  mut (tx, rx) = (_ch127, _ch127)
+  mut tx = Mutex.new tx
+  _tmp129 = fn (v:json.Json) -> ()
+    tx.with_lock (fn (_mg128) = _mg128.send v)
+    ()
+  mut sink: Sink = _tmp129
+  mut key = "test-$lang"
+  start key "tessera-repl-$lang" "/tmp" 0 sink
+  while true
+    _rto130 = rx.recv_timeout (15 * 1000)
+    mut v = (if (_rto130.is_some) == true then Ok (_rto130.unwrap) else Err "timeout").expect "up"
+    mut vt = v["type"].as_str ?? ""
+    mut vs = v["state"].as_str ?? ""
+    if (vt == "status") and (vs == "idle")
+      break
+    assert (vs != "dead")
+  mut out: Array[(String, i64)] = []
+  for _for131 in codes.enumerate
+    mut i = _for131.0
+    mut c = _for131.1
+    mut cell = "c$i"
+    assert (execute key cell c)
+    mut text = ""
+    while true
+      _rto132 = rx.recv_timeout (15 * 1000)
+      mut v = (if (_rto132.is_some) == true then Ok (_rto132.unwrap) else Err "timeout").unwrap
+      mut vt = v["type"].as_str ?? ""
+      if vt == "output"
+        text += v["output"]["text"].as_str ?? ""
+      if vt == "done"
+        mut reported = v["cwd_after"].as_str.unwrap
+        assert_eq (fs.canonicalize reported).unwrap (fs.canonicalize "/tmp").unwrap
+        out.push (text.trim, v["exit"].as_i64 ?? -1)
+        break
+  stop key
+  out
+
+## skipped (Nix-fetched network test): test_languages_keep_state
+
+@test
+def test_replk_helpers -> ()
+  assert_eq (encode Enc.B64 "hi") "aGk="
+  assert_eq (encode Enc.Hex "AB") "4142"
+  mut pl = perl_toplevel_our "my \$x = 1;\nsub f { my \$y = 2; }"
+  assert (pl.starts_with "our \$x")
+  assert ((replay_restore "nim" "/tmp").unwrap.contains "setCurrentDir")
+  mut stripped = _str_of_bytes (strip_nix_noise (_bytes_of_str "these 1 paths will be fetched:\n  /nix/store/abc-foo\nhello\n"))
+  assert_eq stripped.trim "hello"
+
+test "replk_helpers"
+  test_replk_helpers
+

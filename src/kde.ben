@@ -1,128 +1,185 @@
-## Auto-ported from kde.rs via ben-port v2 (Rust -> BenLang Waves A-D).
-## KDE Plasma Wayland KWin window-remember rule helper (adds [tessera-remember-window] to kwinrulesrc).
-import env
+## Auto-ported from kde.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import fs
-import string
+import env
+import path
+import process
 
-def RULE_ID -> String = "tessera-remember-window"
+const RULE_ID: String = "tessera-remember-window"
+def rules_file -> Option[Path]
+  _call0 = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (home) = (Path home).join ".config")
+  mut config = _call0?
+  Some (config.join "kwinrulesrc")
 
-def rules_file -> String
-  xdg = env.get_env_or "XDG_CONFIG_HOME" ""
-  if not xdg.is_empty
-    return "$xdg/kwinrulesrc"
-  home = env.get_env_or "HOME" ""
-  if home.is_empty
-    return ""
-  "$home/.config/kwinrulesrc"
-
+## The rule's group: Tessera's windows (any title), with their position and
+## whether they were maximised remembered. (Not the size: Tessera keeps that
+## itself, and KWin fights a size a Wayland window sets.)
 def rule_group app_id:String -> String
-  rid = RULE_ID
-  "[$rid]\nDescription=Tessera: remember where its window was\nEnabled=true\nmaximizehorizrule=4\nmaximizevertrule=4\npositionrule=4\ntypes=1\nwmclass=$app_id\nwmclasscomplete=false\nwmclassmatch=1\n"
+  "[$RULE_ID]\nDescription=Tessera: remember where its window was\nEnabled=true\nmaximizehorizrule=4\nmaximizevertrule=4\npositionrule=4\ntypes=1\nwmclass=$app_id\nwmclasscomplete=false\nwmclassmatch=1\n"
 
-def _updated_rule text:String -> String
-  rid = RULE_ID
-  hdr = "[$rid]"
-  mut out = ""
-  mut in_rule = false
-  mut changed = false
-  mut has_maximize = false
-  mut scan_in = false
-  for line in text.lines
-    t = line.trim
-    if t.starts_with "["
-      scan_in = (t == hdr)
-    elif scan_in and (t.starts_with "maximizehorizrule=")
-      has_maximize = true
-  for line in text.lines
-    trimmed = line.trim
-    if trimmed.starts_with "["
-      in_rule = (trimmed == hdr)
-    elif in_rule
-      if (trimmed.starts_with "size=") or (trimmed.starts_with "sizerule=")
-        changed = true
-        continue
-      if (trimmed.starts_with "positionrule=") and (not has_maximize)
-        out = "${out}maximizehorizrule=4\nmaximizevertrule=4\n"
-        changed = true
-    out = "$out$line\n"
-  if changed
-    return out
-  ""
+## Adds Tessera's rule to KWin's rules file; Ok(false) if it's already there.
+## KWin has to be told to reload afterwards.
+pub def add_window_rule app_id:String -> Result[bool, String]
+  mut path = (if (rules_file.is_some) == true then Ok (rules_file.unwrap) else Err "No home folder")?
+  mut text = (fs.read_text path) ?? ""
+  _m1 = with_rule text app_id
+  match _m1
+    Some(updated) ->
+      mut updated = updated
+      ((fs.write_text path updated).map_err (fn (error) = "Couldn't save KDE's window rules: $error"))?
+      Ok true
+    None ->
+      Ok false
 
-## The rules file with Tessera's rule added, or "" if it already has it up-to-date.
-def with_rule text:String app_id:String -> String
-  rid = RULE_ID
-  hdr = "[$rid]"
-  for line in text.lines
-    if line.trim == hdr
-      return _updated_rule text
-  mut count: i64 = 0
-  mut rules: Array[String] = []
-  mut reading = false
-  for raw in text.lines
-    l = raw.trim
-    if l.starts_with "["
-      reading = (l == "[General]")
-    elif reading
-      if l.starts_with "count="
-        count = string.parse_i64 (l[6:].trim) 0
-      elif l.starts_with "rules="
-        for r in (l[6:]).split ","
-          rt = r.trim
-          if not rt.is_empty
-            rules.push rt
-  rules.push RULE_ID
-  if rules.length > count
-    count = rules.length
-  else
-    count = count + 1
-  rules_joined = rules.join ","
+## The rules file with Tessera's rule added, or None if it already has it.
+## The first version's rule (which remembered the size too, but not whether
+## the window was maximised) is brought up to date.
+def with_rule text:String app_id:String -> Option[String]
+  if (str_lines text).any (fn (line:String) = line.trim == "[$RULE_ID]")
+    return updated_rule text
   mut out = ""
   mut in_general = false
   mut saw_general = false
   mut wrote_rules = false
   mut wrote_count = false
-  for line in text.lines
-    trimmed = line.trim
+  mut count = 0
+  mut rules: Array[String] = []
+  mut reading = false
+  for line in str_lines text
+    mut line = line.trim
+    if line.starts_with "["
+      reading = line == "[General]"
+    elif (reading and true)
+      _sp2 = line
+      _pfx3 = "count="
+      _ifl4 = if (_sp2.starts_with _pfx3) == true then Some _sp2[_pfx3.length:] else None
+      if (_ifl4.is_some)
+        mut value = (_ifl4.unwrap)
+        _prs5 = value.trim.parse[i64]
+        count = (if (_prs5.is_some) == true then Ok (_prs5.unwrap) else Err "parse error") ?? 0
+      else
+        _sp6 = line
+        _pfx7 = "rules="
+        _ifl8 = if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None
+        if (_ifl8.is_some)
+          mut value = (_ifl8.unwrap)
+          rules = (((value.split ",").map (fn (_s) = _s.trim)).filter (fn (r) = not r.is_empty)).map (fn (_s) = "$_s")
+  rules.push RULE_ID
+  _mx9 = rules.length - 1
+  mut count = (if (count > _mx9) == true then count else _mx9) + 1
+  for line in str_lines text
+    mut trimmed = line.trim
     if trimmed.starts_with "["
-      if in_general
+      if (in_general and true)
         if not wrote_count
-          out = "${out}count=$count\n"
+          out += "count=$count\n"
         if not wrote_rules
-          out = "${out}rules=$rules_joined\n"
-      in_general = (trimmed == "[General]")
-      if in_general
-        saw_general = true
+          _fmt10 = rules.join ","
+          out += "rules=$_fmt10\n"
+      in_general = trimmed == "[General]"
+      saw_general = (saw_general | in_general)
       wrote_count = false
       wrote_rules = false
     elif in_general and (trimmed.starts_with "count=")
-      out = "${out}count=$count\n"
+      out += "count=$count\n"
       wrote_count = true
       continue
     elif in_general and (trimmed.starts_with "rules=")
-      out = "${out}rules=$rules_joined\n"
+      _fmt11 = rules.join ","
+      out += "rules=$_fmt11\n"
       wrote_rules = true
       continue
-    out = "$out$line\n"
-  if in_general
+    out += line
+    out += "\n"
+  if (in_general and true)
     if not wrote_count
-      out = "${out}count=$count\n"
+      out += "count=$count\n"
     if not wrote_rules
-      out = "${out}rules=$rules_joined\n"
+      _fmt12 = rules.join ","
+      out += "rules=$_fmt12\n"
   if not saw_general
-    out = "[General]\ncount=$count\nrules=$rules_joined\n\n$out"
-  if (not out.is_empty) and (not (out.ends_with "\n\n"))
-    out = "$out\n"
-  out = "$out${rule_group app_id}"
-  out
+    _fmt13 = rules.join ","
+    out = "[General]\ncount=$count\nrules=$_fmt13\n\n$out"
+  if (not (out.ends_with "\n\n")) and (not out.is_empty)
+    out += "\n"
+  out += rule_group app_id
+  Some out
 
-def add_window_rule app_id:String -> bool
-  path = rules_file
-  if path.is_empty
-    return false
-  text = (fs.read_text path) ?? ""
-  updated = with_rule text app_id
-  if updated.is_empty
-    return false
-  wr = fs.write_text path updated
-  wr.is_ok
+## Tessera's rule without a size and with maximised remembered, or None if
+## it's like that already.
+def updated_rule text:String -> Option[String]
+  mut out = ""
+  mut in_rule = false
+  mut changed = false
+  _call14 = ((text.split "[$RULE_ID]").nth 1).map fn (rest)
+    (((str_lines rest).skip 1).take_while (fn (l) = not (l.trim.starts_with "["))).any (fn (l) = l.trim.starts_with "maximizehorizrule=")
+  mut has_maximize = _call14 ?? false
+  for line in str_lines text
+    mut trimmed = line.trim
+    if trimmed.starts_with "["
+      in_rule = trimmed == "[$RULE_ID]"
+    elif (in_rule and true)
+      if (trimmed.starts_with "size=") or (trimmed.starts_with "sizerule=")
+        changed = true
+        continue
+      if (trimmed.starts_with "positionrule=") and (not has_maximize)
+        out += "maximizehorizrule=4\nmaximizevertrule=4\n"
+        changed = true
+    out += line
+    out += "\n"
+  _tv15 = if (changed) == true then Some out else None
+  _tv15
+
+@test
+def test_adds_a_rule_to_an_empty_file -> ()
+  mut text = (with_rule "" "tessera").unwrap
+  assert (text.starts_with "[General]\ncount=1\nrules=tessera-remember-window\n")
+  assert (text.contains "[tessera-remember-window]\n")
+  assert (text.contains "wmclass=tessera\n")
+  assert (text.contains "positionrule=4\n")
+
+test "adds_a_rule_to_an_empty_file"
+  test_adds_a_rule_to_an_empty_file
+
+@test
+def test_keeps_existing_rules -> ()
+  mut before = "[General]\ncount=1\nrules=abc\n\n[abc]\nDescription=Firefox\nwmclass=firefox\n"
+  mut text = (with_rule before "tessera").unwrap
+  assert (text.contains "[General]\ncount=2\nrules=abc,tessera-remember-window\n")
+  assert (text.contains "[abc]\nDescription=Firefox\nwmclass=firefox\n")
+  assert (with_rule text "tessera").is_none
+
+test "keeps_existing_rules"
+  test_keeps_existing_rules
+
+## On KDE Plasma (Wayland): make sure the rule exists, and have KWin reload
+## its rules when it was just added. Not in a Flatpak (its sandbox can't, and
+## shouldn't, change KDE's settings).
+pub def remember_window_position -> ()
+  mut desktop = ((env.var "XDG_CURRENT_DESKTOP") ?? "").to_lower
+  if ((env.get "FLATPAK_ID").is_some or (env.get "WAYLAND_DISPLAY").is_none) or (not ((desktop.contains "kde") or (desktop.contains "plasma")))
+    return ()
+  _m16 = add_window_rule "tessera"
+  mut _mf17 = false
+  if not _mf17
+    if ((_m16.is_ok) and ((_m16.unwrap) == true))
+      _mf17 = true
+      reload_kwin_rules
+  if not _mf17
+    if ((_m16.is_ok) and ((_m16.unwrap) == false))
+      _mf17 = true
+      ()
+  if not _mf17
+    match _m16
+      Err(e) ->
+        _mf17 = true
+        eprint "tessera: $e"
+      _ -> ()
+
+def reload_kwin_rules -> ()
+  for _for18 in [("qdbus6", ["org.kde.KWin", "/KWin", "reconfigure"]), ("qdbus", ["org.kde.KWin", "/KWin", "reconfigure"]), ("dbus-send", ["--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])]
+    mut cmd = _for18.0
+    mut args = _for18.1
+    if (((process.Command.new cmd).args args).status.map (fn (s) = s.success)) ?? false
+      return ()
+

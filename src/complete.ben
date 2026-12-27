@@ -1,0 +1,1871 @@
+## Auto-ported from complete.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import sync
+import libc
+import datetime
+import process
+import history
+import nixcmds
+import manopts
+import carapace
+import launchers
+import shell_words
+from manopts import parse_info
+from manopts import parse_man
+from manopts import man_options
+
+static mut _PATH_CACHE_TS: i64 = 0
+static mut _PATH_CACHE_VAL: Array[String] = []
+static mut _WHATIS_CACHE: Dict[String, String] = {}
+static mut _MAN_CACHE: Dict[String, String] = {}
+static mut _HELP_CACHE: Dict[String, Option[Help]] = {}
+static mut _FREC_CACHE_TS: i64 = 0
+static mut _FREC_CACHE_VAL: Array[(String, f64)] = []
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def _ben_encode_utf16 s:String -> Array[u16]
+  mut out: Array[u16] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b0 = str_byte_at s i
+    mut cp: i64 = b0
+    mut step: i64 = 1
+    if (b0 & 224) == 192 and i + 1 < n
+      cp = ((b0 & 31) << 6) | ((str_byte_at s (i + 1)) & 63)
+      step = 2
+    elif (b0 & 240) == 224 and i + 2 < n
+      cp = ((b0 & 15) << 12) | (((str_byte_at s (i + 1)) & 63) << 6) | ((str_byte_at s (i + 2)) & 63)
+      step = 3
+    elif (b0 & 248) == 240 and i + 3 < n
+      cp = ((b0 & 7) << 18) | (((str_byte_at s (i + 1)) & 63) << 12) | (((str_byte_at s (i + 2)) & 63) << 6) | ((str_byte_at s (i + 3)) & 63)
+      step = 4
+    if cp <= 65535
+      out.push (trunc_u16 cp)
+    else
+      u = cp - 65536
+      out.push (trunc_u16 (55296 + (u >> 10)))
+      out.push (trunc_u16 (56320 + (u & 1023)))
+    i += step
+  out
+@derive(Json, Debug, Eq)
+pub struct Item
+  label: String
+  ## What replaces the word (a path keeps its folder, a dir gets "/").
+  insert: String
+  detail: String
+  kind: String
+  ## Longer help for the panel under the list (a command's tldr page).
+  @serde(skip_serializing_if = "String::is_empty")
+  doc: String
+
+## Help for one command: its options and subcommands (each subcommand's
+## own options under its name).
+@derive(Default, Debug)
+pub struct Help
+  options: Array[(String, String)]
+  subcommands: Array[(String, String)]
+  sub_options: Dict[String, Array[(String, String)]]
+  ## Values for the first argument (fish's -a without a subcommand context).
+  values: Array[(String, String)]
+
+impl Help
+  pub def default -> Help
+    Help
+      options: []
+      subcommands: []
+      sub_options: Dict {}
+      values: []
+  pub def default_val -> Help = Help.default
+
+@derive(Debug)
+struct Word
+  text: String
+  start: i64
+
+## The words of the simple command the cursor is in (after the last ; | &&
+## || ( or newline), quotes removed. The last word is the one being typed
+## (empty when the line ends in a space).
+def words line:String -> Array[Word]
+  mut out: Array[Word] = []
+  mut cur = ""
+  mut start: Option[i64] = None
+  mut quote = ""
+  chars = _ben_utf8_chars line
+  mut byte_pos: i64 = 0
+  mut ci: i64 = 0
+  while ci < chars.length
+    c = chars[ci]
+    i = byte_pos
+    byte_pos += c.length
+    ci += 1
+    if not quote.is_empty
+      if c == quote
+        quote = ""
+      elif (c == "\\") and (quote == "\"")
+        if ci < chars.length
+          n = chars[ci]
+          byte_pos += n.length
+          ci += 1
+          cur += n
+      else
+        cur += c
+      continue
+    match c
+      "'" ->
+        if start.is_none
+          start = Some i
+        quote = c
+      "\"" ->
+        if start.is_none
+          start = Some i
+        quote = c
+      "\\" ->
+        if start.is_none
+          start = Some i
+        if ci < chars.length
+          n = chars[ci]
+          byte_pos += n.length
+          ci += 1
+          cur += n
+      " " ->
+        if let Some(s) = start
+          out.push (Word { text: cur, start: s })
+        cur = ""
+        start = None
+      "\t" ->
+        if let Some(s) = start
+          out.push (Word { text: cur, start: s })
+        cur = ""
+        start = None
+      ";" ->
+        out = []
+        cur = ""
+        start = None
+      "|" ->
+        out = []
+        cur = ""
+        start = None
+      "&" ->
+        out = []
+        cur = ""
+        start = None
+      "\n" ->
+        out = []
+        cur = ""
+        start = None
+      "(" ->
+        out = []
+        cur = ""
+        start = None
+      "`" ->
+        out = []
+        cur = ""
+        start = None
+      _ ->
+        if start.is_none
+          start = Some i
+        cur += c
+  out.push (Word { text: cur, start: start ?? line.length })
+  while (out.length > 1) and (((out[0].text.contains "=") and (not (out[0].text.starts_with "-"))) or (is_prefix_command out[0].text))
+    out.remove 0
+  out
+
+def is_prefix_command w:String -> bool
+  (w == "sudo") or (w == "doas") or (w == "env") or (w == "nice") or (w == "time") or (w == "exec") or (w == "command") or (w == "builtin") or (w == "nohup") or (w == "watch") or (w == "xargs") or (w == "strace")
+
+const BUILTINS: Array[(String, String)] = [("cd", "change the current folder"), ("echo", "print arguments"), ("export", "set an environment variable"), ("source", "run a script in this shell"), ("alias", "define or list aliases"), ("unset", "remove a variable or function"), ("history", "show the command history"), ("pushd", "push a folder onto the stack"), ("popd", "pop a folder off the stack"), ("exit", "leave the shell"), ("jobs", "list background jobs"), ("fg", "bring a job to the foreground"), ("bg", "resume a job in the background"), ("type", "how a name would be interpreted"), ("set", "set shell options"), ("read", "read a line into variables"), ("printf", "print formatted text"), ("test", "evaluate a condition"), ("eval", "run arguments as a command"), ("trap", "run a command on a signal"), ("wait", "wait for jobs to finish"), ("kill", "send a signal to a process"), ("umask", "set the file creation mask"), ("ulimit", "set resource limits"), ("for", "loop over words"), ("while", "loop while a command succeeds"), ("if", "run commands on a condition"), ("case", "match a word against patterns"), ("function", "define a function")]
+## Executables on PATH (cached for a minute).
+def path_commands -> Array[String]
+  unsafe
+    if _PATH_CACHE_TS > 0 and (((os_monotonic_ms ()) - _PATH_CACHE_TS) / 1000) < 60
+      return _PATH_CACHE_VAL
+  mut seen: Dict[String, bool] = {}
+  mut v: Array[String] = []
+  if let Some(_ifb9) = env.get "PATH"
+    for dir in env.split_paths _ifb9
+      _le10 = fs.read_dir dir
+      if _le10.is_err
+        continue
+      for e in (_le10.unwrap).flatten
+        name = e.file_name
+        if name.starts_with "."
+          continue
+        if (is_executable e.path) and (not (seen.contains name))
+          seen[name] = true
+          v.push name
+  v.sort
+  unsafe
+    _PATH_CACHE_TS = os_monotonic_ms ()
+    _PATH_CACHE_VAL = v
+  v
+
+def is_executable p:Path -> bool
+  st = libc.stat_info "${p.display}"
+  st.ok and ((st.mode & 61440) == 32768) and ((st.mode & 73) != 0)
+
+## One-line descriptions of commands (`whatis`), cached.
+def describe_commands names:Array[String] -> Dict[String, String]
+  mut missing: Array[String] = []
+  unsafe
+    for n in names
+      if not (_WHATIS_CACHE.contains n)
+        missing.push n
+        _WHATIS_CACHE[n] = ""
+  if not missing.is_empty
+    mut out = (((process.Command.new "whatis").args missing).stderr 2).output
+    if let Ok(_ifb20) = out
+      for line in str_lines _ifb20.stdout
+        _soi23 = str_index_of line " - "
+        if _soi23 < 0
+          continue
+        head = line[0:_soi23]
+        desc = line[(_soi23 + 3):]
+        mut name = (head.split_whitespace.first) ?? ""
+        if ((_WHATIS_CACHE.get name) ?? "").is_empty
+          _WHATIS_CACHE.set name desc.trim
+  mut res: Dict[String, String] = {}
+  unsafe
+    for n in names
+      res[n] = (_WHATIS_CACHE.get n) ?? ""
+  res
+
+## Where fish's completion files may be.
+def fish_dirs -> Array[Path]
+  mut dirs = [(fish_download_dir.join "share").join "completions"]
+  if let Some(_ifb28) = env.get "HOME"
+    mut h = _ifb28
+    dirs.push ((Path h).join ".config/fish/completions")
+  _opt29 = env.var "XDG_DATA_DIRS"
+  mut data = _opt29 ?? "/usr/local/share:/usr/share"
+  for d in (data.split ":").filter (fn (d) = not d.is_empty)
+    dirs.push ((Path d).join "fish/vendor_completions.d")
+    dirs.push ((Path d).join "fish/completions")
+  for d in ["/run/current-system/sw/share/fish/completions", "/usr/share/fish/completions", "/opt/homebrew/share/fish/completions"]
+    dirs.push (Path d)
+  dirs
+
+pub def fish_download_dir -> Path
+  _call30 = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (h) = (Path h).join ".cache")
+  ((if (_call30.is_some) == true then _call30.unwrap else (env.temp_dir ())).join "tessera").join "fish-shell"
+
+## Fetch fish's completion files (only that folder of its repository).
+## Returns how many commands they cover.
+pub def download_fish_completions -> Result[i64, String]
+  mut dir = fish_download_dir
+  _tmp32 = fn (args:Array[String]) -> Result[(), String]
+    mut ok = (((process.Command.new "git").args args).status.map_err (fn (e) = "couldn't run git: $e"))?
+    if ok.success
+      Ok ()
+    else
+      _fmt31 = args.first ?? ""
+      Err "git $_fmt31 failed"
+  mut git = _tmp32
+  if (dir.join ".git").exists
+    (git ["-C", dir, "pull", "-q", "--depth", "1"])?
+  else
+    fs.mkdir_p dir.parent
+    (git ["clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/fish-shell/fish-shell.git", dir])?
+    (git ["-C", dir, "sparse-checkout", "set", "share/completions"])?
+  unsafe
+    _HELP_CACHE = {}
+  Ok (((fs.read_dir (dir.join "share/completions")).map (fn (r) = r.length)) ?? 0)
+
+pub def fish_completion_count -> i64
+  ((fs.read_dir (fish_download_dir.join "share/completions")).map (fn (r) = r.length)) ?? 0
+
+def fish_help cmd:String -> Option[Help]
+  mut file = ((fish_dirs.map (fn (d:Path) = d.join "$cmd.fish")).find (fn (p:Path) = p.is_file))?
+  mut text = (fs.read_text file).ok?
+  Some (parse_fish cmd text)
+
+## fish `complete` lines: -c cmd, -s/-l/-o options, -d description, -a
+## arguments, -n condition (subcommand contexts understood; other conditions
+## are taken as applying everywhere).
+pub def parse_fish cmd:String text:String -> Help
+  mut h = Help.default_val
+  mut joined = text.replace "\\\n" " "
+  for line in str_lines joined
+    mut line = line.trim
+    if not (line.starts_with "complete ")
+      continue
+    _le34 = shell_words.split line
+    if _le34.is_err
+      continue
+    mut args = (_le34.unwrap)
+    mut (target, desc, cond, values) = ("", "", "", "")
+    mut flags: Array[String] = []
+    mut i = 1
+    while i < args.length
+      mut a = args[i]
+      mut next = (args.get (i + 1)) ?? ""
+      _mv41 = do
+        _so35 = a
+        _dlm36 = "="
+        _soi37 = str_index_of _so35 _dlm36
+        _ms38 = if _soi37 >= 0 then Some (_so35[0:_soi37], _so35[(_soi37 + _dlm36.length):]) else None
+        mut _mf39 = false
+        mut _mres40: Option[(String, Option[String])] = None
+        if not _mf39
+          if (_ms38.is_some)
+            mut k = ((_ms38.unwrap)).0
+            mut v = ((_ms38.unwrap)).1
+            if (k.starts_with "--")
+              _mf39 = true
+              _mres40 = Some (("$k", Some "$v"))
+        if not _mf39
+          _mf39 = true
+          _mres40 = Some ((a, None))
+        _mres40.unwrap
+      mut (key, inline) = _mv41
+      _tmp43 = fn (i_in:i64) -> String
+        mut i = i_in
+        if let Some(_ifb42) = inline
+          mut v = _ifb42
+          v
+        else
+          i += 1
+          next
+      match key
+        "-c" ->
+          _ca45 = do
+            mut i: i64 = i
+            if let Some(_ifb44) = inline
+              mut v = _ifb44
+              v
+            else
+              i += 1
+              next
+          target = _ca45
+        "--command" ->
+          _ca47 = do
+            mut i: i64 = i
+            if let Some(_ifb46) = inline
+              mut v = _ifb46
+              v
+            else
+              i += 1
+              next
+          target = _ca47
+        "-d" ->
+          _ca49 = do
+            mut i: i64 = i
+            if let Some(_ifb48) = inline
+              mut v = _ifb48
+              v
+            else
+              i += 1
+              next
+          desc = _ca49
+        "--description" ->
+          _ca51 = do
+            mut i: i64 = i
+            if let Some(_ifb50) = inline
+              mut v = _ifb50
+              v
+            else
+              i += 1
+              next
+          desc = _ca51
+        "-n" ->
+          _ca53 = do
+            mut i: i64 = i
+            if let Some(_ifb52) = inline
+              mut v = _ifb52
+              v
+            else
+              i += 1
+              next
+          cond = _ca53
+        "--condition" ->
+          _ca55 = do
+            mut i: i64 = i
+            if let Some(_ifb54) = inline
+              mut v = _ifb54
+              v
+            else
+              i += 1
+              next
+          cond = _ca55
+        "-a" ->
+          _ca57 = do
+            mut i: i64 = i
+            if let Some(_ifb56) = inline
+              mut v = _ifb56
+              v
+            else
+              i += 1
+              next
+          values = _ca57
+        "--arguments" ->
+          _ca59 = do
+            mut i: i64 = i
+            if let Some(_ifb58) = inline
+              mut v = _ifb58
+              v
+            else
+              i += 1
+              next
+          values = _ca59
+        "-s" ->
+          _ca61 = do
+            mut i: i64 = i
+            if let Some(_ifb60) = inline
+              mut v = _ifb60
+              v
+            else
+              i += 1
+              next
+          flags.push "-$_ca61"
+        "--short-option" ->
+          _ca63 = do
+            mut i: i64 = i
+            if let Some(_ifb62) = inline
+              mut v = _ifb62
+              v
+            else
+              i += 1
+              next
+          flags.push "-$_ca63"
+        "-l" ->
+          _ca65 = do
+            mut i: i64 = i
+            if let Some(_ifb64) = inline
+              mut v = _ifb64
+              v
+            else
+              i += 1
+              next
+          flags.push "--$_ca65"
+        "--long-option" ->
+          _ca67 = do
+            mut i: i64 = i
+            if let Some(_ifb66) = inline
+              mut v = _ifb66
+              v
+            else
+              i += 1
+              next
+          flags.push "--$_ca67"
+        "-o" ->
+          _ca69 = do
+            mut i: i64 = i
+            if let Some(_ifb68) = inline
+              mut v = _ifb68
+              v
+            else
+              i += 1
+              next
+          flags.push "-$_ca69"
+        "--old-option" ->
+          _ca71 = do
+            mut i: i64 = i
+            if let Some(_ifb70) = inline
+              mut v = _ifb70
+              v
+            else
+              i += 1
+              next
+          flags.push "-$_ca71"
+        "-w" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--wraps" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "-k" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--keep-order" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "-f" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--no-files" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "-F" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--force-files" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "-r" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--require-parameter" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "-x" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        "--exclusive" ->
+          if (key == "-w") or (key == "--wraps")
+            i += 1
+        _ ->
+          ()
+      i += 1
+    if (not target.is_empty) and (target != cmd)
+      continue
+    _call75 = (cond.split ";").filter_map fn (c)
+      mut c = c.trim
+      _sp72 = c
+      _pfx73 = "__fish_seen_subcommand_from "
+      _tv74 = (if (_sp72.starts_with _pfx73) == true then Some _sp72[_pfx73.length:] else None).map fn (r)
+        r.split_whitespace.map (fn (_s) = "$_s")
+      _tv74
+    mut subs: Array[String] = _call75.flatten
+    mut top_sub = ((cond.contains "__fish_use_subcommand") or (cond.contains "__fish_is_first_arg")) or (cond.contains "__fish_is_first_token")
+    if not flags.is_empty
+      mut label = flags.join ", "
+      mut opts: Array[(String, String)] = flags.map (fn (f:String) = (f, desc))
+      label
+      if subs.is_empty
+        h.options.extend opts
+      else
+        for s in subs
+          (h.sub_options.entry s).or_default.extend opts
+    elif ((not values.is_empty) and (not (values.contains "("))) and (not (values.contains "\$"))
+      for v in values.split_whitespace
+        _mv82 = do
+          _so76 = v
+          _dlm77 = "\t"
+          _soi78 = str_index_of _so76 _dlm77
+          _ms79 = if _soi78 >= 0 then Some (_so76[0:_soi78], _so76[(_soi78 + _dlm77.length):]) else None
+          mut _mf80 = false
+          mut _mres81: Option[(String, String)] = None
+          if not _mf80
+            if (_ms79.is_some)
+              mut v = ((_ms79.unwrap)).0
+              mut d = ((_ms79.unwrap)).1
+              _mf80 = true
+              _mres81 = Some (("$v", "$d"))
+          if not _mf80
+            if (_ms79.is_none)
+              _mf80 = true
+              _mres81 = Some (("$v", desc))
+          _mres81.unwrap
+        mut (v, d) = _mv82
+        if (top_sub and true)
+          h.subcommands.push (v, d)
+        elif subs.is_empty
+          h.values.push (v, d)
+  h
+
+def tldr_dir -> Path
+  fish_download_dir.with_file_name "tldr"
+
+## Fetch tldr-pages once, in the background (common, Linux, macOS and
+## Windows pages; English).
+def ensure_tldr -> ()
+  mut STARTED: sync.AtomicBool = sync.AtomicBool.new false
+  if (tldr_dir.join "pages").exists or (STARTED.swap true 0)
+    return ()
+  _sp83 = fn ()
+    update_tldr
+    ()
+  spawn _sp83
+
+## Download (or update) tldr-pages. Returns how many pages there are.
+pub def update_tldr -> Result[i64, String]
+  mut dir = tldr_dir
+  mut d = dir
+  _tmp85 = fn (args:Array[String]) -> Result[(), String]
+    mut ok = (((((process.Command.new "git").args args).stdout 2).stderr 2).status.map_err (fn (e) = e))?
+    if ok.success
+      Ok ()
+    else
+      _fmt84 = args.first ?? ""
+      Err "git $_fmt84 failed"
+  mut git = _tmp85
+  if (dir.join ".git").exists
+    (git ["-C", d, "pull", "-q", "--depth", "1"])?
+  else
+    fs.mkdir_p (Some (dir.parent)).unwrap
+    mut tmp = "$d.part"
+    fs.remove_dir_all tmp
+    (git ["clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/tldr-pages/tldr.git", tmp])?
+    (git ["-C", tmp, "sparse-checkout", "set", "pages/common", "pages/linux", "pages/osx", "pages/windows"])?
+    ((fs.rename tmp dir).map_err (fn (e) = e))?
+  _call86 = ["common", "linux", "osx", "windows"].map fn (p)
+    ((fs.read_dir ((dir.join "pages").join p)).map (fn (r) = r.length)) ?? 0
+  Ok _call86.sum
+
+pub def tldr_count -> i64
+  _call87 = ["common", "linux", "osx", "windows"].map fn (p)
+    ((fs.read_dir ((tldr_dir.join "pages").join p)).map (fn (r) = r.length)) ?? 0
+  _call87.sum
+
+## A command's tldr page: its description and examples (what, command).
+pub def tldr_page cmd:String -> Option[(String, Array[(String, String)])]
+  ensure_tldr
+  _ifv88 = do
+    if (false and true)
+      "osx"
+    elif (false and true)
+      "windows"
+    else
+      "linux"
+  mut platform = _ifv88
+  mut base = tldr_dir.join "pages"
+  mut text = ([platform, "common"].find_map (fn (p) = (fs.read_text ((base.join p).join "$cmd.md")).ok))?
+  Some (parse_tldr text)
+
+pub def parse_tldr text:String -> (String, Array[(String, String)])
+  mut desc: Array[String] = []
+  mut examples: Array[(String, String)] = []
+  mut what: Option[String] = None
+  for line in str_lines text
+    if line.starts_with "> "
+      d = line[2:]
+      if not (d.starts_with "More information")
+        desc.push d.trim
+    elif line.starts_with "- "
+      w = line[2:]
+      what = Some ((_ben_trim_end_matches w ":").replace ["[", "]"] "")
+    elif (line.starts_with "`") and (line.ends_with "`") and (line.length >= 2)
+      c = line[1:(line.length - 1)]
+      if let Some(w) = what
+        what = None
+        examples.push (w, (c.replace "{{" "").replace "}}" "")
+  (desc.join " ", examples)
+
+## A man page as plain text ("" when there's none).
+def man_text page:String -> String
+  if (false and true)
+    return ""
+  _le102 = ((((((process.Command.new "man").args ["-P", "cat", page]).env "MANWIDTH" "400").env "MAN_KEEP_FORMATTING" "0").env "GROFF_NO_SGR" "1").stderr 2).output
+  if _le102.is_err
+    return ""
+  mut o = (_le102.unwrap)
+  mut raw = o.stdout
+  mut chars: Array[String] = []
+  for c in _ben_utf8_chars raw
+    if c == "\u{8}"
+      if not chars.is_empty
+        _ = chars.pop
+    else
+      chars.push c
+  chars.join ""
+
+## The completion panel's full help for an item: a command's tldr examples
+## and man page, an option's paragraph from its command's man page, a
+## subcommand's own page ("cmd-sub", as git's). "" when there's none.
+## `line`: the command line so far (which command an option is of).
+pub def item_doc kind:String label:String line:String -> String
+  mut MAX: i64 = 200000
+  mut prog = (((((line.split (fn (c:String) = ((c == "|") or (c == ";")) or (c == "&"))).last ?? "").split_whitespace.find (fn (w) = (not (w.contains "=")) and (not ((w == "sudo") or (w == "env") or (w == "time") or (w == "nice") or (w == "command") or (w == "exec") or (w == "doas"))))) ?? "").rsplit "/").next ?? ""
+  _tmp105 = fn (name:String) -> String
+    if (name.is_empty or (name.starts_with "-")) or (name.contains ["/", " "])
+      return ""
+    mut out = ""
+    _ifl103 = tldr_page name
+    if (_ifl103.is_some)
+      mut desc = ((_ifl103.unwrap)).0
+      mut examples = ((_ifl103.unwrap)).1
+      if not desc.is_empty
+        out += desc
+        out += "\n\n"
+      for _for104 in examples
+        mut what = _for104.0
+        mut cmd = _for104.1
+        out += "$what:\n    $cmd\n"
+      if not out.is_empty
+        out += "\n"
+    out += (man_text name).trim
+    out
+  mut page = _tmp105
+  _mv111 = do
+    _ms106 = kind
+    mut _mf107 = false
+    mut _mres108: Option[String] = None
+    if not _mf107
+      if (_ms106 == "command")
+        _mf107 = true
+        _mres108 = Some (page label)
+    if not _mf107
+      if (_ms106 == "program")
+        _mf107 = true
+        _mres108 = Some (page label)
+    if not _mf107
+      if (_ms106 == "man")
+        if (((not label.is_empty) and (not (label.starts_with "-"))) and (not (label.contains ["/", " "])))
+          _mf107 = true
+          _mres108 = Some ((man_text label).trim)
+    if not _mf107
+      if (_ms106 == "subcommand")
+        if (not prog.is_empty)
+          _mf107 = true
+          _mres108 = Some (page "$prog-$label")
+    if not _mf107
+      if (_ms106 == "option")
+        if (not prog.is_empty)
+          _mf107 = true
+          mut flag = (label.split ["=", " ", ","]).next ?? label
+          _call109 = (man_options prog).find fn (_cp0)
+            mut f = _cp0.0
+            (f.split [",", " ", "=", "["]).any (fn (x) = x == flag)
+          _mres108 = Some ((_call109.map (fn (_cp0) = "${_cp0.0}\n\n${_cp0.1}")) ?? "")
+    if not _mf107
+      if (_ms106 == "opt")
+        if (not prog.is_empty)
+          _mf107 = true
+          mut flag = (label.split ["=", " ", ","]).next ?? label
+          _call110 = (man_options prog).find fn (_cp0)
+            mut f = _cp0.0
+            (f.split [",", " ", "=", "["]).any (fn (x) = x == flag)
+          _mres108 = Some ((_call110.map (fn (_cp0) = "${_cp0.0}\n\n${_cp0.1}")) ?? "")
+    if not _mf107
+      _mf107 = true
+      _mres108 = Some ("")
+    _mres108.unwrap
+  mut doc = _mv111
+  if doc.length > MAX
+    mut cut = MAX
+    while cut > 0 and ((str_byte_at doc cut) & 192) == 128
+      cut -= 1
+    doc = doc[0:cut]
+  doc
+
+## What an exit status means for a command: the shell's own (not found,
+## a signal), else what its man page says (EXIT STATUS and the like).
+pub def exit_meaning command:String status:i32 -> String
+  mut _mf112 = false
+  if not _mf112
+    if (status == 0)
+      _mf112 = true
+      return "success"
+  if not _mf112
+    if (status == 126)
+      _mf112 = true
+      return "found but couldn't be run (not executable?)"
+  if not _mf112
+    if (status == 127)
+      _mf112 = true
+      return "command not found"
+  if not _mf112
+    mut s = status
+    if ((s > 128) and (s < 160))
+      _mf112 = true
+      mut sig = s - 128
+      mut name = (["", "HUP", "INT (Ctrl+C)", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV (crashed)", "USR2", "PIPE", "ALRM", "TERM"].get (trunc_i64 sig)) ?? ""
+      return if (name.is_empty) == true then "killed by signal $sig" else "killed by signal $sig, SIG$name"
+  if not _mf112
+    _mf112 = true
+    ()
+  mut prog = (((command.split_whitespace.find (fn (w) = (not (w.contains "=")) and (not ((w == "sudo") or (w == "env") or (w == "time") or (w == "nice") or (w == "command") or (w == "exec") or (w == "doas"))))) ?? "").rsplit "/").next ?? ""
+  mut _sc115 = prog.is_empty
+  if not _sc115
+    _call114 = (_ben_utf8_chars prog).all fn (c:String)
+      _asc113 = c
+      ((((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) >= 48) and ((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) <= 57)) or (((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) >= 65) and ((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) <= 90)) or (((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) >= 97) and ((if (_asc113.is_empty) == true then -1 else (str_byte_at _asc113 0)) <= 122))) or ("-_.+".contains c)
+    _sc115 = (not _call114)
+  if (_sc115 and true)
+    return ""
+  mut text = ""
+  unsafe
+    if _MAN_CACHE.contains prog
+      text = _MAN_CACHE[prog] ?? ""
+    else
+      t = man_text prog
+      _MAN_CACHE[prog] = t
+      text = t
+  exit_from_man text status
+
+## The sentence a man page's exit section gives a status.
+def exit_from_man text:String status:i32 -> String
+  mut lines: Array[String] = str_lines text
+  mut heads = ["EXIT STATUS", "EXIT VALUES", "EXIT CODES", "RETURN VALUE", "DIAGNOSTICS", "EXIT"]
+  mut start: i64 = -1
+  mut li: i64 = 0
+  while li < lines.length
+    l = lines[li]
+    t = (_ben_trim_end_matches l.trim ":").to_upper
+    if (heads.contains t) and ((l.trim_end == l.trim) or (l.trim_end.ends_with ":"))
+      start = li
+      break
+    li += 1
+  if start < 0
+    return ""
+  mut base = lines[start].length - lines[start].trim_start.length
+  mut section: Array[String] = []
+  mut si = start + 1
+  while si < lines.length
+    l = lines[si]
+    ind = l.length - l.trim_start.length
+    ok_sec = l.trim.is_empty or (ind > base) or ((base == 0) and (l.starts_with " "))
+    if not ok_sec
+      break
+    section.push l
+    si += 1
+  mut n = "$status"
+  for _for130 in section.enumerate
+    mut i = _for130.0
+    mut l = _for130.1
+    mut t = l.trim
+    _sp131 = t
+    _pfx132 = n
+    mut rest = (if (_sp131.starts_with _pfx132) == true then Some _sp131[_pfx132.length:] else None).filter (fn (r) = r.is_empty or (r.starts_with [" ", "\t", ":", "-", ")", "."]))
+    if let Some(_ifb133) = rest
+      mut r = _ifb133
+      mut m = (_ben_trim_start_matches r [":", "-", ")", "."]).trim
+      if m.is_empty
+        m = ((section.get (i + 1)).map (fn (x:String) = x.trim)) ?? ""
+      if not m.is_empty
+        return m
+  mut prose = (section.map (fn (l:String) = l.trim)).join " "
+  for part in prose.split [",", ";", "."]
+    mut p = part.trim
+    if let Some(_ifb134) = p.find "$n if "
+      mut i = _ifb134
+      mut _sc136 = (i == 0)
+      if not _sc136
+        _asc135 = str_byte_at p (i - 1)
+        _sc136 = (not ((_asc135 >= 48) and (_asc135 <= 57)))
+      if (_sc136 and true)
+        return p[(i + n.length) + 4:].trim
+  ""
+
+## A command's help: from the cache, or None while it's being read (in the
+## background; ask again shortly).
+def help cmd:String -> Option[Help]
+  unsafe
+    if _HELP_CACHE.contains cmd
+      return (_HELP_CACHE.get cmd) ?? None
+    _HELP_CACHE.set cmd None
+  name = cmd
+  _sp145 = fn ()
+    mut h = (fish_help name) ?? Help.default_val
+    for _for141 in man_options name
+      mut flag = _for141.0
+      mut desc = _for141.1
+      mut fi: i64 = 0
+      mut found = false
+      while fi < h.options.length
+        if h.options[fi].0 == flag
+          found = true
+          if h.options[fi].1.is_empty
+            h.options[fi].1 = desc
+          break
+        fi += 1
+      if not found
+        h.options.push (flag, desc)
+    if name == "git"
+      git_subcommands h
+    unsafe
+      _HELP_CACHE[name] = Some h
+    ()
+  spawn _sp145
+  None
+
+## A subcommand's own options (git-commit(1), cargo-build(1), ...).
+def sub_help cmd:String sub:String -> Option[Help]
+  help "$cmd-$sub"
+
+def git_subcommands inout h:Help -> ()
+  if not h.subcommands.is_empty
+    return ()
+  _le146 = (((process.Command.new "git").args ["help", "-a", "--no-verbose"]).stderr 2).output
+  if _le146.is_err
+    return ()
+  mut o = (_le146.unwrap)
+  mut seen: Array[String] = []
+  for line in str_lines o.stdout
+    mut l = line.trim
+    mut sp: i64 = 0
+    while sp < l.length and (str_byte_at l sp) != 32 and (str_byte_at l sp) != 9
+      sp += 1
+    mut name = l[:sp]
+    mut rest_desc = l[sp:].trim
+    mut ok_cmd = not name.is_empty
+    mut ni: i64 = 0
+    while ni < name.length
+      nb = str_byte_at name ni
+      if not ((nb >= 97 and nb <= 122) or nb == 45)
+        ok_cmd = false
+        break
+      ni += 1
+    if not ok_cmd
+      continue
+    if not (seen.contains name)
+      seen.push name
+      h.subcommands.push (name, rest_desc)
+
+def git_branches cwd:String -> Array[String]
+  _call150 = (((process.Command.new "git").args ["-C", cwd, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"]).stderr 2).output.map fn (o)
+    (str_lines o.stdout).map (fn (_s) = "$_s")
+  _call150 ?? []
+
+def paths prefix:String cwd:String dirs_only:bool -> Array[Item]
+  mut home = (env.var "HOME") ?? ""
+  _ifv154 = do
+    _sp151 = prefix
+    _pfx152 = "~/"
+    _ifl153 = if (_sp151.starts_with _pfx152) == true then Some _sp151[_pfx152.length:] else None
+    if (_ifl153.is_some)
+      mut rest = (_ifl153.unwrap)
+      "$home/$rest"
+    elif prefix == "~"
+      "$home/"
+    else
+      prefix
+  mut expanded = _ifv154
+  _mv157 = do
+    _rfi155 = str_rfind expanded "/"
+    _m156 = if _rfi155 >= 0 then Some _rfi155 else None
+    match _m156
+      Some(i) ->
+        mut i = i
+        (expanded[:(i + 1)], expanded[i + 1:])
+      None -> ("", expanded)
+  mut (dir_part, name_part) = _mv157
+  _mv160 = do
+    _rfi158 = str_rfind prefix "/"
+    _m159 = if _rfi158 >= 0 then Some _rfi158 else None
+    match _m159
+      Some(i) ->
+        mut i = i
+        prefix[:(i + 1)]
+      None -> ""
+  mut shown_dir = _mv160
+  mut base = if (dir_part.starts_with "/") == true then (Path dir_part) else ((Path cwd).join dir_part)
+  _le161 = fs.read_dir base
+  if _le161.is_err
+    return []
+  mut rd = (_le161.unwrap)
+  _call162 = rd.flatten.filter_map fn (e)
+    mut name = e.file_name
+    if (name.starts_with ".") and (not (name_part.starts_with "."))
+      return None
+    mut is_dir = e.path.is_dir
+    if dirs_only and (not is_dir)
+      return None
+    mut label = if (is_dir) == true then "$name/" else name
+    Some (Item { insert: "$shown_dir${shell_quote_path label}", label: label, detail: "", kind: if (is_dir) == true then "dir" else "file", doc: "" })
+  mut items: Array[Item] = _call162
+  items.sort_by fn (a, b)
+    _ord163 = if ((a.kind != "dir") < (b.kind != "dir")) == true then -1 else (if ((a.kind != "dir") > (b.kind != "dir")) == true then 1 else 0)
+    if (_ord163 != 0) == true then _ord163 else (if (a.label.to_lower < b.label.to_lower) == true then -1 else (if (a.label.to_lower > b.label.to_lower) == true then 1 else 0))
+  items
+
+def shell_quote_path s:String -> String
+  mut out = ""
+  for c in _ben_utf8_chars s
+    if " '\"\\\$`!&|;()<>*?[]{}#".contains c
+      out += "\\"
+    out += c
+  out
+
+## How well `cand` matches what was typed: prefix first, then substring,
+## then letters in order (fuzzy). None: not at all.
+def score cand:String typed:String -> Option[u32]
+  score_case cand typed false
+
+## `score`, with the case as typed (`exact`) or ignored.
+def score_case cand:String typed:String exact:bool -> Option[u32]
+  if typed.is_empty
+    return Some 0
+  mut (c, t) = if (exact) == true then (cand, typed) else (cand.to_lower, typed.to_lower)
+  if c.starts_with t
+    return Some 0
+  if let Some(_ifb164) = c.find t
+    mut p = _ifb164
+    return Some (10 + (trunc_u32 p))
+  mut it = _ben_utf8_chars c
+  mut gaps = 0
+  for ch in _ben_utf8_chars t
+    mut found = false
+    for x in it.by_ref
+      if x == ch
+        found = true
+        break
+      gaps += 1
+    if not found
+      return None
+  Some (100 + gaps)
+
+def home_dir -> String
+  (env.var "HOME") ?? ""
+
+## A path as typed: ~ for home.
+def tilde p:String -> String
+  mut h = home_dir
+  if (not h.is_empty) and ((p == h) or (p.starts_with "$h/"))
+    "~${p[h.length:]}"
+  else
+    p
+
+## Folders by how often and how lately they were visited: zoxide's
+## database (if it's installed), and the history (where commands ran, and
+## where cd commands went). Highest first.
+pub def frecent_dirs -> Array[(String, f64)]
+  unsafe
+    if _FREC_CACHE_TS > 0 and ((os_monotonic_ms ()) - _FREC_CACHE_TS) < 20000
+      return _FREC_CACHE_VAL
+  mut score: Dict[String, f64] = {}
+  if let Ok(_ifb166) = (((process.Command.new "zoxide").args ["query", "--list", "--score"]).stderr 2).output
+    for raw_l in str_lines _ifb166.stdout
+      l = raw_l.trim
+      sp = str_index_of l " "
+      if sp >= 0
+        sc = l[:sp].trim
+        pth = l[(sp + 1):].trim
+        if let Some(sv) = sc.parse[f64]
+          score[pth] = ((score.get pth) ?? 0.0) + sv
+  mut now_s: i64 = ((datetime.now_utc.timestamp_millis) / 1000)
+  mut weight = fn (t:u64) -> f64
+    ti = trunc_i64 t
+    if ti == 0
+      return 0.25
+    age = if now_s > ti then now_s - ti else 0
+    if age < 3600
+      4.0
+    elif age < 86400
+      2.0
+    elif age < 604800
+      0.5
+    else
+      0.25
+  home = home_dir
+  for e in history.all
+    mut cwd = e.cwd
+    if cwd.starts_with "file://"
+      rest = cwd[7:]
+      if let Some(si) = rest.find "/"
+        cwd = rest[si:]
+      else
+        cwd = ""
+    if not cwd.is_empty
+      score[cwd] = ((score.get cwd) ?? 0.0) + (weight e.t)
+    ws = e.cmd.split_whitespace
+    if ws.length >= 2 and (ws[0] == "cd" or ws[0] == "pushd")
+      mut target = ""
+      mut wi: i64 = 1
+      while wi < ws.length
+        if not (ws[wi].starts_with "-")
+          target = ws[wi]
+          break
+        wi += 1
+      if not target.is_empty
+        mut a = target
+        while a.starts_with "'" or a.starts_with "\""
+          a = a[1:]
+        while a.ends_with "'" or a.ends_with "\""
+          a = a[:(a.length - 1)]
+        mut raw_p = ""
+        if a.starts_with "~"
+          raw_p = "$home${a[1:]}"
+        elif a.starts_with "/"
+          raw_p = a
+        elif not cwd.is_empty
+          raw_p = "$cwd/$a"
+        if not raw_p.is_empty
+          mut parts: Array[String] = []
+          for seg in raw_p.split "/"
+            if seg.is_empty or seg == "."
+              continue
+            elif seg == ".."
+              if not parts.is_empty
+                _ = parts.pop
+            else
+              parts.push seg
+          norm = if raw_p.starts_with "/" then "/${parts.join "/"}" else parts.join "/"
+          clean_p = if norm.length > 1 and (norm.ends_with "/") then norm[:(norm.length - 1)] else norm
+          score[clean_p] = ((score.get clean_p) ?? 0.0) + ((weight e.t) * 2.0)
+  mut v: Array[(String, f64)] = []
+  for kp in score.keys
+    sc = (score.get kp) ?? 0.0
+    if (not kp.is_empty) and (Path kp).is_dir
+      v.push (kp, sc)
+  v.sort_by fn (a:(String, f64), b:(String, f64)) -> i64
+    if b.1 > a.1 then 1 else (if b.1 < a.1 then -1 else 0)
+  if v.length > 400
+    v = v[:400]
+  unsafe
+    _FREC_CACHE_TS = os_monotonic_ms ()
+    _FREC_CACHE_VAL = v
+  v
+
+## Folders up to three levels under `dir` (a bounded walk), hidden ones and
+## build output left out.
+def folders_below dir:Path -> Array[Path]
+  mut out = []
+  mut level = [dir.to_path_buf]
+  for _ in 0..3
+    mut next = []
+    for d in level
+      _le188 = fs.read_dir d
+      if _le188.is_err
+        continue
+      mut rd = (_le188.unwrap)
+      for e in rd.flatten
+        mut n = e.file_name
+        mut n = n
+        if (n.starts_with ".") or ((n == "node_modules") or (n == "target") or (n == "__pycache__") or (n == "result"))
+          continue
+        if e.file_type.is_ok_and (fn (t) = t.is_dir)
+          next.push e.path
+          if (out.length + next.length) > 3000
+            out.extend next
+            return out
+    out.extend next
+    level = next
+  out
+
+## Where `cd <typed>` might go besides the folder's own subfolders:
+## frequent and recent places, folders further down, CDPATH's.
+def cd_places typed:String cwd:String -> Array[Item]
+  mut t = _ben_trim_end_matches typed "/"
+  mut out: Array[(u32, f64, Item)] = []
+  mut seen = Set {}
+  _tmp189 = fn (path:String, rank:u32, weight:f64, detail:String, out_in:Array[(u32, f64, Item)])
+    mut out = out_in
+    mut p = _ben_trim_end_matches path "/"
+    if (p.is_empty or (p == (_ben_trim_end_matches cwd "/"))) or (not (seen.insert p))
+      return ()
+    mut shown = "${tilde p}/"
+    out.push (rank, weight, Item { insert: (shell_quote_path shown).replace "\\~" "~", label: shown, detail: detail, kind: "dir", doc: "" })
+    ()
+  mut add = _tmp189
+  _tmp190 = fn (p:String) -> Option[u32]
+    if t.is_empty
+      return Some 50
+    mut comps: Array[String] = (((tilde p).split "/").filter (fn (c) = not c.is_empty)).map (fn (c) = c.to_lower)
+    mut name = comps.last?
+    if not (t.contains "/")
+      return score name t
+    mut parts: Array[String] = ((t.split "/").filter (fn (x) = not x.is_empty)).map (fn (x) = x.to_lower)
+    if parts.is_empty
+      return None
+    mut last = parts[parts.length - 1]
+    mut rest = parts[0:(parts.length - 1)]
+    if not (name.contains last)
+      return None
+    mut i = 0
+    for part in rest
+      while (i < (comps.length - 1)) and (not (comps[i].contains part))
+        i += 1
+      if i >= (comps.length - 1)
+        return None
+      i += 1
+    Some (if (name.starts_with last) == true then 5 else 15)
+  mut matches = _tmp190
+  mut tmp = "${env.temp_dir}"
+  mut want_tmp = (t.starts_with "/tmp") or (t.starts_with tmp)
+  for _for191 in frecent_dirs
+    mut p = _for191.0
+    mut w = _for191.1
+    if (not want_tmp) and ((p.starts_with "/tmp/") or (p.starts_with "$tmp/"))
+      continue
+    if let Some(_ifb192) = matches p
+      mut m = _ifb192
+      add p m w "often" out
+  if (not t.is_empty) and (not (t.contains "/"))
+    for d in folders_below (Path cwd)
+      if (Some (d.parent)) == (Some (Path cwd))
+        continue
+      mut p = "$d"
+      mut name = (p.rsplit "/").next ?? p
+      if let Some(_ifb193) = (score name t).filter (fn (s:u32) = s < 100)
+        mut m = _ifb193
+        add p (m + 30) 0.0 "below" out
+    if let Ok(_ifb194) = env.var "CDPATH"
+      mut cdpath = _ifb194
+      for base in (cdpath.split ":").filter (fn (b) = not b.is_empty)
+        for e in (fs.read_dir base).flatten.flatten
+          mut p = "${e.path}"
+          if e.path.is_dir and ((score e.file_name t).is_some_and (fn (s:u32) = s < 100))
+            add p 40 0.0 "CDPATH" out
+  out.sort_by fn (a, b)
+    _ord195 = if (a.0 < b.0) == true then -1 else (if (a.0 > b.0) == true then 1 else 0)
+    if (_ord195 != 0) == true then _ord195 else (b.1.total_cmp a.1)
+  mut limit = if (t.is_empty) == true then 15 else 60
+  if out.length > limit
+    out[:limit].map (fn (_cp0) = _cp0.2)
+  else
+    out.map (fn (_cp0) = _cp0.2)
+
+def rank items_in:Array[Item] typed:String key:fn (Item) -> String -> Array[Item]
+  mut items = items_in
+  _tmp200 = fn (i:Item)
+    mut k = key i
+    mut e = score_case k typed true
+    mut a = score_case k typed false
+    _mv199 = do
+      _ms196 = (e, a)
+      mut _mf197 = false
+      mut _mres198: Option[Array[Item]] = None
+      if not _mf197
+        if ((_ms196.0.is_some))
+          mut s = (_ms196.0.unwrap)
+          if (s < 100)
+            _mf197 = true
+            _mres198 = Some (Some (0, s))
+      if not _mf197
+        if ((_ms196.1.is_some))
+          mut s = (_ms196.1.unwrap)
+          if (s < 100)
+            _mf197 = true
+            _mres198 = Some (Some (1, s))
+      if not _mf197
+        if ((_ms196.0.is_some))
+          mut s = (_ms196.0.unwrap)
+          _mf197 = true
+          _mres198 = Some (Some (2, s))
+      if not _mf197
+        if ((_ms196.1.is_some))
+          mut s = (_ms196.1.unwrap)
+          _mf197 = true
+          _mres198 = Some (Some (3, s))
+      if not _mf197
+        _mf197 = true
+        _mres198 = Some (None)
+      _mres198.unwrap
+    _mv199
+  mut tiered: Array[((i64, i64), Item)] = []
+  for i in items
+    mut k = key i
+    mut e = score_case k typed true
+    mut a = score_case k typed false
+    mut tier_opt: Option[(i64, i64)] = None
+    if e.is_some and ((e.unwrap as i64) < 100)
+      tier_opt = Some (0, e.unwrap as i64)
+    elif a.is_some and ((a.unwrap as i64) < 100)
+      tier_opt = Some (1, a.unwrap as i64)
+    elif e.is_some
+      tier_opt = Some (2, e.unwrap as i64)
+    elif a.is_some
+      tier_opt = Some (3, a.unwrap as i64)
+    if let Some(t_v) = tier_opt
+      tiered.push (t_v, i)
+  if tiered.is_empty
+    return []
+  mut best = tiered[0].0.0
+  for tp in tiered
+    if tp.0.0 < best
+      best = tp.0.0
+  mut scored: Array[(i64, Item)] = []
+  for tp in tiered
+    if tp.0.0 == best
+      scored.push (tp.0.1, tp.1)
+  scored.sort_by fn (a, b)
+    _ord207 = if (a.0 < b.0) == true then -1 else (if (a.0 > b.0) == true then 1 else 0)
+    _ord208 = if (_ord207 != 0) == true then _ord207 else (if (a.1.label.length < b.1.label.length) == true then -1 else (if (a.1.label.length > b.1.label.length) == true then 1 else 0))
+    if (_ord208 != 0) == true then _ord208 else (if (a.1.label < b.1.label) == true then -1 else (if (a.1.label > b.1.label) == true then 1 else 0))
+  mut res = scored.map (fn (_cp0) = _cp0.1)
+  if res.length > 200 then res[:200] else res
+
+## The shell's `alias` output (zsh: name=value; bash: alias name='value';
+## fish: alias name 'value') as name -> value.
+pub def parse_aliases text:String -> Dict[String, String]
+  _tmp209 = fn (v:String) -> String
+    mut v = v.trim
+    if ((v.length >= 2) and (v.starts_with "'")) and (v.ends_with "'")
+      v[1:v.length - 1].replace "'\\''" "'"
+    elif ((v.length >= 2) and (v.starts_with "\"")) and (v.ends_with "\"")
+      "${v[1:v.length - 1]}"
+    else
+      v
+  mut out = Dict {}
+  for line in str_lines text
+    mut line = line.trim
+    _ifv235 = do
+      _sp210 = line
+      _pfx211 = "alias "
+      _ifl212 = if (_sp210.starts_with _pfx211) == true then Some _sp210[_pfx211.length:] else None
+      if (_ifl212.is_some)
+        mut rest = (_ifl212.unwrap)
+        _mv228 = do
+          _so213 = rest
+          _dlm214 = "="
+          _soi215 = str_index_of _so213 _dlm214
+          _ms216 = if _soi215 >= 0 then Some (_so213[0:_soi215], _so213[(_soi215 + _dlm214.length):]) else None
+          mut _mf217 = false
+          mut _mres218: Option[(String, String)] = None
+          if not _mf217
+            if (_ms216.is_some)
+              mut n = ((_ms216.unwrap)).0
+              mut v = ((_ms216.unwrap)).1
+              if (not (n.contains " "))
+                _mf217 = true
+                _ca219 = do
+                  mut v: String = v
+                  mut v = v.trim
+                  if ((v.length >= 2) and (v.starts_with "'")) and (v.ends_with "'")
+                    v[1:v.length - 1].replace "'\\''" "'"
+                  elif ((v.length >= 2) and (v.starts_with "\"")) and (v.ends_with "\"")
+                    "${v[1:v.length - 1]}"
+                  else
+                    v
+                _mres218 = Some ((_ben_trim_start_matches n "-- ", _ca219))
+          if not _mf217
+            _mf217 = true
+            _mv227 = do
+              _so220 = rest
+              _dlm221 = " "
+              _soi222 = str_index_of _so220 _dlm221
+              _ms223 = if _soi222 >= 0 then Some (_so220[0:_soi222], _so220[(_soi222 + _dlm221.length):]) else None
+              mut _mf224 = false
+              mut _mres225: Option[(String, String)] = None
+              if not _mf224
+                if (_ms223.is_some)
+                  mut n = ((_ms223.unwrap)).0
+                  mut v = ((_ms223.unwrap)).1
+                  _mf224 = true
+                  _ca226 = do
+                    mut v: String = v
+                    mut v = v.trim
+                    if ((v.length >= 2) and (v.starts_with "'")) and (v.ends_with "'")
+                      v[1:v.length - 1].replace "'\\''" "'"
+                    elif ((v.length >= 2) and (v.starts_with "\"")) and (v.ends_with "\"")
+                      "${v[1:v.length - 1]}"
+                    else
+                      v
+                  _mres225 = Some (("$n", _ca226))
+              if not _mf224
+                if (_ms223.is_none)
+                  _mf224 = true
+                  continue
+              _mres225.unwrap
+            _mres218 = Some (_mv227)
+          _mres218.unwrap
+        _mv228
+      else
+        _so229 = line
+        _dlm230 = "="
+        _soi231 = str_index_of _so229 _dlm230
+        _ifl232 = if _soi231 >= 0 then Some (_so229[0:_soi231], _so229[(_soi231 + _dlm230.length):]) else None
+        if (_ifl232.is_some)
+          mut n = ((_ifl232.unwrap)).0
+          mut v = ((_ifl232.unwrap)).1
+          _ts233 = _ben_trim_end_matches (_ben_trim_start_matches n "'") "'"
+          _ca234 = do
+            mut v: String = v
+            mut v = v.trim
+            if ((v.length >= 2) and (v.starts_with "'")) and (v.ends_with "'")
+              v[1:v.length - 1].replace "'\\''" "'"
+            elif ((v.length >= 2) and (v.starts_with "\"")) and (v.ends_with "\"")
+              "${v[1:v.length - 1]}"
+            else
+              v
+          ("$_ts233", _ca234)
+        else
+          continue
+          ()
+    mut (name, value) = _ifv235
+    if (not name.is_empty) and (not value.is_empty)
+      out.insert name value
+  out
+
+## What an alias runs: the first word of its value (after assignments and
+## sudo-likes); None when it isn't one.
+def alias_target aliases:json.Json cmd:String -> Option[String]
+  mut v = ((aliases.get_opt cmd)?).as_str?
+  mut w = words v
+  mut first = (w.first?).text
+  _tv236 = if (((first != cmd) and (not first.is_empty))) == true then Some first else None
+  _tv236
+
+static mut SHELL_ENV: Option[Array[(String, String)]] = None
+## The shell's environment for the next completions (variables).
+pub def set_shell_env env_v:Option[Array[(String, String)]] -> ()
+  unsafe
+    SHELL_ENV = env_v
+
+def shell_vars -> Array[(String, String)]
+  mut opt_v: Option[Array[(String, String)]] = None
+  unsafe
+    opt_v = SHELL_ENV
+  if let Some(sv) = opt_v
+    mut out = sv
+    out.sort
+    return out
+  mut res: Array[(String, String)] = []
+  if let Ok(bs) = fs.read_bytes "/proc/self/environ"
+    mut cur = ""
+    for b in bs
+      if b == 0
+        if not cur.is_empty
+          eq = str_index_of cur "="
+          if eq >= 0
+            res.push (cur[:eq], cur[(eq + 1):])
+          cur = ""
+      else
+        cur += str_from_byte (b as i64)
+  res.sort
+  res
+
+pub def complete text:String cursor_u16:i64 cwd:String aliases:json.Json -> String
+  mut byte = text.length
+  mut n: i64 = 0
+  mut bi: i64 = 0
+  while bi < text.length
+    if n >= cursor_u16
+      byte = bi
+      break
+    b0 = str_byte_at text bi
+    mut step: i64 = 1
+    if (b0 & 248) == 240
+      step = 4
+    elif (b0 & 240) == 224
+      step = 3
+    elif (b0 & 224) == 192
+      step = 2
+    n += if step == 4 then 2 else 1
+    bi += step
+  mut line = text[:byte]
+  mut ws = words line
+  mut cur = ws.last ?? (Word { text: "", start: byte })
+  _mn241 = cur.start
+  _ca242 = do
+    mut b: i64 = if (_mn241 < byte) == true then _mn241 else byte
+    (_ben_encode_utf16 text[:b]).length
+  _ca243 = do
+    mut b: i64 = byte
+    (_ben_encode_utf16 text[:b]).length
+  mut (start, r_end) = (_ca242, _ca243)
+  mut typed = cur.text
+  mut pending = false
+  mut sole: Option[String] = None
+  mut items: Array[Item] = []
+  if ws.length <= 1
+    if ((typed.contains "/") or (typed.starts_with ".")) or (typed.starts_with "~")
+      items = rank (paths typed cwd false) (name_of typed) (fn (i) = i.label)
+    else
+      mut cands: Array[Item] = BUILTINS.map (fn (_cp0) = Item { label: "${_cp0.0}", insert: "${_cp0.0}", detail: "${_cp0.1}", kind: "command", doc: "" })
+      if let Some(_ifb244) = aliases.as_object
+        mut map = _ifb244
+        _call246 = map.map fn (_cp0)
+          mut n = _cp0.0
+          mut v = _cp0.1
+          _fmt245 = v ?? ""
+          Item { label: n, insert: n, detail: "alias for $_fmt245", kind: "command", doc: "" }
+        cands.extend _call246
+      cands.extend (path_commands.map (fn (n:String) = Item { label: n, insert: n, detail: "", kind: "command", doc: "" }))
+      mut seen = Set {}
+      cands.retain (fn (i) = seen.insert i.label)
+      items = rank cands typed (fn (i) = i.label)
+      if items.length > 60
+        items = items[:60]
+      if typed.length >= 2
+        mut mine: Set[String] = path_commands
+        for _for247 in nixcmds.lookup typed 25
+          mut cmd = _for247.0
+          mut attr = _for247.1
+          if mine.contains cmd
+            continue
+          items.push (Item { insert: nixcmds.run_line cmd attr, label: cmd, detail: "from nixpkgs#$attr (not installed)", kind: "nixpkgs", doc: "" })
+      mut empty_items = items.filter (fn (i:Item) = i.detail.is_empty)
+      mut empty_top = if empty_items.length > 30 then empty_items[:30] else empty_items
+      mut names: Array[String] = empty_top.map (fn (i:Item) = i.label)
+      mut descs = describe_commands names
+      mut n: i64 = 0
+      while n < items.length
+        mut i = items[n]
+        if n < 30
+          mut real = if (i.detail.starts_with "alias for ") == true then ((alias_target aliases i.label) ?? i.label) else i.label
+          _ifl249 = tldr_page real
+          if (_ifl249.is_some)
+            mut desc = ((_ifl249.unwrap)).0
+            mut examples = ((_ifl249.unwrap)).1
+            if i.detail.is_empty
+              items[n].detail = desc
+            elif i.detail.starts_with "alias for "
+              items[n].detail = "${i.detail} \u{2022} $desc"
+            mut doc = desc
+            mut ex_lim = if examples.length > 6 then examples[:6] else examples
+            for _for250 in ex_lim
+              mut what = _for250.0
+              mut cmd = _for250.1
+              doc += "\n\u{2022} $what\n    $cmd"
+            items[n].doc = doc
+        if items[n].detail.is_empty
+          items[n].detail = (descs.get items[n].label) ?? ""
+        n += 1
+  else
+    mut typed_cmd = (ws[0].text.rsplit "/").next ?? ""
+    mut cmd = (alias_target aliases typed_cmd) ?? typed_cmd
+    mut all_args: Array[String] = ws[1:ws.length - 1].map (fn (w) = w.text)
+    mut dashdash = all_args.contains "--"
+    mut args: Array[String] = all_args.filter (fn (a:String) = a != "--")
+    mut h = help cmd
+    pending = (pending | h.is_none)
+    mut h = h ?? Help.default_val
+    mut sub = (args.find (fn (a:String) = not (a.starts_with "-"))).map (fn (s:String) = s)
+    _call251 = sub.is_some_and fn (s:String)
+      h.subcommands.any (fn (_cp0) = _cp0.0 == s)
+    mut sub_known = _call251
+    _ifv252 = do
+      if (not dashdash) and ((typed.starts_with "-") or (typed.starts_with "+"))
+        mut old = (shell_vars.find (fn (_cp0) = _cp0.0 == "OLDPWD")).map (fn (_cp0) = _cp0.1)
+        manopts.builtin_options cmd old
+      else
+        None
+    mut builtin = _ifv252
+    mut path_cmd = (cmd == "cd") or (cmd == "pushd") or (cmd == "rmdir") or (cmd == "z")
+    _ifv253 = do
+      if (((builtin.is_some or (cmd == "export")) or (cmd == "unset")) or (typed.starts_with "\$")) or (dashdash and path_cmd)
+        None
+      else
+        mut a = [cmd]
+        a.extend (all_args.map (fn (s:String) = s))
+        a.push typed
+        carapace.complete a cwd
+    mut cara = _ifv253
+    if let Some(_ifb254) = builtin
+      mut opts = _ifb254
+      pending = false
+      items = (opts.filter (fn (_cp0) = _cp0.0.starts_with typed)).map (fn (_cp0) = Item { insert: _cp0.0, label: _cp0.0, detail: _cp0.1, kind: "option", doc: "" })
+    elif let Some(_ifb255) = cara
+      mut vals = _ifb255
+      pending = false
+      _tmp258 = fn (v_in:String)
+        mut v = v_in
+        if (_ben_utf8_chars v).any (fn (c:String) = c.is_whitespace or ("'\"\$`\\|&;()<>*?!#".contains c))
+          _fmt257 = v.replace "'" "'\\''"
+          "'$_fmt257'"
+        else
+          v
+      _call262 = vals.map fn (v)
+        _ca261 = do
+          mut v: String = v.value
+          if (_ben_utf8_chars v).any (fn (c:String) = c.is_whitespace or ("'\"\$`\\|&;()<>*?!#".contains c))
+            _fmt260 = v.replace "'" "'\\''"
+            "'$_fmt260'"
+          else
+            v
+        Item { insert: _ca261, label: v.value, detail: v.description, kind: if (v.nospace) == true then "partial" else v.kind, doc: "" }
+      items = _call262
+      if (typed.starts_with "-") and (not (typed.starts_with "--"))
+        mut a = [cmd]
+        a.extend (all_args.map (fn (s:String) = s))
+        bundle_first items typed (carapace.short_options a cwd)
+    elif ((cmd == "export") or (cmd == "unset")) and (not (typed.contains "="))
+      mut set = cmd == "export"
+      items = rank (shell_vars.map (fn (_cp0) = Item { label: _cp0.0, insert: if (set) == true then "${_cp0.0}=" else _cp0.0, detail: (_ben_arr_take_str (_ben_utf8_chars _cp0.1) (80 as i64)).join "", kind: "variable", doc: "" })) typed (fn (i) = i.label)
+    else
+      _sp263 = typed
+      _pfx264 = "\$"
+      _ifl265 = if (_sp263.starts_with _pfx264) == true then Some _sp263[_pfx264.length:] else None
+      if (_ifl265.is_some)
+        mut var = (_ifl265.unwrap)
+        items = rank (shell_vars.map (fn (_cp0) = Item { label: "\$${_cp0.0}", insert: "\$${_cp0.0}", detail: (_ben_arr_take_str (_ben_utf8_chars _cp0.1) (80 as i64)).join "", kind: "variable", doc: "" })) var (fn (i) = "${i.label[1:]}")
+      elif (typed.starts_with "-") and (not dashdash)
+        mut opts: Array[(String, String)] = []
+        if let Some(_ifb266) = sub.filter (fn (_) = sub_known)
+          mut s = _ifb266
+          if let Some(_ifb267) = h.sub_options.get s
+            mut o = _ifb267
+            opts.extend o
+          _m268 = sub_help cmd s
+          match _m268
+            Some(sh) ->
+              mut sh = sh
+              opts.extend sh.options
+            None ->
+              pending = true
+        opts.extend h.options
+        mut seen = Set {}
+        opts.retain (fn (_cp0) = seen.insert _cp0.0)
+        mut more = manopts.bundled typed opts
+        mut cands: Array[Item] = opts.map (fn (_cp0) = Item { insert: _cp0.0, label: _cp0.0, detail: _cp0.1, kind: "option", doc: "" })
+        cands.extend (more.map (fn (_cp0) = Item { insert: _cp0.0, label: _cp0.0, detail: _cp0.1, kind: "partial", doc: "" }))
+        items = rank cands typed (fn (i) = i.label)
+        mut shorts: Array[(String, String)] = (items.filter (fn (i:Item) = (i.kind == "option") and (i.label.length == 2))).map (fn (i:Item) = (i.label, i.detail))
+        mut all = h.options
+        all.extend shorts
+        bundle_first items typed all
+      else
+        if sub.is_none and (not h.subcommands.is_empty)
+          items.extend (rank (h.subcommands.map (fn (_cp0) = Item { label: _cp0.0, insert: _cp0.0, detail: _cp0.1, kind: "subcommand", doc: "" })) typed (fn (i) = i.label))
+        if args.is_empty and (not h.values.is_empty)
+          items.extend (rank (h.values.map (fn (_cp0) = Item { label: _cp0.0, insert: _cp0.0, detail: _cp0.1, kind: "value", doc: "" })) typed (fn (i) = i.label))
+        mut git_ref = (cmd == "git") and (sub.is_some_and (fn (s:String) = ["checkout", "switch", "merge", "rebase", "branch", "log", "diff", "reset", "cherry-pick", "show", "push", "pull"].contains s))
+        if (git_ref and true)
+          items.extend (rank ((git_branches cwd).map (fn (b:String) = Item { insert: b, label: b, detail: "", kind: "branch", doc: "" })) typed (fn (i) = i.label))
+        if (["ssh", "scp", "sftp", "mosh", "rsync"].contains cmd) and (not (typed.contains "/"))
+          items.extend (rank (launchers.launchers.ssh_hosts.map (fn (h) = Item { insert: h, label: h, detail: "ssh host", kind: "host", doc: "" })) typed (fn (i) = i.label))
+        mut dirs_only = (cmd == "cd") or (cmd == "pushd") or (cmd == "rmdir") or (cmd == "z")
+        mut others = items.length
+        items.extend (rank (paths typed cwd dirs_only) (name_of typed) (fn (i) = i.label))
+        if (others == 0) and (items.length == 1)
+          sole = Some items[0].insert
+        if (((cmd == "cd") or (cmd == "pushd") or (cmd == "z")) and args.is_empty) and (not (typed.ends_with "/"))
+          mut places = cd_places typed cwd
+          if (not places.is_empty) and (not (name_of typed).is_empty)
+            mut t = name_of typed
+            items.retain fn (i)
+              (i.kind != "dir") or ((score (_ben_trim_end_matches i.label "/") t).is_some_and (fn (s:u32) = s < 100))
+          mut have: Set[String] = items.map (fn (i:Item) = i.insert)
+          mut places: Array[Item] = places.filter (fn (i:Item) = not (have.contains i.insert))
+          if (name_of typed).is_empty
+            mut take_n = if places.length < 5 then places.length else 5
+            mut top: Array[Item] = []
+            mut pi: i64 = 0
+            while pi < take_n
+              mut it = places[pi]
+              it.detail = "most used"
+              top.push it
+              pi += 1
+            mut rest_places = if take_n < places.length then places[take_n:] else []
+            mut at = if (items.any (fn (i:Item) = i.kind == "dir")) == true then items.length else 0
+            mut merged: Array[Item] = []
+            for x in items[:at]
+              merged.push x
+            for x in top
+              merged.push x
+            for x in items[at:]
+              merged.push x
+            items = merged
+            places = rest_places
+          items.extend places
+  _call272 = sole.and_then fn (ins:String)
+    items.position (fn (i:Item) = i.insert == ins)
+  mut sole_idx = _call272
+  mut items_json: Array[json.Json] = []
+  for it in items
+    mut fields: Array[(String, json.Json)] = [("label", json.from_str it.label), ("insert", json.from_str it.insert), ("detail", json.from_str it.detail), ("kind", json.from_str it.kind)]
+    if not it.doc.is_empty
+      fields.push ("doc", json.from_str it.doc)
+    items_json.push (json.from_entries fields)
+  sole_val = match sole_idx
+    Some(si) -> json.from_i64 si
+    None -> json.null_val
+  json.stringify (json.from_entries [("start", json.from_i64 start), ("end", json.from_i64 r_end), ("items", json.from_array items_json), ("pending", json.from_bool pending), ("sole", sole_val)])
+
+## The part of a path after its last "/" (what the file names are matched against).
+## A bundle of short options being typed (-la): it first, with what each
+## of its letters does (the line, and a line each in its help).
+def bundle_first inout items:Array[Item] typed:String opts:Array[(String, String)] -> ()
+  _ifl274 = manopts.bundle_meaning typed opts
+  if (_ifl274.is_some)
+    mut line = ((_ifl274.unwrap)).0
+    mut doc = ((_ifl274.unwrap)).1
+    items.retain (fn (i) = i.insert != typed)
+    items.insert 0 (Item { insert: typed, label: typed, detail: line, kind: "option", doc: doc })
+
+def name_of p:String -> String
+  (p.rsplit "/").next ?? p
+
+@test
+def test_words_of_the_current_command -> ()
+  mut w = words "ls -la | sudo grep -i \"hello wor"
+  mut t: Array[String] = w.map (fn (w:Word) = w.text)
+  assert_eq t ["grep", "-i", "hello wor"]
+  mut w = words "git commit "
+  assert_eq w.last.unwrap.text ""
+  assert_eq w.length 3
+
+test "words_of_the_current_command"
+  test_words_of_the_current_command
+
+@test
+def test_man_page_options -> ()
+  mut page = "DESCRIPTION\n     List things.\n\n     -a, --all\n            do not ignore entries starting with .\n\n     --block-size=SIZE\n            scale sizes by SIZE\n\n     -c     sort by ctime\n"
+  mut o = parse_man page
+  assert (o.contains ("-a", "do not ignore entries starting with ."))
+  assert (o.contains ("--all", "do not ignore entries starting with ."))
+  assert (o.any (fn (_cp0) = (_cp0.0 == "--block-size") and (_cp0.1.starts_with "=SIZE")))
+  assert (o.contains ("-c", "sort by ctime"))
+
+test "man_page_options"
+  test_man_page_options
+
+@test
+def test_fish_file -> ()
+  mut f = "complete -c foo -n __fish_use_subcommand -a build -d 'Compile it'\ncomplete -c foo -n '__fish_seen_subcommand_from build' -l release -d 'Optimized'\ncomplete -c foo -s v -l verbose -d 'More output'\n"
+  mut h = parse_fish "foo" f
+  assert_eq h.subcommands [("build", "Compile it")]
+  assert (h.options.contains ("-v", "More output"))
+  assert (h.options.contains ("--verbose", "More output"))
+  assert_eq h.sub_options["build"] [("--release", "Optimized")]
+
+test "fish_file"
+  test_fish_file
+
+@test
+def test_aliases -> ()
+  mut z = parse_aliases "ll='lsd -l'\nls=lsd\n"
+  assert_eq z["ls"] "lsd"
+  assert_eq z["ll"] "lsd -l"
+  mut b = parse_aliases "alias ll='lsd -l'\nalias ls='lsd'\n"
+  assert_eq b["ll"] "lsd -l"
+  mut f = parse_aliases "alias ls 'lsd'\nalias g git\n"
+  assert_eq (f["ls"].as_str, f["g"].as_str) ("lsd", "git")
+  mut m = Dict { "ls": "lsd --group-dirs first", "ll": "sudo lsd -l" }
+  assert_eq (alias_target m "ls") (Some "lsd")
+  assert_eq (alias_target m "ll") (Some "lsd")
+
+test "aliases"
+  test_aliases
+
+@test
+def test_tldr_and_info -> ()
+  mut (d, ex) = parse_tldr "# tar\n\n> Archiving utility.\n> More information: <x>.\n\n- [c]reate an archive:\n\n`tar cf {{target.tar}} {{file}}`\n"
+  assert_eq d "Archiving utility."
+  assert_eq ex [("create an archive", "tar cf target.tar file")]
+  mut o = parse_info "‘-a’\n‘--all’\n     Show all\n     entries.\n\n"
+  assert_eq o [("-a", "Show all entries."), ("--all", "Show all entries.")]
+
+test "tldr_and_info"
+  test_tldr_and_info
+
+@test
+def test_fuzzy_order -> ()
+  assert_eq (score "--verbose" "--verb") (Some 0)
+  assert ((score "--no-verbose" "verb").unwrap > 0)
+  assert (score "checkout" "cko").is_some
+  assert (score "abc" "x").is_none
+  _ca275 = do
+    mut l: String = "-v"
+    Item { insert: l, label: l, detail: "", kind: "opt", doc: "" }
+  _ca276 = do
+    mut l: String = "-V"
+    Item { insert: l, label: l, detail: "", kind: "opt", doc: "" }
+  mut r = rank [_ca275, _ca276] "-V" (fn (i) = i.label)
+  assert_eq (r.map (fn (i:Item) = i.label)) ["-V"]
+  _ca277 = do
+    mut l: String = "Makefile"
+    Item { insert: l, label: l, detail: "", kind: "opt", doc: "" }
+  _ca278 = do
+    mut l: String = "main.rs"
+    Item { insert: l, label: l, detail: "", kind: "opt", doc: "" }
+  mut r = rank [_ca277, _ca278] "ma" (fn (i) = i.label)
+  assert_eq (r.map (fn (i:Item) = i.label)) ["main.rs"]
+  _ca279 = do
+    mut l: String = "Makefile"
+    Item { insert: l, label: l, detail: "", kind: "opt", doc: "" }
+  mut r = rank [_ca279] "ma" (fn (i) = i.label)
+  assert_eq r.length 1
+
+test "fuzzy_order"
+  test_fuzzy_order
+
+@test
+def test_paths_complete_in_a_folder -> ()
+  mut dir = env.temp_dir.join "tessera-complete-${process.id}"
+  (fs.mkdir_p (dir.join "sub dir")).unwrap
+  (fs.write_text (dir.join "file.txt") "").unwrap
+  mut v: json.Json = (json.try_parse (complete "cat su" 6 dir json.null_val)).unwrap
+  mut first = v["items"][0]
+  assert_eq first["insert"] "sub\\ dir/"
+  assert_eq v["start"] 4
+  (fs.remove_dir_all dir).unwrap
+
+test "paths_complete_in_a_folder"
+  test_paths_complete_in_a_folder
+
+## #[ignore] in main: @test
+def _ignored_test_real_commands -> ()
+  for _for280 in [("ls --co", true), ("git sw", true), ("git commit --am", true), ("gre", false), ("cd ~/src/tes", false)]
+    mut line = _for280.0
+    mut wait = _for280.1
+    mut r = ""
+    for _ in 0..40
+      r = complete line (_ben_encode_utf16 line).length env.current_dir.unwrap json.null_val
+      if (not wait) or (not (r.contains "\"pending\":true"))
+        break
+      sync.sleep_ms 100
+    mut v: json.Json = (json.try_parse r).unwrap
+    mut arr_items = v["items"].as_array ?? []
+    mut top_items = if arr_items.length > 4 then arr_items[:4] else arr_items
+    mut items: Array[String] = []
+    for i in top_items
+      _fmt281 = i["label"].as_str ?? ""
+      _fmt282 = (_ben_arr_take_str (_ben_utf8_chars (i["detail"].as_str ?? "")) 60).join ""
+      items.push "$_fmt281 | $_fmt282"
+    print "$line -> ${items.join ", "}"
+
+## #[ignore] in main: test "real_commands"
+
+@test
+def test_cd_into_folder_lists_its_subfolders -> ()
+  mut d = env.temp_dir.join "tessera-cd-${process.id}"
+  (fs.mkdir_p (d.join "alpha")).unwrap
+  (fs.mkdir_p (d.join "beta")).unwrap
+  mut line = "cd ${d.display}/"
+  mut r: json.Json = (json.try_parse (complete line (_ben_encode_utf16 line).length "/" json.null_val)).unwrap
+  mut labels: Array[String] = r["items"].as_array.unwrap.map (fn (i:json.Json) = i["label"].as_str.unwrap)
+  fs.remove_dir_all d
+  labels.sort
+  assert_eq labels ["alpha/", "beta/"]
+
+test "cd_into_folder_lists_its_subfolders"
+  test_cd_into_folder_lists_its_subfolders
+
+@test
+def test_cd_dashdash_completes_folders_starting_with_dash -> ()
+  mut d = env.temp_dir.join "tessera-cddd-${process.id}"
+  (fs.mkdir_p (d.join "-odd")).unwrap
+  (fs.mkdir_p (d.join "plain")).unwrap
+  mut cwd = d
+  mut r1 = (json.try_parse (complete "cd -- -" (_ben_encode_utf16 "cd -- -").length "$cwd" json.null_val)).unwrap
+  mut after: Array[String] = (r1["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  mut r2 = (json.try_parse (complete "cd -" (_ben_encode_utf16 "cd -").length "$cwd" json.null_val)).unwrap
+  mut before: Array[String] = (r2["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  fs.remove_dir_all d
+  assert_eq after ["-odd/"]
+  assert (not (before.contains "-odd/"))
+
+test "cd_dashdash_completes_folders_starting_with_dash"
+  test_cd_dashdash_completes_folders_starting_with_dash
+
+@test
+def test_exit_meanings -> ()
+  assert_eq (exit_meaning "anything" 127) "command not found"
+  assert ((exit_meaning "sleep 9" 130).contains "INT")
+  mut ls = "DESCRIPTION\n     List information.\n\n   Exit status:\n     0      if OK,\n\n     1      if minor problems (e.g., cannot access subdirectory),\n\n     2      if serious trouble (e.g., cannot access command-line argument).\n\nAUTHOR\n"
+  assert_eq (exit_from_man ls 2) "if serious trouble (e.g., cannot access command-line argument)."
+  mut page = "NAME\n       ls\n\nEXIT STATUS\n       0      if OK,\n\n       1      if minor problems (e.g., cannot access subdirectory),\n\n       2      if serious trouble (e.g., cannot access command-line argument).\n\nAUTHOR\n"
+  assert_eq (exit_from_man page 2) "if serious trouble (e.g., cannot access command-line argument)."
+  mut grep = "EXIT STATUS\n       Normally the exit status is 0 if a line is selected, 1 if no lines were selected, and 2 if an error occurred.\n"
+  assert_eq (exit_from_man grep 1) "no lines were selected"
+
+test "exit_meanings"
+  test_exit_meanings
+

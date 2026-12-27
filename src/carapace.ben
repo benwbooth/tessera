@@ -1,0 +1,167 @@
+## Auto-ported from carapace.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import env
+import path
+import sync
+import process
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+pub struct Value
+  value: String
+  description: String
+  ## "option", "subcommand" or "value".
+  kind: String
+  ## No space after it: more goes on (-l, then a for -la; a key=).
+  nospace: bool
+
+## The carapace on PATH (TESSERA_NO_CARAPACE=1: not used).
+pub def find -> Option[Path]
+  if (env.get "TESSERA_NO_CARAPACE").is_some_and (fn (v) = v != "0")
+    return None
+  mut path = (env.get "PATH")?
+  ((env.split_paths path).map (fn (d) = d.join "carapace")).find (fn (p) = p.is_file)
+
+## The words of a line's last simple command (after | ; & ( ), quotes
+## taken off.
+pub def line_words line:String -> Array[String]
+  mut out: Array[String] = []
+  mut cur = ""
+  mut quote = ""
+  mut esc = false
+  mut any = false
+  for c in _ben_utf8_chars line
+    if esc
+      cur += c
+      esc = false
+      continue
+    if not quote.is_empty
+      if c == quote
+        quote = ""
+      elif quote == "\"" and c == "\\"
+        esc = true
+      else
+        cur += c
+      continue
+    if c == "\\"
+      esc = true
+      any = true
+    elif c == "'" or c == "\""
+      quote = c
+      any = true
+    elif c == "|" or c == ";" or c == "&" or c == "(" or c == "\n"
+      out = []
+      cur = ""
+      any = false
+    elif c == " " or c == "\t" or c == "\r"
+      if any or (not cur.is_empty)
+        out.push cur
+        cur = ""
+      any = false
+    else
+      cur += c
+  if any or (not cur.is_empty)
+    out.push cur
+  out
+
+## What carapace offers for the last of `args` (the command first, the
+## word being typed last, "" for a new one), run in `cwd`: None when it
+## isn't installed, doesn't know the command, or has only files and
+## folders. At most a second (a value list can ask git, docker...).
+pub def complete args:Array[String] cwd:String -> Option[Array[Value]]
+  mut cmd = (args.first.filter (fn (c:String) = (not c.is_empty) and (not (c.contains "/"))))?
+  mut exe = find?
+  mut c = process.Command.new exe
+  (((((c.arg cmd).arg "export").args args).stdin 2).stdout 1).stderr 2
+  if (not cwd.is_empty) and (Path cwd).is_dir
+    c.current_dir cwd
+  mut child = c.spawn.ok?
+  stdout = child.stdout.take?
+  _sp3 = fn ()
+    mut b = ""
+    mut stdout_m = stdout
+    _ = stdout_m.read_to_string b
+    b
+  mut reader = spawn _sp3
+  mut start = os_monotonic_ms ()
+  while true
+    _m4 = child.try_wait
+    mut _mf5 = false
+    if not _mf5
+      if ((_m4.is_ok) and ((_m4.unwrap).is_some))
+        _mf5 = true
+        break
+    if not _mf5
+      if ((_m4.is_ok) and ((_m4.unwrap).is_none))
+        if (((os_monotonic_ms ()) - start) < (1 * 1000))
+          _mf5 = true
+          sync.sleep_ms 2
+    if not _mf5
+      _mf5 = true
+      _ = child.kill
+      _ = child.wait
+      return None
+  mut out = reader.join.ok?
+  parse out
+
+## `carapace CMD export ...`'s JSON: {nospace, values: [{value,
+## description, tag}]}.
+pub def parse raw_json:String -> Option[Array[Value]]
+  mut v: json.Json = (json.try_parse raw_json).ok?
+  mut nospace = v["nospace"].as_str ?? ""
+  mut out: Array[Value] = []
+  for x in v["values"].as_array?
+    mut value = x["value"].as_str ?? ""
+    mut tag = x["tag"].as_str ?? ""
+    if value.is_empty or ((tag == "files") or (tag == "directories") or (tag == "folders"))
+      continue
+    _ifv6 = do
+      if tag.contains "flag"
+        "option"
+      elif tag.contains "command"
+        "subcommand"
+      else
+        "value"
+    mut kind = _ifv6
+    mut no_space = (nospace == "*") or ((_ben_utf8_chars value).last.is_some_and (fn (c:String) = nospace.contains c))
+    out.push (Value { value: value, description: x["description"].as_str ?? "", kind: kind, nospace: no_space })
+  _tv7 = if ((not out.is_empty)) == true then Some out else None
+  _tv7
+
+@test
+def test_words_and_parse -> ()
+  assert_eq (line_words "echo a | git commit -m 'a b' ") ["git", "commit", "-m", "a b"]
+  assert_eq (line_words "ls -l") ["ls", "-l"]
+  mut v = (parse "{\"nospace\":\"abl\",\"values\":[{\"value\":\"-la\",\"description\":\"all\",\"tag\":\"shorthand flags\"},{\"value\":\"Documents/\",\"tag\":\"files\"},{\"value\":\"main\",\"tag\":\"local branches\"}]}").unwrap
+  assert_eq v.length 2
+  assert (v[0].nospace and (v[0].kind == "option"))
+  assert ((not v[1].nospace) and (v[1].kind == "value"))
+  assert (parse "{\"values\":[{\"value\":\"x/\",\"tag\":\"files\"}]}").is_none
+
+test "words_and_parse"
+  test_words_and_parse
+
+## The program's short options and what they do, as carapace has them
+## (for a bundle's meaning): `args` without the word being typed.
+pub def short_options args:Array[String] cwd:String -> Array[(String, String)]
+  mut a = args.to_vec
+  a.push "-"
+  (((complete a cwd) ?? []).filter (fn (v:Value) = ((v.kind == "option") and (v.value.length == 2)) and (not (v.value.starts_with "--")))).map (fn (v:Value) = (v.value, v.description))
+

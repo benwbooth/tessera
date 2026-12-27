@@ -1,73 +1,188 @@
-## Auto-ported from proto.rs via ben-port v2 (Rust -> BenLang Waves A-D).
-## The wire protocol between the GUI and the PTY daemon (tesserad).
-## Every message is a frame: u32 little-endian length (of tag + payload),
-## a one-byte tag, then the payload.
+## Auto-ported from proto.rs via ben-port v3 (BenLang LLVM 21).
+import json
+import fs
 import env
+import path
+import libc
+import ffi
+import net
 
-def T_CREATE -> i64 = 1
-def T_ATTACH -> i64 = 2
-def T_INPUT -> i64 = 3
-def T_RESIZE -> i64 = 4
-def T_KILL -> i64 = 5
-def T_LIST -> i64 = 6
-def T_JOB -> i64 = 7
-def T_KILL_ID -> i64 = 8
-def T_INFO -> i64 = 9
-def T_VERSION -> i64 = 10
-def T_UPGRADE -> i64 = 11
-def T_RPC -> i64 = 12
-def T_SUBSCRIBE -> i64 = 13
+pub const T_CREATE: u8 = 1
+pub const T_ATTACH: u8 = 2
+pub const T_INPUT: u8 = 3
+pub const T_RESIZE: u8 = 4
+pub const T_KILL: u8 = 5
+pub const T_LIST: u8 = 6
+pub const T_JOB: u8 = 7
+## End a session by id (Undo Close's grace period ran out).
+pub const T_KILL_ID: u8 = 8
+## What a session is doing: {job, cwd, shell} (T_INFO_REPLY).
+pub const T_INFO: u8 = 9
+## Which build the daemon is (T_VERSION_REPLY: exe_identity()).
+pub const T_VERSION: u8 = 10
+## Swap in another build without ending any shell: payload JSON {exe}.
+pub const T_UPGRADE: u8 = 11
+## tesserad's other requests (rpc.rs): JSON {method, params} -> T_RPC_REPLY.
+pub const T_RPC: u8 = 12
+## A window's event connection (kernels' events): T_SUBSCRIBED {id}, then
+## T_EVENT {key, event} frames.
+pub const T_SUBSCRIBE: u8 = 13
+pub const T_ATTACHED: u8 = 101
+pub const T_OUTPUT: u8 = 102
+pub const T_EXITED: u8 = 103
+pub const T_SESSIONS: u8 = 104
+pub const T_ERROR: u8 = 105
+pub const T_JOB_REPLY: u8 = 106
+pub const T_INFO_REPLY: u8 = 108
+pub const T_VERSION_REPLY: u8 = 109
+pub const T_UPGRADE_REPLY: u8 = 110
+## Another window attached the session: this client is no longer it.
+pub const T_TAKEN: u8 = 107
+pub const T_RPC_REPLY: u8 = 111
+pub const T_SUBSCRIBED: u8 = 112
+pub const T_EVENT: u8 = 113
+## The next notebook cell (command) of the attached session gets this id:
+## sent just before the output with its start mark, so the window's cells
+## and tesserad's kept ones are numbered alike.
+pub const T_CELL: u8 = 114
 
-def T_ATTACHED -> i64 = 101
-def T_OUTPUT -> i64 = 102
-def T_EXITED -> i64 = 103
-def T_SESSIONS -> i64 = 104
-def T_ERROR -> i64 = 105
-def T_JOB_REPLY -> i64 = 106
-def T_TAKEN -> i64 = 107
-def T_INFO_REPLY -> i64 = 108
-def T_VERSION_REPLY -> i64 = 109
-def T_UPGRADE_REPLY -> i64 = 110
-def T_RPC_REPLY -> i64 = 111
-def T_SUBSCRIBED -> i64 = 112
-def T_EVENT -> i64 = 113
-def T_CELL -> i64 = 114
-
-def MAX_FRAME_LEN -> i64 = 67108864
-
-struct Create
-  cols: i64
-  rows: i64
+@derive(Json, FromJson, Debug)
+pub struct Create
+  cols: u16
+  rows: u16
   cwd: String
+  @serde(default)
   command: String
+  @serde(default)
   term: String
+  @serde(default)
   input: String
-  scrollback: i64
+  @serde(default)
+  scrollback: u32
 
-struct Attach
+@derive(Json, FromJson, Debug)
+pub struct Attach
   id: String
-  cols: i64
-  rows: i64
+  cols: u16
+  rows: u16
 
-struct Resize
-  cols: i64
-  rows: i64
+@derive(Json, FromJson, Debug)
+pub struct Resize
+  cols: u16
+  rows: u16
 
-struct SessionInfo
+@derive(Json, FromJson, Debug)
+pub struct SessionInfo
   id: String
   attached: bool
-  created: i64
+  created: u64
 
-def socket_path admin:bool -> String
-  over = env.get_env_or "TESSERA_SOCKET" ""
-  if not over.is_empty
-    return over
-  xdg = env.get_env_or "XDG_RUNTIME_DIR" ""
-  if not xdg.is_empty
-    if admin
-      return "$xdg/tessera-admin-daemon.sock"
-    return "$xdg/tessera-daemon.sock"
-  user = env.get_env_or "USER" "user"
-  if admin
-    return "/tmp/tessera-$user-admin.sock"
-  "/tmp/tessera-$user.sock"
+def _read_exact_fd fd:i64 count:i64 -> Result[Array[u8], String]
+  if count <= 0
+    return Ok []
+  if fd < 0
+    return Err "invalid fd"
+  mut out: Array[u8] = []
+  while out.length < count
+    chunk = libc.read_bytes fd (count - out.length)
+    if chunk.is_empty
+      return Err "unexpected EOF"
+    for b in chunk
+      out.push b
+  Ok out
+
+pub def write_frame w:net.UnixStream tag:u8 payload:Array[u8] -> Result[(), String]
+  mut len = payload.length + 1
+  mut buf: Array[u8] = [trunc_u8 (len & 255), trunc_u8 ((len >> 8) & 255), trunc_u8 ((len >> 16) & 255), trunc_u8 ((len >> 24) & 255), tag]
+  for b in payload
+    buf.push b
+  w.write_bytes buf
+
+pub def write_json_raw w:net.UnixStream tag:u8 raw_json:String -> Result[(), String]
+  write_frame w tag (libc.string_to_bytes raw_json)
+
+pub def write_json w:net.UnixStream tag:u8 v:json.Json -> Result[(), String]
+  write_json_raw w tag (json.stringify v)
+
+## Blocking read of one frame.
+pub def read_frame r:net.UnixStream -> Result[(u8, Array[u8]), String]
+  mut lb = (_read_exact_fd r.fd 4)?
+  mut len = (lb[0] as i64) | ((lb[1] as i64) << 8) | ((lb[2] as i64) << 16) | ((lb[3] as i64) << 24)
+  if (len <= 0) or (len > (64 << 20))
+    return Err "bad frame length"
+  mut buf = (_read_exact_fd r.fd len)?
+  mut tag = buf[0]
+  mut payload: Array[u8] = buf[1:]
+  Ok (tag, payload)
+
+## Incremental frame decoder for the GUI's non-blocking socket.
+@derive(Default)
+pub struct FrameReader
+  buf: Array[u8]
+
+impl FrameReader
+  pub def default -> FrameReader
+    FrameReader
+      buf: []
+  pub def default_val -> FrameReader = FrameReader.default
+
+impl FrameReader
+  pub def push inout self data:Array[u8] -> ()
+    for b in data
+      self.buf.push b
+
+  pub def next inout self -> Option[(u8, Array[u8])]
+    if self.buf.length < 5
+      return None
+    mut len = (self.buf[0] as i64) | ((self.buf[1] as i64) << 8) | ((self.buf[2] as i64) << 16) | ((self.buf[3] as i64) << 24)
+    if (len <= 0) or (self.buf.length < (4 + len))
+      return None
+    mut tag = self.buf[4]
+    mut payload: Array[u8] = self.buf[5:(4 + len)]
+    self.buf = self.buf[(4 + len):]
+    Some (tag, payload)
+
+pub def admin_socket_path -> Path
+  _opt1 = (env.get "LOCALAPPDATA").map (fn (_p) = Path _p)
+  mut base = if (_opt1.is_some) == true then _opt1.unwrap else (env.temp_dir ())
+  ((base.join "Tessera").join "admin").join "daemon.sock"
+
+pub def exe_identity -> String
+  _le2 = env.current_exe
+  if _le2.is_err
+    return ""
+  exe_identity_of _le2.unwrap
+
+pub def exe_identity_of exe:Path -> String
+  mut p = "$exe"
+  if p.is_empty
+    return ""
+  mut st = libc.stat_info p
+  if not st.ok
+    return ""
+  mut mtime_ns: i64 = st.mtime * 1000000000
+  mut ino: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_stat = ffi.dlsym h "stat"
+    if fn_stat != 0
+      cp = ffi.cstr p
+      sbuf = ffi.alloc 144
+      if sbuf != 0
+        ffi.memset sbuf 0 144
+        if (libc.c_i32 (ffi.call2 fn_stat cp sbuf)) == 0
+          ino = ffi.read_i64 sbuf 8
+          mt_s = ffi.read_i64 sbuf 88
+          mt_ns = ffi.read_i64 sbuf 96
+          mtime_ns = (mt_s * 1000000000) + mt_ns
+        ffi.free sbuf
+      ffi.free cp
+  "${st.size}:$mtime_ns:$ino"
+
+pub def socket_path -> Path
+  if let Some(_ifb4) = env.get "TESSERA_SOCKET"
+    return Path _ifb4
+  if let Some(_ifb5) = env.get "XDG_RUNTIME_DIR"
+    return (Path _ifb5).join "tessera-daemon.sock"
+  mut uid = libc.getuid
+  Path "/tmp/tessera-$uid.sock"

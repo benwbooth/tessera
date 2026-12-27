@@ -1,0 +1,188 @@
+## Auto-ported from find.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import regex
+import libc
+import ghostty_vt
+from ghostty_vt import Format
+from ghostty_vt import Formatter
+from ghostty_vt import FormatterOptions
+from ghostty_vt import Point
+from ghostty_vt import PointSpace
+from ghostty_vt import Terminal
+from ghostty_vt import TerminalOptions as Options
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+@derive(Debug, Eq)
+pub struct Match
+  ## Row counted from the top of the scrollback.
+  row: i64
+  ## First cell column.
+  start: u16
+  ## One past the last cell column.
+  r_end: u16
+
+## Row in screen space (0 = top of the scrollback) of a grid point.
+pub def screen_row term:Terminal point:Point -> Option[i64]
+  mut r = (term.grid_ref point).ok?
+  (term.point_from_grid_ref r PointSpace.Screen).ok.flatten.map (fn (p) = trunc_i64 p.y)
+
+## Every row's text, oldest first, with where the text starts: the screen
+## row of the first line, and the column it starts at (the selection starts
+## at the first non-blank cell, so leading blank rows and the first line's
+## indent aren't in the text).
+pub struct Rows
+  first: i64
+  first_col: u16
+  lines: Array[String]
+
+pub def rows term:Terminal -> Rows
+  mut empty = Rows { first: 0, first_col: 0, lines: [] }
+  _le0 = term.select_all
+  if not (((_le0.is_ok) and ((_le0.unwrap).is_some)))
+    return empty
+  mut sel = ((_le0.unwrap).unwrap)
+  mut start = (term.point_from_grid_ref sel.start PointSpace.Screen).ok.flatten
+  mut first = (start.map (fn (p) = trunc_i64 p.y)) ?? 0
+  mut first_col = (start.map (fn (p) = p.x)) ?? 0
+  mut opts = ghostty_vt.FormatterOptions { emit: Format.Plain, unwrap: false, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: true, sel: sel }
+  _le1 = Formatter.new term opts
+  if _le1.is_err
+    return empty
+  mut f = (_le1.unwrap)
+  _le2 = f.format_alloc None
+  if _le2.is_err
+    return empty
+  mut bytes = (_le2.unwrap)
+  mut s = libc.bytes_to_string bytes
+  f.free
+  Rows { first: first, first_col: first_col, lines: s.split "\n" }
+
+def _has_upper s:String -> bool
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    if b >= 65 and b <= 90
+      return true
+    i += 1
+  false
+
+## Build the matcher: plain text unless `regex`; smart case (case-insensitive
+## unless the query has a capital letter).
+pub def compile query:String is_regex:bool -> Result[regex.Regex, String]
+  mut pattern = if is_regex == true then query else (regex.escape query)
+  mut insensitive = not (_has_upper query)
+  regex.compile_with_options pattern (if insensitive then regex.OPT_CASELESS else 0)
+
+def col_of line:String byte:i64 -> u16
+  mut total: i64 = 0
+  for c in _ben_utf8_chars line[:byte]
+    total += ghostty_vt.codepoint_width_char c
+  trunc_u16 total
+
+pub def search rows:Rows re:regex.Regex -> Array[Match]
+  mut out: Array[Match] = []
+  for _for3 in rows.lines.enumerate
+    mut i = _for3.0
+    mut line = _for3.1
+    mut row = rows.first + i
+    mut shift = if (i == 0) == true then rows.first_col else 0
+    for m in re.find_iter line
+      if m.start == m.r_end
+        continue
+      mut start = shift + (col_of line m.start)
+      mut r_end = start + (col_of line[m.start:] (m.r_end - m.start))
+      _mx4 = start + 1
+      out.push (Match { row: row, start: start, r_end: if (r_end > _mx4) == true then r_end else _mx4 })
+  out
+
+## What iTerm2's Find URLs looks for (the QML find bar uses the same pattern).
+pub const URL_PATTERN: String = "(?:https?|ftp|file|ssh)://[^\\s\"'<>()]+|www\\.[^\\s\"'<>()]+"
+def term_with text:String -> Terminal
+  mut t = (Terminal.new (Options { cols: 20, rows: 5, max_scrollback: 1000 })).unwrap
+  t.vt_write (libc.string_to_bytes text)
+  t
+
+@test
+def test_one_line_per_row_from_the_top -> ()
+  mut s = ""
+  for i in 0..12
+    s += "line $i\r\n"
+  mut t = term_with s
+  mut r = rows t
+  assert_eq r.first 0
+  assert_eq r.lines[0] "line 0"
+  assert_eq r.lines[11] "line 11"
+  assert (r.lines.length <= t.total_rows.unwrap)
+
+test "one_line_per_row_from_the_top"
+  test_one_line_per_row_from_the_top
+
+@test
+def test_wrapped_rows_stay_separate -> ()
+  mut t = term_with "abcdefghijklmnopqrstUVWXYZ0123\r\nnext"
+  mut r = rows t
+  assert_eq r.lines[0] "abcdefghijklmnopqrst"
+  assert_eq r.lines[1] "UVWXYZ0123"
+  assert_eq r.lines[2] "next"
+
+test "wrapped_rows_stay_separate"
+  test_wrapped_rows_stay_separate
+
+@test
+def test_columns_count_wide_characters -> ()
+  mut t = term_with "日本 needle\r\n"
+  mut m = search (rows t) (compile "needle" false).unwrap
+  assert_eq m [Match { row: 0, start: 5, r_end: 11 }]
+
+test "columns_count_wide_characters"
+  test_columns_count_wide_characters
+
+@test
+def test_leading_blank_rows_keep_true_row_numbers -> ()
+  mut t = term_with "\r\n\r\n  needle\r\n   needle\r\n"
+  mut m = search (rows t) (compile "needle" false).unwrap
+  assert_eq m [Match { row: 2, start: 2, r_end: 8 }, Match { row: 3, start: 3, r_end: 9 }]
+
+test "leading_blank_rows_keep_true_row_numbers"
+  test_leading_blank_rows_keep_true_row_numbers
+
+@test
+def test_smart_case_and_regex -> ()
+  mut lines = ["Error error ERROR"]
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "error" false).unwrap).length 3
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "Error" false).unwrap).length 1
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "e.r" true).unwrap).length 3
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "^error" true).unwrap).length 1
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "e.r" false).unwrap).length 0
+  assert (compile "(" true).is_err
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "(" false).unwrap).length 0
+
+test "smart_case_and_regex"
+  test_smart_case_and_regex
+
+@test
+def test_urls -> ()
+  mut lines = ["see https://example.com/a?b=1 and www.x.org."]
+  mut re = (compile URL_PATTERN true).unwrap
+  assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) re).length 2
+
+test "urls"
+  test_urls
+

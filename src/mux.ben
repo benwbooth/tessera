@@ -1,0 +1,202 @@
+## Auto-ported from mux.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import ffi
+import fs
+import path
+import sync
+import process
+import encoding
+import net
+import client
+import proto
+from net import UnixStream, UnixListener
+
+type Out = Mutex[i64]
+
+def _mux_shutdown fd:i64 -> ()
+  if fd < 0
+    return ()
+  unsafe
+    h = ffi.dlopen ""
+    fn_sd = ffi.dlsym h "shutdown"
+    if fn_sd != 0
+      _ = ffi.call2 fn_sd fd 2
+
+def _mux_write_fd fd:i64 s:String -> bool
+  if fd < 0
+    return false
+  if s.is_empty
+    return true
+  (net.unix_write fd s) >= 0
+
+def _mux_read_line fd:i64 inout out:String -> i64
+  if fd < 0
+    return 0
+  out = ""
+  mut n_read: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_rd = ffi.dlsym h "read"
+    buf = ffi.alloc 8
+    if fn_rd != 0 and buf != 0
+      while true
+        n = ffi.call3 fn_rd fd buf 1
+        if n <= 0
+          break
+        b = ffi.read_u8 buf 0
+        n_read += 1
+        if b == 10
+          break
+        if b != 13
+          out += str_from_byte b
+    if buf != 0
+      ffi.free buf
+  n_read
+
+def send out:Out line:String -> bool
+  mut ok = false
+  out.with_lock fn (inout fd:i64)
+    ok = _mux_write_fd fd "$line\n"
+  ok
+
+## Copies one connection's bytes to the line stream until it closes.
+def pump r_in:UnixStream id:u64 out:Out -> ()
+  mut r_from = r_in
+  mut buf: Array[u8] = []
+  mut bi: i64 = 0
+  while bi < 32768
+    buf.push (trunc_u8 0)
+    bi += 1
+  while true
+    match r_from.read buf
+      Ok(n) ->
+        if n == 0
+          break
+        encoded = encoding.base64_encode_bytes buf[:n]
+        if not (send out "d $id $encoded")
+          break
+      Err(_) ->
+        break
+  _ = send out "c $id"
+
+## One side of the mux: lines in from `in_fd`, out to `out`; `open`
+## makes the connection for an "o" (the host's side: to its tesserad).
+## Returns when `in_fd` closes.
+pub def serve_lines in_fd:i64 out:Out open:Option[fn () -> Result[UnixStream, String]] conns:Mutex[Dict[u64, UnixStream]] -> ()
+  while true
+    mut line = ""
+    nr = _mux_read_line in_fd line
+    if nr <= 0
+      break
+    mut parts = line.splitn 3 " "
+    if parts.length < 2
+      continue
+    op = parts[0]
+    id_opt = parts[1].trim.parse[u64]
+    if id_opt.is_none
+      continue
+    id = id_opt.unwrap
+    payload = if parts.length >= 3 then parts[2] else ""
+    match op
+      "o" ->
+        if let Some(open_fn) = open
+          match open_fn ()
+            Ok(s) ->
+              if let Ok(r) = s.try_clone
+                conns.with_lock fn (inout m:Dict[u64, UnixStream])
+                  m[id] = s
+                _ = spawn fn ()
+                  pump r id out
+              else
+                _ = send out "c $id"
+            Err(_) ->
+              _ = send out "c $id"
+      "d" ->
+        if let Ok(data) = encoding.base64_decode_bytes payload
+          mut gone = false
+          conns.with_lock fn (inout m:Dict[u64, UnixStream])
+            if let Some(s) = m.get id
+              gone = (s.write_bytes data).is_err
+            if gone
+              m.remove id
+          if gone
+            _ = send out "c $id"
+      "c" ->
+        mut closed_fd: i64 = -1
+        conns.with_lock fn (inout m:Dict[u64, UnixStream])
+          if let Some(s) = m.get id
+            closed_fd = s.as_raw_fd
+            m.remove id
+        _mux_shutdown closed_fd
+        if closed_fd >= 0
+          net.net_close closed_fd
+      _ ->
+        ()
+  mut fds_left: Array[i64] = []
+  conns.with_lock fn (inout m:Dict[u64, UnixStream])
+    for k in m.keys
+      if let Some(s) = m.get k
+        fds_left.push s.as_raw_fd
+    m = {}
+  for fd in fds_left
+    _mux_shutdown fd
+    if fd >= 0
+      net.net_close fd
+
+## `tesserad mux`: the host's side, on stdin and stdout.
+pub def run -> Result[(), String]
+  client.ensure_daemon?
+  mut out: Out = Mutex.new 1
+  _ = send out "ready"
+  mut open_fn: fn () -> Result[UnixStream, String] = fn () = UnixStream.connect "${proto.socket_path}"
+  mut empty_c: Dict[u64, UnixStream] = Dict {}
+  mut conns: Mutex[Dict[u64, UnixStream]] = Mutex.new empty_c
+  serve_lines 0 out (Some open_fn) conns
+  Ok ()
+
+## The window's side: serves `local` (a Unix socket here), carrying each
+## connection to it over `child`'s stdin and stdout (ssh running `tesserad
+## mux` on the host). Returns once the far side said it's ready; the rest
+## runs in threads until ssh ends, and then the local socket goes.
+pub def tunnel child_in:process.Child local:Path -> Result[(), String]
+  mut child = child_in
+  mut stdin_p = child.stdin?
+  child.stdin = None
+  mut stdout_p = child.stdout?
+  child.stdout = None
+  mut first = ""
+  nr = _mux_read_line stdout_p.fd first
+  if nr <= 0 or first.trim != "ready"
+    _ = child.kill
+    return Err "tesserad mux didn't start there: ${first.trim}"
+  _ = fs.remove_file "$local"
+  listener = (UnixListener.bind "$local")?
+  _ = fs.chmod "$local" 384
+  mut out: Out = Mutex.new stdin_p.fd
+  mut empty_c: Dict[u64, UnixStream] = Dict {}
+  mut conns: Mutex[Dict[u64, UnixStream]] = Mutex.new empty_c
+  local_s = "$local"
+  out_fd = stdout_p.fd
+  ch_copy = child
+  _ = spawn fn ()
+    serve_lines out_fd out None conns
+    _ = fs.remove_file local_s
+    mut ch_w = ch_copy
+    _ = ch_w.wait
+  _ = spawn fn ()
+    mut next_id: i64 = 1
+    mut listener_m = listener
+    while true
+      match listener_m.accept
+        Ok(s) ->
+          id = next_id as u64
+          next_id += 1
+          if let Ok(r) = s.try_clone
+            conns.with_lock fn (inout m:Dict[u64, UnixStream])
+              m[id] = s
+            if not (send out "o $id")
+              break
+            _ = spawn fn ()
+              pump r id out
+        Err(_) ->
+          break
+  Ok ()

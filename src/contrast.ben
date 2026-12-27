@@ -1,94 +1,156 @@
-## Auto-ported from contrast.rs via ben-port v2 (Rust -> BenLang Waves A-D).
-## Wired directly into tessera src/settings.ben for WCAG 2.1 minimum contrast enforcement.
-import math
+## Auto-ported from contrast.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 
-def _channel v:i64 -> f64
-  c = (v as f64) / 255.0
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+## Minimum contrast (iTerm2's setting): text too close to its background
+## is moved toward black or white, just far enough to be readable.
+def channel v:u32 -> f64
+  mut c = ((trunc_i64 v) as f64) / 255.0
   if c <= 0.03928
-    return c / 12.92
-  math.pow ((c + 0.055) / 1.055) 2.4
+    c / 12.92
+  else
+    math_exp ((math_log ((c + 0.055) / 1.055)) * 2.4)
 
 ## Characters used to draw shapes rather than text: box drawing, blocks,
 ## Powerline separators and caps, Nerd Font icons (private use areas).
-## Minimum contrast leaves them alone, as Ghostty and iTerm2 do.
-def is_drawing cp:i64 -> bool
-  if cp >= 0x2500 and cp <= 0x259f
-    return true
-  if cp >= 0xe000 and cp <= 0xf8ff
-    return true
-  if cp >= 0xf0000 and cp <= 0xffffd
-    return true
-  if cp >= 0x100000 and cp <= 0x10fffd
-    return true
-  false
+## Minimum contrast leaves them alone, as Ghostty and iTerm2 do: their
+## color is meant to match a neighboring background (Starship's rounded
+## segment ends), not to be read against it.
+pub def is_drawing text:String -> bool
+  (_ben_utf8_chars text).next.is_some_and fn (c:String)
+    _ms0 = trunc_u32 c
+    ((_ms0 >= 0x2500) and (_ms0 <= 0x259F)) or ((_ms0 >= 0x25A0) and (_ms0 <= 0x25FF)) or ((_ms0 >= 0x2800) and (_ms0 <= 0x28FF)) or ((_ms0 >= 0xE000) and (_ms0 <= 0xF8FF)) or ((_ms0 >= 0xF0000) and (_ms0 <= 0x10FFFF)) or ((_ms0 >= 0x1FB00) and (_ms0 <= 0x1FBFF))
 
 ## WCAG relative luminance of 0xRRGGBB.
-def luminance c:i64 -> f64
-  0.2126 * (_channel ((c >> 16) & 255)) + 0.7152 * (_channel ((c >> 8) & 255)) + 0.0722 * (_channel (c & 255))
+pub def luminance c:u32 -> f64
+  ((0.2126 * (channel ((c >> 16) & 0xff))) + (0.7152 * (channel ((c >> 8) & 0xff)))) + (0.0722 * (channel (c & 0xff)))
 
 ## WCAG contrast ratio, 1 (none) to 21 (black on white).
-def ratio a:i64 b:i64 -> f64
-  la = luminance a
-  lb = luminance b
-  mut hi = la
-  mut lo = lb
-  if lb > la
-    hi = lb
-    lo = la
-  (hi + 0.05) / (lo + 0.05)
+pub def ratio a:u32 b:u32 -> f64
+  mut (la, lb) = (luminance a, luminance b)
+  ((if (la > lb) == true then la else lb) + 0.05) / ((if (la < lb) == true then la else lb) + 0.05)
 
-def _mix_ch a:i64 b:i64 s:i64 t:f64 -> i64
-  x = ((a >> s) & 255) as f64
-  y = ((b >> s) & 255) as f64
-  mut v: i64 = (trunc_i32 (x + (y - x) * t + 0.5)) as i64
-  if v < 0
-    v = 0
-  if v > 255
-    v = 255
-  v
+def mix a:u32 b:u32 t:f64 -> u32
+  _tmp4 = fn (s:u32)
+    mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
+    mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
+    _mn1 = trunc_u32 (math_round (x + ((y - x) * t)))
+    _mn2 = 255
+    _tv3 = if (_mn1 < _mn2) == true then _mn1 else _mn2
+    _tv3
+  _ca8 = do
+    mut s: u32 = 16
+    mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
+    mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
+    _mn5 = trunc_u32 (math_round (x + ((y - x) * t)))
+    _mn6 = 255
+    _tv7 = if (_mn5 < _mn6) == true then _mn5 else _mn6
+    _tv7
+  _ca12 = do
+    mut s: u32 = 8
+    mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
+    mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
+    _mn9 = trunc_u32 (math_round (x + ((y - x) * t)))
+    _mn10 = 255
+    _tv11 = if (_mn9 < _mn10) == true then _mn9 else _mn10
+    _tv11
+  _ca16 = do
+    mut s: u32 = 0
+    mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
+    mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
+    _mn13 = trunc_u32 (math_round (x + ((y - x) * t)))
+    _mn14 = 255
+    _tv15 = if (_mn13 < _mn14) == true then _mn13 else _mn14
+    _tv15
+  ((_ca8 << 16) | (_ca12 << 8)) | _ca16
 
-def mix a:i64 b:i64 t:f64 -> i64
-  ((_mix_ch a b 16 t) << 16) | ((_mix_ch a b 8 t) << 8) | (_mix_ch a b 0 t)
+## The setting (0 = off, 1 = always black or white) as a target ratio.
+pub def target minimum_contrast:f64 -> f64
+  1.0 + ((if (minimum_contrast < 0.0) == true then 0.0 else (if (minimum_contrast > 1.0) == true then 1.0 else minimum_contrast)) * 20.0)
 
-## The setting (0.0 = off, 1.0 = always black or white) as a target ratio.
-def target minimum_contrast:f64 -> f64
-  mut mc = minimum_contrast
-  if mc < 0.0
-    mc = 0.0
-  if mc > 1.0
-    mc = 1.0
-  1.0 + mc * 20.0
-
-def _toward fg:i64 bg:i64 tgt:f64 r_end:i64 -> i64
-  if (ratio r_end bg) < tgt
-    return -1
-  mut lo: f64 = 0.0
-  mut hi: f64 = 1.0
-  mut step: i64 = 0
-  while step < 16
-    mid = (lo + hi) / 2.0
-    if (ratio (mix fg r_end mid) bg) >= tgt
-      hi = mid
-    else
-      lo = mid
-    step += 1
-  mix fg r_end hi
-
-## `fg`, or the nearest color toward black or white that reaches `tgt`
+## `fg`, or the nearest color toward black or white that reaches `target`
 ## against `bg` (whichever direction gets there; the stronger one if neither).
-def ensure fg:i64 bg:i64 tgt:f64 -> i64
-  if tgt <= 1.0 or (ratio fg bg) >= tgt
+pub def ensure fg:u32 bg:u32 target:f64 -> u32
+  if (target <= 1.0) or ((ratio fg bg) >= target)
     return fg
-  mut first: i64 = 0xffffff
-  if (luminance bg) > 0.5
-    first = 0x000000
-  second = first ^ 0xffffff
-  r1 = _toward fg bg tgt first
-  if r1 >= 0
-    return r1
-  r2 = _toward fg bg tgt second
-  if r2 >= 0
-    return r2
-  if (ratio first bg) >= (ratio second bg)
-    return first
-  second
+  _tmp17 = fn (r_end:u32) -> Option[u32]
+    if (ratio r_end bg) < target
+      return None
+    mut (lo, hi) = (0.0, 1.0)
+    for _ in 0..16
+      mut mid = (lo + hi) / 2.0
+      if (ratio (mix fg r_end mid) bg) >= target
+        hi = mid
+      else
+        lo = mid
+    Some (mix fg r_end hi)
+  mut toward = _tmp17
+  mut first = if ((luminance bg) > 0.5) == true then 0x000000 else 0xffffff
+  mut second = first ^ 0xffffff
+  _opt18 = (toward first).or_else (fn () = toward second)
+  _opt18 ?? (if ((ratio first bg) >= (ratio second bg)) == true then first else second)
+
+@test
+def test_known_ratios -> ()
+  assert ((math_fabs ((ratio 0x000000 0xffffff) - 21.0)) < 0.01)
+  assert ((math_fabs ((ratio 0x777777 0x777777) - 1.0)) < 1.0e-9)
+
+test "known_ratios"
+  test_known_ratios
+
+@test
+def test_readable_text_is_untouched -> ()
+  assert_eq (ensure 0x657b83 0xfdf6e3 (target 0.15)) 0x657b83
+  assert_eq (ensure 0xeee8d5 0xfdf6e3 (target 0.0)) 0xeee8d5
+
+test "readable_text_is_untouched"
+  test_readable_text_is_untouched
+
+@test
+def test_faint_text_is_pushed_just_far_enough -> ()
+  mut t = target 0.15
+  mut out = ensure 0xeee8d5 0xfdf6e3 t
+  assert ((ratio out 0xfdf6e3) >= t)
+  assert ((ratio out 0xfdf6e3) < (t + 0.3))
+  assert ((luminance out) < (luminance 0xeee8d5))
+  mut out = ensure 0x2a2d32 0x1b1d20 t
+  assert ((luminance out) > (luminance 0x2a2d32))
+
+test "faint_text_is_pushed_just_far_enough"
+  test_faint_text_is_pushed_just_far_enough
+
+@test
+def test_drawing_glyphs -> ()
+  assert (is_drawing "\u{e0b6}")
+  assert (is_drawing "\u{e0b4}")
+  assert (is_drawing "\u{2588}")
+  assert (not (is_drawing "a"))
+  assert (not (is_drawing "\u{65e5}"))
+
+test "drawing_glyphs"
+  test_drawing_glyphs
+
+@test
+def test_full_setting_gives_black_or_white -> ()
+  assert_eq (ensure 0x808080 0xfdf6e3 (target 1.0)) 0x000000
+
+test "full_setting_gives_black_or_white"
+  test_full_setting_gives_black_or_white
+

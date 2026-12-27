@@ -1,0 +1,154 @@
+## Auto-ported from record.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import datetime
+import libc
+import process
+
+def _ben_fmt_float val:f64 prec:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0.0
+    neg = true
+    v = -v
+  mut scale: f64 = 1.0
+  mut p: i64 = 0
+  while p < prec
+    scale = scale * 10.0
+    p += 1
+  whole = (trunc_i32 (math_floor v)) as i64
+  iscale = (trunc_i32 scale) as i64
+  mut frac = (trunc_i32 ((v - (whole as f64)) * scale + 0.5)) as i64
+  mut w_out = whole
+  if iscale > 0 and frac >= iscale
+    w_out += 1
+    frac -= iscale
+  sgn = if neg == true then "-" else ""
+  if prec <= 0
+    return "$sgn$w_out"
+  mut fs = "$frac"
+  while fs.length < prec
+    fs = "0$fs"
+  "$sgn$w_out.$fs"
+pub struct Recorder
+  file: fs.File
+  start: i64
+  ## The end of a UTF-8 character cut off by the last chunk.
+  carry: Array[u8]
+  path: String
+
+def _utf8_valid_prefix_len bytes:Array[u8] -> i64
+  n = bytes.length
+  mut i: i64 = 0
+  while i < n
+    b = bytes[i] as i64
+    mut need: i64 = 1
+    if b < 128
+      need = 1
+    elif (b & 224) == 192
+      need = 2
+    elif (b & 240) == 224
+      need = 3
+    elif (b & 248) == 240
+      need = 4
+    else
+      i += 1
+      continue
+    if i + need > n
+      return i
+    i += need
+  n
+
+impl Recorder
+  ## A new recording at `path` (~ for home), `cols` x `rows`, starting
+  ## with what's on the screen now (`screen`: as VT sequences).
+  pub def start path_in:String cols:u16 rows:u16 screen:String -> Option[Recorder]
+    mut path = path_in
+    if path_in.starts_with "~/"
+      _fmt3 = (env.var "HOME") ?? ""
+      path = "$_fmt3/${path_in[2:]}"
+    dir = (Path path).parent
+    if not dir.is_empty
+      _ = fs.mkdir_p dir
+    mut f = (fs.File.create path).ok?
+    mut r = Recorder { file: f, start: os_monotonic_ms (), carry: [], path: path }
+    mut now = ((datetime.now_utc.timestamp_millis - 0) / 1000)
+    mut env_obj = json.from_entries [("TERM", json.from_str "xterm-256color"), ("SHELL", json.from_str ((env.var "SHELL") ?? ""))]
+    mut r_header = json.from_entries [("version", json.from_i64 2), ("width", json.from_i64 (cols as i64)), ("height", json.from_i64 (rows as i64)), ("timestamp", json.from_i64 now), ("env", env_obj), ("title", json.from_str "Tessera")]
+    (r.file.write_all ("${json.stringify r_header}\n".bytes)).ok?
+    if not screen.is_empty
+      r.event "o" screen
+    Some r
+
+  def event inout self kind:String text:String -> ()
+    mut t = (((os_monotonic_ms ()) - self.start) as f64) / 1000.0
+    _ = self.file.write_all ("[${_ben_fmt_float t 6}, ${json.stringify (json.from_str kind)}, ${json.stringify (json.from_str text)}]\n".bytes)
+
+  ## Output from the shell.
+  pub def output inout self data:Array[u8] -> ()
+    mut bytes = self.carry
+    bytes.extend_from_slice data
+    mut cut = _utf8_valid_prefix_len bytes
+    mut next_carry: Array[u8] = []
+    mut ci = cut
+    while ci < bytes.length
+      next_carry.push bytes[ci]
+      ci += 1
+    self.carry = next_carry
+    mut head_bytes: Array[u8] = []
+    mut hi: i64 = 0
+    while hi < cut
+      head_bytes.push bytes[hi]
+      hi += 1
+    mut text = libc.bytes_to_string head_bytes
+    if not text.is_empty
+      self.event "o" text
+
+  pub def resize inout self cols:u16 rows:u16 -> ()
+    self.event "r" "${cols}x$rows"
+
+  pub def finish self_in:Recorder -> ()
+    mut self = self_in
+    _ = self.file.flush
+
+
+@test
+def test_writes_asciicast -> ()
+  mut dir = (env.temp_dir).join "tessera-rec-${process.id}"
+  mut p = dir.join "a.cast"
+  mut r = (Recorder.start "$p" 80 24 "\x1b[2J\$ ").unwrap
+  mut s = "héllo\r\n".bytes
+  mut p1: Array[u8] = [s[0], s[1]]
+  mut p2: Array[u8] = []
+  mut i: i64 = 2
+  while i < s.length
+    p2.push s[i]
+    i += 1
+  r.output p1
+  r.output p2
+  r.resize 100 30
+  r.finish
+  mut text = (fs.read_text "$p").unwrap
+  mut raw_lines = str_lines text
+  mut lines: Array[json.Json] = []
+  for l in raw_lines
+    if not l.trim.is_empty
+      lines.push ((json.try_parse l).unwrap)
+  assert_eq ((lines[0].get "version").to_i64) 2
+  assert_eq ((lines[0].get "width").to_i64) 80
+  assert_eq ((lines[1].at 2).to_str) "\x1b[2J\$ "
+  mut out = ""
+  mut li: i64 = 2
+  while li < lines.length
+    if ((lines[li].at 1).to_str) == "o"
+      out += (lines[li].at 2).to_str
+    li += 1
+  assert_eq out "héllo\r\n"
+  assert_eq ((lines[-1].at 2).to_str) "100x30"
+  _ = fs.remove_tree "$dir"
+
+test "writes_asciicast"
+  test_writes_asciicast
+

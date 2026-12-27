@@ -1,102 +1,337 @@
-## Auto-ported from manopts.rs via ben-port v2 (Rust -> BenLang Waves A-D).
-## Options parser from rendered man/info pages + bundled short-flag explainer.
+## Auto-ported from manopts.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import string
+import process
 
-struct ManOption
-  flag: String
-  desc: String
-
-def _indent_len l:String -> i64
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
   mut i: i64 = 0
-  while i < l.length
-    c = l[i:i + 1]
-    if c == " " or c == "\t"
-      i += 1
-    else
-      break
-  i
-
-def _extract_flag_name s:String -> String
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
   mut i: i64 = 0
-  while i < s.length
-    c = s[i:i + 1]
-    if c == " " or c == "\t" or c == "=" or c == "[" or c == "<" or c == ","
-      break
+  while i < xs.length and i < k
+    out.push xs[i]
     i += 1
-  s[0:i]
-
-def _has_opt opts:Array[ManOption] flag:String -> bool
-  for o in opts
-    if o.flag == flag
-      return true
-  false
-
-## Options from a rendered man page: lines starting with an indented option
-## and description on the same line after two spaces or indented below it.
-def parse_man text:String -> Array[ManOption]
-  lines = text.lines
-  mut out: Array[ManOption] = []
-  mut i: i64 = 0
+  out
+## Options from a command's man page (or, without one, its GNU info page):
+## (flag, description) pairs, short and long. Tessera's completer and
+## tessh's (included there by #[path]) both read them. Only std.
+## Options from a rendered man page: lines starting with an option (indented
+## a little), and the description on the same line after a gap or on the
+## lines indented below it.
+pub def parse_man text:String -> Array[(String, String)]
+  mut lines: Array[String] = str_lines text
+  mut out: Array[(String, String)] = []
+  mut i = 0
   while i < lines.length
-    line = lines[i]
-    ind = _indent_len line
-    t = line[ind:]
-    if (t.starts_with "-") and t.length > 1 and ind > 0 and ind <= 14 and (not (t.starts_with "--- ")) and (not (t.starts_with "-- "))
-      gap = t.index_of "  "
-      mut head = t
-      mut desc = ""
-      if gap >= 0
-        head = t[0:gap]
-        desc = (t[gap + 2:]).trim
+    mut line = lines[i]
+    mut t = line.trim_start
+    _ca0 = do
+      mut l: String = line
+      l.length - l.trim_start.length
+    mut ind = _ca0
+    if (((((t.starts_with "-") and (t.length > 1)) and (ind > 0)) and (ind <= 14)) and (not (t.starts_with "--- "))) and (not (t.starts_with "-- "))
+      _mv2 = do
+        _m1 = t.find "  "
+        match _m1
+          Some(p) ->
+            mut p = p
+            (t[:p], t[p:].trim)
+          None -> (t, "")
+      mut (head, rest) = _mv2
+      mut desc = rest
       if desc.is_empty
         mut j = i + 1
-        while j < lines.length
-          lt = lines[j].trim
-          if lt.is_empty or (_indent_len lines[j]) <= ind
+        while true
+          mut _sc4 = ((j < lines.length) and (not lines[j].trim.is_empty))
+          if _sc4
+            _ca3 = do
+              mut l: String = lines[j]
+              l.length - l.trim_start.length
+            _sc4 = (_ca3 > ind)
+          if not (_sc4)
             break
           if not desc.is_empty
-            desc = "$desc "
-          desc = "$desc$lt"
+            desc += " "
+          desc += lines[j].trim
           j += 1
           if desc.length > 300
             break
-      for raw_p in head.split ", "
-        for raw_f in raw_p.split " | "
-          fl = raw_f.trim
-          name = _extract_flag_name fl
-          if name.length < 2 or (not (name.starts_with "-"))
-            continue
-          arg = (fl[name.length:]).trim
-          mut detail = desc
-          if not arg.is_empty
-            detail = "$arg  $desc"
-          if detail.length > 240
-            detail = "${detail[0:240]}..."
-          if not (_has_opt out name)
-            out.push (ManOption { flag: name, desc: detail })
+      for flag in (head.split ", ").flat_map (fn (p) = p.split " | ")
+        mut flag = flag.trim
+        mut name = ""
+        for ch in _ben_utf8_chars flag
+          if ch == "=" or ch == "[" or ch == " " or ch == "<"
+            break
+          name += ch
+        mut second_digit = false
+        if name.length >= 2
+          sb = str_byte_at name 1
+          second_digit = sb >= 48 and sb <= 57
+        if (name.length < 2) or (not (name.starts_with "-")) or (second_digit and (name.length > 3))
+          continue
+        mut arg = flag[name.length:].trim
+        mut detail = if arg.is_empty then desc else "$arg  $desc"
+        if not (out.any (fn (_cp0) = _cp0.0 == name))
+          out.push (name, detail)
     i += 1
+  mut oi: i64 = 0
+  while oi < out.length
+    mut d = out[oi].1.split_whitespace.join " "
+    if d.length > 240
+      mut cut = 240
+      while cut > 0 and ((str_byte_at d cut) & 192) == 128
+        cut -= 1
+      d = "${d[0:cut]}…"
+    out[oi].1 = d
+    oi += 1
   out
 
-## What a bundle of short options being typed means (-la -> "-l ... · -a ...").
-def bundle_meaning typed:String opts:Array[ManOption] -> String
-  if typed.length < 2 or (not (typed.starts_with "-")) or (typed.starts_with "--")
-    return ""
-  letters = typed[1:]
-  mut parts: Array[String] = []
-  mut i: i64 = 0
-  while i < letters.length
-    ch = letters[i:i + 1]
-    fl = "-$ch"
-    mut found = ""
-    for o in opts
-      if o.flag == fl
-        found = o.desc
+## GNU info pages (for commands documented there rather than in man):
+## options as "‘-a’" / "‘--all’" lines with the description indented below.
+pub def parse_info text:String -> Array[(String, String)]
+  mut lines: Array[String] = str_lines text
+  mut out: Array[(String, String)] = []
+  mut i = 0
+  while i < lines.length
+    mut flags: Array[String] = []
+    while i < lines.length
+      mut t = lines[i].trim
+      _sp6 = t
+      _pfx7 = "\u{2018}"
+      _call10 = (if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None).and_then fn (r)
+        _ss8 = r
+        _sfx9 = "\u{2019}"
+        if (_ss8.ends_with _sfx9) == true then Some _ss8[0:(_ss8.length - _sfx9.length)] else None
+      _call15 = _call10.or_else fn ()
+        _sp11 = t
+        _pfx12 = "`"
+        (if (_sp11.starts_with _pfx12) == true then Some _sp11[_pfx12.length:] else None).and_then fn (r)
+          _ss13 = r
+          _sfx14 = "'"
+          if (_ss13.ends_with _sfx14) == true then Some _ss13[0:(_ss13.length - _sfx14.length)] else None
+      mut q = _call15
+      mut _mf16 = false
+      if not _mf16
+        if (q.is_some)
+          mut f = (q.unwrap)
+          if (f.starts_with "-")
+            _mf16 = true
+            flags.push "$f"
+            i += 1
+      if not _mf16
+        _mf16 = true
         break
-    if found.is_empty
-      return ""
-    mut short_d = found
-    if short_d.length > 60
-      short_d = short_d[0:60]
-    parts.push "$fl ${short_d.trim}"
-    i += 1
-  parts.join " · "
+    if flags.is_empty
+      i += 1
+      continue
+    mut desc = ""
+    while ((i < lines.length) and (not lines[i].trim.is_empty)) and (lines[i].starts_with "     ")
+      if not desc.is_empty
+        desc += " "
+      desc += lines[i].trim
+      i += 1
+      if desc.length > 240
+        break
+    mut desc = desc.split_whitespace.join " "
+    for f in flags
+      mut name: String = (_ben_utf8_chars f).take_while (fn (c) = not ((c == "=") or (c == "[") or (c == " ")))
+      if (name.length >= 2) and (not (out.any (fn (_cp0) = _cp0.0 == name)))
+        out.push (name, desc)
+  out
+
+pub def info_options page:String -> Array[(String, String)]
+  _le17 = (((process.Command.new "info").args ["--output=-", page]).stderr 2).output
+  if _le17.is_err
+    return []
+  mut o = (_le17.unwrap)
+  if not o.status.success
+    return []
+  parse_info o.stdout
+
+pub def man_options page:String -> Array[(String, String)]
+  if (false and true)
+    return []
+  mut out = ((((((process.Command.new "man").args ["-P", "cat", page]).env "MANWIDTH" "400").env "MAN_KEEP_FORMATTING" "0").env "GROFF_NO_SGR" "1").stderr 2).output
+  _le18 = out
+  if _le18.is_err
+    return []
+  mut o = (_le18.unwrap)
+  mut raw = o.stdout
+  mut text = String.with_capacity raw.length
+  for c in _ben_utf8_chars raw
+    if c == "\u{8}"
+      text.pop
+    else
+      text += c
+  mut opts = parse_man text
+  if opts.is_empty
+    return info_options page
+  opts
+
+## A bundle of short options being typed (-l, -la): it with each other
+## short option after it, as `ls -la` takes them, each with what the added
+## one does. Nothing for a long option or one not all short flags.
+pub def bundled typed:String opts:Array[(String, String)] -> Array[(String, String)]
+  _sp19 = typed
+  _pfx20 = "-"
+  _call24 = (if (_sp19.starts_with _pfx20) == true then Some _sp19[_pfx20.length:] else None).filter fn (l)
+    mut _sc23 = ((not l.is_empty) and (not (l.starts_with "-")))
+    if _sc23
+      _call22 = (_ben_utf8_chars l).all fn (c:String)
+        _asc21 = c
+        (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 48) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 57)) or (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 65) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 90)) or (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 97) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 122))
+      _sc23 = _call22
+    _sc23
+  _le25 = _call24
+  if _le25.is_none
+    return []
+  mut letters = (_le25.unwrap)
+  _tmp26 = fn (f:String)
+    ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((c >= 48) and (c <= 57)) or ((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))))
+  _tmp31 = fn (c:String)
+    opts.any fn (_cp0)
+      mut f = _cp0.0
+      _ca30 = do
+        mut f: String = f
+        mut _sc29 = ((f.length == 2) and (f.starts_with "-"))
+        if _sc29
+          _call28 = ((_ben_utf8_chars f).nth 1).is_some_and fn (c)
+            _asc27 = c
+            (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 48) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 57)) or (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 65) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 90)) or (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 97) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 122))
+          _sc29 = _call28
+        _sc29
+      _ca30 and (f.ends_with c)
+  mut have = _tmp31
+  if not ((_ben_utf8_chars letters).all have)
+    return []
+  _call33 = opts.filter fn (_cp0)
+    mut f = _cp0.0
+    _ca32 = do
+      mut f: String = f
+      ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((c >= 48) and (c <= 57)) or ((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))))
+    _ca32 and (not (letters.contains ((_ben_utf8_chars f).nth 1).unwrap))
+  _call33.map (fn (_cp0) = ("$typed${_cp0.0[1:]}", _cp0.1))
+
+## What a bundle of short options being typed means (-la: -l's and -a's
+## descriptions): (one line, a line per letter), or None when it isn't one
+## or a letter isn't an option of the command's.
+pub def bundle_meaning typed:String opts:Array[(String, String)] -> Option[(String, String)]
+  _sp34 = typed
+  _pfx35 = "-"
+  _call39 = (if (_sp34.starts_with _pfx35) == true then Some _sp34[_pfx35.length:] else None).filter fn (l)
+    mut _sc38 = ((not l.is_empty) and (not (l.starts_with "-")))
+    if _sc38
+      _call37 = (_ben_utf8_chars l).all fn (c:String)
+        _asc36 = c
+        (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 48) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 57)) or (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 65) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 90)) or (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 97) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 122))
+      _sc38 = _call37
+    _sc38
+  mut letters = _call39?
+  mut line: Array[String] = []
+  mut doc: Array[String] = []
+  for c in _ben_utf8_chars letters
+    mut flag = "-$c"
+    mut d: String = ((opts.find (fn (_cp0) = _cp0.0 == flag)).map (fn (_cp0) = _cp0.1))?
+    mut first = (((d.split "; ").next ?? "").split ". ").next ?? ""
+    mut short: String = (_ben_arr_take_str (_ben_utf8_chars first) (60 as i64)).string.join ""
+    line.push "$flag ${short.trim}"
+    doc.push "$flag  $d"
+  Some (line.join " · ", doc.join "\n")
+
+## Shell builtins' options, which no man page or carapace has: cd's and
+## the folder stack's (as tessh's and bash's take them). `oldpwd`: the
+## folder `cd -` goes to, when known.
+pub def builtin_options cmd:String oldpwd:Option[String] -> Option[Array[(String, String)]]
+  _mv41 = do
+    _m40 = oldpwd.filter (fn (p:String) = not p.is_empty)
+    match _m40
+      Some(p) ->
+        mut p = p
+        "back to the folder you were in: $p"
+      None -> "back to the folder you were in before"
+  mut back = _mv41
+  _mv56 = do
+    match cmd
+      "cd" ->
+        _ca42 = do
+          mut f: String = "-L"
+          mut d: String = "keep the path as written, symlinks and all (the default)"
+          (f, d)
+        _ca43 = do
+          mut f: String = "-P"
+          mut d: String = "go by the real folders, symlinks resolved"
+          (f, d)
+        _ca44 = do
+          mut f: String = "-e"
+          mut d: String = "with -P: fail if the folder it ends in can't be worked out"
+          (f, d)
+        _ca45 = do
+          mut f: String = "--"
+          mut d: String = "the end of the options: a folder named with a - next"
+          (f, d)
+        [("-", back), _ca42, _ca43, _ca44, _ca45]
+      "pushd" ->
+        _ca46 = do
+          mut f: String = "-n"
+          mut d: String = "change the stack only, not the folder"
+          (f, d)
+        _ca47 = do
+          mut f: String = "+1"
+          mut d: String = "turn the stack so its 2nd folder (from the left of dirs) is on top"
+          (f, d)
+        _ca48 = do
+          mut f: String = "-0"
+          mut d: String = "turn the stack so its last folder (from the right of dirs) is on top"
+          (f, d)
+        [_ca46, _ca47, _ca48]
+      "popd" ->
+        _ca49 = do
+          mut f: String = "-n"
+          mut d: String = "change the stack only, not the folder"
+          (f, d)
+        _ca50 = do
+          mut f: String = "+1"
+          mut d: String = "drop the 2nd folder of the stack (from the left of dirs)"
+          (f, d)
+        _ca51 = do
+          mut f: String = "-0"
+          mut d: String = "drop the last folder of the stack (from the right of dirs)"
+          (f, d)
+        [_ca49, _ca50, _ca51]
+      "dirs" ->
+        _ca52 = do
+          mut f: String = "-c"
+          mut d: String = "clear the stack"
+          (f, d)
+        _ca53 = do
+          mut f: String = "-l"
+          mut d: String = "spell out ~ as the full path"
+          (f, d)
+        _ca54 = do
+          mut f: String = "-p"
+          mut d: String = "one folder a line"
+          (f, d)
+        _ca55 = do
+          mut f: String = "-v"
+          mut d: String = "one folder a line, numbered"
+          (f, d)
+        [_ca52, _ca53, _ca54, _ca55]
+      _ -> return None
+  Some _mv56
+

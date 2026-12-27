@@ -1,0 +1,133 @@
+## Auto-ported from procinfo.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import libc
+import process
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+## A process's name and working folder, for tab titles.
+## The program's short name ("vim", "zsh").
+pub def name pid:u32 -> String
+  ((fs.read_text "/proc/$pid/comm").map (fn (c) = c.trim)) ?? ""
+
+## The folder it's in.
+pub def cwd pid:u32 -> String
+  ((fs.read_link "/proc/$pid/cwd").map (fn (p) = "${p.display}")) ?? ""
+
+## A shell's name from its process: its program, unwrapped (NixOS's
+## .xonsh-wrapped, a Python running xonsh).
+pub def shell_name pid:u32 -> String
+  mut comm = name pid
+  _sp0 = comm
+  _pfx1 = "."
+  _call4 = (if (_sp0.starts_with _pfx1) == true then Some _sp0[_pfx1.length:] else None).and_then fn (c)
+    _ss2 = c
+    _sfx3 = "-wrapped"
+    if (_ss2.ends_with _sfx3) == true then Some _ss2[0:(_ss2.length - _sfx3.length)] else None
+  mut comm = (_call4.map (fn (_s) = "$_s")) ?? comm
+  if (comm.starts_with "python") or (comm == "xonsh")
+    mut cmd = (fs.read_bytes "/proc/$pid/cmdline") ?? []
+    if cmd.contains "xonsh"
+      return "xonsh"
+  comm
+
+pub def is_shell name:String -> bool
+  (name == "bash") or (name == "zsh") or (name == "fish") or (name == "nu") or (name == "xonsh") or (name == "pwsh") or (name == "sh") or (name == "dash") or (name == "ksh") or (name == "mksh") or (name == "tcsh") or (name == "csh") or (name == "elvish") or (name == "bensh") or (name == "tessh")
+
+def parent pid:u32 -> u32
+  mut stat = (fs.read_text "/proc/$pid/stat") ?? ""
+  _rso5 = stat
+  _dlm6 = ")"
+  _rsoi7 = str_rfind _rso5 _dlm6
+  _call9 = ((if _rsoi7 >= 0 then Some (_rso5[0:_rsoi7], _rso5[(_rsoi7 + _dlm6.length):]) else None).and_then (fn (_cp0) = _cp0.1.split_whitespace.nth 1)).and_then fn (p)
+    _prs8 = p.parse[u32]
+    (if (_prs8.is_some) == true then Ok (_prs8.unwrap) else Err "parse error").ok
+  _call9 ?? 0
+
+## The shells a pane's shell (pid, the one in front) was started in, the
+## first the pane's own: [{name, pid}]. From the processes, so it holds
+## after Tessera restarts. (A nix shell or env between two is passed over.)
+pub def shell_chain pid:u32 -> String
+  mut chain = []
+  mut p = pid
+  while (p > 1) and (is_shell (shell_name p))
+    chain.push (Dict { "name": shell_name p, "pid": p })
+    mut q = parent p
+    while true
+      mut _sc11 = (q > 1)
+      if _sc11
+        _ms10 = name q
+        _sc11 = ((_ms10 == "nix") or (_ms10 == "env") or (_ms10 == "sudo") or (_ms10 == "doas"))
+      if not (_sc11)
+        break
+      q = parent q
+    p = q
+  chain.reverse
+  "${json.from_array chain}"
+
+## A signal by name ("INT", "TERM", "KILL", ...), for a card's Signal menu.
+pub def signal_number name:String -> Option[i32]
+  _mv13 = do
+    _m12 = _ben_trim_start_matches name "SIG"
+    match _m12
+      "HUP" -> libc.SIGHUP
+      "INT" -> libc.SIGINT
+      "QUIT" -> libc.SIGQUIT
+      "KILL" -> libc.SIGKILL
+      "USR1" -> libc.SIGUSR1
+      "USR2" -> libc.SIGUSR2
+      "TERM" -> libc.SIGTERM
+      "CONT" -> libc.SIGCONT
+      "STOP" -> trunc_i32 libc.SIGSTOP
+      "TSTP" -> 20
+      "WINCH" -> trunc_i32 libc.SIGWINCH
+      _ -> return None
+  Some (trunc_i32 _mv13)
+
+## The program in front in process `pid`'s terminal (the terminal's
+## foreground process group), sent signal `name`; `pid` is any process on
+## it (the shell, or what it runs). False when the shell (the terminal's
+## session leader) is in front, or the signal isn't known.
+pub def signal_foreground pid:u32 name:String -> bool
+  _le14 = signal_number name
+  if _le14.is_none
+    return false
+  mut sig = (_le14.unwrap)
+  _le15 = groups pid
+  if _le15.is_none
+    return false
+  mut leader = ((_le15.unwrap)).0
+  mut tpgid = ((_le15.unwrap)).1
+  if (tpgid <= 1) or (tpgid == leader)
+    return false
+  (libc.kill (-tpgid) sig) == 0
+
+## Process `pid`'s session (its leader: the terminal's shell) and its
+## terminal's foreground group.
+def groups pid:u32 -> Option[(i32, i32)]
+  mut stat = (fs.read_text "/proc/$pid/stat").ok?
+  _rfi16 = str_rfind stat ")"
+  mut f: Array[String] = stat[((if _rfi16 >= 0 then Some _rfi16 else None)?) + 1:].split_whitespace
+  _prs17 = ((f.get 3)?).parse[i32]
+  _prs18 = ((f.get 5)?).parse[i32]
+  Some ((if (_prs17.is_some) == true then Ok (_prs17.unwrap) else Err "parse error").ok?, (if (_prs18.is_some) == true then Ok (_prs18.unwrap) else Err "parse error").ok?)
+
+## TESSERA_CHAIN_PID=<pid>: prints its chain (--ignored --nocapture).
+@test
+def test_chain_of -> ()
+  _call20 = (env.var "TESSERA_CHAIN_PID").ok.and_then fn (p:String)
+    _prs19 = p.parse[u32]
+    (if (_prs19.is_some) == true then Ok (_prs19.unwrap) else Err "parse error").ok
+  mut pid: u32 = _call20 ?? process.id
+  eprint "chain: ${shell_chain pid}"
+
+test "chain_of"
+  test_chain_of
+

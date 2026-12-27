@@ -1,0 +1,531 @@
+## Auto-ported from replay_cwd.rs via ben-port v3 + ptrace FFI completion (BenLang LLVM 21).
+import fs
+import env
+import path
+import libc
+import ffi
+import process
+import procinfo
+
+const PTRACE_TRACEME: i64 = 0
+const PTRACE_CONT: i64 = 7
+const PTRACE_DETACH: i64 = 17
+const PTRACE_SETOPTIONS: i64 = 16896
+const PTRACE_GETEVENTMSG: i64 = 16897
+
+const PTRACE_O_TRACEFORK: i64 = 2
+const PTRACE_O_TRACEVFORK: i64 = 4
+const PTRACE_O_TRACECLONE: i64 = 8
+const PTRACE_O_TRACEEXEC: i64 = 16
+const PTRACE_O_TRACEEXIT: i64 = 64
+const PTRACE_O_EXITKILL: i64 = 1048576
+
+const PTRACE_EVENT_FORK: i64 = 1
+const PTRACE_EVENT_VFORK: i64 = 2
+const PTRACE_EVENT_CLONE: i64 = 3
+const PTRACE_EVENT_EXEC: i64 = 4
+const PTRACE_EVENT_EXIT: i64 = 6
+
+const WALL: i64 = 1073741824
+const WNOTHREAD: i64 = 536870912
+const EINTR: i64 = 4
+const ECHILD: i64 = 10
+const SIGTRAP: i64 = 5
+
+pub struct ReplayStatus
+  raw_code: i32 = 0
+  has_code: bool = true
+  success: bool = true
+  sig: Option[i64] = None
+
+impl ReplayStatus
+  pub def code self -> Option[i32]
+    if self.has_code
+      return Some self.raw_code
+    None
+
+  pub def signal self -> Option[i64] = self.sig
+
+pub struct ReplayOutput
+  status: ReplayStatus
+  stdout: Array[u8]
+  stderr: Array[u8]
+
+def _status_from_raw raw_st:i64 -> ReplayStatus
+  mut sig = raw_st & 127
+  if sig == 0
+    mut c = trunc_i32 ((raw_st >> 8) & 255)
+    return ReplayStatus
+      raw_code: c
+      has_code: true
+      success: c == 0
+      sig: None
+  ReplayStatus
+    raw_code: 0
+    has_code: false
+    success: false
+    sig: Some sig
+
+def _wifexited st:i64 -> bool = (st & 127) == 0
+def _wifstopped st:i64 -> bool = (st & 255) == 127
+def _wifsignaled st:i64 -> bool = (not (_wifexited st)) and (not (_wifstopped st))
+def _wstopsig st:i64 -> i64 = (st >> 8) & 255
+
+def _ptrace req:i64 pid:i64 addr:i64 data:i64 -> i64
+  unsafe
+    h = ffi.dlopen ""
+    fn_pt = ffi.dlsym h "ptrace"
+    if fn_pt == 0
+      return -1
+    ffi.call4 fn_pt req pid addr data
+
+def _waitpid pid:i64 st_ptr:i64 options:i64 -> i64
+  unsafe
+    h = ffi.dlopen ""
+    fn_wp = ffi.dlsym h "waitpid"
+    if fn_wp == 0
+      return -1
+    libc.c_i32 (ffi.call3 fn_wp pid st_ptr options)
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+
+def _is_hex s:String -> bool
+  if s.is_empty
+    return false
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut ok = ((b >= 48) and (b <= 57)) or ((b >= 65) and (b <= 70)) or ((b >= 97) and (b <= 102))
+    if not ok
+      return false
+    i += 1
+  true
+
+def _cmdline_args raw:Array[u8] -> Array[String]
+  mut out: Array[String] = []
+  mut cur = ""
+  for b in raw
+    if b == 0
+      out.push cur
+      cur = ""
+    else
+      cur += str_from_byte (b as i64)
+  if not cur.is_empty
+    out.push cur
+  out
+
+def _read_all_fd fd:i64 -> Array[u8]
+  mut out: Array[u8] = []
+  while true
+    chunk = libc.read_bytes fd 16384
+    if chunk.is_empty
+      break
+    for b in chunk
+      out.push b
+  _ = libc.close fd
+  out
+
+def _spawn_ptraced cmd:process.Command -> Result[(i64, i64, i64), String]
+  if cmd.prog.is_empty
+    return Err "empty command"
+  mut out_p = libc.pipe
+  mut err_p = libc.pipe
+  if out_p.length < 2 or err_p.length < 2
+    return Err "pipe failed"
+  out_r = out_p[0]
+  out_w = out_p[1]
+  err_r = err_p[0]
+  err_w = err_p[1]
+  mut pid: i64 = -1
+  unsafe
+    h = ffi.dlopen ""
+    fn_fork = ffi.dlsym h "fork"
+    fn_open = ffi.dlsym h "open"
+    fn_chdir = ffi.dlsym h "chdir"
+    fn_setenv = ffi.dlsym h "setenv"
+    fn_unsetenv = ffi.dlsym h "unsetenv"
+    fn_setpgid = ffi.dlsym h "setpgid"
+    fn_execvp = ffi.dlsym h "execvp"
+    fn_exit = ffi.dlsym h "_exit"
+    fn_pt = ffi.dlsym h "ptrace"
+    argc = cmd.cmd_args.length + 1
+    argv = ffi.alloc ((argc + 1) * 8)
+    p0 = ffi.cstr cmd.prog
+    ffi.write_i64 argv 0 p0
+    mut ai: i64 = 0
+    while ai < cmd.cmd_args.length
+      ffi.write_i64 argv ((ai + 1) * 8) (ffi.cstr cmd.cmd_args[ai])
+      ai += 1
+    ffi.write_i64 argv (argc * 8) 0
+
+    dn_c = ffi.cstr "/dev/null"
+    cd_c = if not cmd.cwd.is_empty then (ffi.cstr cmd.cwd) else 0
+    rm_cnt = cmd.rm_envs.length
+    rm_cs = ffi.alloc (if rm_cnt > 0 then (rm_cnt * 8) else 8)
+    mut rmi: i64 = 0
+    while rmi < rm_cnt
+      ffi.write_i64 rm_cs (rmi * 8) (ffi.cstr cmd.rm_envs[rmi])
+      rmi += 1
+    env_cnt = cmd.env_keys.length
+    ek_cs = ffi.alloc (if env_cnt > 0 then (env_cnt * 8) else 8)
+    ev_cs = ffi.alloc (if env_cnt > 0 then (env_cnt * 8) else 8)
+    mut evi: i64 = 0
+    while evi < env_cnt
+      ffi.write_i64 ek_cs (evi * 8) (ffi.cstr cmd.env_keys[evi])
+      ffi.write_i64 ev_cs (evi * 8) (ffi.cstr cmd.env_vals[evi])
+      evi += 1
+    has_pg = cmd.pgrp.is_some
+    pg_val = cmd.pgrp ?? 0
+
+    pid = libc.c_i32 (ffi.call0 fn_fork)
+    if pid == 0
+      if has_pg and fn_setpgid != 0
+        _ = ffi.call2 fn_setpgid 0 pg_val
+      devnull = if fn_open != 0 then (libc.c_i32 (ffi.call3 fn_open dn_c 2 0)) else -1
+      if devnull >= 0
+        _ = libc.dup2 devnull 0
+        if devnull > 2
+          _ = libc.close devnull
+      _ = libc.dup2 out_w 1
+      _ = libc.dup2 err_w 2
+      _ = libc.close out_r
+      _ = libc.close out_w
+      _ = libc.close err_r
+      _ = libc.close err_w
+      if cd_c != 0 and fn_chdir != 0
+        _ = ffi.call1 fn_chdir cd_c
+      if fn_unsetenv != 0
+        mut rj: i64 = 0
+        while rj < rm_cnt
+          _ = ffi.call1 fn_unsetenv (ffi.read_i64 rm_cs (rj * 8))
+          rj += 1
+      if fn_setenv != 0
+        mut ej: i64 = 0
+        while ej < env_cnt
+          _ = ffi.call3 fn_setenv (ffi.read_i64 ek_cs (ej * 8)) (ffi.read_i64 ev_cs (ej * 8)) 1
+          ej += 1
+      if fn_pt == 0 or (ffi.call4 fn_pt PTRACE_TRACEME 0 0 0) == -1
+        _ = ffi.call1 fn_exit 127
+      _ = ffi.call2 fn_execvp p0 argv
+      _ = ffi.call1 fn_exit 127
+
+    _ = libc.close out_w
+    _ = libc.close err_w
+    ffi.free dn_c
+    if cd_c != 0
+      ffi.free cd_c
+    mut rmk: i64 = 0
+    while rmk < rm_cnt
+      ffi.free (ffi.read_i64 rm_cs (rmk * 8))
+      rmk += 1
+    ffi.free rm_cs
+    mut evk: i64 = 0
+    while evk < env_cnt
+      ffi.free (ffi.read_i64 ek_cs (evk * 8))
+      ffi.free (ffi.read_i64 ev_cs (evk * 8))
+      evk += 1
+    ffi.free ek_cs
+    ffi.free ev_cs
+    mut fi: i64 = 0
+    while fi < argc
+      sp = ffi.read_i64 argv (fi * 8)
+      if sp != 0
+        ffi.free sp
+      fi += 1
+    ffi.free argv
+
+  if pid < 0
+    _ = libc.close out_r
+    _ = libc.close err_r
+    return Err "fork failed"
+  Ok (pid, out_r, err_r)
+
+pub def output cmd:process.Command language:String cwd:String started:fn (u32) -> () -> Result[(ReplayOutput, Option[String]), String]
+  mut (root, out_r, err_r) = (_spawn_ptraced cmd)?
+  started (trunc_u32 root)
+  out_ch = make_chan[Array[u8]] 1
+  err_ch = make_chan[Array[u8]] 1
+  out_r_snap = out_r
+  err_r_snap = err_r
+  spawn (fn () = out_ch.send (_read_all_fd out_r_snap))
+  spawn (fn () = err_ch.send (_read_all_fd err_r_snap))
+
+  mut tasks: Dict[i64, i64] = Dict {}
+  tasks.insert root 0
+  mut candidates: Dict[i64, (i64, i64, String)] = Dict {}
+  mut status: Option[ReplayStatus] = None
+  mut options = PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE | PTRACE_O_TRACEEXEC | PTRACE_O_TRACEEXIT | PTRACE_O_EXITKILL
+  mut closing = false
+  mut initial_trap = true
+  mut loop_err: Option[String] = None
+
+  unsafe
+    st_ptr = ffi.alloc 8
+    msg_ptr = ffi.alloc 8
+    while not tasks.is_empty
+      if status.is_some and (not closing)
+        closing = true
+        for pid in tasks.keys
+          _ = libc.kill pid libc.SIGSTOP
+      ffi.write_i32 st_ptr 0 0
+      mut pid = _waitpid -1 st_ptr (WALL | WNOTHREAD)
+      if pid < 0
+        err = libc.errno
+        if err == EINTR
+          continue
+        if err == ECHILD
+          break
+        loop_err = Some (libc.strerror err)
+        break
+      st = libc.c_i32 (ffi.read_i32 st_ptr 0)
+      if (_wifexited st) or (_wifsignaled st)
+        _ = tasks.remove pid
+        if pid == root
+          status = Some (_status_from_raw st)
+        continue
+      if not (_wifstopped st)
+        continue
+      _ = _ptrace PTRACE_SETOPTIONS pid 0 options
+      mut event = (st >> 16) & 65535
+      if (event == PTRACE_EVENT_FORK) or (event == PTRACE_EVENT_VFORK) or (event == PTRACE_EVENT_CLONE)
+        ffi.write_i64 msg_ptr 0 0
+        if (_ptrace PTRACE_GETEVENTMSG pid 0 msg_ptr) != -1
+          next = ffi.read_i64 msg_ptr 0
+          if next > 0
+            tasks.insert next (((tasks.get pid) ?? 0) + 1)
+      elif event == PTRACE_EVENT_EXEC
+        ffi.write_i64 msg_ptr 0 0
+        _ = _ptrace PTRACE_GETEVENTMSG pid 0 msg_ptr
+        former = ffi.read_i64 msg_ptr 0
+        if (former != pid) and (former > 0)
+          _ = tasks.remove former
+        _ = candidates.remove pid
+      elif event == PTRACE_EVENT_EXIT
+        mut proc_st = (fs.read_text "/proc/$pid/status") ?? ""
+        mut leader: Option[i64] = None
+        for l in str_lines proc_st
+          if l.starts_with "Tgid:"
+            leader = l[5:].trim.parse[i64]
+            break
+        if leader == (Some pid)
+          mut exe = (fs.read_link "/proc/$pid/exe") ?? ""
+          mut raw_args = (fs.read_bytes "/proc/$pid/cmdline") ?? []
+          mut args = _cmdline_args raw_args
+          mut rank = runtime_rank language exe args cwd
+          mut dir = procinfo.cwd (trunc_u32 pid)
+          if (env.get "TESSERA_CWD_DEBUG").is_some
+            eprint "cwd observer $language: $exe rank=$rank depth=${(tasks.get pid) ?? 0} cwd=$dir"
+          if (rank > 0) and (not dir.is_empty)
+            candidates.insert pid (rank, (tasks.get pid) ?? 0, dir)
+      if closing
+        _ = libc.kill pid libc.SIGCONT
+        _ = _ptrace PTRACE_DETACH pid 0 0
+        _ = tasks.remove pid
+        continue
+      mut sig = _wstopsig st
+      mut first = (initial_trap and (pid == root)) and (sig == SIGTRAP)
+      if first
+        initial_trap = false
+      mut deliver = if ((event != 0) or first or (sig == libc.SIGSTOP)) then 0 else sig
+      _ = _ptrace PTRACE_CONT pid 0 deliver
+
+    if loop_err.is_some
+      for pid in tasks.keys
+        _ = libc.kill pid libc.SIGKILL
+        _ = _ptrace PTRACE_CONT pid 0 0
+      while (_waitpid -1 st_ptr (WALL | WNOTHREAD)) > 0
+        ()
+    ffi.free st_ptr
+    ffi.free msg_ptr
+
+  if let Some(e) = loop_err
+    return Err e
+
+  mut best_rank: i64 = -1
+  mut best_neg_depth: i64 = -1000000000
+  for item in candidates.values
+    r = item.0
+    nd = -item.1
+    if r > best_rank or (r == best_rank and nd > best_neg_depth)
+      best_rank = r
+      best_neg_depth = nd
+
+  mut report: Option[String] = None
+  if best_rank >= 0
+    mut first_dir = ""
+    mut agree = true
+    mut seen_any = false
+    for item in candidates.values
+      if item.0 == best_rank and (-item.1) == best_neg_depth
+        if not seen_any
+          first_dir = item.2
+          seen_any = true
+        elif item.2 != first_dir
+          agree = false
+    if seen_any and agree
+      report = Some first_dir
+
+  stdout_bytes = out_ch.recv ?? []
+  stderr_bytes = err_ch.recv ?? []
+  st_val = match status
+    Some(s) -> s
+    None -> return Err "The replay process did not report an exit status"
+  Ok (ReplayOutput { status: st_val, stdout: stdout_bytes, stderr: stderr_bytes }, report)
+
+def runtime_rank lang:String exe:String args:Array[String] _cwd:String -> i64
+  mut base = fs.basename exe
+  mut name = _ben_trim_end_matches (_ben_trim_start_matches base ".") "-wrapped"
+  mut rank: i64 = 0
+  match lang
+    "swift" ->
+      if (name == "swift-frontend") or ((name.starts_with "swift") and (args.contains "-interpret"))
+        rank = 8
+    "dart" ->
+      if (name == "dartvm") or (name == "dartaotruntime")
+        rank = 8
+      elif (name == "dart") and (not (args.contains "run"))
+        rank = 7
+    "forth" ->
+      if name.starts_with "gforth"
+        rank = 8
+    "lean" ->
+      if name == "lean"
+        rank = 8
+    "luau" ->
+      if name == "luau"
+        rank = 8
+    "koto" ->
+      if name == "koto"
+        rank = 8
+    "nim" ->
+      if name == "nim"
+        rank = 8
+    "koka" ->
+      if name == "_main"
+        rank = 8
+    "gleam" ->
+      if (name == "beam.smp") and (args.contains "app:main(), halt().")
+        rank = 8
+    "c-sharp" ->
+      if name.starts_with "dotnet-script"
+        rank = 8
+      elif name == "dotnet"
+        mut idx: i64 = 1
+        mut first = if idx < args.length then args[idx] else ""
+        mut target = if first == "exec" and (idx + 1) < args.length then args[idx + 1] else first
+        if (target.ends_with "/app.dll") or (target.ends_with ".csx")
+          rank = 8
+    "crystal" ->
+      if name.starts_with "crystal-run-"
+        rank = 6
+    "d" ->
+      if name.starts_with "snippet-"
+        suffix = name[8:]
+        if _is_hex suffix
+          rank = 6
+    "hare" ->
+      if (name.ends_with ".bin") and (exe.contains "/.cache/hare/")
+        rank = 6
+    "v" ->
+      if name.ends_with ".exe"
+        rank = 6
+    "amber" ->
+      if ((name == "bash") or (name == "sh")) and (not (args.any (fn (a) = a.contains "TESSERA_END")))
+        rank = 8
+    _ -> ()
+  mut fallback: i64 = if name == "snippet" then 6 else 0
+  if rank > fallback then rank else fallback
+
+def run code:String -> (ReplayOutput, Option[String])
+  mut cmd = (((process.Command.new "/bin/sh").args ["-c", code]).current_dir "/").process_group 0
+  (output cmd "amber" "/" (fn (_pid:u32) = ())).unwrap
+
+@test
+def test_reports_directory_even_on_failure -> ()
+  mut (out, dir) = run "cd /tmp; printf retained; exit 7"
+  assert_eq out.status.code (Some 7)
+  assert_eq out.stdout [114, 101, 116, 97, 105, 110, 101, 100]
+  assert_eq dir (Some "/tmp")
+
+test "reports_directory_even_on_failure"
+  test_reports_directory_even_on_failure
+
+@test
+def test_child_directory_does_not_replace_parent_directory -> ()
+  mut (out, dir) = run "(cd /tmp; pwd); pwd"
+  assert out.status.success
+  assert_eq dir (Some "/")
+
+test "child_directory_does_not_replace_parent_directory"
+  test_child_directory_does_not_replace_parent_directory
+
+@test
+def test_delivers_program_signals -> ()
+  mut (out, _) = run "ulimit -c 0; kill -TRAP \$\$; echo should-not-run"
+  assert_eq out.status.signal (Some SIGTRAP)
+  assert out.stdout.is_empty
+
+test "delivers_program_signals"
+  test_delivers_program_signals
+
+@test
+def test_detached_child_does_not_hold_cell_open -> ()
+  mut t = os_monotonic_ms ()
+  mut (out, dir) = run "sleep 30 </dev/null >/dev/null 2>&1 & echo \$!; cd /tmp"
+  mut s = ""
+  for b in out.stdout
+    s += str_from_byte (b as i64)
+  mut pid = s.trim.parse[i64].unwrap
+  mut alive = (libc.kill pid 0) == 0
+  _ = libc.kill pid libc.SIGKILL
+  assert alive
+  assert ((((os_monotonic_ms ()) - t) / 1000) < 10)
+  assert_eq dir (Some "/tmp")
+
+test "detached_child_does_not_hold_cell_open"
+  test_detached_child_does_not_hold_cell_open
+
+struct _ConcRes
+  out: ReplayOutput
+  dir: Option[String]
+
+@test
+def test_concurrent_observers_keep_their_own_children -> ()
+  mut handles: Array[Channel[_ConcRes]] = []
+  mut i: i64 = 0
+  while i < 8
+    ch = make_chan[_ConcRes] 1
+    idx = i
+    spawn fn ()
+      mut r = run "cd /tmp; sleep 0.05; exit $idx"
+      mut o = r.0
+      mut d = r.1
+      mut cr = _ConcRes
+        out: o
+        dir: d
+      ch.send cr
+    handles.push ch
+    i += 1
+  mut j: i64 = 0
+  while j < 8
+    mut res = handles[j].recv.unwrap
+    assert_eq res.out.status.code (Some (trunc_i32 j))
+    assert_eq res.dir (Some "/tmp")
+    j += 1
+
+test "concurrent_observers_keep_their_own_children"
+  test_concurrent_observers_keep_their_own_children

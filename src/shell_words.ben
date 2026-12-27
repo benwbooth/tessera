@@ -1,0 +1,93 @@
+## POSIX shell word quoting and splitting (`shell-words` crate parity).
+import string
+
+def _is_safe_word_byte b:i64 -> bool
+  (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95 or b == 45 or b == 46 or b == 47 or b == 58 or b == 61 or b == 43 or b == 44 or b == 64 or b == 37
+
+## Quotes a single word for POSIX `/bin/sh` if it contains whitespace or metacharacters.
+pub def quote s:String -> String
+  if s.is_empty
+    return "''"
+  mut safe = true
+  mut i: i64 = 0
+  while i < s.length
+    if not (_is_safe_word_byte (str_byte_at s i))
+      safe = false
+      break
+    i += 1
+  if safe
+    return s
+  mut out = "'"
+  mut j: i64 = 0
+  while j < s.length
+    b = str_byte_at s j
+    if b == 39
+      out += "'\\''"
+    else
+      out += str_from_byte b
+    j += 1
+  out + "'"
+
+## Joins `words` with spaces, POSIX-quoting any word that needs it.
+pub def join words:Array[String] -> String
+  mut parts: Array[String] = []
+  for w in words
+    parts.push (quote w)
+  parts.join " "
+
+## Splits a POSIX shell command string into words (`Err` on unclosed quotes).
+pub def split s:String -> Result[Array[String], String]
+  mut out: Array[String] = []
+  mut cur = ""
+  mut in_word = false
+  mut mode: i64 = 0
+  mut i: i64 = 0
+  n = s.length
+  while i < n
+    b = str_byte_at s i
+    if mode == 0
+      if b == 32 or b == 9 or b == 10 or b == 13
+        if in_word
+          out.push cur
+          cur = ""
+          in_word = false
+      elif b == 39
+        in_word = true
+        mode = 1
+      elif b == 34
+        in_word = true
+        mode = 2
+      elif b == 92
+        in_word = true
+        if i + 1 < n
+          i += 1
+          nb = str_byte_at s i
+          if nb != 10
+            cur += str_from_byte nb
+      else
+        in_word = true
+        cur += str_from_byte b
+    elif mode == 1
+      if b == 39
+        mode = 0
+      else
+        cur += str_from_byte b
+    else
+      if b == 34
+        mode = 0
+      elif b == 92 and i + 1 < n
+        nb = str_byte_at s (i + 1)
+        if nb == 34 or nb == 92 or nb == 36 or nb == 96 or nb == 10
+          i += 1
+          if nb != 10
+            cur += str_from_byte nb
+        else
+          cur += "\\"
+      else
+        cur += str_from_byte b
+    i += 1
+  if mode != 0
+    return Err "unclosed quote"
+  if in_word
+    out.push cur
+  Ok out

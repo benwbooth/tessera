@@ -1,0 +1,1660 @@
+## Auto-ported from cells.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import libc
+import ffi
+import datetime
+import process
+import regex
+import encoding
+import prompt
+import settings
+import ghostty_vt
+import snapshot
+import images
+import pulldown_cmark
+import manual
+import procinfo
+from ghostty_vt import Format
+from ghostty_vt import Formatter
+from ghostty_vt import FormatterOptions
+from ghostty_vt import Terminal
+from pulldown_cmark import Parser
+
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for x in a
+    out.push x
+  for y in b
+    out.push y
+  out
+def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
+def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
+
+def _append_text_file path_s:String content:String -> ()
+  fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_APPEND)) 420
+  if fd >= 0
+    _ = libc.write_str fd content
+    _ = libc.close fd
+
+def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+  if needle.is_empty or hay.length < needle.length
+    return None
+  mut i: i64 = 0
+  limit = hay.length - needle.length
+  while i <= limit
+    mut ok = true
+    mut j: i64 = 0
+    while j < needle.length
+      if hay[i + j] != needle[j]
+        ok = false
+        break
+      j += 1
+    if ok
+      return Some i
+    i += 1
+  None
+
+def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+  mut i = start
+  while i < bs.length
+    if bs[i] == target
+      return Some i
+    i += 1
+  None
+
+def _find_esc_or_bel bs:Array[u8] -> Option[i64]
+  mut i: i64 = 0
+  while i < bs.length
+    if bs[i] == 7 or bs[i] == 27
+      return Some i
+    i += 1
+  None
+
+pub struct Cell
+  id: u64
+  command: String
+  cwd: String
+  started: u64
+  duration_ms: u64
+  status: i64
+  done: bool
+  ## The output as the terminal got it (escape sequences and all).
+  raw: Array[u8]
+  ## What the output is: json, csv, html, ... ("" plain text).
+  kind: String
+  ## The image file the command printed (shown as the picture).
+  image: Option[Array[u8]]
+  truncated: bool
+  ## It switched to the alternate screen: a terminal app (vim, less, htop),
+  ## not a program printing lines.
+  screen: bool
+  ## What it ran with (shell integration's TesseraExec): its user, the
+  ## command line as the shell expanded it, its environment.
+  exec: Option[Exec]
+
+## What a command ran with, as the shell reported it just before it ran.
+@derive(Debug, Default, Eq)
+pub struct Exec
+  user: String
+  ## The command line after the shell's expansion (zsh: aliases expanded).
+  line: String
+  ## NAME=value, as `env` lists them.
+  env: Array[String]
+
+impl Exec
+  pub def default -> Exec
+    Exec
+      user: ""
+      line: ""
+      env: []
+  pub def default_val -> Exec = Exec.default
+
+impl Exec
+  ## The report's payload: base64 of user NUL line NUL env (`env -0`'s
+  ## NUL-separated list, or `env`'s lines where there's no -0).
+  pub def parse b64:Array[u8] -> Option[Exec]
+    mut clean: Array[u8] = b64.filter (fn (c:u8) = not ((c == 32) or (c == 9) or (c == 10) or (c == 13) or (c == 12)))
+    mut raw = (encoding.STANDARD.decode (_str_of_bytes clean)).ok?
+    mut text = _str_of_bytes raw
+    mut p1_idx = str_index_of text "\0"
+    if p1_idx < 0
+      return None
+    mut user = text[:p1_idx].trim
+    mut rem1 = text[(p1_idx + 1):]
+    mut p2_idx = str_index_of rem1 "\0"
+    mut line = ""
+    mut rest = ""
+    if p2_idx >= 0
+      line = _ben_trim_end_matches rem1[:p2_idx] "\n"
+      rest = rem1[(p2_idx + 1):]
+    else
+      line = _ben_trim_end_matches rem1 "\n"
+    mut sep = if (rest.contains "\0") == true then "\0" else "\n"
+    mut env: Array[String] = ((rest.split sep).filter (fn (e) = e.contains "=")).map (fn (e) = "$e")
+    env.sort
+    Some (Exec { user: user, line: line, env: env })
+
+  pub def to_json self -> json.Json
+    mut env_j: Array[json.Json] = self.env.map (fn (e) = json.from_str e)
+    json.from_entries [("user", json.from_str self.user), ("line", json.from_str self.line), ("env", json.from_array env_j)]
+
+  pub def from_json v:json.Json -> Option[Exec]
+    mut o = v.as_object?
+    mut env_arr: Array[String] = []
+    if let Some(ev) = o.get "env"
+      if let Some(a) = ev.as_array
+        for x in a
+          if let Some(s) = x.as_str
+            env_arr.push s
+    mut u_s = (o.get "user").and_then (fn (u) = u.as_str) ?? ""
+    mut l_s = (o.get "line").and_then (fn (u) = u.as_str) ?? ""
+    Some (Exec { user: u_s, line: l_s, env: env_arr })
+
+  ## A local shell's, when its integration didn't say: its environment
+  ## (exports at its last prompt, or as it started) and its user.
+  pub def of_process pid:u32 -> Option[Exec]
+    if pid == 0
+      return None
+    mut env: Array[String] = ((prompt.shell_env pid)?).map (fn (_cp0) = "${_cp0.0}=${_cp0.1}")
+    env.sort
+    mut status = (fs.read_text "/proc/$pid/status") ?? ""
+    mut uid = ""
+    for l in str_lines status
+      if l.starts_with "Uid:"
+        uid = l[4:].split_whitespace.next ?? ""
+        break
+    mut user = uid
+    if let Ok(passwd) = fs.read_text "/etc/passwd"
+      for l in str_lines passwd
+        mut f: Array[String] = l.split ":"
+        if (f.length > 2) and (f[2] == uid)
+          user = f[0]
+          break
+    Some (Exec { user: user, line: "", env: env })
+
+
+## Finds shell integration's TesseraExec reports in the output, each with
+## where it ended, so the command that starts after it gets it (even with
+## several commands in one read).
+@derive(Default)
+pub struct ExecScan
+  buf: Option[Array[u8]]
+  ## This read's: (offset just past it, the report).
+  ready: Array[(i64, Exec)]
+  ## The last one from an earlier read not yet taken.
+  carried: Option[Exec]
+
+impl ExecScan
+  pub def default -> ExecScan
+    ExecScan
+      buf: None
+      ready: []
+      carried: None
+  pub def default_val -> ExecScan = ExecScan.default
+
+impl ExecScan
+  pub def feed inout self data:Array[u8] -> ()
+    mut PAT: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 84, 101, 115, 115, 101, 114, 97, 69, 120, 101, 99, 61]
+    if not self.ready.is_empty
+      self.carried = Some self.ready[self.ready.length - 1].1
+    self.ready = []
+    mut at = 0
+    while true
+      mut rest = data[at:]
+      if let Some(buf_in) = self.buf
+        mut buf = buf_in
+        if let Some(e) = _find_esc_or_bel rest
+          for b in rest[:e]
+            buf.push b
+          self.buf = None
+          if let Some(x) = Exec.parse buf
+            self.ready.push (at + e, x)
+          at += e
+          continue
+        else
+          if (buf.length + rest.length) <= (4 << 20)
+            for b in rest
+              buf.push b
+            self.buf = Some buf
+          else
+            self.buf = None
+          return ()
+      if let Some(i) = _find_sub_bytes rest PAT
+        mut empty: Array[u8] = []
+        self.buf = Some empty
+        at += i + PAT.length
+      else
+        return ()
+
+  ## The report for a command starting at `pos` in this read: the last
+  ## one before it.
+  pub def take_at inout self pos:i64 -> Option[Exec]
+    mut found: i64 = -1
+    mut i = self.ready.length - 1
+    while i >= 0
+      if self.ready[i].0 <= pos
+        found = i
+        break
+      i -= 1
+    if found >= 0
+      mut e = self.ready[found].1
+      self.ready = self.ready[(found + 1):]
+      self.carried = None
+      return Some e
+    mut cv = self.carried
+    self.carried = None
+    cv
+
+## Output that switches to the alternate screen (after `before`, the bytes
+## already seen, in case the sequence was split).
+def enters_alt_screen before:Array[u8] data:Array[u8] -> bool
+  mut tail = if before.length > 8 then before[(before.length - 8):] else before
+  mut buf: Array[u8] = []
+  for b in tail
+    buf.push b
+  for b in data
+    buf.push b
+  mut p1: Array[u8] = [27, 91, 63, 49, 48, 52, 57, 104]
+  mut p2: Array[u8] = [27, 91, 63, 49, 48, 52, 55, 104]
+  mut p3: Array[u8] = [27, 91, 63, 52, 55, 104]
+  mut p4: Array[u8] = [27, 91, 63, 50, 48, 48, 52, 104]
+  mut p5: Array[u8] = [27, 91, 63, 49, 48, 48, 52, 104]
+  mut pats: Array[Array[u8]] = [p1, p2, p3, p4, p5]
+  for s in pats
+    if (_find_sub_bytes buf s).is_some
+      return true
+  false
+
+const MAX_CELLS: i64 = 400
+const MAX_CELL_BYTES: i64 = 4 << 20
+const MAX_TOTAL_BYTES: i64 = 96 << 20
+@derive(Default)
+def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
+def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
+
+def _append_text_file path_s:String content:String -> ()
+  fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_APPEND)) 420
+  if fd >= 0
+    _ = libc.write_str fd content
+    _ = libc.close fd
+
+def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+  if needle.is_empty or hay.length < needle.length
+    return None
+  mut i: i64 = 0
+  limit = hay.length - needle.length
+  while i <= limit
+    mut ok = true
+    mut j: i64 = 0
+    while j < needle.length
+      if hay[i + j] != needle[j]
+        ok = false
+        break
+      j += 1
+    if ok
+      return Some i
+    i += 1
+  None
+
+def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+  mut i = start
+  while i < bs.length
+    if bs[i] == target
+      return Some i
+    i += 1
+  None
+
+def _find_esc_or_bel bs:Array[u8] -> Option[i64]
+  mut i: i64 = 0
+  while i < bs.length
+    if bs[i] == 7 or bs[i] == 27
+      return Some i
+    i += 1
+  None
+
+pub struct Cells
+  list: Array[Cell]
+  next: u64
+  ## The id tesserad gave the next cell (T_CELL), used instead of counting.
+  given: Option[u64]
+
+impl Cells
+  pub def default -> Cells
+    Cells
+      list: []
+      next: 0
+      given: None
+  pub def default_val -> Cells = Cells.default
+
+def now_ms -> u64
+  ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = trunc_u64 d)) ?? 0
+
+impl Cells
+  ## A command started.
+  pub def start inout self command:String cwd:String -> u64
+    _mv19 = do
+      _m17 = self.given
+      self.given = None
+      match _m17
+        Some(id) ->
+          _mx18 = self.next + 1
+          if (id > _mx18) == true then id else _mx18
+        None -> self.next + 1
+    self.next = _mv19
+    self.list.push (Cell { id: self.next, command: command, cwd: cwd, started: now_ms (), duration_ms: 0, status: 0, done: false, raw: [], kind: "", image: None, truncated: false, screen: false, exec: None })
+    while self.list.length > MAX_CELLS
+      _ = self.list.remove 0
+    mut total: i64 = 0
+    for c in self.list
+      total += c.raw.length
+    mut li: i64 = 0
+    while li < self.list.length and total > MAX_TOTAL_BYTES
+      mut c = self.list[li]
+      total -= c.raw.length
+      c.raw = []
+      c.truncated = true
+      self.list[li] = c
+      li += 1
+    self.next
+
+  def running_idx self -> Option[i64]
+    mut i = self.list.length - 1
+    while i >= 0
+      if not self.list[i].done
+        return Some i
+      i -= 1
+    None
+
+  ## The command running now: the latest that isn't done (one started
+  ## under another is done first).
+  pub def running self -> Option[Cell]
+    if let Some(idx) = self.running_idx
+      return Some self.list[idx]
+    None
+
+  pub def output inout self data:Array[u8] -> ()
+    if let Some(idx) = self.running_idx
+      mut c = self.list[idx]
+      if (not c.screen) and (enters_alt_screen c.raw data)
+        c.screen = true
+      if (c.raw.length + data.length) <= MAX_CELL_BYTES
+        for b in data
+          c.raw.push b
+      else
+        c.truncated = true
+      self.list[idx] = c
+
+  ## The command ended: returns the cell's id.
+  pub def finish inout self status:i64 kind:String -> Option[u64]
+    mut idx = (self.running_idx)?
+    mut c = self.list[idx]
+    c.done = true
+    c.status = status
+    _ss21 = c.started
+    _n_ms = now_ms ()
+    c.duration_ms = if (_n_ms > _ss21) == true then (_n_ms - _ss21) else 0
+    c.kind = kind
+    cid = c.id
+    self.list[idx] = c
+    Some cid
+
+  pub def set_exec inout self id:u64 exec:Option[Exec] -> ()
+    mut i: i64 = 0
+    while i < self.list.length
+      if self.list[i].id == id
+        mut c = self.list[i]
+        c.exec = exec
+        self.list[i] = c
+        break
+      i += 1
+
+  ## What cell `id` ran with: {command, cwd, user, line, env} ("" if no such cell).
+  pub def exec_json self id:u64 -> String
+    _le23 = self.get id
+    if _le23.is_none
+      return ""
+    mut c = (_le23.unwrap)
+    mut entries: Array[(String, json.Json)] = []
+    if let Some(ex) = c.exec
+      entries = [("user", json.from_str ex.user), ("line", json.from_str ex.line), ("env", json.from_array (ex.env.map (fn (s) = json.from_str s)))]
+    entries.push ("command", json.from_str c.command)
+    entries.push ("cwd", json.from_str c.cwd)
+    json.stringify (json.from_entries entries)
+
+  pub def get self id:u64 -> Option[Cell]
+    self.list.find (fn (c:Cell) = c.id == id)
+
+  ## Every cell's facts (not its output), oldest first.
+  pub def summary self -> String
+    mut cells: Array[json.Json] = []
+    for c in self.list
+      cells.push (json.from_entries [("id", json.from_i64 (trunc_i64 c.id)), ("command", json.from_str c.command), ("cwd", json.from_str c.cwd), ("started", json.from_i64 (trunc_i64 c.started)), ("duration", json.from_i64 (trunc_i64 c.duration_ms)), ("status", json.from_i64 c.status), ("done", json.from_bool c.done), ("kind", json.from_str (if (c.image.is_some) == true then "image" else c.kind)), ("size", json.from_i64 c.raw.length), ("truncated", json.from_bool c.truncated), ("screen", json.from_bool c.screen)])
+    json.stringify (json.from_array cells)
+
+
+def store_path session:String -> Path
+  (settings.state_dir.join "cells").join "$session.jsonl"
+
+## The pane's notebook (its cells written there, the order, what's shown
+## how), kept by the GUI next to the cells.
+pub def notebook_path session:String -> Path
+  (settings.state_dir.join "notebooks").join "$session.ipynb"
+
+def cell_line c:Cell -> String
+  mut b = encoding.STANDARD
+  mut img_j = json.null_val ()
+  if let Some(im) = c.image
+    img_j = json.from_str (b.encode im)
+  mut ex_j = json.null_val ()
+  if let Some(ex) = c.exec
+    ex_j = ex.to_json
+  mut obj = json.from_entries [
+    ("id", json.from_i64 (trunc_i64 c.id)),
+    ("command", json.from_str c.command),
+    ("cwd", json.from_str c.cwd),
+    ("started", json.from_i64 (trunc_i64 c.started)),
+    ("duration", json.from_i64 (trunc_i64 c.duration_ms)),
+    ("status", json.from_i64 c.status),
+    ("kind", json.from_str c.kind),
+    ("truncated", json.from_bool c.truncated),
+    ("raw", json.from_str (b.encode c.raw)),
+    ("image", img_j),
+    ("exec", ex_j)
+  ]
+  json.stringify obj
+
+def line_cell l:String -> Option[Cell]
+  mut b = encoding.STANDARD
+  mut v: json.Json = (json.try_parse l).ok?
+  mut cid = v["id"].as_u64?
+  mut cmd = v["command"].as_str ?? ""
+  mut cwd = v["cwd"].as_str ?? ""
+  mut kind = v["kind"].as_str ?? ""
+  mut raw_bytes: Array[u8] = (b.decode (v["raw"].as_str ?? "")).ok ?? []
+  mut img_bytes: Option[Array[u8]] = (v["image"].as_str).and_then (fn (i:String) = (b.decode i).ok)
+  mut c = Cell
+    id: cid
+    command: cmd
+    cwd: cwd
+    started: v["started"].as_u64 ?? 0
+    duration_ms: v["duration"].as_u64 ?? 0
+    status: v["status"].as_i64 ?? 0
+    done: true
+    raw: raw_bytes
+    kind: kind
+    image: img_bytes
+    truncated: v["truncated"].as_bool ?? false
+    screen: enters_alt_screen [] raw_bytes
+    exec: Exec.from_json v["exec"]
+  Some c
+
+## Kept cell `id` of a session's kept text, as {"id", "status", "screen"}
+## ("" if it isn't there).
+pub def kept_summary text:String id:u64 -> String
+  mut lines = str_lines text
+  mut i = lines.length - 1
+  mut pat = "\"id\":$id,"
+  while i >= 0
+    mut l = lines[i]
+    if l.contains pat
+      if let Some(c) = line_cell l
+        if c.id == id
+          return json.stringify (json.from_entries [("id", json.from_i64 (trunc_i64 c.id)), ("status", json.from_i64 c.status), ("screen", json.from_bool c.screen)])
+    i -= 1
+  ""
+
+## A session's kept cells as stored (one JSON line each), for a window.
+pub def load_text session:String -> String
+  (fs.read_text (store_path session)) ?? ""
+
+impl Cells
+  ## Keep the finished cell `id` (appended to the session's file).
+  pub def persist self session:String id:u64 -> ()
+    _le33 = self.get id
+    if _le33.is_none
+      return ()
+    mut c = (_le33.unwrap)
+    mut path = store_path session
+    _ = fs.mkdir_p path.parent
+    _append_text_file "$path" "${cell_line c}\n"
+
+  ## Bring back a session's kept cells (`from`: the session they were
+  ## kept under, when a new shell takes over an old one's screen).
+  pub def restore inout self r_from:String session:String -> bool
+    mut src = store_path r_from
+    _le36 = fs.read_text src
+    if _le36.is_err
+      return false
+    mut text = (_le36.unwrap)
+    mut list: Array[Cell] = (str_lines text).filter_map line_cell
+    mut total_lines = list.length
+    while list.length > MAX_CELLS
+      _ = list.remove 0
+    mut total: i64 = 0
+    for c in list
+      total += c.raw.length
+    mut li: i64 = 0
+    while li < list.length and total > MAX_TOTAL_BYTES
+      mut c = list[li]
+      total -= c.raw.length
+      c.raw = []
+      c.truncated = true
+      list[li] = c
+      li += 1
+    if list.is_empty
+      return false
+    _mx37 = self.next
+    _mx38 = (list.map (fn (c:Cell) = c.id)).max ?? 0
+    self.next = if (_mx37 > _mx38) == true then _mx37 else _mx38
+    mut mine = self.list
+    self.list = list
+    for _c in mine
+      mut c = _c
+      self.next += 1
+      c.id = self.next
+      self.list.push c
+    mut dst = store_path session
+    if (r_from != session) or (total_lines > self.list.length)
+      mut lines_out: Array[String] = (self.list.filter (fn (c:Cell) = c.done)).map (fn (c:Cell) = (cell_line c) + "\n")
+      mut body: String = lines_out.join ""
+      if (fs.write_text dst body).is_ok and (r_from != session)
+        _ = fs.remove_file src
+    if r_from != session
+      _ = fs.move_path (notebook_path r_from) (notebook_path session)
+    true
+
+  ## Bring back cells tesserad kept (cells.load's text): ids as they are,
+  ## before any this window has made already.
+  pub def restore_text inout self text:String -> bool
+    mut list: Array[Cell] = (str_lines text).filter_map line_cell
+    while list.length > MAX_CELLS
+      _ = list.remove 0
+    if list.is_empty
+      return false
+    mut top = (list.map (fn (c:Cell) = c.id)).max ?? 0
+    mut mine = self.list
+    self.list = list
+    for c in mine
+      if c.id > top
+        self.list.push c
+    _mx39 = self.next
+    self.next = if (_mx39 > top) == true then _mx39 else top
+    true
+
+  ## The session ended for good: its kept cells go.
+  pub def forget session:String -> ()
+    _ = fs.remove_file (store_path session)
+    _ = fs.remove_file (notebook_path session)
+
+
+## Display cap for notebook cell views: rendering a full 4 MiB output as
+## Qt RichText lays out tens of thousands of blocks (gigabytes of RAM on
+## streaming logs or `ls -R`). Copy/Save still read the full cell.
+pub const DISPLAY_TAIL_LINES: i64 = 500
+pub const DISPLAY_TAIL_BYTES: i64 = 256 << 10
+## The last `max_lines` lines (and at most `max_bytes` bytes) of `raw`,
+## plus the number of earlier lines omitted (0 when nothing was cut).
+pub def tail_raw raw:Array[u8] max_lines:i64 max_bytes:i64 -> (Array[u8], i64)
+  if raw.is_empty
+    return (raw, 0)
+  _ss40 = raw.length
+  mut floor = if (_ss40 > max_bytes) == true then (_ss40 - max_bytes) else 0
+  mut r_end = raw.length
+  if r_end > 0 and raw[r_end - 1] == 10
+    r_end -= 1
+  mut lines: i64 = 0
+  mut cut: Option[i64] = None
+  mut i = r_end - 1
+  while i >= floor
+    if raw[i] == 10
+      lines += 1
+      if lines >= max_lines
+        cut = Some (i + 1)
+        break
+    i -= 1
+  mut start: i64 = 0
+  if let Some(s) = cut
+    start = s
+  elif floor > 0
+    if let Some(p) = _find_byte raw[:r_end] floor 10
+      start = p + 1
+    else
+      mut s = floor
+      while (s < raw.length) and ((raw[s] & 192) == 128)
+        s += 1
+      start = s
+  else
+    return (raw, 0)
+  if start == 0
+    return (raw, 0)
+  mut nl_cnt: i64 = 0
+  mut k: i64 = 0
+  while k < start
+    if raw[k] == 10
+      nl_cnt += 1
+    k += 1
+  mut omitted = if nl_cnt > 1 then nl_cnt else 1
+  (raw[start:], omitted)
+
+def format_count n:i64 -> String
+  mut s = "$n"
+  mut out = ""
+  mut chars = _ben_utf8_chars s
+  mut i: i64 = 0
+  while i < chars.length
+    if (i > 0) and (((chars.length - i) % 3) == 0)
+      out += ","
+    out += chars[i]
+    i += 1
+  out
+
+pub def tail_notice omitted:i64 -> String
+  "↑ ${format_count omitted} earlier lines not shown (Copy has them all)"
+
+## A cell's output as HTML with its colors and styles, tailed to the last
+## `DISPLAY_TAIL_LINES` lines / `DISPLAY_TAIL_BYTES` bytes so huge outputs
+## don't blow up Qt's RichText layout or scratch-terminal scrollback.
+pub def to_html_tail raw:Array[u8] cols:u16 -> String
+  mut (slice, omitted) = tail_raw raw DISPLAY_TAIL_LINES DISPLAY_TAIL_BYTES
+  mut html = to_html slice cols
+  if omitted == 0
+    return html
+  "<span style=\"color:var(--vt-dim)\">${tail_notice omitted}</span><br>$html"
+
+## A cell's output as HTML with its colors and styles (the bytes replayed in
+## a scratch terminal `cols` wide, then formatted).
+def _empty_sel -> ghostty_vt.Selection
+  ghostty_vt.Selection
+    start_ref: ghostty_vt.GridRef { node: 0, x: 0, y: 0 }
+    end_ref: ghostty_vt.GridRef { node: 0, x: 0, y: 0 }
+    rectangle: false
+
+pub def to_html raw:Array[u8] cols:u16 -> String
+  mut lines = (raw.filter (fn (b:u8) = b == 10)).length + 2
+  mut use_cols: i64 = if (cols as i64) > 20 then (cols as i64) else 20
+  mut use_lines: i64 = if lines > 100 then lines else 100
+  mut sb = snapshot.scrollback_bytes (trunc_u32 use_lines)
+  _le52 = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb })
+  if _le52.is_err
+    return ""
+  mut t = (_le52.unwrap)
+  t.vt_write (strip_prompt_sp raw)
+  mut opts = FormatterOptions { emit: Format.Html, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: true, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
+  _le53 = Formatter.new t opts
+  if _le53.is_err
+    t.free
+    return ""
+  mut f = (_le53.unwrap)
+  mut html = ((f.format_alloc None).map (fn (b:Array[u8]) = _str_of_bytes b)) ?? ""
+  f.free
+  t.free
+  for_qt html
+
+pub def render_text raw:Array[u8] cols:u16 -> String
+  mut lines = (raw.filter (fn (b:u8) = b == 10)).length + 2
+  mut use_cols: i64 = if (cols as i64) > 20 then (cols as i64) else 20
+  mut use_lines: i64 = if lines > 100 then lines else 100
+  mut sb = snapshot.scrollback_bytes (trunc_u32 use_lines)
+  _le56 = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb })
+  if _le56.is_err
+    return images.plain_text raw
+  mut t = (_le56.unwrap)
+  t.vt_write (strip_prompt_sp raw)
+  mut opts = FormatterOptions { emit: Format.Plain, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
+  _le57 = Formatter.new t opts
+  if _le57.is_err
+    t.free
+    return images.plain_text raw
+  mut f = (_le57.unwrap)
+  mut out = ((f.format_alloc None).map (fn (b:Array[u8]) = _str_of_bytes b)) ?? (images.plain_text raw)
+  f.free
+  t.free
+  trim_blank_lines out
+
+## Blank lines trimmed: none at the start or end; a run of several in a
+## row becomes one.
+pub def trim_blank_lines text:String -> String
+  mut out: Array[String] = []
+  for line in str_lines text
+    if line.trim.is_empty
+      if (not out.is_empty) and (not (out[out.length - 1].trim.is_empty))
+        out.push line
+    else
+      out.push line
+  while (not out.is_empty) and (out[out.length - 1].trim.is_empty)
+    _ = out.remove (out.length - 1)
+  out.join "\n"
+
+## Qt's rich text has no inline divs: styled runs become spans (the outer
+## block stays a div). Palette colors (var(--vt-palette-N)) are left for
+## the view to fill in from the theme.
+def for_qt html:String -> String
+  mut out = html.replace "<div style=\"display: inline;" "<span style=\""
+  mut n = (out.split "</div>").length - 1
+  if n > 1
+    out = _replacen out "</div>" "</span>" (n - 1)
+  out
+
+def _replacen s:String pat:String rep:String count:i64 -> String
+  if count <= 0 or pat.is_empty
+    return s
+  mut out = ""
+  mut rest = s
+  mut rem = count
+  while rem > 0
+    idx = str_index_of rest pat
+    if idx < 0
+      break
+    out += rest[:idx] + rep
+    rest = rest[(idx + pat.length):]
+    rem -= 1
+  out + rest
+
+## Takes off the frame a pager like bat draws around a file (rules of ─┬┴,
+## a "File:" header, line numbers and a │ before each line; its own wrapped
+## lines joined back up), leaving the file. Other text comes back as it was.
+pub def strip_frame text:String -> String
+  mut lines: Array[String] = str_lines text
+  _tmp59 = fn (l:String)
+    mut t = l.trim
+    (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
+  _tmp68 = fn (l:String) -> Option[(bool, String)]
+    _so60 = l
+    _dlm61 = "│"
+    _soi62 = str_index_of _so60 _dlm61
+    mut (head, rest) = (if _soi62 >= 0 then Some (_so60[0:_soi62], _so60[(_soi62 + _dlm61.length):]) else None)?
+    mut h = head.trim
+    mut _sc65 = h.is_empty
+    if not _sc65
+      _call64 = (_ben_utf8_chars h).all fn (c:String)
+        _asc63 = c
+        ((if (_asc63.is_empty) == true then -1 else (str_byte_at _asc63 0)) >= 48) and ((if (_asc63.is_empty) == true then -1 else (str_byte_at _asc63 0)) <= 57)
+      _sc65 = _call64
+    if not _sc65
+      return None
+    _sp66 = rest
+    _pfx67 = " "
+    mut rest = (if (_sp66.starts_with _pfx67) == true then Some _sp66[_pfx67.length:] else None) ?? rest
+    Some (not h.is_empty, "$rest")
+  mut gutter = _tmp68
+  _call70 = lines.filter fn (l:String)
+    _ca69 = do
+      mut l: String = l
+      mut t = l.trim
+      (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
+    _ca69
+  mut rules = _call70.length
+  _call72 = lines.filter fn (l:String)
+    _ca71 = do
+      mut l: String = l
+      mut t = l.trim
+      (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
+    (not _ca71) and (not l.trim.is_empty)
+  mut others: Array[String] = _call72
+  mut in_frame = (others.filter (fn (l:String) = (gutter l).is_some)).length
+  if ((rules < 2) or (in_frame < 2)) or ((in_frame * 10) < (others.length * 7))
+    return text
+  _call73 = lines.any fn (l:String)
+    (gutter l).is_some_and (fn (g:(bool, String)) = g.0)
+  mut numbered = _call73
+  mut out: Array[String] = []
+  mut after_rule = false
+  mut joinable = false
+  for l in lines
+    _ca74 = do
+      mut l: String = l
+      mut t = l.trim
+      (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
+    if (_ca74 and true)
+      after_rule = true
+      joinable = false
+      continue
+    if l.trim.is_empty
+      continue
+    _le75 = gutter l
+    if _le75.is_none
+      joinable = false
+      continue
+    mut num = ((_le75.unwrap)).0
+    mut body = ((_le75.unwrap)).1
+    if (after_rule and (not num)) and (((body.starts_with "File:") or (body.starts_with "STDIN")) or (body.starts_with "Size:"))
+      continue
+    after_rule = false
+    if (numbered and (not num)) and joinable and (not out.is_empty)
+      out[out.length - 1] = out[out.length - 1] + body
+    else
+      out.push body
+      joinable = true
+  (out.join "\n") + "\n"
+
+## Markdown as HTML (GitHub's flavor: tables, task lists, strikethrough).
+pub def markdown_html md:String -> String
+  mut opts = ((pulldown_cmark.Options.ENABLE_TABLES | pulldown_cmark.Options.ENABLE_STRIKETHROUGH) | pulldown_cmark.Options.ENABLE_TASKLISTS) | pulldown_cmark.Options.ENABLE_FOOTNOTES
+  mut out = ""
+  pulldown_cmark.push_html_parser out (Parser.new_ext md opts)
+  out
+
+## The bensh guide (../../bensh/doc/guide.md) as a manual: a contents list
+## (`<nav>`) and the guide (`<main>`), headings with ids, bensh examples
+## highlighted (`pre.bensh`) and their output (`pre.output`).
+pub def bensh_manual_html -> String
+  mut GUIDE: String = @embed_str("../vendor/bensh-doc/guide.md")
+  mut md: String = ((str_lines GUIDE).filter (fn (l:String) = not (l.starts_with "<!-- help:"))).join "\n"
+  manual.manual_html md ""
+
+## The Advanced bensh Scripting Guide (../../bensh/doc/advanced, the ABS Guide
+## ported to bensh) as a manual, as the bensh guide is.
+## Each example's bensh and bash versions are two tabs, bensh's shown.
+pub def bensh_advanced_manual_html -> String
+  mut FILES: Array[(String, String)] = [
+    ("00-introduction.md", @embed_str("../vendor/bensh-doc/advanced/00-introduction.md")),
+    ("01-why-shell.md", @embed_str("../vendor/bensh-doc/advanced/01-why-shell.md")),
+    ("02-sha-bang.md", @embed_str("../vendor/bensh-doc/advanced/02-sha-bang.md")),
+    ("03-special-chars.md", @embed_str("../vendor/bensh-doc/advanced/03-special-chars.md")),
+    ("04-variables.md", @embed_str("../vendor/bensh-doc/advanced/04-variables.md")),
+    ("05-quoting.md", @embed_str("../vendor/bensh-doc/advanced/05-quoting.md")),
+    ("06-exit-status.md", @embed_str("../vendor/bensh-doc/advanced/06-exit-status.md")),
+    ("07-tests.md", @embed_str("../vendor/bensh-doc/advanced/07-tests.md")),
+    ("08-operations.md", @embed_str("../vendor/bensh-doc/advanced/08-operations.md")),
+    ("09-variables2.md", @embed_str("../vendor/bensh-doc/advanced/09-variables2.md")),
+    ("10-manipulatingvars.md", @embed_str("../vendor/bensh-doc/advanced/10-manipulatingvars.md")),
+    ("11-loops.md", @embed_str("../vendor/bensh-doc/advanced/11-loops.md")),
+    ("12-commandsub.md", @embed_str("../vendor/bensh-doc/advanced/12-commandsub.md")),
+    ("13-arithexp.md", @embed_str("../vendor/bensh-doc/advanced/13-arithexp.md")),
+    ("14-recess-time.md", @embed_str("../vendor/bensh-doc/advanced/14-recess-time.md")),
+    ("15-internal.md", @embed_str("../vendor/bensh-doc/advanced/15-internal.md")),
+    ("16-external.md", @embed_str("../vendor/bensh-doc/advanced/16-external.md")),
+    ("16b-external.md", @embed_str("../vendor/bensh-doc/advanced/16b-external.md")),
+    ("17-system.md", @embed_str("../vendor/bensh-doc/advanced/17-system.md")),
+    ("18-regexp.md", @embed_str("../vendor/bensh-doc/advanced/18-regexp.md")),
+    ("19-here-docs.md", @embed_str("../vendor/bensh-doc/advanced/19-here-docs.md")),
+    ("20-io-redirection.md", @embed_str("../vendor/bensh-doc/advanced/20-io-redirection.md")),
+    ("21-subshells.md", @embed_str("../vendor/bensh-doc/advanced/21-subshells.md")),
+    ("22-restricted-sh.md", @embed_str("../vendor/bensh-doc/advanced/22-restricted-sh.md")),
+    ("23-process-sub.md", @embed_str("../vendor/bensh-doc/advanced/23-process-sub.md")),
+    ("24-functions.md", @embed_str("../vendor/bensh-doc/advanced/24-functions.md")),
+    ("25-aliases.md", @embed_str("../vendor/bensh-doc/advanced/25-aliases.md")),
+    ("26-list-cons.md", @embed_str("../vendor/bensh-doc/advanced/26-list-cons.md")),
+    ("27-arrays.md", @embed_str("../vendor/bensh-doc/advanced/27-arrays.md")),
+    ("28-ivr.md", @embed_str("../vendor/bensh-doc/advanced/28-ivr.md")),
+    ("29-devproc.md", @embed_str("../vendor/bensh-doc/advanced/29-devproc.md")),
+    ("30-networkprogramming.md", @embed_str("../vendor/bensh-doc/advanced/30-networkprogramming.md")),
+    ("31-zeros.md", @embed_str("../vendor/bensh-doc/advanced/31-zeros.md")),
+    ("32-debugging.md", @embed_str("../vendor/bensh-doc/advanced/32-debugging.md")),
+    ("33-options.md", @embed_str("../vendor/bensh-doc/advanced/33-options.md")),
+    ("34-gotchas.md", @embed_str("../vendor/bensh-doc/advanced/34-gotchas.md")),
+    ("35-scrstyle.md", @embed_str("../vendor/bensh-doc/advanced/35-scrstyle.md")),
+    ("36-miscellany.md", @embed_str("../vendor/bensh-doc/advanced/36-miscellany.md")),
+    ("37-bash2.md", @embed_str("../vendor/bensh-doc/advanced/37-bash2.md")),
+    ("38-endnotes.md", @embed_str("../vendor/bensh-doc/advanced/38-endnotes.md")),
+    ("A1-contributed-scripts.md", @embed_str("../vendor/bensh-doc/advanced/A1-contributed-scripts.md")),
+    ("A2-contributed-scripts.md", @embed_str("../vendor/bensh-doc/advanced/A2-contributed-scripts.md")),
+    ("A3-contributed-scripts.md", @embed_str("../vendor/bensh-doc/advanced/A3-contributed-scripts.md")),
+    ("B-refcards.md", @embed_str("../vendor/bensh-doc/advanced/B-refcards.md")),
+    ("C-sedawk.md", @embed_str("../vendor/bensh-doc/advanced/C-sedawk.md")),
+    ("D-pathmanagement.md", @embed_str("../vendor/bensh-doc/advanced/D-pathmanagement.md")),
+    ("E-exitcodes.md", @embed_str("../vendor/bensh-doc/advanced/E-exitcodes.md")),
+    ("F-ioredirintro.md", @embed_str("../vendor/bensh-doc/advanced/F-ioredirintro.md")),
+    ("G-command-line-options.md", @embed_str("../vendor/bensh-doc/advanced/G-command-line-options.md")),
+    ("H-files.md", @embed_str("../vendor/bensh-doc/advanced/H-files.md")),
+    ("I-systemdirs.md", @embed_str("../vendor/bensh-doc/advanced/I-systemdirs.md")),
+    ("J-tabexpansion.md", @embed_str("../vendor/bensh-doc/advanced/J-tabexpansion.md")),
+    ("K-localization.md", @embed_str("../vendor/bensh-doc/advanced/K-localization.md")),
+    ("L-histcommands.md", @embed_str("../vendor/bensh-doc/advanced/L-histcommands.md")),
+    ("M-sample-bashrc.md", @embed_str("../vendor/bensh-doc/advanced/M-sample-bashrc.md")),
+    ("N-dosbatch.md", @embed_str("../vendor/bensh-doc/advanced/N-dosbatch.md")),
+    ("O-exercises.md", @embed_str("../vendor/bensh-doc/advanced/O-exercises.md")),
+    ("T-asciitable.md", @embed_str("../vendor/bensh-doc/advanced/T-asciitable.md")),
+    ("Z-gaps.md", @embed_str("../vendor/bensh-doc/advanced/Z-gaps.md"))
+  ]
+  mut md: String = ((FILES.flat_map (fn (_cp0) = (_ben_arr_concat_str (str_lines _cp0.1) ["", ""]))).filter (fn (l) = not (l.starts_with "<!-- help:"))).join "\n"
+  mut html = manual.manual_html (example_tabs md) ""
+  mut out = String.with_capacity (html.length + 65536)
+  mut n = 0
+  mut rest = html
+  while let Some(k) = rest.find "<!--ex-"
+    out += rest[:k]
+    _le76 = rest[k:].find "-->"
+    if _le76.is_none
+      break
+    mut e = (_le76.unwrap)
+    _m77 = rest[k + 7:k + e]
+    match _m77
+      "tabs" ->
+        n += 1
+        out += "<div class='ex-tabs'><input type='radio' class='ex-r-bensh' name='ex$n' id='ex${n}t' checked><label for='ex${n}t'>bensh</label><input type='radio' class='ex-r-bash' name='ex$n' id='ex${n}b'><label for='ex${n}b'>bash (original)</label><div class='ex-pane ex-bash'>"
+      "bensh" ->
+        out += "</div><div class='ex-pane ex-bensh'>"
+      "tessh" ->
+        out += "</div><div class='ex-pane ex-bensh'>"
+      "end" ->
+        out += "</div></div>"
+      _ ->
+        ()
+    rest = rest[(k + e) + 3:]
+  out += rest
+  out
+
+def _push_lines inout dst:Array[String] src:Array[String] -> ()
+  for l in src
+    dst.push l
+
+## The Advanced guide's Markdown with each example (a bash block, maybe its
+## `output bash`, then the tessh block and its output, prose between them
+## put before) marked for tabs: `<!--ex-tabs-->`, `<!--ex-tessh-->`,
+## `<!--ex-end-->`.
+def example_tabs md:String -> String
+  mut lines: Array[String] = str_lines md
+  mut blocks: Array[(String, i64, i64)] = []
+  mut i = 0
+  while i < lines.length
+    _sp78 = lines[i]
+    _pfx79 = "```"
+    _ifl80 = if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None
+    if (_ifl80.is_some)
+      mut info = (_ifl80.unwrap)
+      mut start = i
+      i += 1
+      while (i < lines.length) and (not (lines[i].starts_with "```"))
+        i += 1
+      _mn81 = lines.length - 1
+      blocks.push (info.trim, start, if (i < _mn81) == true then i else _mn81)
+    i += 1
+  mut groups: Array[(i64, Option[i64], i64, Option[i64])] = []
+  mut k = 0
+  while k < blocks.length
+    mut b0_ws = blocks[k].0.split_whitespace
+    mut b0_head = if b0_ws.is_empty then "" else b0_ws[0]
+    if b0_head != "bash"
+      k += 1
+      continue
+    mut j = k + 1
+    mut _sc85 = ((j < blocks.length) and (blocks[j].0 == "output bash"))
+    if _sc85
+      mut seg = lines[(blocks[k].2 + 1):blocks[j].1]
+      _sc85 = (seg.all (fn (l:String) = l.trim.is_empty))
+    mut bout = if (_sc85) == true then Some j else None
+    if bout.is_some
+      j += 1
+    mut last = (bout.map (fn (b:i64) = blocks[b].2)) ?? blocks[k].2
+    mut _sc87 = (j < blocks.length)
+    if _sc87
+      mut bj_ws = blocks[j].0.split_whitespace
+      mut bj_head = if bj_ws.is_empty then "" else bj_ws[0]
+      _sc87 = ((bj_head == "bensh") or (bj_head == "tessh"))
+    mut _sc89 = _sc87
+    if _sc89
+      mut seg2 = lines[(last + 1):blocks[j].1]
+      _sc89 = (not (seg2.any (fn (l:String) = l.starts_with "#")))
+    mut ok = _sc89
+    if not ok
+      k += 1
+      continue
+    mut _sc91 = (((j + 1) < blocks.length) and (blocks[j + 1].0 == "output"))
+    if _sc91
+      mut seg3 = lines[(blocks[j].2 + 1):blocks[j + 1].1]
+      _sc91 = (seg3.all (fn (l:String) = l.trim.is_empty))
+    mut tout = if (_sc91) == true then Some (j + 1) else None
+    groups.push (k, bout, j, tout)
+    k = (tout ?? j) + 1
+  mut out: Array[String] = []
+  mut at = 0
+  for _for92 in groups
+    mut b = _for92.0
+    mut bout = _for92.1
+    mut t = _for92.2
+    mut tout = _for92.3
+    mut (bs, be) = (blocks[b].1, (bout.map (fn (o:i64) = blocks[o].2)) ?? blocks[b].2)
+    mut (ts, te) = (blocks[t].1, (tout.map (fn (o:i64) = blocks[o].2)) ?? blocks[t].2)
+    _push_lines out lines[at:bs]
+    _push_lines out lines[(be + 1):ts]
+    out.push ""
+    out.push "<!--ex-tabs-->"
+    out.push ""
+    _push_lines out lines[bs:(be + 1)]
+    out.push ""
+    out.push "<!--ex-bensh-->"
+    out.push ""
+    _push_lines out lines[ts:(te + 1)]
+    out.push ""
+    out.push "<!--ex-end-->"
+    out.push ""
+    at = te + 1
+  _push_lines out lines[at:]
+  out.join "\n"
+
+@test
+def test_bensh_advanced_manual -> ()
+  mut m = bensh_advanced_manual_html ()
+  assert (((m.starts_with "<nav>") and (m.contains "<main>")) and (m.contains "Sha-Bang"))
+  assert (((m.contains "<pre class='bensh'><code>") and (m.contains "<pre class='output'>")) and (not (m.contains "<!-- help:")))
+  assert ((((m.split "<div class='ex-tabs'>").length - 1) > 300) and (not (m.contains "<!--ex-")))
+  assert_eq ((m.split "<div class='ex-pane ex-bash'>").length - 1) ((m.split "<div class='ex-pane ex-bensh'>").length - 1)
+
+test "bensh_advanced_manual"
+  test_bensh_advanced_manual
+
+@test
+def test_example_tabs_group -> ()
+  mut md = "### Example 1\n\n```bash\necho hi\n```\n\n```output bash\nhi\n```\n\nIn bensh:\n\n```bensh\nprint hi\n```\n\n```output\nhi\n```\n\n```bash\nalone\n```\n"
+  mut t = example_tabs md
+  mut order: Array[i64] = (["In bensh:", "<!--ex-tabs-->", "```bash", "```output bash", "<!--ex-bensh-->", "```bensh", "```output\n", "<!--ex-end-->", "alone"].map (fn (x) = (t.find x).unwrap))
+  mut oi: i64 = 0
+  while (oi + 1) < order.length
+    assert (order[oi] < order[oi + 1])
+    oi += 1
+  assert_eq ((t.split "<!--ex-tabs-->").length - 1) 1
+
+test "example_tabs_group"
+  test_example_tabs_group
+
+@test
+def test_bensh_manual -> ()
+  mut m = bensh_manual_html ()
+  assert ((m.starts_with "<nav>") and (m.contains "<main>"))
+  assert ((m.contains "href='#threading'") and (m.contains "<h2 id='threading'>"))
+  assert ((m.contains "<pre class='bensh'><code>") and (m.contains "<span class=\"t-"))
+  assert ((m.contains "<pre class='output'>") and (not (m.contains "<!-- help:")))
+
+test "bensh_manual"
+  test_bensh_manual
+
+@test
+def test_bat_frame -> ()
+  mut framed = "───────┬────────\n       │ File: README.md\n───────┼────────\n   1   │ # Title\n   2   │ some long li\n       │ ne wrapped\n   3   │ \n   4   │ - item\n───────┴────────\n"
+  assert_eq (strip_frame framed) "# Title\nsome long line wrapped\n\n- item\n"
+  assert_eq (strip_frame "plain | text\n") "plain | text\n"
+  mut html = markdown_html (strip_frame framed)
+  assert ((html.contains "<h1>Title</h1>") and (html.contains "<li>item</li>"))
+
+test "bat_frame"
+  test_bat_frame
+
+@test
+def test_bat_frame_with_an_error -> ()
+  mut t = "[bat error]: 'cat': No such file or directory (os error 2)\n────┬──\n    │ File: README.md\n────┼──\n   1 │ # Kog\n   2 │ \n   3 │ Some text\n────┴──\n"
+  assert_eq (strip_frame t) "# Kog\n\nSome text\n"
+
+test "bat_frame_with_an_error"
+  test_bat_frame_with_an_error
+
+@test
+def test_cells_kept_on_disk -> ()
+  mut dir = env.temp_dir.join "tessera-cells-${process.id}"
+  env.set_var "XDG_STATE_HOME" "$dir"
+  mut c = Cells.default_val ()
+  mut id = c.start "echo hi" "/tmp"
+  mut b_out: Array[u8] = [104, 105, 13, 10]
+  c.output b_out
+  _ = c.finish 0 ""
+  c.persist "old" id
+  mut n = Cells.default_val ()
+  assert (n.restore "old" "new")
+  assert_eq n.list.length 1
+  assert_eq n.list[0].raw b_out
+  assert ((not (store_path "old").is_file) and (store_path "new").is_file)
+  mut id2 = n.start "ls" "/"
+  assert_eq id2 (id + 1)
+  Cells.forget "new"
+  _ = fs.remove_dir_all dir
+
+test "cells_kept_on_disk"
+  test_cells_kept_on_disk
+
+@test
+def test_exec_reports -> ()
+  mut b = encoding.STANDARD
+  mut raw1: Array[u8] = [98, 101, 110, 0, 108, 115, 32, 45, 108, 97, 32, 47, 116, 109, 112, 0, 72, 79, 77, 69, 61, 47, 104, 111, 109, 101, 47, 98, 101, 110, 0, 80, 65, 84, 72, 61, 47, 98, 105, 110, 0]
+  mut raw2: Array[u8] = [114, 111, 111, 116, 0, 105, 100, 0, 65, 61, 49, 10, 66, 61, 50, 10]
+  mut one = b.encode raw1
+  mut two = b.encode raw2
+  mut s = ExecScan.default_val ()
+  mut data = "\x1b]1337;TesseraExec=$one\x07\x1b]133;C\x07out\x1b]133;D;0\x07\x1b]1337;TesseraExec=$two\x07\x1b]133;C\x07"
+  s.feed (_bytes_of_str data)
+  mut c1 = (data.find "\x1b]133;C").unwrap
+  _rfi93 = str_rfind data "\x1b]133;C"
+  mut c2 = (if _rfi93 >= 0 then Some _rfi93 else None).unwrap
+  mut e1 = (s.take_at c1).unwrap
+  assert_eq e1.user "ben"
+  assert_eq e1.line "ls -la /tmp"
+  assert_eq e1.env ["HOME=/home/ben", "PATH=/bin"]
+  mut e2 = (s.take_at c2).unwrap
+  assert_eq e2.user "root"
+  assert_eq e2.env ["A=1", "B=2"]
+  mut data2 = "\x1b]1337;TesseraExec=$one\x07"
+  mut a_s = data2[:20]
+  mut z_s = data2[20:]
+  s.feed (_bytes_of_str a_s)
+  s.feed (_bytes_of_str z_s)
+  mut c_mark: Array[u8] = [27, 93, 49, 51, 51, 59, 67, 7]
+  s.feed c_mark
+  assert_eq (s.take_at 0).unwrap.line "ls -la /tmp"
+  assert (s.take_at 0).is_none
+
+test "exec_reports"
+  test_exec_reports
+
+@test
+def test_cells_and_html -> ()
+  mut c = Cells.default_val ()
+  mut id = c.start "ls" "/tmp"
+  mut out_b: Array[u8] = [27, 91, 51, 49, 109, 114, 101, 100, 27, 91, 48, 109, 32, 112, 108, 97, 105, 110, 13, 10]
+  c.output out_b
+  assert_eq (c.finish 0 "") (Some id)
+  mut s: json.Json = (json.try_parse c.summary).unwrap
+  assert_eq (s[0]["command"].as_str ?? "") "ls"
+  mut html = to_html (c.get id).unwrap.raw 40
+  assert ((html.contains "red") and (html.contains "plain"))
+  assert (html.contains "color")
+  assert (html.contains "<span")
+  assert_eq ((html.split "</div>").length - 1) 1
+
+test "cells_and_html"
+  test_cells_and_html
+
+pub def decode_b64_text b64:Array[u8] -> String
+  mut clean: Array[u8] = b64.filter (fn (c:u8) = not ((c == 32) or (c == 9) or (c == 10) or (c == 13) or (c == 12)))
+  ((encoding.STANDARD.decode (_str_of_bytes clean)).map (fn (r:Array[u8]) = (_str_of_bytes r).trim)) ?? ""
+
+def _skip_sgr raw:Array[u8] start:i64 -> i64
+  mut p = start
+  while (p + 2) < raw.length and raw[p] == 27 and raw[p + 1] == 91
+    mut q = p + 2
+    while q < raw.length and ((raw[q] >= 48 and raw[q] <= 57) or raw[q] == 59)
+      q += 1
+    if q < raw.length and raw[q] == 109
+      p = q + 1
+    else
+      break
+  p
+
+def _match_prompt_sp raw:Array[u8] start:i64 -> i64
+  mut p = _skip_sgr raw start
+  if p >= raw.length or (raw[p] != 37 and raw[p] != 35)
+    return -1
+  p = _skip_sgr raw (p + 1)
+  mut sp1 = p
+  while p < raw.length and raw[p] == 32
+    p += 1
+  if p == sp1 or p >= raw.length or raw[p] != 13
+    return -1
+  p += 1
+  mut sp2 = p
+  while p < raw.length and raw[p] == 32
+    p += 1
+  if p == sp2 or p >= raw.length or raw[p] != 13
+    return -1
+  p + 1
+
+## A command's output without zsh's partial-line mark (PROMPT_SP: its
+## PROMPT_EOL_MARK, "%" or "#" in reverse video, padded to the line's end,
+## then "\r \r"), which it prints after output that didn't end in a newline
+## (Perl's `print 1`), on the same line as it.
+pub def strip_prompt_sp raw:Array[u8] -> Array[u8]
+  mut out: Array[u8] = []
+  mut i: i64 = 0
+  while i < raw.length
+    mut end = _match_prompt_sp raw i
+    if end > i
+      i = end
+    else
+      out.push raw[i]
+      i += 1
+  out
+
+## Without zsh's partial-line marker ("%" and padding) before its prompt.
+pub def strip_zsh_marker text_in:String -> String
+  mut text = text_in
+  while true
+    mut trimmed = _ben_trim_end_matches text "\n"
+    mut rnl = str_rfind trimmed "\n"
+    mut last = if rnl >= 0 then trimmed[(rnl + 1):] else trimmed
+    mut t = last.trim
+    if ((t == "%") or (t == "#")) and (trimmed.length >= last.length)
+      mut keep = trimmed.length - last.length
+      text = text[:keep]
+    else
+      break
+  text
+
+## A command running when tesserad swaps in a new build: its cell goes on
+## in the new one (moved to the background, its end recorded).
+@derive(Debug, Json, FromJson)
+pub struct RunningCell
+  id: u64
+  command: String
+  cwd: String
+  started: u64
+  screen: bool
+
+impl RunningCell
+  ## What the shell `pid`'s terminal runs in the foreground, when that
+  ## isn't the shell (a build from before handed nothing over). Its id is
+  ## the one after the kept cells', as that build numbered it.
+  pub def of_shell pid:u32 -> Option[RunningCell]
+    mut stat = (fs.read_text "/proc/$pid/stat").ok?
+    _rsoi96 = str_rfind stat ")"
+    if _rsoi96 < 0
+      return None
+    mut after_paren = stat[(_rsoi96 + 1):].split_whitespace
+    if after_paren.length <= 5
+      return None
+    mut tpgid = (after_paren[5].parse[i64])?
+    if (tpgid <= 0) or (tpgid == (trunc_i64 pid))
+      return None
+    mut argv = (fs.read_bytes "/proc/$tpgid/cmdline").ok?
+    mut args: Array[String] = []
+    mut cur: Array[u8] = []
+    for b in argv
+      if b == 0
+        if not cur.is_empty
+          args.push (_str_of_bytes cur)
+          cur = []
+      else
+        cur.push b
+    if not cur.is_empty
+      args.push (_str_of_bytes cur)
+    mut command = args.join " "
+    mut cwd = ((fs.read_link "/proc/$tpgid/cwd").map (fn (p) = "$p")) ?? ""
+    Some (RunningCell { id: 0, command: command, cwd: cwd, started: now_ms (), screen: false })
+
+
+## tesserad's side of the cells: it reads every byte the shell prints, so
+## it keeps each session's cells (their file) whether a window is attached
+## or not, numbering them for the window too (T_CELL).
+pub struct Recorder
+  session: String
+  cells: Cells
+  pending_command: String
+  command_buf: Option[Array[u8]]
+  ## The running command's output, and those of commands it runs under.
+  cmd_out: Option[Array[u8]]
+  cmd_outer: Array[Array[u8]]
+  ## The folder from the last OSC 7 (and a report cut off by a read).
+  cwd: String
+  osc7_buf: Option[Array[u8]]
+  ## The shell's pid, for its folder when OSC 7 hasn't said.
+  pid: u32
+  execs: ExecScan
+
+impl Recorder
+  pub def new session:String pid:u32 -> Recorder
+    mut cells = Cells.default_val ()
+    mut max_id: u64 = 0
+    for l in str_lines (load_text session)
+      if let Ok(v) = json.try_parse l
+        if let Some(id) = v["id"].as_u64
+          if id > max_id
+            max_id = id
+    cells.next = max_id
+    Recorder { session: session, cells: cells, pending_command: "", command_buf: None, cmd_out: None, cmd_outer: [], cwd: "", osc7_buf: None, pid: pid, execs: ExecScan.default_val () }
+
+  ## Takes `from`'s cells and notebook (a session that's gone, its screen
+  ## brought back in this one).
+  pub def adopt inout self r_from:String -> ()
+    if r_from.is_empty or (r_from == self.session)
+      return ()
+    mut c = Cells.default_val ()
+    if c.restore r_from self.session
+      _mx98 = self.cells.next
+      _mx99 = c.next
+      self.cells.next = if (_mx98 > _mx99) == true then _mx98 else _mx99
+    else
+      _ = fs.move_path (notebook_path r_from) (notebook_path self.session)
+
+  pub def next_id self -> u64
+    self.cells.next
+
+  ## The session its cells are kept with.
+  pub def session self -> String
+    self.session
+
+  ## Numbers new cells from past `next` (a pane's new shell, whose cells
+  ## are kept with those of the shell it took over from).
+  pub def skip_ids inout self next:u64 -> ()
+    _mx100 = self.cells.next
+    self.cells.next = if (_mx100 > next) == true then _mx100 else next
+
+  ## The command running now, for the next build (an upgrade).
+  pub def running_cell self -> Option[RunningCell]
+    if let Some(c) = self.cells.running
+      return Some (RunningCell { id: c.id, command: c.command, cwd: c.cwd, started: c.started, screen: c.screen })
+    None
+
+  ## The last build's running command (see running_cell) goes on here: its
+  ## cell, with its id (0: the one after the kept ones).
+  pub def resume_running inout self r:RunningCell -> ()
+    if r.id > 0
+      self.cells.given = Some r.id
+    mut id = self.cells.start r.command r.cwd
+    mut i: i64 = 0
+    while i < self.cells.list.length
+      if self.cells.list[i].id == id
+        mut c = self.cells.list[i]
+        c.started = r.started
+        c.screen = r.screen
+        self.cells.list[i] = c
+        break
+      i += 1
+    mut empty_out: Array[u8] = []
+    self.cmd_out = Some empty_out
+
+  ## The command running now: (its id, command, folder, what it ran with as JSON).
+  pub def running_info self -> Option[(u64, String, String, String)]
+    if let Some(c) = self.cells.running
+      return Some (c.id, c.command, c.cwd, self.cells.exec_json c.id)
+    None
+
+  ## Cell `id`'s state: (a terminal app, done, status).
+  pub def cell_state self id:u64 -> Option[(bool, bool, i64)]
+    (self.cells.get id).map (fn (c:Cell) = (c.screen, c.done, c.status))
+
+  ## Cell `id`'s output as text so far: (text, a terminal app (alternate
+  ## screen), done, status).
+  pub def cell_text self id:u64 -> Option[(String, bool, bool, i64)]
+    mut c = (self.cells.get id)?
+    mut text = strip_frame (strip_zsh_marker (images.plain_text (strip_prompt_sp c.raw)))
+    Some (text, c.screen, c.done, c.status)
+
+  def folder self -> String
+    if not self.cwd.is_empty
+      return self.cwd
+    procinfo.cwd self.pid
+
+  def take_osc7 inout self payload:Array[u8] -> ()
+    mut p = _str_of_bytes payload
+    if p.starts_with "file://"
+      mut rest = p[7:]
+      self.cwd = ((rest.find "/").map (fn (i:i64) = percent_decode rest[i:])) ?? ""
+    else
+      self.cwd = p
+
+  ## The shell's output, in order. Returns where cells start in it: (the
+  ## offset of each start mark, the new cell's id).
+  pub def feed inout self data:Array[u8] -> Array[(i64, u64)]
+    mut START: Array[u8] = [27, 93, 49, 51, 51, 59, 67]
+    mut END: Array[u8] = [27, 93, 49, 51, 51, 59, 68]
+    mut CMD: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 84, 101, 115, 115, 101, 114, 97, 67, 111, 109, 109, 97, 110, 100, 61]
+    mut OSC7: Array[u8] = [27, 93, 55, 59]
+    mut starts: Array[(i64, u64)] = []
+    self.execs.feed data
+    mut rest = data
+    while true
+      if let Some(buf_in) = self.osc7_buf
+        mut buf = buf_in
+        if let Some(e) = _find_esc_or_bel rest
+          for b in rest[:e]
+            buf.push b
+          self.osc7_buf = None
+          self.take_osc7 buf
+          rest = rest[e:]
+        else
+          if buf.length < 8192
+            for b in rest
+              buf.push b
+            self.osc7_buf = Some buf
+          else
+            self.osc7_buf = None
+          break
+      if let Some(i) = _find_sub_bytes rest OSC7
+        mut after = rest[(i + OSC7.length):]
+        if let Some(e) = _find_esc_or_bel after
+          mut p: Array[u8] = after[:e]
+          self.take_osc7 p
+          rest = after[e:]
+        else
+          mut p: Array[u8] = after[:]
+          self.osc7_buf = Some p
+          break
+      else
+        break
+    rest = data
+    while true
+      if let Some(buf_in) = self.command_buf
+        mut buf = buf_in
+        if let Some(e) = _find_esc_or_bel rest
+          for b in rest[:e]
+            buf.push b
+          self.command_buf = None
+          self.pending_command = decode_b64_text buf
+          rest = rest[e:]
+        else
+          if buf.length < (1 << 20)
+            for b in rest
+              buf.push b
+            self.command_buf = Some buf
+          else
+            self.command_buf = None
+          return starts
+      if let Some(buf_in) = self.cmd_out
+        mut buf = buf_in
+        mut e = _find_sub_bytes rest END
+        mut mc = _find_sub_bytes rest CMD
+        mut ms = _find_sub_bytes rest START
+        mut n: Option[i64] = mc
+        if ms.is_some
+          if n.is_none or (ms.unwrap < n.unwrap)
+            n = ms
+        if n.is_some and (e.is_none or (n.unwrap < e.unwrap))
+          mut np = n.unwrap
+          for b in rest[:np]
+            buf.push b
+          self.cmd_out = None
+          self.cells.output rest[:np]
+          self.cmd_outer.push buf
+          rest = rest[np:]
+          continue
+        if let Some(i) = e
+          for b in rest[:i]
+            buf.push b
+          self.cmd_out = None
+          self.cells.output rest[:i]
+          mut after = rest[(i + END.length):]
+          mut ai: i64 = 0
+          while ai < after.length and after[ai] == 59
+            ai += 1
+          mut digits = ""
+          while ai < after.length and after[ai] >= 48 and after[ai] <= 57
+            digits += str_from_byte (after[ai] as i64)
+            ai += 1
+          mut status: i64 = (digits.parse[i64]) ?? 0
+          mut img = images.un_onlcr buf
+          mut image = if (images.output_is_image buf) and (images.is_image img) then Some img else None
+          mut text = strip_frame (strip_zsh_marker (images.plain_text (strip_prompt_sp buf)))
+          mut named = ((self.cells.running).map (fn (c:Cell) = images.kind_from_command c.command)) ?? ""
+          mut kind = if named.is_empty then (images.detect_text text) else named
+          if let Some(id) = self.cells.finish status kind
+            mut li: i64 = 0
+            while li < self.cells.list.length
+              if self.cells.list[li].id == id
+                mut c = self.cells.list[li]
+                c.image = image
+                self.cells.list[li] = c
+                break
+              li += 1
+            self.cells.persist self.session id
+          rest = rest[(i + END.length):]
+          if not self.cmd_outer.is_empty
+            mut outer = self.cmd_outer.remove (self.cmd_outer.length - 1)
+            self.cmd_out = Some outer
+        else
+          self.cells.output rest
+          mut cap: i64 = 4 << 20
+          mut room = if cap > buf.length then (cap - buf.length) else 0
+          mut take_n = if rest.length < room then rest.length else room
+          for b in rest[:take_n]
+            buf.push b
+          self.cmd_out = Some buf
+          return starts
+      mut c = _find_sub_bytes rest CMD
+      mut s = _find_sub_bytes rest START
+      if c.is_some and (s.is_none or (c.unwrap < s.unwrap))
+        mut cp = c.unwrap
+        mut payload = rest[(cp + CMD.length):]
+        if let Some(e) = _find_esc_or_bel payload
+          self.pending_command = decode_b64_text payload[:e]
+          rest = payload[e:]
+        else
+          mut p: Array[u8] = payload[:]
+          self.command_buf = Some p
+          return starts
+        continue
+      if let Some(sp) = s
+        mut after = rest[sp:]
+        mut r_end = ((_find_byte after 0 7).map (fn (i:i64) = i + 1)) ?? after.length
+        mut new_buf: Array[u8] = []
+        self.cmd_out = Some new_buf
+        mut cmd = self.pending_command
+        mut cwd = self.folder
+        mut at = (data.length - rest.length) + sp
+        mut exec = (self.execs.take_at at).or_else (fn () = Exec.of_process self.pid)
+        mut id = self.cells.start cmd cwd
+        self.cells.set_exec id exec
+        starts.push (at, id)
+        rest = rest[(sp + r_end):]
+      else
+        return starts
+    starts
+
+
+def percent_decode s:String -> String
+  mut b = _bytes_of_str s
+  mut out: Array[u8] = []
+  mut i = 0
+  while i < b.length
+    if (b[i] == 37) and ((i + 2) < b.length)
+      if let Ok(v) = _ben_from_str_radix_u8 s[(i + 1):(i + 3)] 16
+        out.push v
+        i += 3
+        continue
+    out.push b[i]
+    i += 1
+  _str_of_bytes out
+
+@test
+def test_trim_blank_lines -> ()
+  assert_eq (trim_blank_lines "\n\n a\n\n\n b\n\n") " a\n\n b"
+  assert_eq (trim_blank_lines "a\n\n\n\nb") "a\n\nb"
+  assert_eq (trim_blank_lines "   \n\na") "a"
+  assert_eq (trim_blank_lines "") ""
+
+test "trim_blank_lines"
+  test_trim_blank_lines
+
+@test
+def test_render_text_removes_cleared_transient_frames -> ()
+  mut raw: Array[u8] = []
+  mut a1: Array[u8] = [27, 91, 63, 50, 53, 108]
+  mut a2: Array[u8] = [27, 91, 49, 71, 27, 91, 50, 75, 43, 45, 45, 45, 45, 43, 27, 91, 49, 71, 13, 10, 43, 109, 101, 110, 117, 43, 27, 91, 49, 71, 13, 10, 43, 45, 45, 45, 45, 43]
+  mut a3: Array[u8] = [27, 91, 50, 65, 27, 91, 49, 71, 27, 91, 74, 27, 91, 63, 50, 53, 104]
+  mut a4: Array[u8] = [32, 95, 95, 10, 40, 32, 32, 41, 10]
+  for x in [a1, a2, a3, a4]
+    for b in x
+      raw.push b
+  mut text = render_text raw 80
+  assert (not (text.contains "+menu+"))
+  assert (not (text.contains "+----+"))
+  assert (text.contains "(  )")
+
+test "render_text_removes_cleared_transient_frames"
+  test_render_text_removes_cleared_transient_frames
+
+@test
+def test_tail_raw_bounds_lines_and_bytes -> ()
+  mut empty_b: Array[u8] = []
+  assert_eq (tail_raw empty_b 10 1024) (empty_b, 0)
+  mut r2: Array[u8] = [97, 10, 98, 10, 99, 10]
+  assert_eq (tail_raw r2 10 1024) (r2, 0)
+  mut r3: Array[u8] = [97, 10, 98, 10, 99, 10, 100, 10, 101, 10]
+  mut e3: Array[u8] = [100, 10, 101, 10]
+  assert_eq (tail_raw r3 2 1024) (e3, 3)
+  mut r4: Array[u8] = [97, 10, 98, 10, 99, 10, 100, 10, 101]
+  mut e4: Array[u8] = [100, 10, 101]
+  assert_eq (tail_raw r4 2 1024) (e4, 3)
+  mut big: Array[u8] = [108, 105, 110, 101, 49, 10, 108, 105, 110, 101, 50, 10, 108, 105, 110, 101, 51, 10, 108, 105, 110, 101, 52, 10]
+  mut eb: Array[u8] = [108, 105, 110, 101, 51, 10, 108, 105, 110, 101, 52, 10]
+  mut (slice, omitted) = tail_raw big 100 14
+  assert_eq slice eb
+  assert_eq omitted 2
+  mut utf8 = "é\n".repeat 40
+  mut (slice2, omitted2) = tail_raw (_bytes_of_str utf8) 100 11
+  assert (slice2.length <= 11)
+  assert (omitted2 >= 1)
+
+test "tail_raw_bounds_lines_and_bytes"
+  test_tail_raw_bounds_lines_and_bytes
+
+@test
+def test_to_html_tail_prepends_notice_when_cut -> ()
+  mut raw: Array[u8] = []
+  for i in 0..550
+    for b in _bytes_of_str "line $i\r\n"
+      raw.push b
+  mut html = to_html_tail raw 80
+  assert (html.contains "50 earlier lines not shown")
+  assert (html.contains "line 549")
+  assert (not (html.contains "line 0<"))
+
+test "to_html_tail_prepends_notice_when_cut"
+  test_to_html_tail_prepends_notice_when_cut
+

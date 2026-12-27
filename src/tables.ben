@@ -1,0 +1,655 @@
+## Auto-ported from tables.rs via ben-port v3, wired to `stdlib/sqlite` and RFC-4180 CSV.
+import env
+import ffi
+import fs
+import json
+import libc
+import path
+import process
+import sqlite
+import sync
+
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+
+struct Table
+  path: String
+  db: Path
+  columns: Array[String]
+  numeric: Array[bool]
+  rows: i64
+  done: bool
+  error: String
+  size: i64
+  mtime: i64
+  dirty: bool
+  delim: i64
+
+static mut _TABLES: Dict[String, Table] = Dict {}
+static mut _NEXT_ID: i64 = 0
+
+def _delimiter path:String first:String -> i64
+  mut lower = path.to_ascii_lower
+  if (lower.ends_with ".tsv") or (lower.ends_with ".tab")
+    return 9
+  nl = str_index_of first "\n"
+  line = if nl >= 0 then first[0:nl] else first
+  mut best_c: i64 = 44
+  mut best_n: i64 = 0
+  for c in [44, 9, 59, 124]
+    mut cnt: i64 = 0
+    mut i: i64 = 0
+    while i < line.length
+      if (str_byte_at line i) == c
+        cnt += 1
+      i += 1
+    if cnt > best_n
+      best_n = cnt
+      best_c = c
+  best_c
+
+def _dir -> Path
+  d = (env.get "XDG_RUNTIME_DIR") ?? "${env.temp_dir}"
+  (Path d).join "tessera-tables"
+
+def _quote_ident s:String -> String
+  esc = s.replace "\"" "\"\""
+  "\"$esc\""
+
+def _parse_csv_records text:String delim:i64 -> Array[Array[String]]
+  mut records: Array[Array[String]] = []
+  mut row: Array[String] = []
+  mut field = ""
+  mut in_quotes = false
+  mut field_started = false
+  n = text.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at text i
+    if in_quotes
+      if b == 34
+        if i + 1 < n and (str_byte_at text (i + 1)) == 34
+          field += "\""
+          i += 2
+          continue
+        in_quotes = false
+      else
+        field += str_from_byte b
+    else
+      if b == 34 and not field_started
+        in_quotes = true
+        field_started = true
+      elif b == delim
+        row.push field
+        field = ""
+        field_started = false
+      elif b == 13
+        if i + 1 < n and (str_byte_at text (i + 1)) == 10
+          i += 1
+        row.push field
+        records.push row
+        row = []
+        field = ""
+        field_started = false
+      elif b == 10
+        row.push field
+        records.push row
+        row = []
+        field = ""
+        field_started = false
+      else
+        field += str_from_byte b
+        field_started = true
+    i += 1
+  if field_started or not row.is_empty
+    row.push field
+    records.push row
+  records
+
+def _format_csv_record fields:Array[String] delim:i64 -> String
+  dstr = str_from_byte delim
+  mut parts: Array[String] = []
+  for f in fields
+    if (f.contains dstr) or (f.contains "\"") or (f.contains "\n") or (f.contains "\r")
+      esc = f.replace "\"" "\"\""
+      parts.push "\"$esc\""
+    else
+      parts.push f
+  (parts.join dstr) + "\n"
+
+def _json_str_arr xs:Array[String] -> json.Json
+  mut out: Array[json.Json] = []
+  for x in xs
+    out.push (json.from_str x)
+  json.from_array out
+
+def _json_bool_arr xs:Array[bool] -> json.Json
+  mut out: Array[json.Json] = []
+  for x in xs
+    out.push (json.from_bool x)
+  json.from_array out
+
+def _json_i64_arr xs:Array[i64] -> json.Json
+  mut out: Array[json.Json] = []
+  for x in xs
+    out.push (json.from_i64 x)
+  json.from_array out
+
+def _table_json t:Table -> String
+  json.stringify (json.from_entries [
+    ("columns", _json_str_arr t.columns),
+    ("numeric", _json_bool_arr t.numeric),
+    ("rows", json.from_i64 t.rows),
+    ("done", json.from_bool t.done),
+    ("size", json.from_i64 t.size),
+    ("error", json.from_str t.error),
+    ("dirty", json.from_bool t.dirty)
+  ])
+
+def _err_json msg:String -> String
+  json.stringify (json.from_entries [
+    ("columns", json.empty_arr),
+    ("rows", json.from_i64 0),
+    ("done", json.from_bool true),
+    ("error", json.from_str msg)
+  ])
+
+def _import_table path:String db:Path size:i64 mtime:i64 -> Table
+  mut t = Table
+    path
+    db
+    columns: []
+    numeric: []
+    rows: 0
+    done: true
+    error: ""
+    size
+    mtime
+    dirty: false
+    delim: 44
+  raw_res = fs.read_text path
+  if let Err(e) = raw_res
+    t.error = "$e"
+    return t
+  text = raw_res.unwrap
+  head = if text.length > 65536 then text[0:65536] else text
+  delim = _delimiter path head
+  t.delim = delim
+  recs = _parse_csv_records text delim
+  if recs.is_empty
+    return t
+  hdrs = recs[0]
+  mut seen: Dict[String, i64] = Dict {}
+  mut columns: Array[String] = []
+  mut hi: i64 = 0
+  while hi < hdrs.length
+    h = hdrs[hi].trim
+    base = if h.is_empty then "column ${hi + 1}" else h
+    key = base.to_ascii_lower
+    k = (seen.get key ?? 0) + 1
+    seen[key] = k
+    columns.push (if k > 1 then "$base ($k)" else base)
+    hi += 1
+  if columns.is_empty
+    return t
+
+  conn_res = sqlite.SqliteConn.open "$db"
+  if let Err(e) = conn_res
+    t.error = "$e"
+    return t
+  mut conn = conn_res.unwrap
+  _ = conn.exec "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY;"
+  mut cols_sql: Array[String] = []
+  for c in columns
+    cols_sql.push "${_quote_ident c} TEXT"
+  c_err = conn.exec "CREATE TABLE t (_row INTEGER PRIMARY KEY, ${cols_sql.join ", "});"
+  if not c_err.is_empty
+    t.error = c_err
+    conn.close
+    return t
+
+  ncol = columns.length
+  mut numeric: Array[bool] = []
+  mut any_v: Array[bool] = []
+  mut ci: i64 = 0
+  while ci < ncol
+    numeric.push true
+    any_v.push false
+    ci += 1
+
+  mut marks: Array[String] = ["?"]
+  for _ in columns
+    marks.push "?"
+  ins_sql = "INSERT INTO t VALUES (${marks.join ", "})"
+
+  _ = conn.begin
+  mut row_id: i64 = 0
+  mut ri: i64 = 1
+  if let Ok(mut st) = conn.prepare ins_sql
+    while ri < recs.length
+      rec = recs[ri]
+      ri += 1
+      row_id += 1
+      mut vals: Array[sqlite.SqliteValue] = [sqlite.val_int row_id]
+      mut col_i: i64 = 0
+      while col_i < ncol
+        v = if col_i < rec.length then rec[col_i] else ""
+        vt = v.trim
+        if not vt.is_empty
+          any_v[col_i] = true
+          if numeric[col_i]
+            if (vt.parse[f64]).is_none
+              numeric[col_i] = false
+        vals.push (sqlite.val_text v)
+        col_i += 1
+      _ = st.execute vals
+    _ = st.finalize
+  _ = conn.commit
+  conn.close
+
+  mut final_num: Array[bool] = []
+  mut ni: i64 = 0
+  while ni < ncol
+    final_num.push (numeric[ni] and any_v[ni])
+    ni += 1
+  t.columns = columns
+  t.numeric = final_num
+  t.rows = row_id
+  t
+
+## Start reading a file (again if it changed): {"columns", "numeric", "rows", "done", "size", "error"}.
+pub def open_table path:String -> String
+  mut size: i64 = 0
+  mut mtime: i64 = 0
+  match fs.metadata path
+    Ok(m) ->
+      size = m.length
+      mtime = (m.modified).ok ?? 0
+    Err(e) ->
+      return _err_json "$e"
+
+  if let Some(old_t) = _TABLES.get path
+    if old_t.size == size and old_t.mtime == mtime
+      return _table_json old_t
+    _ = fs.remove_file "${old_t.db}"
+
+  _ = fs.mkdir_p "${_dir}"
+  _NEXT_ID += 1
+  db = _dir.join "${process.id}-$_NEXT_ID.db"
+  t = _import_table path db size mtime
+  _TABLES[path] = t
+  _table_json t
+
+def _columns_of c:sqlite.SqliteConn -> Array[String]
+  mut out: Array[String] = []
+  if let Ok(mut st) = c.prepare "SELECT * FROM t LIMIT 0"
+    n = st.column_count
+    mut i: i64 = 0
+    while i < n
+      cname = st.column_name i
+      if cname != "_row"
+        out.push cname
+      i += 1
+    _ = st.finalize
+  out
+
+def _writable path:String -> Result[(Table, sqlite.SqliteConn), String]
+  if let Some(t) = _TABLES.get path
+    if not t.done
+      return Err "Still reading it: a moment."
+    conn = (sqlite.SqliteConn.open "${t.db}")?
+    return Ok (t, conn)
+  Err "Not read yet."
+
+## One page of rows, sorted and filtered.
+pub def query path:String spec_str:String -> String
+  t_opt = _TABLES.get path
+  if t_opt.is_none
+    return json.stringify (json.from_entries [("error", json.from_str "Not read yet.")])
+  t = t_opt.unwrap
+  conn_res = sqlite.SqliteConn.open "${t.db}"
+  if let Err(e) = conn_res
+    return json.stringify (json.from_entries [("error", json.from_str "$e")])
+  mut conn = conn_res.unwrap
+
+  spec = (json.try_parse spec_str).ok ?? json.null_val
+  offset = ((spec.get "offset").as_i64) ?? 0
+  mut limit = ((spec.get "limit").as_i64) ?? 200
+  if limit > 5000
+    limit = 5000
+
+  q_raw = ((spec.get "query").as_str ?? "").trim
+  q_low = q_raw.to_ascii_lower
+  whole = (q_low.starts_with "select") or (q_low.starts_with "with")
+
+  mut r_from = "t"
+  mut cols: Array[String] = t.columns
+  if whole
+    r_from = "(${_ben_trim_end_matches q_raw ";"})"
+    if let Ok(mut ps) = conn.prepare "SELECT * FROM $r_from LIMIT 0"
+      mut pcols: Array[String] = []
+      pn = ps.column_count
+      mut pi: i64 = 0
+      while pi < pn
+        pcols.push (ps.column_name pi)
+        pi += 1
+      _ = ps.finalize
+      cols = pcols
+  else
+    if let Some(carr) = (spec.get "columns").as_array
+      mut picked: Array[String] = []
+      for cj in carr
+        if let Some(cs) = cj.as_str
+          if t.columns.any (fn (ac) = ac == cs)
+            picked.push cs
+      if not picked.is_empty
+        cols = picked
+
+  mut wheres: Array[String] = []
+  mut args: Array[sqlite.SqliteValue] = []
+  if (not whole) and (not q_raw.is_empty)
+    wheres.push "($q_raw)"
+  filter = ((spec.get "filter").as_str ?? "").trim
+  if (not filter.is_empty) and (not cols.is_empty)
+    for raw_w in filter.split " "
+      w = raw_w.trim
+      if w.is_empty
+        continue
+      mut any_q: Array[String] = []
+      esc = ((w.replace "\\" "\\\\").replace "%" "\\%").replace "_" "\\_"
+      pat = "%$esc%"
+      for c in cols
+        any_q.push "${_quote_ident c} LIKE ? ESCAPE '\\'"
+        args.push (sqlite.val_text pat)
+      wheres.push "(${any_q.join " OR "})"
+  wh = if wheres.is_empty then "" else " WHERE ${wheres.join " AND "}"
+
+  mut order: Array[String] = []
+  if let Some(sarr) = (spec.get "sort").as_array
+    for sj in sarr
+      if let Some(cname) = (sj.at 0).as_str
+        if cols.any (fn (x) = x == cname)
+          desc = (sj.at 1).as_bool ?? false
+          mut num = false
+          mut ai: i64 = 0
+          while ai < t.columns.length
+            if t.columns[ai] == cname and ai < t.numeric.length
+              num = t.numeric[ai]
+            ai += 1
+          key = if num then "CAST(${_quote_ident cname} AS REAL)" else "${_quote_ident cname} COLLATE NOCASE"
+          dir_s = if desc then "DESC" else "ASC"
+          order.push "$key $dir_s"
+  if order.is_empty and (not whole)
+    order.push "_row"
+  ord = if order.is_empty then "" else " ORDER BY ${order.join ", "}"
+
+  mut select: Array[String] = []
+  if not whole
+    select.push "_row"
+  for c in cols
+    select.push (_quote_ident c)
+  sel_sql = if select.is_empty then "*" else (select.join ", ")
+  sql = "SELECT $sel_sql FROM $r_from$wh$ord LIMIT $limit OFFSET $offset"
+
+  mut total: i64 = -1
+  if let Ok(mut cst) = conn.prepare "SELECT COUNT(*) FROM $r_from$wh"
+    if let Ok(crows) = cst.query_map_rows args (fn (r) = Ok (r.get_int 0))
+      if not crows.is_empty
+        if let Ok(cnt) = crows[0]
+          total = cnt
+    _ = cst.finalize
+
+  prep_res = conn.prepare sql
+  if let Err(e) = prep_res
+    conn.close
+    return json.stringify (json.from_entries [
+      ("columns", _json_str_arr cols),
+      ("rows", json.empty_arr),
+      ("total", json.from_i64 0),
+      ("error", json.from_str "$e")
+    ])
+  mut st = prep_res.unwrap
+  n = st.column_count
+  qres = st.query_map_rows args fn (r)
+    mut row_s: Array[String] = []
+    mut i: i64 = 0
+    while i < n
+      v = r.get i
+      if v.kind == 5
+        row_s.push ""
+      elif v.kind == 1
+        row_s.push "${v.int_val}"
+      elif v.kind == 2
+        row_s.push "${v.float_val}"
+      elif v.kind == 3
+        row_s.push v.text_val
+      else
+        row_s.push "<${v.blob_val.length} bytes>"
+      i += 1
+    Ok row_s
+  _ = st.finalize
+  conn.close
+
+  if let Err(e) = qres
+    return json.stringify (json.from_entries [
+      ("columns", _json_str_arr cols),
+      ("rows", json.empty_arr),
+      ("total", json.from_i64 0),
+      ("error", json.from_str "$e")
+    ])
+  raw_rows = qres.unwrap
+  mut rows_json: Array[json.Json] = []
+  mut ids: Array[i64] = []
+  for rr in raw_rows
+    if let Ok(vals) = rr
+      mut row_vals = vals
+      if not whole and not row_vals.is_empty
+        id_s = row_vals[0]
+        ids.push ((id_s.parse[i64]) ?? 0)
+        mut trimmed: Array[String] = []
+        mut vi: i64 = 1
+        while vi < row_vals.length
+          trimmed.push row_vals[vi]
+          vi += 1
+        row_vals = trimmed
+      rows_json.push (_json_str_arr row_vals)
+  json.stringify (json.from_entries [
+    ("columns", _json_str_arr cols),
+    ("rows", json.from_array rows_json),
+    ("ids", _json_i64_arr ids),
+    ("total", json.from_i64 total),
+    ("editable", json.from_bool (not whole))
+  ])
+
+## One cell set (row by its _row, column by name): "" or what went wrong.
+pub def edit_cell path:String row:i64 column:String value:String -> String
+  wres = _writable path
+  if let Err(e) = wres
+    return e
+  mut (t, c) = wres.unwrap
+  eres = c.execute "UPDATE t SET ${_quote_ident column} = ?1 WHERE _row = ?2" [sqlite.val_text value, sqlite.val_int row]
+  c.close
+  match eres
+    Ok(_) ->
+      t.dirty = true
+      _TABLES[path] = t
+      ""
+    Err(e) -> "$e"
+
+## A row added (empty, at the end): {"row": id}.
+pub def add_row path:String -> String
+  wres = _writable path
+  if let Err(e) = wres
+    return json.stringify (json.from_entries [("error", json.from_str e)])
+  mut (t, c) = wres.unwrap
+  eres = c.execute "INSERT INTO t (_row) VALUES ((SELECT COALESCE(MAX(_row), 0) + 1 FROM t))" []
+  rid = c.last_insert_rowid
+  c.close
+  match eres
+    Ok(_) ->
+      t.dirty = true
+      t.rows += 1
+      _TABLES[path] = t
+      json.stringify (json.from_entries [("row", json.from_i64 rid)])
+    Err(e) -> json.stringify (json.from_entries [("error", json.from_str "$e")])
+
+## Rows deleted (by _row): "" or what went wrong.
+pub def delete_rows path:String rows_json:String -> String
+  wres = _writable path
+  if let Err(e) = wres
+    return e
+  mut (t, c) = wres.unwrap
+  mut n: i64 = 0
+  if let Ok(arr_j) = json.try_parse rows_json
+    if let Some(items) = arr_j.as_array
+      for it in items
+        if let Some(id) = it.as_i64
+          if let Ok(chg) = c.execute "DELETE FROM t WHERE _row = ?1" [sqlite.val_int id]
+            n += chg
+  c.close
+  t.dirty = true
+  t.rows = if t.rows > n then (t.rows - n) else 0
+  _TABLES[path] = t
+  ""
+
+## SQL that changes the table (UPDATE, INSERT, DELETE, ALTER TABLE t ...): {"changed", "columns", "error"}.
+pub def exec path:String sql:String -> String
+  wres = _writable path
+  if let Err(e) = wres
+    return json.stringify (json.from_entries [("error", json.from_str e)])
+  mut (t, c) = wres.unwrap
+  err = c.exec sql
+  if not err.is_empty
+    c.close
+    return json.stringify (json.from_entries [("error", json.from_str err)])
+  changed = c.changes
+  cols = _columns_of c
+  mut rows_cnt: i64 = t.rows
+  if let Ok(mut cst) = c.prepare "SELECT COUNT(*) FROM t"
+    if let Ok(crows) = cst.query_map_rows [] (fn (r) = Ok (r.get_int 0))
+      if not crows.is_empty
+        if let Ok(cnt) = crows[0]
+          rows_cnt = cnt
+    _ = cst.finalize
+  c.close
+  t.dirty = true
+  t.rows = rows_cnt
+  if cols != t.columns
+    mut new_num: Array[bool] = []
+    for nc in cols
+      mut found_num = false
+      mut oi: i64 = 0
+      while oi < t.columns.length
+        if t.columns[oi] == nc and oi < t.numeric.length
+          found_num = t.numeric[oi]
+        oi += 1
+      new_num.push found_num
+    t.numeric = new_num
+    t.columns = cols
+  _TABLES[path] = t
+  json.stringify (json.from_entries [
+    ("changed", json.from_i64 changed),
+    ("columns", _json_str_arr cols)
+  ])
+
+## The table written back as CSV/TSV to `dest` ("" for in place): "" or error.
+pub def save path:String dest_in:String -> String
+  wres = _writable path
+  if let Err(e) = wres
+    return e
+  mut (t, c) = wres.unwrap
+  dest = if dest_in.is_empty then path else dest_in
+  mut delim = t.delim
+  if dest.to_ascii_lower.ends_with ".tsv"
+    delim = 9
+  elif dest.to_ascii_lower.ends_with ".csv" and dest != path
+    delim = 44
+  cols = _columns_of c
+  mut out_str = _format_csv_record cols delim
+  mut select: Array[String] = []
+  for col in cols
+    select.push "COALESCE(${_quote_ident col}, '')"
+  prep_res = c.prepare "SELECT ${select.join ", "} FROM t ORDER BY _row"
+  if let Err(e) = prep_res
+    c.close
+    return "$e"
+  mut st = prep_res.unwrap
+  n = cols.length
+  qres = st.query_map_rows [] fn (r)
+    mut vals: Array[String] = []
+    mut i: i64 = 0
+    while i < n
+      vals.push (r.get_text i)
+      i += 1
+    Ok vals
+  _ = st.finalize
+  c.close
+  if let Err(e) = qres
+    return "$e"
+  for row_res in qres.unwrap
+    match row_res
+      Ok(vals) -> out_str += _format_csv_record vals delim
+      Err(e) -> return "$e"
+  if let Err(e) = fs.write_text dest out_str
+    return "$e"
+  if dest == path
+    t.dirty = false
+    if let Ok(m) = fs.metadata dest
+      t.size = m.length
+      t.mtime = (m.modified).ok ?? 0
+    _TABLES[path] = t
+  ""
+
+pub def close_table path:String -> ()
+  if let Some(t) = _TABLES.get path
+    _ = fs.remove_file "${t.db}"
+    _ = _TABLES.remove path
+
+pub def is_table path:String -> bool
+  l = path.to_ascii_lower
+  (l.ends_with ".csv") or (l.ends_with ".tsv") or (l.ends_with ".tab")
+
+@test
+def test_reads_sorts_filters_queries -> ()
+  mut d = env.temp_dir.join "tessera-table-${process.id}"
+  _ = fs.mkdir_p "$d"
+  mut f = d.join "people.csv"
+  mut body = "name,age,city\n"
+  for rec in [("ann", 31, "Oslo"), ("bob", 9, "Rome"), ("cyd", 100, "Oslo"), ("dee", 42, "Lima")]
+    body += "${rec.0},${rec.1},${rec.2}\n"
+  (fs.write_text "$f" body).unwrap
+  mut p = "$f"
+  mut v: json.Json = (json.try_parse (open_table p)).unwrap
+  assert_eq ((v.get "rows").to_i64) 4
+  assert_eq (((v.get "numeric").at 1).as_bool ?? false) true
+  r1 = (json.try_parse (query p "{\"sort\": [[\"age\", false]]}")).unwrap
+  assert_eq ((((r1.get "rows").at 0).at 0).to_str) "bob"
+  assert_eq ((((r1.get "rows").at 3).at 0).to_str) "cyd"
+  r2 = (json.try_parse (query p "{\"filter\": \"oslo\", \"columns\": [\"city\", \"name\"]}")).unwrap
+  assert_eq ((r2.get "total").to_i64) 2
+  assert_eq (((r2.get "columns").at 0).to_str) "city"
+  r3 = (json.try_parse (query p "{\"query\": \"CAST(age AS INT) > 40\"}")).unwrap
+  assert_eq ((r3.get "total").to_i64) 2
+  r4 = (json.try_parse (query p "{\"query\": \"SELECT city, COUNT(*) AS n FROM t GROUP BY city ORDER BY n DESC\"}")).unwrap
+  assert_eq ((((r4.get "rows").at 0).at 0).to_str) "Oslo"
+  assert_eq (((r4.get "columns").at 1).to_str) "n"
+  r5 = (json.try_parse (query p "{}")).unwrap
+  ids = r5.get "ids"
+  assert_eq (edit_cell p ((ids.at 0).to_i64) "city" "Bergen") ""
+  e1 = (json.try_parse (exec p "UPDATE t SET age = '10' WHERE name = 'bob'")).unwrap
+  assert_eq ((e1.get "changed").to_i64) 1
+  e2 = (json.try_parse (exec p "ALTER TABLE t ADD COLUMN note TEXT")).unwrap
+  assert_eq (((e2.get "columns").at 3).to_str) "note"
+  assert_eq (save p "") ""
+  text = (fs.read_text "$f").unwrap
+  assert (text.starts_with "name,age,city,note\nann,31,Bergen,\nbob,10,Rome,\n")
+  close_table p
+  _ = fs.remove_tree "$d"
+
+test "reads_sorts_filters_queries"
+  test_reads_sorts_filters_queries

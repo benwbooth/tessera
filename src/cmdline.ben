@@ -1,0 +1,712 @@
+## Auto-ported from cmdline.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import path
+import libc
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+## A command line laid out to read, for a card's details (ⓘ): each program
+## on a line of its own (its folder dim, its name bold), then its arguments
+## one per line ("--flag value" kept together), each colored by what it is:
+## flags, values, paths (the last part brighter), numbers, URLs, Nix store
+## names and versions, quoted strings, redirections. Pipes and && / ; end a
+## line. (As treetop's process details, crates/core/src/command.rs there.)
+@derive(Debug, Eq)
+enum Kind
+  ## The program's folder.
+  Dir
+  ## The program's name (bold).
+  Prog
+  Flag
+  Eq
+  Value
+  Path
+  ## A path's last part.
+  Leaf
+  Number
+  Url
+  ## A quoted string.
+  Quoted
+  ## | && || ; & and redirections.
+  Op
+  Plain
+  Space
+  ## The line continuations.
+  Faint
+  StoreName
+  StoreVersion
+
+impl Kind
+  ## (color, alpha over the text color); None = the text color at that alpha.
+  def color self dark:bool -> (Option[String], f64)
+    _mv3 = do
+      _ms0 = (self, dark)
+      mut _mf1 = false
+      mut _mres2: Option[(Option[String], f64)] = None
+      if not _mf1
+        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((None, 0.45))
+      if not _mf1
+        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((None, 0.5))
+      if not _mf1
+        if ((_ms0.0 == Kind.Faint))
+          _mf1 = true
+          _mres2 = Some ((None, 0.25))
+      if not _mf1
+        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#7fe08f", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#17803a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#56b6e0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#16709a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Value) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#e3c25a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Value) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#8f6a00", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Quoted) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#98c379", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Quoted) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#3f7a1f", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Path) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#7f97c9", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Path) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#3f5d99", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#a9c1f2", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#203f80", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Number) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#c98ae0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Number) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#86379f", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Url) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#e8995a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Url) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#a8541a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Op) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#e06c75", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Op) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#b0303a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#93c2b0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#2f7562", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#c4ab84", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#86663a", 1.0))
+      if not _mf1
+        if (((_ms0.0 == Kind.Plain) or (_ms0.0 == Kind.Space)))
+          _mf1 = true
+          _mres2 = Some ((None, 1.0))
+      _mres2.unwrap
+    _mv3
+
+
+type Spans = Array[(Kind, String)]
+def push inout out:Spans k:Kind t:String -> ()
+  if not t.is_empty
+    out.push (k, t)
+
+def nix32 c:u8 -> bool
+  ((c >= 48) and (c <= 57)) or (((c >= 97) and (c <= 122)) and (not ((c == 101) or (c == 111) or (c == 116) or (c == 117))))
+
+def _find_any_char s:String seps:Array[String] -> Option[i64]
+  mut best: i64 = -1
+  for sep in seps
+    idx = str_index_of s sep
+    if idx >= 0 and (best < 0 or idx < best)
+      best = idx
+  if best >= 0 then Some best else None
+
+## Where each /nix/store entry's "name-version" is in `s` (byte ranges).
+def store_entries s:String -> Array[(i64, i64)]
+  mut P = "/nix/store/"
+  mut b = libc.string_to_bytes s
+  mut found: Array[(i64, i64)] = []
+  mut i: i64 = 0
+  while let Some(at) = s[i:].find P
+    mut h = (i + at) + P.length
+    mut ok_hash = ((h + 33) <= b.length) and (b[h + 32] == 45)
+    if ok_hash
+      mut hi: i64 = 0
+      while hi < 32
+        if not (nix32 b[h + hi])
+          ok_hash = false
+          break
+        hi += 1
+    if ok_hash
+      mut start = h + 33
+      mut r_end = match _find_any_char s[start:] ["/", ":", " "]
+        Some(e) -> start + e
+        None -> s.length
+      if r_end > start
+        found.push (start, r_end)
+      i = r_end
+    else
+      i = h
+  found
+
+## Spans of `kind`, with any store entry's name and version picked out
+## (the version from the first "-" followed by a digit, as Nix has it).
+def store inout out:Spans kind:Kind s:String -> ()
+  mut last: i64 = 0
+  for _for4 in store_entries s
+    mut a = _for4.0
+    mut z = _for4.1
+    push out kind s[last:a]
+    mut e = s[a:z]
+    mut eb = libc.string_to_bytes e
+    mut dash_idx: i64 = -1
+    mut wi: i64 = 1
+    while wi + 1 < eb.length
+      if eb[wi] == 45 and eb[wi + 1] >= 48 and eb[wi + 1] <= 57
+        dash_idx = wi
+        break
+      wi += 1
+    if dash_idx > 0
+      push out Kind.StoreName e[:dash_idx]
+      push out kind "-"
+      push out Kind.StoreVersion e[(dash_idx + 1):]
+    else
+      push out Kind.StoreName e
+    last = z
+  push out kind s[last:]
+
+def path inout out:Spans tok:String -> ()
+  mut entries = store_entries tok
+  mut entry_last = (not entries.is_empty) and (entries[-1].1 == tok.length)
+  _rfi10 = str_rfind tok "/"
+  if _rfi10 >= 0
+    mut i = _rfi10
+    if ((i + 1) < tok.length) and (not entry_last)
+      store out Kind.Path tok[:(i + 1)]
+      push out Kind.Leaf tok[(i + 1):]
+      return ()
+  store out Kind.Path tok
+
+## -?[0-9][0-9.,:<extra>]*
+def numeric t_in:String extra:String -> bool
+  mut t = if t_in.starts_with "-" then t_in[1:] else t_in
+  if t.is_empty
+    return false
+  mut b0 = str_byte_at t 0
+  if not (b0 >= 48 and b0 <= 57)
+    return false
+  for c in _ben_utf8_chars t
+    cb = str_byte_at c 0
+    mut ok = (cb >= 48 and cb <= 57) or (".:,:".contains c) or (extra.contains c)
+    if not ok
+      return false
+  true
+
+def quoted t:String -> bool
+  (t.length >= 2) and ((((t.starts_with "'") and (t.ends_with "'")) or ((t.starts_with "\"") and (t.ends_with "\""))) or (t.starts_with "\$'"))
+
+def value inout out:Spans v:String -> ()
+  if quoted v
+    push out Kind.Quoted v
+  elif ((v.find "://") ?? 0) > 0
+    push out Kind.Url v
+  elif v.contains "/"
+    path out v
+  elif numeric v "xXabcdefABCDEFkKmMgG"
+    push out Kind.Number v
+  else
+    push out Kind.Value v
+
+def is_flag tok:String -> bool
+  if not (tok.starts_with "-" and tok.length > 1)
+    return false
+  mut b1 = str_byte_at tok 1
+  not (b1 >= 48 and b1 <= 57)
+
+def ident s:String -> bool
+  if s.is_empty
+    return false
+  mut b0 = str_byte_at s 0
+  if not ((b0 >= 65 and b0 <= 90) or (b0 >= 97 and b0 <= 122) or b0 == 95)
+    return false
+  for c in _ben_utf8_chars s
+    cb = str_byte_at c 0
+    mut ok = (cb >= 48 and cb <= 57) or (cb >= 65 and cb <= 90) or (cb >= 97 and cb <= 122) or ("_.-".contains c)
+    if not ok
+      return false
+  true
+
+## One argument's spans.
+def arg inout out:Spans tok:String -> ()
+  if is_flag tok
+    if let Some(eq) = tok.find "="
+      if eq > 0
+        push out Kind.Flag tok[:eq]
+        push out Kind.Eq "="
+        value out tok[(eq + 1):]
+        return ()
+    push out Kind.Flag tok
+    return ()
+  if let Some(eq) = tok.find "="
+    if (eq > 0) and (ident tok[:eq])
+      push out Kind.Flag tok[:eq]
+      push out Kind.Eq "="
+      value out tok[(eq + 1):]
+      return ()
+  if quoted tok
+    push out Kind.Quoted tok
+  elif ((tok.find "://") ?? 0) > 0
+    push out Kind.Url tok
+  elif tok.contains "/"
+    path out tok
+  elif numeric tok ""
+    push out Kind.Number tok
+  else
+    push out Kind.Plain tok
+
+@derive(Debug, Eq)
+enum Tok
+  Word(String)
+  ## | || && ; & ( )
+  Sep(String)
+  ## > >> < 2> &> 2>&1 ...
+  Redir(String)
+
+## The line as the shell would split it, each word as written (quotes and
+## backslashes kept).
+def tokens line:String -> Array[Tok]
+  mut cs: Array[String] = _ben_utf8_chars line
+  mut out: Array[Tok] = []
+  mut w = ""
+  mut i: i64 = 0
+  while i < cs.length
+    mut c = cs[i]
+    if c == "'" or c == "\""
+      w += c
+      i += 1
+      while (i < cs.length) and (cs[i] != c)
+        if (c == "\"") and (cs[i] == "\\") and ((i + 1) < cs.length)
+          w += cs[i]
+          i += 1
+        w += cs[i]
+        i += 1
+      if i < cs.length
+        w += c
+        i += 1
+    elif c == "\\" and ((i + 1) < cs.length)
+      w += c
+      w += cs[i + 1]
+      i += 2
+    elif c == " " or c == "\t" or c == "\n"
+      if not w.is_empty
+        out.push (Tok.Word w)
+        w = ""
+      i += 1
+    elif c == "|" or c == ";" or c == "(" or c == ")"
+      if not w.is_empty
+        out.push (Tok.Word w)
+        w = ""
+      mut two = (c == "|") and ((cs.get (i + 1)) == (Some "|"))
+      out.push (Tok.Sep (if two then "||" else c))
+      i += if two then 2 else 1
+    elif c == "&"
+      if not w.is_empty
+        out.push (Tok.Word w)
+        w = ""
+      if (cs.get (i + 1)) == (Some "&")
+        out.push (Tok.Sep "&&")
+        i += 2
+      elif (cs.get (i + 1)) == (Some ">")
+        mut n = if (cs.get (i + 2)) == (Some ">") then 3 else 2
+        out.push (Tok.Redir (cs[i:(i + n)].join ""))
+        i += n
+      else
+        out.push (Tok.Sep "&")
+        i += 1
+    elif c == ">" or c == "<"
+      mut r = ""
+      mut all_digits = (not w.is_empty) and ((_ben_utf8_chars w).all (fn (d:String) = (str_byte_at d 0) >= 48 and (str_byte_at d 0) <= 57))
+      if all_digits
+        r = w
+        w = ""
+      else
+        if not w.is_empty
+          out.push (Tok.Word w)
+          w = ""
+      r += c
+      i += 1
+      while i < cs.length
+        mut ch = cs[i]
+        mut cb = str_byte_at ch 0
+        if ch == ">" or ch == "<" or ch == "&" or ((cb >= 48 and cb <= 57) and (r.ends_with "&"))
+          r += ch
+          i += 1
+        else
+          break
+      out.push (Tok.Redir r)
+    else
+      w += c
+      i += 1
+  if not w.is_empty
+    out.push (Tok.Word w)
+  out
+
+## A word quoted for the shell, when it needs to be (argv shown as a line).
+def shell_quote s:String -> String
+  mut safe = (not s.is_empty) and ((_ben_utf8_chars s).all (fn (c:String) = (str_byte_at c 0 >= 48 and str_byte_at c 0 <= 57) or (str_byte_at c 0 >= 65 and str_byte_at c 0 <= 90) or (str_byte_at c 0 >= 97 and str_byte_at c 0 <= 122) or ("-_./:=@%+,".contains c)))
+  if safe
+    s
+  else
+    "'${s.replace "'" "'\\''"}'"
+
+## The program word: its folder dim, its name bold.
+def program inout out:Spans w:String -> ()
+  if quoted w
+    push out Kind.Prog w
+    return ()
+  _rfi63 = str_rfind w "/"
+  mut slash = if _rfi63 >= 0 then (_rfi63 + 1) else 0
+  store out Kind.Dir w[:slash]
+  push out Kind.Prog w[slash:]
+
+def _tok_word_at toks:Array[Tok] idx:i64 -> Option[String]
+  if idx < 0 or idx >= toks.length
+    return None
+  match toks[idx]
+    Tok.Word(v) -> Some v
+    _ -> None
+
+def _tok_is_word t:Tok -> bool
+  match t
+    Tok.Word(_) -> true
+    _ -> false
+
+## The lines: [spans per line].
+def layout toks:Array[Tok] -> Array[Spans]
+  mut lines: Array[Spans] = []
+  mut line: Spans = []
+  mut at_start = true
+  mut i: i64 = 0
+  while i < toks.length
+    match toks[i]
+      Tok.Sep(s) ->
+        if not line.is_empty
+          line.push (Kind.Space, " ")
+        push line Kind.Op s
+        lines.push line
+        line = []
+        at_start = true
+        i += 1
+      Tok.Redir(r) ->
+        if not line.is_empty
+          lines.push line
+          line = []
+        line.push (Kind.Space, "    ")
+        push line Kind.Op r
+        if let Some(t) = _tok_word_at toks (i + 1)
+          line.push (Kind.Space, " ")
+          value line t
+          i += 1
+        i += 1
+      Tok.Word(w) ->
+        if at_start
+          mut is_env = false
+          if let Some(eq) = w.find "="
+            is_env = (eq > 0) and (ident w[:eq]) and (not (quoted w))
+          if is_env
+            if not line.is_empty
+              line.push (Kind.Space, " ")
+            arg line w
+            i += 1
+            continue
+          if not line.is_empty
+            line.push (Kind.Space, " ")
+          program line w
+          at_start = false
+          i += 1
+          continue
+        lines.push line
+        line = []
+        line.push (Kind.Space, "    ")
+        arg line w
+        if (is_flag w) and (not (w.contains "="))
+          if let Some(v) = _tok_word_at toks (i + 1)
+            if not (v.starts_with "-")
+              line.push (Kind.Space, " ")
+              value line v
+              i += 1
+        i += 1
+  if not line.is_empty
+    lines.push line
+  mut n = lines.length
+  mut li: i64 = 0
+  while li + 1 < n
+    mut l = lines[li]
+    mut ends_sep = false
+    if not l.is_empty
+      mut last_k = l[-1].0
+      mut last_t = l[-1].1
+      ends_sep = (last_k == Kind.Op) and ((last_t == "|") or (last_t == "||") or (last_t == "&&") or (last_t == ";") or (last_t == "&") or (last_t == "(") or (last_t == ")"))
+    if not ends_sep
+      l.push (Kind.Space, " ")
+      l.push (Kind.Faint, "\\")
+      lines[li] = l
+    li += 1
+  lines
+
+## The command line as Qt rich text over the text color `text`: laid out a
+## line a word when it's long, on one line (colored) when it's short.
+## `argv_json`: tessh's [[program, args...], ...] (a pipeline), else "".
+pub def pretty_html line_in:String argv_json:String dark:bool text_hex:String -> String
+  mut line_str = line_in.trim
+  if not argv_json.is_empty
+    if let Ok(jv) = json.try_parse argv_json
+      if let Some(arr) = jv.as_array
+        if not arr.is_empty
+          mut cmds: Array[String] = []
+          for item in arr
+            if let Some(c_arr) = item.as_array
+              mut ws: Array[String] = []
+              for wj in c_arr
+                ws.push (shell_quote (wj.as_str ?? ""))
+              cmds.push (ws.join " ")
+          if not cmds.is_empty
+            line_str = cmds.join " | "
+  mut toks = tokens line_str
+  mut words: i64 = 0
+  for t in toks
+    if _tok_is_word t
+      words += 1
+  mut short = ((_ben_utf8_chars line_str).length <= 60) and (words <= 4) and (not (line_str.contains "\n"))
+  mut lines: Array[Spans] = []
+  if short
+    mut l: Spans = []
+    mut at_start = true
+    mut ni: i64 = 0
+    while ni < toks.length
+      if ni > 0
+        l.push (Kind.Space, " ")
+      match toks[ni]
+        Tok.Word(w) ->
+          mut is_env = false
+          if let Some(eq) = w.find "="
+            is_env = (eq > 0) and (ident w[:eq])
+          if at_start and (not is_env)
+            program l w
+            at_start = false
+          else
+            arg l w
+        Tok.Sep(s) ->
+          push l Kind.Op s
+          at_start = true
+        Tok.Redir(r) ->
+          push l Kind.Op r
+      ni += 1
+    lines = [l]
+  else
+    lines = layout toks
+  mut h = _ben_trim_start_matches text_hex "#"
+  mut r: i64 = 0xcc
+  mut g: i64 = 0xcc
+  mut b: i64 = 0xcc
+  if h.length >= 8
+    r = ((_ben_from_str_radix_u8 h[2:4] 16) ?? 0xcc) as i64
+    g = ((_ben_from_str_radix_u8 h[4:6] 16) ?? 0xcc) as i64
+    b = ((_ben_from_str_radix_u8 h[6:8] 16) ?? 0xcc) as i64
+  elif h.length >= 6
+    r = ((_ben_from_str_radix_u8 h[0:2] 16) ?? 0xcc) as i64
+    g = ((_ben_from_str_radix_u8 h[2:4] 16) ?? 0xcc) as i64
+    b = ((_ben_from_str_radix_u8 h[4:6] 16) ?? 0xcc) as i64
+  mut html_lines: Array[String] = []
+  for l in lines
+    mut spans_html: Array[String] = []
+    for _cp0 in l
+      mut k = _cp0.0
+      mut t = _cp0.1
+      if k == Kind.Space
+        spans_html.push (t.replace " " "&nbsp;")
+        continue
+      mut (c, a) = k.color dark
+      mut color = match c
+        Some(cs) -> cs
+        None ->
+          if a >= 1.0
+            "#${_ben_fmt_hex r 2 false}${_ben_fmt_hex g 2 false}${_ben_fmt_hex b 2 false}"
+          else
+            "#${_ben_fmt_hex (trunc_i64 (math_round (a * 255.0))) 2 false}${_ben_fmt_hex r 2 false}${_ben_fmt_hex g 2 false}${_ben_fmt_hex b 2 false}"
+      mut esc_t = (((t.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;").replace " " "&nbsp;"
+      mut body = if k == Kind.Prog then "<b>$esc_t</b>" else esc_t
+      spans_html.push "<font color='$color'>$body</font>"
+    html_lines.push (spans_html.join "")
+  html_lines.join "<br>"
+
+def text l:Spans -> String
+  (l.map (fn (_cp0:(Kind, String)) = _cp0.1)).join ""
+
+@test
+def test_splits_like_a_shell -> ()
+  mut t = tokens "FOO=1 grep -r 'a b' \"c\\\"d\" src 2>/dev/null | wc -l && echo done"
+  _call103 = t.map fn (x:Tok)
+    match x
+      Tok.Word(w) ->
+        mut w = w
+        w
+      Tok.Sep(w) ->
+        mut w = w
+        w
+      Tok.Redir(w) ->
+        mut w = w
+        w
+  mut words: Array[String] = _call103
+  assert_eq words ["FOO=1", "grep", "-r", "'a b'", "\"c\\\"d\"", "src", "2>", "/dev/null", "|", "wc", "-l", "&&", "echo", "done"]
+
+test "splits_like_a_shell"
+  test_splits_like_a_shell
+
+@test
+def test_lays_out_a_line_a_word -> ()
+  mut l = layout (tokens "/usr/bin/python3 -u --model m.gguf -v x.py | tee out.log")
+  mut t: Array[String] = l.map text
+  assert_eq t ["/usr/bin/python3 \\", "    -u \\", "    --model m.gguf \\", "    -v x.py |", "tee \\", "    out.log"]
+
+test "lays_out_a_line_a_word"
+  test_lays_out_a_line_a_word
+
+@test
+def test_short_stays_one_line -> ()
+  mut h = pretty_html "ls -la" "" true "#dddddd"
+  assert (not (h.contains "<br>"))
+  assert (h.contains "<b>ls</b>")
+
+test "short_stays_one_line"
+  test_short_stays_one_line
+
+@test
+def test_argv_is_quoted -> ()
+  mut h = pretty_html "" "[[\"echo\",\"a b\"],[\"wc\",\"-w\"]]" true "#dddddd"
+  assert (h.contains "'a&nbsp;b'")
+  assert (h.contains "<b>wc</b>")
+
+test "argv_is_quoted"
+  test_argv_is_quoted
+

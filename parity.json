@@ -1,0 +1,32 @@
+{
+  "name": "tessera",
+  "entry": "src/main.ben",
+  "launcher": "~/.local/bin/tessera",
+  "study_cmd": "/run/current-system/sw/bin/tessera --screenshot {REF_PNG}",
+  "screenshot_args": [],
+  "min_layout_similarity": 60.0,
+  "max_stubs": {
+    "match_expr": 0,
+    "matches_pat": 0,
+    "array_str_find": 0
+  },
+  "max_parity_gaps": {
+    "shell_files": 0,
+    "noop_functions": 0,
+    "stub_markers": 19,
+    "null_placeholders": 0,
+    "missing_qml_files": 0
+  },
+  "claims": [
+    {
+      "title": "Exports bensh guide HTML cleanly via --guide-html",
+      "args": ["--guide-html", "bensh", "/dev/stdout"],
+      "expect_contains": ["<nav>", "Contents"]
+    },
+    {
+      "title": "Exports bash guide HTML cleanly via --guide-html",
+      "args": ["--guide-html", "bash", "/dev/stdout"],
+      "expect_contains": ["<nav>", "Contents", "Bash"]
+    }
+  ]
+}

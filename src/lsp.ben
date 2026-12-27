@@ -1,0 +1,528 @@
+## Auto-ported from lsp.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+from path import Path
+import libc
+import sync
+import process
+import pty
+
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def _ben_encode_utf16 s:String -> Array[u16]
+  mut out: Array[u16] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b0 = str_byte_at s i
+    mut cp: i64 = b0
+    mut step: i64 = 1
+    if (b0 & 224) == 192 and i + 1 < n
+      cp = ((b0 & 31) << 6) | ((str_byte_at s (i + 1)) & 63)
+      step = 2
+    elif (b0 & 240) == 224 and i + 2 < n
+      cp = ((b0 & 15) << 12) | (((str_byte_at s (i + 1)) & 63) << 6) | ((str_byte_at s (i + 2)) & 63)
+      step = 3
+    elif (b0 & 248) == 240 and i + 3 < n
+      cp = ((b0 & 7) << 18) | (((str_byte_at s (i + 1)) & 63) << 12) | (((str_byte_at s (i + 2)) & 63) << 6) | ((str_byte_at s (i + 3)) & 63)
+      step = 4
+    if cp <= 65535
+      out.push (trunc_u16 cp)
+    else
+      u = cp - 65536
+      out.push (trunc_u16 (55296 + (u >> 10)))
+      out.push (trunc_u16 (56320 + (u & 1023)))
+    i += step
+  out
+## The servers tried for a language, in order.
+def candidates lang:String -> Array[Array[String]]
+  match lang
+    "ben" ->
+      [["ben", "lang", "lsp"]]
+    "benlang" ->
+      [["ben", "lang", "lsp"]]
+    "bash" ->
+      [["bash-language-server", "start"]]
+    "python" ->
+      [["basedpyright-langserver", "--stdio"], ["pyright-langserver", "--stdio"], ["pylsp"]]
+    "javascript" ->
+      [["typescript-language-server", "--stdio"]]
+    "typescript" ->
+      [["typescript-language-server", "--stdio"]]
+    "rust" ->
+      [["rust-analyzer"]]
+    "go" ->
+      [["gopls"]]
+    "c" ->
+      [["clangd"]]
+    "cpp" ->
+      [["clangd"]]
+    "java" ->
+      [["jdtls"]]
+    "ruby" ->
+      [["ruby-lsp"], ["solargraph", "stdio"]]
+    "lua" ->
+      [["lua-language-server"]]
+    "sql" ->
+      [["sqls"]]
+    "json" ->
+      [["vscode-json-language-server", "--stdio"], ["vscode-json-languageserver", "--stdio"]]
+    "yaml" ->
+      [["yaml-language-server", "--stdio"]]
+    "toml" ->
+      [["taplo", "lsp", "stdio"]]
+    "html" ->
+      [["vscode-html-language-server", "--stdio"]]
+    "css" ->
+      [["vscode-css-language-server", "--stdio"]]
+    "markdown" ->
+      [["marksman", "server"]]
+    _ ->
+      []
+
+def on_path name:String -> bool
+  (env.get "PATH").is_some_and fn (p)
+    (env.split_paths p).any (fn (d) = (d.join name).is_file)
+
+## The command of the first installed server for `lang`.
+pub def server_for lang:String -> Option[Array[String]]
+  ((candidates lang).find (fn (c:Array[String]) = on_path c[0])).map fn (c:Array[String])
+    c.map (fn (s:String) = s)
+
+def language_id lang:String -> String
+  match lang
+    "ben" ->
+      "ben"
+    "benlang" ->
+      "ben"
+    "bash" ->
+      "shellscript"
+    "c" ->
+      "c"
+    "cpp" ->
+      "cpp"
+    _ ->
+      mut l = lang
+      l
+
+def extension lang:String -> String
+  match lang
+    "ben" ->
+      "ben"
+    "benlang" ->
+      "ben"
+    "python" ->
+      "py"
+    "javascript" ->
+      "js"
+    "typescript" ->
+      "ts"
+    "rust" ->
+      "rs"
+    "go" ->
+      "go"
+    "c" ->
+      "c"
+    "cpp" ->
+      "cpp"
+    "java" ->
+      "java"
+    "ruby" ->
+      "rb"
+    "lua" ->
+      "lua"
+    "sql" ->
+      "sql"
+    "json" ->
+      "json"
+    "yaml" ->
+      "yaml"
+    "toml" ->
+      "toml"
+    "html" ->
+      "html"
+    "css" ->
+      "css"
+    "markdown" ->
+      "md"
+    _ ->
+      "sh"
+
+struct Server
+  stdin: Mutex[process.ChildPipe]
+  _child: Mutex[process.Child]
+  next_id: Mutex[i64]
+  pending: Mutex[Dict[i64, Channel[json.Json]]]
+  ## The latest diagnostics per document, and who wants to hear of them.
+  diagnostics: Mutex[Dict[String, json.Json]]
+  listeners: Mutex[Array[Channel[(String, json.Json)]]]
+  versions: Mutex[Dict[String, i64]]
+  dead: sync.AtomicBool
+
+def _empty_pending -> Dict[i64, Channel[json.Json]] = Dict {}
+def _empty_diags -> Dict[String, json.Json] = Dict {}
+def _empty_listeners -> Array[Channel[(String, json.Json)]] = []
+def _empty_versions -> Dict[String, i64] = Dict {}
+def _empty_servers -> Dict[String, Server] = Dict {}
+
+static mut _SERVERS: Mutex[Dict[String, Server]] = Mutex.new (_empty_servers ())
+
+impl Server
+  def send self msg:json.Json -> bool
+    mut body = json.stringify msg
+    mut w = self.stdin.raw_lock
+    mut res = (w.write_all "Content-Length: ${body.length}\r\n\r\n$body").is_ok
+    self.stdin.raw_store w
+    self.stdin.unlock
+    res
+
+  def notify self method:String params:json.Json -> ()
+    _ = self.send (json.from_entries [("jsonrpc", json.from_str "2.0"), ("method", json.from_str method), ("params", params)])
+
+  def request self method:String params:json.Json timeout:i64 -> Option[json.Json]
+    mut n = self.next_id.raw_lock
+    n += 1
+    mut id = n
+    self.next_id.raw_store n
+    self.next_id.unlock
+    mut ch = make_chan[json.Json] 1
+    mut pg = self.pending.raw_lock
+    pg[id] = ch
+    self.pending.raw_store pg
+    self.pending.unlock
+    mut msg = json.from_entries [("jsonrpc", json.from_str "2.0"), ("id", json.from_i64 id), ("method", json.from_str method), ("params", params)]
+    if not (self.send msg)
+      mut pg2 = self.pending.raw_lock
+      _ = pg2.remove id
+      self.pending.raw_store pg2
+      self.pending.unlock
+      return None
+    mut r = ch.recv_timeout timeout
+    mut pg3 = self.pending.raw_lock
+    _ = pg3.remove id
+    self.pending.raw_store pg3
+    self.pending.unlock
+    r
+
+def read_messages out_in:process.ChildPipe server:Server -> ()
+  mut r = out_in
+  while true
+    mut len: i64 = 0
+    while true
+      mut line = ""
+      match r.read_line line
+        Ok(0) | Err(_) ->
+          server.dead.store true 0
+          return ()
+        Ok(_) -> ()
+      mut trimmed = line.trim
+      if trimmed.is_empty
+        break
+      if trimmed.starts_with "Content-Length:"
+        mut v = trimmed[15:].trim
+        len = v.parse[i64] ?? 0
+    mut buf: Array[u8] = []
+    if len > 0
+      if (r.read_exact buf len).is_err
+        server.dead.store true 0
+        return ()
+    mut parsed = json.try_parse (libc.bytes_to_string buf)
+    if parsed.is_err
+      continue
+    mut msg = parsed.unwrap
+    mut id_opt = msg["id"].as_i64
+    mut has_method = msg["method"].as_str.is_some
+    if id_opt.is_some and (not has_method)
+      mut id = id_opt.unwrap
+      mut pg = server.pending.raw_lock
+      mut tx_opt = pg.get id
+      if tx_opt.is_some
+        _ = pg.remove id
+      server.pending.raw_store pg
+      server.pending.unlock
+      if let Some(tx) = tx_opt
+        mut res_v = if msg["result"].is_null then (json.null_val ()) else msg["result"]
+        _ = tx.send res_v
+      continue
+    if let Some(m) = msg["method"].as_str
+      if m == "textDocument/publishDiagnostics"
+        mut uri = msg["params"]["uri"].as_str ?? ""
+        mut d = msg["params"]["diagnostics"]
+        mut dg = server.diagnostics.raw_lock
+        dg[uri] = d
+        server.diagnostics.raw_store dg
+        server.diagnostics.unlock
+        mut lg = server.listeners.raw_lock
+        mut kept: Array[Channel[(String, json.Json)]] = []
+        for l in lg
+          if (l.send (uri, d)).is_ok
+            kept.push l
+        lg = kept
+        server.listeners.raw_store lg
+        server.listeners.unlock
+      elif not (msg["id"].is_null)
+        mut result = if m == "workspace/configuration" then (json.from_array ((msg["params"]["items"].as_array ?? []).map (fn (_:json.Json) = json.null_val ()))) else (json.null_val ())
+        _ = server.send (json.from_entries [("jsonrpc", json.from_str "2.0"), ("id", msg["id"]), ("result", result)])
+
+def start lang:String root:String -> Option[Server]
+  mut key = "$lang\0$root"
+  mut sg = _SERVERS.raw_lock
+  mut existing = sg.get key
+  _SERVERS.raw_store sg
+  _SERVERS.unlock
+  if let Some(s) = existing
+    if not (s.dead.load 0)
+      return Some s
+  mut cmd = (server_for lang)?
+  mut c = process.Command.new cmd[0]
+  _ = c.args cmd[1:]
+  _ = c.current_dir (if (Path root).is_dir then root else "/")
+  _ = c.stdin 1
+  _ = c.stdout 1
+  _ = c.stderr 2
+  _ = c.env "NODE_OPTIONS" "--max-old-space-size=1536"
+  mut child = c.spawn.ok?
+  mut stdin = child.stdin?
+  child.stdin = None
+  stdout = child.stdout?
+  child.stdout = None
+  mut server = Server { stdin: Mutex.new stdin, _child: Mutex.new child, next_id: Mutex.new 0, pending: Mutex.new (_empty_pending ()), diagnostics: Mutex.new (_empty_diags ()), listeners: Mutex.new (_empty_listeners ()), versions: Mutex.new (_empty_versions ()), dead: sync.AtomicBool.new false }
+  s = server
+  spawn fn ()
+    read_messages stdout s
+  mut root_uri = "file://$root"
+  mut init_params = json.from_entries [("processId", json.from_i64 ((process.id ()) as i64)), ("rootUri", json.from_str root_uri), ("workspaceFolders", json.from_array [json.from_entries [("uri", json.from_str root_uri), ("name", json.from_str "shell")]]), ("capabilities", json.from_entries [("textDocument", json.from_entries [("hover", json.from_entries [("contentFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"])]), ("completion", json.from_entries [("completionItem", json.from_entries [("documentationFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"]), ("snippetSupport", json.from_bool false)])]), ("publishDiagnostics", json.from_entries [])]), ("workspace", json.from_entries [("configuration", json.from_bool true)])])]
+  _ = (server.request "initialize" init_params (20 * 1000))?
+  server.notify "initialized" (json.from_entries [])
+  mut sg2 = _SERVERS.raw_lock
+  sg2[key] = server
+  _SERVERS.raw_store sg2
+  _SERVERS.unlock
+  Some server
+
+## The editor's text as a document of the server's language: a file in the
+## shell's folder that's never written (its name only gives the server
+## context for relative paths).
+def doc_uri lang:String root:String editor:String -> String
+  _fmt25 = _ben_trim_end_matches root "/"
+  "file://$_fmt25/.tessera-input-$editor.${extension lang}"
+
+## Send the editor's text (opening the document the first time).
+def sync server:Server lang:String uri:String text:String -> ()
+  mut versions = server.versions.raw_lock
+  mut v_opt = versions.get uri
+  if v_opt.is_none
+    versions[uri] = 1
+    server.versions.raw_store versions
+    server.versions.unlock
+    server.notify "textDocument/didOpen" (json.from_entries [("textDocument", json.from_entries [("uri", json.from_str uri), ("languageId", json.from_str (language_id lang)), ("version", json.from_i64 1), ("text", json.from_str text)])])
+  else
+    mut v = v_opt.unwrap + 1
+    versions[uri] = v
+    server.versions.raw_store versions
+    server.versions.unlock
+    server.notify "textDocument/didChange" (json.from_entries [("textDocument", json.from_entries [("uri", json.from_str uri), ("version", json.from_i64 v)]), ("contentChanges", json.from_array [json.from_entries [("text", json.from_str text)]])])
+
+## UTF-16 offset -> LSP position (line, character in UTF-16).
+def position text:String offset:i64 -> (u32, u32)
+  mut line: i64 = 0
+  mut col: i64 = 0
+  mut n: i64 = 0
+  for c in _ben_utf8_chars text
+    if n >= offset
+      break
+    mut u16_n = (_ben_encode_utf16 c).length
+    if c == "\n"
+      line += 1
+      col = 0
+    else
+      col += u16_n
+    n += u16_n
+  (trunc_u32 line, trunc_u32 col)
+
+def offset text:String line:u64 character:u64 -> i64
+  mut n = 0
+  for _for29 in (text.split "\n").enumerate
+    mut i = _for29.0
+    mut l = _for29.1
+    if (trunc_u64 i) == line
+      _mn30 = trunc_i64 character
+      _mn31 = (_ben_encode_utf16 l).length
+      return n + (if _mn30 < _mn31 then _mn30 else _mn31)
+    n += (_ben_encode_utf16 l).length + 1
+  n
+
+## What the editor asks for. Each runs on a thread; the answer is JSON.
+pub enum Ask
+  ## Diagnostics as completion-style errors: [[start, length, message, severity]].
+  Diagnostics
+  ## Markdown for what's at the cursor ("" when nothing).
+  Hover(i64)
+  ## Completion items at the cursor: [{label, insert, detail, kind, doc}].
+  Complete(i64)
+
+## The folder a server is pointed at.
+def project_root root:String -> String
+  mut MARKERS: Array[String] = [".git", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "package.json", "tsconfig.json", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "CMakeLists.txt", "compile_commands.json", "meson.build", "Makefile"]
+  mut home = (env.var "HOME").ok ?? ""
+  mut cur = Path root
+  while true
+    mut s = "$cur"
+    if (s == "/") or (s == (_ben_trim_end_matches home "/")) or s.is_empty
+      break
+    if MARKERS.any (fn (m:String) = (cur.join m).exists)
+      return s
+    mut p = cur.parent
+    if "$p" == s
+      break
+    cur = p
+  mut who = "${libc.getuid ()}"
+  mut empty = (env.temp_dir ()).join "tessera-lsp-$who"
+  _ = fs.mkdir_p "$empty"
+  "${empty.display}"
+
+pub def ask lang:String root_in:String editor:String text:String what:Ask -> Option[String]
+  mut root = project_root root_in
+  mut server = (start lang root)?
+  mut uri = doc_uri lang root editor
+  match what
+    Ask.Diagnostics ->
+      mut ch = make_chan[(String, json.Json)] 16
+      mut lg = server.listeners.raw_lock
+      lg.push ch
+      server.listeners.raw_store lg
+      server.listeners.unlock
+      sync server lang uri text
+      mut deadline = (os_monotonic_ms ()) + (4 * 1000)
+      mut diags = json.null_val ()
+      while true
+        mut left = deadline - (os_monotonic_ms ())
+        if left <= 0
+          break
+        if let Some((u, d)) = ch.recv_timeout left
+          if u == uri
+            diags = d
+            break
+        else
+          break
+      if diags.is_null
+        mut dg = server.diagnostics.raw_lock
+        diags = (dg.get uri) ?? (json.from_array [])
+        server.diagnostics.raw_store dg
+        server.diagnostics.unlock
+      mut out: Array[json.Json] = []
+      for d in (diags.as_array ?? [])
+        mut s = offset text (trunc_u64 (d["range"]["start"]["line"].as_i64 ?? 0)) (trunc_u64 (d["range"]["start"]["character"].as_i64 ?? 0))
+        mut e = offset text (trunc_u64 (d["range"]["end"]["line"].as_i64 ?? 0)) (trunc_u64 (d["range"]["end"]["character"].as_i64 ?? 0))
+        mut code = d["code"].as_str ?? ((d["code"].as_i64.map (fn (c:i64) = "$c")) ?? "")
+        mut src = d["source"].as_str ?? ""
+        mut msg = d["message"].as_str ?? ""
+        if not code.is_empty
+          msg = "$msg ($src $code)".replace "( " "("
+        mut ln = if e > s then (e - s) else 0
+        if ln < 1
+          ln = 1
+        out.push (json.from_array [json.from_i64 s, json.from_i64 ln, json.from_str msg, json.from_i64 (d["severity"].as_i64 ?? 1)])
+      Some (json.stringify (json.from_array out))
+    Ask.Hover(at) ->
+      sync server lang uri text
+      mut (line, character) = position text at
+      mut req_p = json.from_entries [("textDocument", json.from_entries [("uri", json.from_str uri)]), ("position", json.from_entries [("line", json.from_i64 (line as i64)), ("character", json.from_i64 (character as i64))])]
+      mut r = (server.request "textDocument/hover" req_p (5 * 1000))?
+      Some (markdown r["contents"])
+    Ask.Complete(at) ->
+      sync server lang uri text
+      mut (line, character) = position text at
+      mut req_p = json.from_entries [("textDocument", json.from_entries [("uri", json.from_str uri)]), ("position", json.from_entries [("line", json.from_i64 (line as i64)), ("character", json.from_i64 (character as i64))])]
+      mut r = (server.request "textDocument/completion" req_p (5 * 1000))?
+      mut items = if r["items"].is_null then r else r["items"]
+      mut out: Array[json.Json] = []
+      mut cnt: i64 = 0
+      for item in (items.as_array ?? [])
+        if cnt >= 200
+          break
+        mut label = item["label"].as_str ?? ""
+        mut insert = item["insertText"].as_str ?? (item["textEdit"]["newText"].as_str ?? label)
+        out.push (json.from_entries [("label", json.from_str label), ("insert", json.from_str insert), ("detail", json.from_str (item["detail"].as_str ?? "")), ("kind", json.from_str "lsp"), ("doc", json.from_str (markdown item["documentation"]))])
+        cnt += 1
+      Some (json.stringify (json.from_array out))
+
+## Hover/documentation contents (string, MarkupContent, MarkedString or a
+## list of them) as Markdown.
+def markdown v:json.Json -> String
+  if let Some(s) = v.as_str
+    return s
+  if let Some(a) = v.as_array
+    mut parts: Array[String] = []
+    for x in a
+      mut m = markdown x
+      if not m.is_empty
+        parts.push m
+    return parts.join "\n\n"
+  if v.is_object
+    if let Some(s) = v["value"].as_str
+      if let Some(l) = v["language"].as_str
+        return "```$l\n$s\n```"
+      return s
+  ""
+
+@test
+def test_positions -> ()
+  assert_eq (position "ab\ncd" 4) (1, 1)
+  assert_eq (offset "ab\ncd" 1 1) 4
+  assert_eq (markdown (json.from_entries [("kind", json.from_str "markdown"), ("value", json.from_str "**x**")])) "**x**"
+
+test "positions"
+  test_positions ()
+
+@test
+def test_bash_server -> ()
+  mut root = "${(env.temp_dir ()).display}"
+  mut text = "for f in \$(ls *.txt); do echo \$f; done"
+  mut d = ask "bash" root "t" text Ask.Diagnostics
+  print "diagnostics: $d"
+  mut h = ask "bash" root "t" "grep -r foo" (Ask.Hover 1)
+  _fmt51 = h.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 200).string.join "")
+  print "hover: $_fmt51"
+  mut c = ask "bash" root "t" "ech" (Ask.Complete 3)
+  _fmt52 = c.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 300).string.join "")
+  print "complete: $_fmt52"
+
+test "bash_server"
+  if (env.get "TESSERA_TEST_LSP").is_some
+    test_bash_server ()
+

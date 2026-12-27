@@ -1,0 +1,167 @@
+## Auto-ported from gui_link.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import libc
+import sync
+import process
+import net
+import shell_words
+from net import UnixStream
+from net import UnixListener
+from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+## A command for a new tab: what to run, where, and whether the tab stays
+## (its shell) once the command ends (`--hold`).
+@derive(Debug, Default)
+pub struct Exec
+  cmd: String
+  cwd: String
+  hold: bool
+  ## The launcher's xdg-activation token (XDG_ACTIVATION_TOKEN, as arbor
+  ## and other compositors hand to what they start): with it, the window
+  ## that takes the command may come to the front although it isn't the
+  ## focused one (without it, Wayland only marks it as wanting attention).
+  token: String
+
+impl Exec
+  pub def default -> Exec
+    Exec
+      cmd: ""
+      cwd: ""
+      hold: false
+      token: ""
+  pub def default_val -> Exec = Exec.default
+
+impl Exec
+  ## From `-e`'s words: the tab's program. Held: after it, its exit status
+  ## and then the user's own shell, there (whatever that shell's syntax,
+  ## the command runs through sh with its words as they were given).
+  pub def new argv:Array[String] cwd:String hold:bool -> Exec
+    _ifv0 = do
+      if (hold and true)
+        mut script = "\"\$@\"; s=\$?; printf '\\n[%s ended with status %s]\\n' \"\$1\" \"\$s\"; exec \"\${SHELL:-/bin/sh}\""
+        mut v = ["sh", "-c", script, "sh"]
+        v.extend argv
+        shell_words.join v
+      elif (argv.length == 1) and ((argv[0].contains " ") or (argv[0].contains "\t") or (argv[0].contains "\n"))
+        shell_words.join ["sh", "-c", argv[0]]
+      else
+        shell_words.join argv
+    mut cmd = _ifv0
+    Exec { cmd: cmd, cwd: cwd, hold: hold, token: launch_token }
+
+  pub def to_json self -> String
+    _ts1 = Dict { "cmd": self.cmd, "cwd": self.cwd, "hold": self.hold, "token": self.token }
+    "$_ts1"
+
+
+## The activation token this launch was given, if any.
+pub def launch_token -> String
+  (env.var "XDG_ACTIVATION_TOKEN") ?? ""
+
+def dir -> Path
+  _opt2 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+  mut base = if (_opt2.is_some) == true then _opt2.unwrap else (env.temp_dir ())
+  base.join "tessera-gui"
+
+def own_socket -> Path
+  dir.join "${process.id}.sock"
+
+## Hand `e` to the window used last. False when no window took it.
+pub def send e:Exec -> bool
+  _le3 = fs.read_dir dir
+  if _le3.is_err
+    return false
+  mut rd = (_le3.unwrap)
+  _call5 = rd.flatten.filter fn (f)
+    _pext4 = f.path.extension
+    (if (_pext4.is_empty) == true then None else Some _pext4).is_some_and (fn (x:String) = x == "sock")
+  mut socks: Array[(i64, Path)] = _call5.filter_map (fn (f) = Some ((f.metadata.ok?).modified.ok?, f.path))
+  socks.sort_by (fn (a, b) = if (b.0 < a.0) == true then -1 else (if (b.0 > a.0) == true then 1 else 0))
+  for _for6 in socks
+    mut p = _for6.1
+    _le7 = UnixStream.connect p
+    if _le7.is_err
+      fs.remove_file p
+      continue
+    mut s = (_le7.unwrap)
+    s.set_read_timeout (Some (3 * 1000))
+    if (s.write_all ("${e.to_json}" + "\n")).is_err
+      continue
+    mut answer = ""
+    if (s.read_line answer).is_ok and (answer.trim == "ok")
+      return true
+  false
+
+## This window takes commands from other launches: each arrives as JSON
+## ({cmd, cwd, hold, token}) through `on`.
+pub def listen on:fn (String) -> () -> ()
+  mut d = dir
+  if (fs.mkdir_p d).is_err
+    return ()
+  fs.set_permissions d (fs.from_mode 0o700)
+  mut path = own_socket
+  fs.remove_file path
+  _le8 = UnixListener.bind path
+  if _le8.is_err
+    return ()
+  mut listener = (_le8.unwrap)
+  _tmp9 = fn ()
+    for conn in listener.incoming.flatten
+      mut line = ""
+      if (conn.read_line line).is_err or line.trim.is_empty
+        continue
+      on line.trim
+      mut w = conn
+      w.write_all [111, 107, 10]
+    ()
+  _call10 = (sync.ThreadBuilder.new.name "tessera-gui-link").spawn fn ()
+    for conn in listener.incoming.flatten
+      mut line = ""
+      if (conn.read_line line).is_err or line.trim.is_empty
+        continue
+      on line.trim
+      mut w = conn
+      w.write_all [111, 107, 10]
+    ()
+  _call10
+
+## This window was just used: the next `tessera -e` comes here.
+pub def touch -> ()
+  mut p = own_socket
+  unsafe
+    h = ffi.dlopen ""
+    fn_ut = ffi.dlsym h "utimensat"
+    if fn_ut != 0
+      cs = ffi.cstr p
+      if cs != 0
+        _ = ffi.call4 fn_ut -100 cs 0 0
+        ffi.free cs
+
+## The window closes: its socket goes.
+pub def remove -> ()
+  fs.remove_file own_socket
+
+@test
+def test_commands -> ()
+  _tmp12 = fn (v:Array[String])
+    v.map (fn (s:String) = s)
+  _ca13 = do
+    mut v: Array[String] = ["ls", "-l", "a b"]
+    v.map (fn (s:String) = s)
+  assert_eq (Exec.new _ca13 "" false).cmd "ls -l 'a b'"
+  _ca14 = do
+    mut v: Array[String] = ["ls -l"]
+    v.map (fn (s:String) = s)
+  assert_eq (Exec.new _ca14 "" false).cmd "sh -c 'ls -l'"
+  _ca15 = do
+    mut v: Array[String] = ["./run.sh"]
+    v.map (fn (s:String) = s)
+  mut held = (Exec.new _ca15 "" true).cmd
+  assert ((held.starts_with "sh -c ") and (held.ends_with " sh ./run.sh"))
+
+test "commands"
+  test_commands
+

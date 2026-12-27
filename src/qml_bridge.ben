@@ -1,0 +1,2160 @@
+## Native QML bridge for Tessera: Controller, TerminalView, SyntaxHighlighter, FileClip, IconTheme.
+import bridge
+import env
+import math
+import session
+import settings
+import terminal_canvas
+import ui
+import ui_canvas
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
+from bridge import Controller, ControllerRust
+from terminal_canvas import TermView
+
+static mut G_REGISTERED: bool = false
+static mut G_CTRL_OBJ: i64 = -1
+static mut G_CTRL_INIT: bool = false
+static mut G_CTRL: Option[Controller] = None
+static mut G_TERM_ITEMS: Array[i64] = []
+static mut G_TERM_VIEWS: Array[TermView] = []
+static mut G_CLIP_FILES: Array[String] = []
+static mut G_CLIP_CUT: bool = false
+
+def _ctrl -> Controller
+  match G_CTRL
+    Some(c) -> c
+    None ->
+      c = Controller.from_rust ControllerRust.default
+      G_CTRL = Some c
+      c
+
+def _save_ctrl c:Controller -> ()
+  G_CTRL = Some c
+
+def _arg_str r:ui_js.HostReq idx:i64 -> String
+  if idx < r.args.length then ui_js.to_str r.args[idx] else ""
+
+def _arg_bool r:ui_js.HostReq idx:i64 -> bool
+  if idx < r.args.length then ui_js.truthy r.args[idx] else false
+
+def _arg_i32 r:ui_js.HostReq idx:i64 -> i32
+  if idx < r.args.length then (ui_js.to_i64 r.args[idx]) as i32 else 0
+
+def _arg_i64 r:ui_js.HostReq idx:i64 -> i64
+  if idx < r.args.length then ui_js.to_i64 r.args[idx] else 0
+
+def _arg_f64 r:ui_js.HostReq idx:i64 -> f64
+  if idx < r.args.length then ui_js.to_num r.args[idx] else 0.0
+
+def _round_i64 x:f64 -> i64 = trunc_i64 (math.floor (x + 0.5))
+
+def _sync_ctrl_props obj:i64 -> ()
+  if obj < 0 or not (ui_core.alive obj)
+    return
+  rev = bridge.ctrl_revision ()
+  if (ui_js.to_i64 (ui_core.peek obj "revision")) != (rev as i64)
+    ui_core.write_raw obj "revision" (ui_js.num (rev as f64))
+  ps = bridge.ctrl_pack_status ()
+  if (ui_core.peek_str obj "packStatus") != ps
+    ui_core.write_raw obj "packStatus" (ui_js.str ps)
+  hs = bridge.ctrl_help_status ()
+  if (ui_core.peek_str obj "helpStatus") != hs
+    ui_core.write_raw obj "helpStatus" (ui_js.str hs)
+
+def _init_controller obj:i64 -> ()
+  G_CTRL_OBJ = obj
+  _ = _ctrl ()
+  _sync_ctrl_props obj
+
+def ctrl_settings r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.settings
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_set_setting r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.set_setting (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_profile r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.profile (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_set_profile r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.set_profile (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_add_profile r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.add_profile (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_remove_profile r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.remove_profile (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_arrangements r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.arrangements
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_save_arrangement r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.save_arrangement (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_delete_arrangement r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.delete_arrangement (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_last_layout r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.last_layout
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_save_last_layout r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.save_last_layout (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_window_geometry r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.window_geometry
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_save_window_geometry r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.save_window_geometry (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_write_file r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.write_file (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_session_job r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.session_job (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_session_info r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.session_info (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_list_dir r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.list_dir (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_action r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_action (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_find_program r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.find_program (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_apps r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_apps (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_home_dir r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.home_dir
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_is_admin r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.is_admin
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_new_admin_window r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.new_admin_window
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_syntax r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.syntax (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_code_syntax r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.code_syntax (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_complete_tessh r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.complete_tessh (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_complete r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.complete (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3) (_arg_str r 4) (_arg_i32 r 5) (_arg_str r 6)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_download_command_help r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.download_command_help
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_daemon_state r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.daemon_state
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_update_daemon r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.update_daemon (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_stop_daemon r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.stop_daemon (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_history_all r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.history_all (_arg_str r 0) (_arg_i32 r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_history_langs r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.history_langs (_arg_str r 0) (_arg_i32 r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_history_add r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.history_add (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_running r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_running (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_kernels r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_kernels (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_start r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_start (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_str r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_attach r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_attach (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_notebook_read r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.notebook_read (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_notebook_write r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.notebook_write (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_upload_files r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.upload_files (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_host_home r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.host_home (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_allow_tesserad_install r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.allow_tesserad_install (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_host_error r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.host_error (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_connect_host r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.connect_host (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_input r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_input (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_sync r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_sync (_arg_str r 0) (_arg_i32 r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_item_doc r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.item_doc (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_kept_cell r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.kept_cell (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_exit_meaning r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.exit_meaning (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_shell_launch_line r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.shell_launch_line (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_shell_chain r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.shell_chain (_arg_str r 0) (_arg_i32 r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_shell_hand_back r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.shell_hand_back (_arg_i32 r 0) (_arg_i32 r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_export r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_export (_arg_str r 0) (_arg_i32 r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_job_call r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.job_call (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_process_exec r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.process_exec (_arg_str r 0) (_arg_i32 r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_execute r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_execute (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_complete r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_complete (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_interrupt r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_interrupt (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_jupyter_stop r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.jupyter_stop (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_read_for_edit r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_read_for_edit (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_save_edited r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_save_edited (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_bool r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_open r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_open (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_query r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_query (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_edit_cell r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_edit_cell (_arg_str r 0) (_arg_str r 1) (_arg_i64 r 2) (_arg_str r 3) (_arg_str r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_add_row r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_add_row (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_delete_rows r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_delete_rows (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_exec r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_exec (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_save r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_save (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_table_close r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.table_close (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_line_index r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_line_index (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_lines r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_lines (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_i32 r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_file_json_pretty r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.file_json_pretty (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_read_text_file r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.read_text_file (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_write_text_file r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.write_text_file (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ansi_html r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.ansi_html (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_markdown_html r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.markdown_html (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_tessh_manual_html r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.tessh_manual_html (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_guide_page r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.guide_page (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_guides_search r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.guides_search (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_guide_choices r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.guide_choices (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_guide_progress r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.guide_progress (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_guide_list r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.guide_list
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_history_search r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.history_search (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_request_prompt_info r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.request_prompt_info (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_run r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_run (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_lsp_ask r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.lsp_ask (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4) (_arg_i32 r 5) (_arg_str r 6)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_lsp_available r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.lsp_available (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_test_key r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.test_key (_arg_i32 r 0) (_arg_i32 r 1) (_arg_str r 2) (_arg_i32 r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_test_mouse r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.test_mouse (_arg_i32 r 0) (_arg_f64 r 1) (_arg_f64 r 2) (_arg_i32 r 3) (_arg_i32 r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_test_wheel r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.test_wheel (_arg_f64 r 0) (_arg_f64 r 1) (_arg_i32 r 2) (_arg_i32 r 3) (_arg_i32 r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_cancel r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_cancel (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_chats_list r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.chats_list (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_chats_search r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.chats_search (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_chat_load r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.chat_load (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_chat_save r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.chat_save (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_chat_delete r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.chat_delete (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_ready r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.ai_ready (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_ai_hearth_info r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_hearth_info
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_assistant_models r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_assistant_models
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_presets r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.ai_presets
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_ai_set_key r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.ai_set_key (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_ai_has_key r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.ai_has_key (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_ai_list_models r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_list_models (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ai_autodetect r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ai_autodetect
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_prompt_presets r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_presets
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_preset r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_preset (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_tessera_config r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_tessera_config
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_user_config r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_user_config
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_save_prompt_config r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.save_prompt_config (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_modules r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_modules (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_set_module r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_set_module (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_request_prompt_preview r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.request_prompt_preview (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_has_starship r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.has_starship
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_has_starship_on r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.has_starship_on (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_request_starship r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.request_starship (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_f64 r 3) (_arg_i32 r 4) (_arg_i32 r 5) (_arg_str r 6)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_prompt_star_modules r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_star_modules
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_format_modules r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prompt_format_modules
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prompt_choices r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.prompt_choices (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_str r 4)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_request_prompt_modules r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.request_prompt_modules (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_f64 r 4) (_arg_i32 r 5) (_arg_str r 6)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_command_help_count r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.command_help_count
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.num (res as f64)
+
+def ctrl_syntax_languages r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.syntax_languages
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_download_guides r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.download_guides
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_download_grammars r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.download_grammars
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_ensure_language r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.ensure_language (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_language_installed r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.language_installed (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_grammar_count r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.grammar_count
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.num (res as f64)
+
+def ctrl_pretty_command r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.pretty_command (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2) (_arg_str r 3)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_shell_syntax r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.shell_syntax (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_detect_language r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.detect_language (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_detect_content r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.detect_content (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_doc_html r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.doc_html (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_detect_file r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.detect_file (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_shell_doubt r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.shell_doubt (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_rank_languages r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.rank_languages (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_runnable_languages r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.runnable_languages
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_snippet_command r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.snippet_command (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4) (_arg_str r 5)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_language_for r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.language_for (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_new_window r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.new_window
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_new_window_with_tab r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.new_window_with_tab (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_initial_tab r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.initial_tab
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_restore_allowed r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.restore_allowed
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.bool res
+
+def ctrl_launchers r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.launchers
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_state_folder r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.state_folder
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prune_snapshots r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.prune_snapshots (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_save_window_session r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.save_window_session
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_download_theme_pack r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.download_theme_pack
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_kill_session r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.kill_session (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_notify r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.notify (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_themes r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.themes
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_theme r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.theme (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_import_theme r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.import_theme (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_delete_theme r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.delete_theme (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_monospace_families r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.monospace_families
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_config_folder r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.config_folder
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_restorable_sessions r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.restorable_sessions (_arg_str r 0) (_arg_str r 1)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_screenshot_path r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.screenshot_path
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_then_command r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.then_command
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_find_query r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.find_query
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_prefs_page r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.prefs_page
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_screenshot_delay r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.screenshot_delay
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.num (res as f64)
+
+def ctrl_test_env r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.test_env (_arg_str r 0)
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_trim_memory r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  c.trim_memory
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.Val.Undef
+
+def ctrl_open_doc r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.open_doc
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_startup_command r:ui_js.HostReq -> ui_js.Val
+  mut c = _ctrl ()
+  res = c.startup_command
+  _save_ctrl c
+  _sync_ctrl_props G_CTRL_OBJ
+  ui_js.str res
+
+def ctrl_exec_request _r:ui_js.HostReq -> ui_js.Val
+  c = _ctrl ()
+  ui_js.str (c.exec_request)
+
+def ctrl_start_gui_link _r:ui_js.HostReq -> ui_js.Val
+  c = _ctrl ()
+  c.start_gui_link
+  ui_js.Val.Undef
+
+def ctrl_gui_link_touch _r:ui_js.HostReq -> ui_js.Val
+  c = _ctrl ()
+  c.gui_link_touch
+  ui_js.Val.Undef
+
+def ctrl_set_activation_token r:ui_js.HostReq -> ui_js.Val
+  c = _ctrl ()
+  c.set_activation_token (_arg_str r 0)
+  ui_js.Val.Undef
+
+## ── TerminalView (retained custom item backed by TermView / libghostty-vt) ──
+
+def _tv_index item:i64 -> i64
+  mut i: i64 = 0
+  while i < G_TERM_ITEMS.length
+    if G_TERM_ITEMS[i] == item
+      return i
+    i += 1
+  -1
+
+def _rgb_to_hex c:u32 -> String
+  r = (trunc_i64 (c >> 16)) & 255
+  g = (trunc_i64 (c >> 8)) & 255
+  b = (trunc_i64 c) & 255
+  "#" + (ui_js.hex2 r) + (ui_js.hex2 g) + (ui_js.hex2 b)
+
+def _sync_tv_props item:i64 tv:TermView -> ()
+  if not (ui_core.alive item)
+    return
+  if (ui_core.peek_str item "sessionId") != tv.session_id
+    ui_core.write_raw item "sessionId" (ui_js.str tv.session_id)
+  if (ui_core.peek_str item "title") != tv.title
+    ui_core.write_raw item "title" (ui_js.str tv.title)
+  if (ui_core.peek_str item "pwd") != tv.pwd
+    ui_core.write_raw item "pwd" (ui_js.str tv.pwd)
+  if (ui_core.peek_bool item "atPrompt") != tv.at_prompt
+    ui_core.write_raw item "atPrompt" (ui_js.bool tv.at_prompt)
+    ui_core.emit item "promptChanged" []
+  if (ui_core.peek_bool item "fullScreen") != tv.full_screen
+    ui_core.write_raw item "fullScreen" (ui_js.bool tv.full_screen)
+    ui_core.emit item "promptChanged" []
+  if (ui_core.peek_bool item "exited") != tv.exited
+    ui_core.write_raw item "exited" (ui_js.bool tv.exited)
+  if (ui_js.to_i64 (ui_core.peek item "lastStatus")) != tv.last_status
+    ui_core.write_raw item "lastStatus" (ui_js.num (tv.last_status as f64))
+  if (ui_core.peek_str item "aliases") != tv.aliases_json
+    ui_core.write_raw item "aliases" (ui_js.str tv.aliases_json)
+  if (ui_js.to_i64 (ui_core.peek item "columns")) != tv.cols
+    ui_core.write_raw item "columns" (ui_js.num (tv.cols as f64))
+  if (ui_js.to_i64 (ui_core.peek item "rows")) != tv.rows
+    ui_core.write_raw item "rows" (ui_js.num (tv.rows as f64))
+  if (ui_core.peek_num item "cellWidth") != (tv.cw as f64)
+    ui_core.write_raw item "cellWidth" (ui_js.num (tv.cw as f64))
+  if (ui_core.peek_num item "cellHeight") != (tv.ch as f64)
+    ui_core.write_raw item "cellHeight" (ui_js.num (tv.ch as f64))
+  if (ui_core.peek_num item "padding") != (tv.pad as f64)
+    ui_core.write_raw item "padding" (ui_js.num (tv.pad as f64))
+  if (ui_core.peek_bool item "hasSelection") != tv.has_selection
+    ui_core.write_raw item "hasSelection" (ui_js.bool tv.has_selection)
+  ui_core.write_raw item "scrollTotal" (ui_js.num (tv.scroll_total as f64))
+  ui_core.write_raw item "scrollOffset" (ui_js.num (tv.scroll_offset as f64))
+  ui_core.write_raw item "scrollLength" (ui_js.num (tv.scroll_len as f64))
+  bg_hex = _rgb_to_hex tv.bg_rgb
+  if (ui_core.peek_str item "background") != bg_hex
+    ui_core.write_raw item "background" (ui_js.color bg_hex)
+
+def _apply_item_settings_to_tv item:i64 inout tv:TermView -> ()
+  ff = ui_core.peek_str item "fontFamily"
+  mut metrics_dirty = false
+  if not ff.is_empty and ff != "undefined" and ff != tv.font_family
+    tv.font_family = ff
+    metrics_dirty = true
+  fps = ui_core.peek_num item "fontPointSize"
+  if fps > 1.0 and fps != tv.font_point_size
+    tv.font_point_size = fps
+    metrics_dirty = true
+  lh = ui_core.peek_num item "lineHeight"
+  if lh > 0.5 and lh != tv.line_height
+    tv.line_height = lh
+    metrics_dirty = true
+  cs = ui_core.peek_num item "charSpacing"
+  if cs > 0.2 and cs != tv.char_spacing
+    tv.char_spacing = cs
+    metrics_dirty = true
+  ps = ui_core.peek_num item "paddingSize"
+  if ps >= 0.0 and ps != tv.padding_size
+    tv.padding_size = ps
+    metrics_dirty = true
+  if metrics_dirty
+    tv.update_metrics
+  tj = ui_core.peek_str item "themeJson"
+  if not tj.is_empty and tj != "undefined" and tj != tv.theme_json
+    tv.set_theme_json tj
+  tv.bold_font = ui_core.peek_bool item "boldFont"
+  tv.italic_text = ui_core.peek_bool item "italicText"
+  tv.show_marks = ui_core.peek_bool item "showMarks"
+  tv.cursor_blink = ui_core.peek_bool item "cursorBlink"
+  tv.cursor_guide = ui_core.peek_bool item "cursorGuide"
+  tv.keep_opaque = ui_core.peek_bool item "keepBackgroundsOpaque"
+  tv.faint_opacity = ui_core.peek_num item "faintOpacity"
+  tv.focused = ui_core.peek_bool item "activeFocus"
+
+def _init_terminal_view item:i64 -> ()
+  if (_tv_index item) >= 0
+    return
+  home = env.get "HOME" ?? "/tmp"
+  mut tv = TermView.new "tv_${item}" "" home "" "" ""
+  G_TERM_ITEMS.push item
+  G_TERM_VIEWS.push tv
+  _sync_tv_props item tv
+
+def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
+  mut tv = G_TERM_VIEWS[idx]
+  _apply_item_settings_to_tv item tv
+  if not tv.opened
+    if not (ui_core.peek_bool item "ready")
+      G_TERM_VIEWS[idx] = tv
+      return
+    aid = ui_core.peek_str item "attachId"
+    if not aid.is_empty and aid != "undefined"
+      tv.attach_id = aid
+    cw = ui_core.peek_str item "cwd"
+    if not cw.is_empty and cw != "undefined"
+      tv.cwd = cw
+    cmd = ui_core.peek_str item "command"
+    if not cmd.is_empty and cmd != "undefined"
+      tv.command = cmd
+    hst = ui_core.peek_str item "host"
+    if not hst.is_empty and hst != "undefined"
+      tv.host = hst
+    si = ui_core.peek_str item "startupInput"
+    if not si.is_empty and si != "undefined"
+      tv.startup_input = si
+    if tv.open iw ih
+      tv.pump_startup 350
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+  elif iw != tv.canvas_w or ih != tv.canvas_h
+    tv.resize_viewport iw ih
+    _ = tv.sync_frame
+    _sync_tv_props item tv
+  elif tv.dirty
+    _ = tv.sync_frame
+    _sync_tv_props item tv
+  G_TERM_VIEWS[idx] = tv
+
+def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
+  iw = _round_i64 w
+  ih = _round_i64 h
+  if iw <= 0 or ih <= 0
+    return
+  mut idx = _tv_index item
+  if idx < 0
+    _init_terminal_view item
+    idx = _tv_index item
+  if idx < 0
+    return
+  _ensure_tv_open idx item iw ih
+  tv = G_TERM_VIEWS[idx]
+  ix = _round_i64 sx
+  iy = _round_i64 sy
+  if tv.canvas_id != 0
+    px_ptr = ui_canvas.canvas_pixels_ptr tv.canvas_id
+    buf_w = ui_canvas.canvas_pixel_w tv.canvas_id
+    buf_h = ui_canvas.canvas_pixel_h tv.canvas_id
+    if px_ptr != 0 and buf_w > 0 and buf_h > 0
+      ui_canvas.blit_custom_surface cid px_ptr buf_w buf_h ix iy iw ih false 0 255
+      return
+  br = (trunc_i64 (tv.bg_rgb >> 16)) & 255
+  bg = (trunc_i64 (tv.bg_rgb >> 8)) & 255
+  bb = (trunc_i64 tv.bg_rgb) & 255
+  ui_canvas.fill_rounded_rect cid ix iy iw ih 0 br bg bb 255
+
+def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
+  idx = _tv_index item
+  if idx < 0
+    return false
+  sidx = G_TERM_VIEWS[idx].session_idx
+  if sidx < 0 or sidx >= terminal_canvas.SESSIONS.length
+    return false
+  ok = terminal_canvas.SESSIONS[sidx].key_event (trunc_i32 key) (trunc_u32 mods) text false 0 0
+  G_TERM_VIEWS[idx].dirty = true
+  ui_core.mark_dirty
+  ok
+
+def wheel_terminal_view item:i64 _lx:f64 _ly:f64 dy:f64 -> bool
+  idx = _tv_index item
+  if idx < 0
+    return false
+  mut tv = G_TERM_VIEWS[idx]
+  lines = if dy > 0.0 then 1 else (if dy < 0.0 then -1 else 0)
+  if lines != 0
+    tv.on_wheel lines
+    G_TERM_VIEWS[idx] = tv
+    ui_core.mark_dirty
+  true
+
+
+def tv_sendText r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    mut tv = G_TERM_VIEWS[idx]
+    tv.send_text (_arg_str r 0)
+    G_TERM_VIEWS[idx] = tv
+    ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_pasteText r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    mut tv = G_TERM_VIEWS[idx]
+    tv.paste (_arg_str r 0)
+    G_TERM_VIEWS[idx] = tv
+    ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_paste r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    txt = ui.clipboard_get
+    if not txt.is_empty
+      mut tv = G_TERM_VIEWS[idx]
+      tv.paste txt
+      G_TERM_VIEWS[idx] = tv
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_copy r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      sel = terminal_canvas.SESSIONS[sidx].selected_text
+      if not sel.is_empty
+        _ = ui.clipboard_set sel
+  ui_js.Val.Undef
+
+def tv_selectedText r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str terminal_canvas.SESSIONS[sidx].selected_text
+  ui_js.str ""
+
+def tv_contentsText r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str terminal_canvas.SESSIONS[sidx].contents_text
+  ui_js.str ""
+
+def tv_killSession r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].kill
+    G_TERM_VIEWS[idx].exited = true
+    _sync_tv_props r.h G_TERM_VIEWS[idx]
+  ui_js.Val.Undef
+
+def tv_reportsAllKeys r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.bool terminal_canvas.SESSIONS[sidx].reports_all_keys
+  ui_js.bool false
+
+def tv_scrollToBottom r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].scroll_to_bottom
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_scrollLines r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].scroll_lines (_arg_i32 r 0)
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_selectAll r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].select_all
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_clearScrollback r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].clear_scrollback
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_clearScreen r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].clear_screen
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_resetTerminal r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].reset
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_restart r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    G_TERM_VIEWS[idx].dispose
+    G_TERM_VIEWS[idx].opened = false
+    G_TERM_VIEWS[idx].exited = false
+    ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_showMessage r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].show_message (_arg_str r 0)
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_receiveKey r:ui_js.HostReq -> ui_js.Val
+  _ = key_terminal_view r.h (_arg_i64 r 0) (_arg_i64 r 1) (_arg_str r 2)
+  ui_js.Val.Undef
+
+def tv_receiveText r:ui_js.HostReq -> ui_js.Val
+  tv_sendText r
+
+def tv_find r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      n = terminal_canvas.SESSIONS[sidx].find (_arg_str r 0) (_arg_bool r 1)
+      G_TERM_VIEWS[idx].dirty = true
+      return ui_js.num (n as f64)
+  ui_js.num 0.0
+
+def tv_findStep r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      n = terminal_canvas.SESSIONS[sidx].find_step (_arg_i32 r 0)
+      G_TERM_VIEWS[idx].dirty = true
+      return ui_js.num (n as f64)
+  ui_js.num -1.0
+
+def tv_findRefresh r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      n = terminal_canvas.SESSIONS[sidx].find_refresh
+      G_TERM_VIEWS[idx].dirty = true
+      return ui_js.num (n as f64)
+  ui_js.num 0.0
+
+def tv_findIndex r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.num ((terminal_canvas.SESSIONS[sidx].find_index) as f64)
+  ui_js.num -1.0
+
+def tv_endFind r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].find_clear
+      G_TERM_VIEWS[idx].dirty = true
+  ui_js.Val.Undef
+
+def tv_scrollToRow r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      terminal_canvas.SESSIONS[sidx].scroll_to_row (trunc_u64 (_arg_i64 r 0))
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+  ui_js.Val.Undef
+
+def tv_jumpToPrompt r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      ok = terminal_canvas.SESSIONS[sidx].jump_to_prompt (_arg_i32 r 0)
+      G_TERM_VIEWS[idx].dirty = true
+      return ui_js.bool ok
+  ui_js.bool false
+
+def tv_saveSnapshot r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.bool (terminal_canvas.SESSIONS[sidx].save_snapshot (_arg_str r 0))
+  ui_js.bool false
+
+def tv_linkAt r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str (terminal_canvas.SESSIONS[sidx].link_at (trunc_f32 (_arg_f64 r 0)) (trunc_f32 (_arg_f64 r 1)) (trunc_u32 G_TERM_VIEWS[idx].cw) (trunc_u32 G_TERM_VIEWS[idx].ch) (trunc_u32 G_TERM_VIEWS[idx].pad))
+  ui_js.str ""
+
+def tv_selectLastOutput r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      res = terminal_canvas.SESSIONS[sidx].select_last_output
+      return ui_js.str res
+  ui_js.str ""
+
+def tv_lastOutput r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str terminal_canvas.SESSIONS[sidx].last_output
+  ui_js.str ""
+
+def tv_cells r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str terminal_canvas.SESSIONS[sidx].cells
+  ui_js.str "[]"
+
+def tv_cellOutput r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      return ui_js.str (terminal_canvas.SESSIONS[sidx].cell_output (trunc_u64 (_arg_i64 r 0)) (_arg_str r 1))
+  ui_js.str ""
+
+def tv_cursorRow r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    return ui_js.num ((G_TERM_VIEWS[idx].cursor_y) as f64)
+  ui_js.num 0.0
+
+def tv_startLogging r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      ok = terminal_canvas.SESSIONS[sidx].log_to_file (_arg_str r 0)
+      ui_core.write_raw r.h "logging" (ui_js.bool ok)
+      return ui_js.bool ok
+  ui_js.bool false
+
+def tv_stopLogging r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      _ = terminal_canvas.SESSIONS[sidx].log_to_file ""
+      ui_core.write_raw r.h "logging" (ui_js.bool false)
+  ui_js.Val.Undef
+
+def tv_startRecording r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      res = terminal_canvas.SESSIONS[sidx].record_to_file (_arg_str r 0)
+      ui_core.write_raw r.h "recording" (ui_js.bool (not res.is_empty))
+      return ui_js.str res
+  ui_js.str ""
+
+def tv_stopRecording r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    sidx = G_TERM_VIEWS[idx].session_idx
+    if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
+      res = terminal_canvas.SESSIONS[sidx].record_to_file ""
+      ui_core.write_raw r.h "recording" (ui_js.bool false)
+      return ui_js.str res
+  ui_js.str ""
+
+def tv_noop _r:ui_js.HostReq -> ui_js.Val = ui_js.Val.Undef
+def tv_false _r:ui_js.HostReq -> ui_js.Val = ui_js.bool false
+
+## ── FileClip & IconTheme ────────────────────────────────────────────────────
+
+def fc_put r:ui_js.HostReq -> ui_js.Val
+  G_CLIP_FILES = []
+  if r.args.length > 0 and ui_js.is_arr r.args[0]
+    for it in ui_js.items r.args[0]
+      G_CLIP_FILES.push (ui_js.to_str it)
+  G_CLIP_CUT = _arg_bool r 1
+  ui_core.write_raw r.h "hasFiles" (ui_js.bool (not G_CLIP_FILES.is_empty))
+  ui_core.write_raw r.h "cut" (ui_js.bool G_CLIP_CUT)
+  ui_core.emit r.h "changed" []
+  ui_js.Val.Undef
+
+def fc_files _r:ui_js.HostReq -> ui_js.Val
+  mut arr: Array[ui_js.Val] = []
+  for f in G_CLIP_FILES
+    arr.push (ui_js.str f)
+  ui_js.arr arr
+
+def fc_clear r:ui_js.HostReq -> ui_js.Val
+  G_CLIP_FILES = []
+  G_CLIP_CUT = false
+  ui_core.write_raw r.h "hasFiles" (ui_js.bool false)
+  ui_core.write_raw r.h "cut" (ui_js.bool false)
+  ui_core.emit r.h "changed" []
+  ui_js.Val.Undef
+
+def it_setDark _r:ui_js.HostReq -> ui_js.Val = ui_js.bool true
+def it_mono _r:ui_js.HostReq -> ui_js.Val = ui_js.bool true
+
+## ── Periodic pump (PTY output + Controller async signals) ───────────────────
+
+pub def pump -> ()
+  if G_CTRL_OBJ >= 0 and ui_core.alive G_CTRL_OBJ
+    _sync_ctrl_props G_CTRL_OBJ
+    sigs = bridge.ctrl_drain_signals ()
+    for sig in sigs
+      name = sig.0
+      a1 = sig.1
+      a2 = sig.2
+      a3 = sig.3
+      if name == "execRequested" or name == "kernelsReady" or name == "aiHearthReady" or name == "aiAssistantModelsReady"
+        ui_core.emit G_CTRL_OBJ name [ui_js.str a1]
+      elif name == "lspReady" or name == "aiDone" or name == "filesUploaded"
+        ui_core.emit G_CTRL_OBJ name [ui_js.str a1, ui_js.str a2, ui_js.str a3]
+      else
+        ui_core.emit G_CTRL_OBJ name [ui_js.str a1, ui_js.str a2]
+  mut any_dirty = false
+  mut i: i64 = 0
+  while i < G_TERM_ITEMS.length
+    item = G_TERM_ITEMS[i]
+    if ui_core.alive item
+      mut tv = G_TERM_VIEWS[i]
+      if tv.opened
+        if tv.poll
+          _ = tv.sync_frame
+          _sync_tv_props item tv
+          any_dirty = true
+      G_TERM_VIEWS[i] = tv
+    i += 1
+  if any_dirty
+    ui_core.mark_dirty
+
+pub def register_tessera -> ()
+  if G_REGISTERED
+    return
+  G_REGISTERED = true
+
+  # 1. Controller
+  ui_core.register_type "Controller" "QtObject" false [
+    ui_core.prop "revision" "int" (ui_js.num 0.0),
+    ui_core.prop "packStatus" "string" (ui_js.str ""),
+    ui_core.prop "helpStatus" "string" (ui_js.str "")
+  ]
+  ui_core.type_init "Controller" _init_controller
+  ui_core.type_signal "Controller" "languageReady" ["name", "error"]
+  ui_core.type_signal "Controller" "promptInfoReady" ["key", "json"]
+  ui_core.type_signal "Controller" "starshipReady" ["key", "json"]
+  ui_core.type_signal "Controller" "execRequested" ["json"]
+  ui_core.type_signal "Controller" "asyncReply" ["key", "json"]
+  ui_core.type_signal "Controller" "promptModulesReady" ["key", "json"]
+  ui_core.type_signal "Controller" "lspReady" ["key", "what", "json"]
+  ui_core.type_signal "Controller" "aiDelta" ["key", "text"]
+  ui_core.type_signal "Controller" "aiDone" ["key", "reply", "error"]
+  ui_core.type_signal "Controller" "kernelsReady" ["host"]
+  ui_core.type_signal "Controller" "filesUploaded" ["key", "paths", "error"]
+  ui_core.type_signal "Controller" "hostConnected" ["host", "error"]
+  ui_core.type_signal "Controller" "jupyterEvent" ["key", "json"]
+  ui_core.type_signal "Controller" "aiModelsReady" ["provider", "json"]
+  ui_core.type_signal "Controller" "aiHearthReady" ["json"]
+  ui_core.type_signal "Controller" "aiAssistantModelsReady" ["json"]
+  ui_core.native_method "Controller" "settings" ctrl_settings
+  ui_core.native_method "Controller" "setSetting" ctrl_set_setting
+  ui_core.native_method "Controller" "profile" ctrl_profile
+  ui_core.native_method "Controller" "setProfile" ctrl_set_profile
+  ui_core.native_method "Controller" "addProfile" ctrl_add_profile
+  ui_core.native_method "Controller" "removeProfile" ctrl_remove_profile
+  ui_core.native_method "Controller" "arrangements" ctrl_arrangements
+  ui_core.native_method "Controller" "saveArrangement" ctrl_save_arrangement
+  ui_core.native_method "Controller" "deleteArrangement" ctrl_delete_arrangement
+  ui_core.native_method "Controller" "lastLayout" ctrl_last_layout
+  ui_core.native_method "Controller" "saveLastLayout" ctrl_save_last_layout
+  ui_core.native_method "Controller" "windowGeometry" ctrl_window_geometry
+  ui_core.native_method "Controller" "saveWindowGeometry" ctrl_save_window_geometry
+  ui_core.native_method "Controller" "writeFile" ctrl_write_file
+  ui_core.native_method "Controller" "sessionJob" ctrl_session_job
+  ui_core.native_method "Controller" "sessionInfo" ctrl_session_info
+  ui_core.native_method "Controller" "listDir" ctrl_list_dir
+  ui_core.native_method "Controller" "fileAction" ctrl_file_action
+  ui_core.native_method "Controller" "findProgram" ctrl_find_program
+  ui_core.native_method "Controller" "fileApps" ctrl_file_apps
+  ui_core.native_method "Controller" "homeDir" ctrl_home_dir
+  ui_core.native_method "Controller" "isAdmin" ctrl_is_admin
+  ui_core.native_method "Controller" "newAdminWindow" ctrl_new_admin_window
+  ui_core.native_method "Controller" "syntax" ctrl_syntax
+  ui_core.native_method "Controller" "codeSyntax" ctrl_code_syntax
+  ui_core.native_method "Controller" "completeTessh" ctrl_complete_tessh
+  ui_core.native_method "Controller" "complete" ctrl_complete
+  ui_core.native_method "Controller" "downloadCommandHelp" ctrl_download_command_help
+  ui_core.native_method "Controller" "daemonState" ctrl_daemon_state
+  ui_core.native_method "Controller" "updateDaemon" ctrl_update_daemon
+  ui_core.native_method "Controller" "stopDaemon" ctrl_stop_daemon
+  ui_core.native_method "Controller" "historyAll" ctrl_history_all
+  ui_core.native_method "Controller" "historyLangs" ctrl_history_langs
+  ui_core.native_method "Controller" "historyAdd" ctrl_history_add
+  ui_core.native_method "Controller" "jupyterRunning" ctrl_jupyter_running
+  ui_core.native_method "Controller" "jupyterKernels" ctrl_jupyter_kernels
+  ui_core.native_method "Controller" "jupyterStart" ctrl_jupyter_start
+  ui_core.native_method "Controller" "jupyterAttach" ctrl_jupyter_attach
+  ui_core.native_method "Controller" "notebookRead" ctrl_notebook_read
+  ui_core.native_method "Controller" "notebookWrite" ctrl_notebook_write
+  ui_core.native_method "Controller" "uploadFiles" ctrl_upload_files
+  ui_core.native_method "Controller" "hostHome" ctrl_host_home
+  ui_core.native_method "Controller" "allowTesseradInstall" ctrl_allow_tesserad_install
+  ui_core.native_method "Controller" "hostError" ctrl_host_error
+  ui_core.native_method "Controller" "connectHost" ctrl_connect_host
+  ui_core.native_method "Controller" "jupyterInput" ctrl_jupyter_input
+  ui_core.native_method "Controller" "jupyterSync" ctrl_jupyter_sync
+  ui_core.native_method "Controller" "itemDoc" ctrl_item_doc
+  ui_core.native_method "Controller" "keptCell" ctrl_kept_cell
+  ui_core.native_method "Controller" "exitMeaning" ctrl_exit_meaning
+  ui_core.native_method "Controller" "shellLaunchLine" ctrl_shell_launch_line
+  ui_core.native_method "Controller" "shellChain" ctrl_shell_chain
+  ui_core.native_method "Controller" "shellHandBack" ctrl_shell_hand_back
+  ui_core.native_method "Controller" "jupyterExport" ctrl_jupyter_export
+  ui_core.native_method "Controller" "jobCall" ctrl_job_call
+  ui_core.native_method "Controller" "processExec" ctrl_process_exec
+  ui_core.native_method "Controller" "jupyterExecute" ctrl_jupyter_execute
+  ui_core.native_method "Controller" "jupyterComplete" ctrl_jupyter_complete
+  ui_core.native_method "Controller" "jupyterInterrupt" ctrl_jupyter_interrupt
+  ui_core.native_method "Controller" "jupyterStop" ctrl_jupyter_stop
+  ui_core.native_method "Controller" "fileReadForEdit" ctrl_file_read_for_edit
+  ui_core.native_method "Controller" "fileSaveEdited" ctrl_file_save_edited
+  ui_core.native_method "Controller" "tableOpen" ctrl_table_open
+  ui_core.native_method "Controller" "tableQuery" ctrl_table_query
+  ui_core.native_method "Controller" "tableEditCell" ctrl_table_edit_cell
+  ui_core.native_method "Controller" "tableAddRow" ctrl_table_add_row
+  ui_core.native_method "Controller" "tableDeleteRows" ctrl_table_delete_rows
+  ui_core.native_method "Controller" "tableExec" ctrl_table_exec
+  ui_core.native_method "Controller" "tableSave" ctrl_table_save
+  ui_core.native_method "Controller" "tableClose" ctrl_table_close
+  ui_core.native_method "Controller" "fileLineIndex" ctrl_file_line_index
+  ui_core.native_method "Controller" "fileLines" ctrl_file_lines
+  ui_core.native_method "Controller" "fileJsonPretty" ctrl_file_json_pretty
+  ui_core.native_method "Controller" "readTextFile" ctrl_read_text_file
+  ui_core.native_method "Controller" "writeTextFile" ctrl_write_text_file
+  ui_core.native_method "Controller" "ansiHtml" ctrl_ansi_html
+  ui_core.native_method "Controller" "markdownHtml" ctrl_markdown_html
+  ui_core.native_method "Controller" "tesshManualHtml" ctrl_tessh_manual_html
+  ui_core.native_method "Controller" "guidePage" ctrl_guide_page
+  ui_core.native_method "Controller" "guidesSearch" ctrl_guides_search
+  ui_core.native_method "Controller" "guideChoices" ctrl_guide_choices
+  ui_core.native_method "Controller" "guideProgress" ctrl_guide_progress
+  ui_core.native_method "Controller" "guideList" ctrl_guide_list
+  ui_core.native_method "Controller" "historySearch" ctrl_history_search
+  ui_core.native_method "Controller" "requestPromptInfo" ctrl_request_prompt_info
+  ui_core.native_method "Controller" "aiRun" ctrl_ai_run
+  ui_core.native_method "Controller" "lspAsk" ctrl_lsp_ask
+  ui_core.native_method "Controller" "lspAvailable" ctrl_lsp_available
+  ui_core.native_method "Controller" "testKey" ctrl_test_key
+  ui_core.native_method "Controller" "testMouse" ctrl_test_mouse
+  ui_core.native_method "Controller" "testWheel" ctrl_test_wheel
+  ui_core.native_method "Controller" "aiCancel" ctrl_ai_cancel
+  ui_core.native_method "Controller" "chatsList" ctrl_chats_list
+  ui_core.native_method "Controller" "chatsSearch" ctrl_chats_search
+  ui_core.native_method "Controller" "chatLoad" ctrl_chat_load
+  ui_core.native_method "Controller" "chatSave" ctrl_chat_save
+  ui_core.native_method "Controller" "chatDelete" ctrl_chat_delete
+  ui_core.native_method "Controller" "aiReady" ctrl_ai_ready
+  ui_core.native_method "Controller" "aiHearthInfo" ctrl_ai_hearth_info
+  ui_core.native_method "Controller" "aiAssistantModels" ctrl_ai_assistant_models
+  ui_core.native_method "Controller" "aiPresets" ctrl_ai_presets
+  ui_core.native_method "Controller" "aiSetKey" ctrl_ai_set_key
+  ui_core.native_method "Controller" "aiHasKey" ctrl_ai_has_key
+  ui_core.native_method "Controller" "aiListModels" ctrl_ai_list_models
+  ui_core.native_method "Controller" "aiAutodetect" ctrl_ai_autodetect
+  ui_core.native_method "Controller" "promptPresets" ctrl_prompt_presets
+  ui_core.native_method "Controller" "promptPreset" ctrl_prompt_preset
+  ui_core.native_method "Controller" "promptTesseraConfig" ctrl_prompt_tessera_config
+  ui_core.native_method "Controller" "promptUserConfig" ctrl_prompt_user_config
+  ui_core.native_method "Controller" "savePromptConfig" ctrl_save_prompt_config
+  ui_core.native_method "Controller" "promptModules" ctrl_prompt_modules
+  ui_core.native_method "Controller" "promptSetModule" ctrl_prompt_set_module
+  ui_core.native_method "Controller" "requestPromptPreview" ctrl_request_prompt_preview
+  ui_core.native_method "Controller" "hasStarship" ctrl_has_starship
+  ui_core.native_method "Controller" "hasStarshipOn" ctrl_has_starship_on
+  ui_core.native_method "Controller" "requestStarship" ctrl_request_starship
+  ui_core.native_method "Controller" "promptStarModules" ctrl_prompt_star_modules
+  ui_core.native_method "Controller" "promptFormatModules" ctrl_prompt_format_modules
+  ui_core.native_method "Controller" "promptChoices" ctrl_prompt_choices
+  ui_core.native_method "Controller" "requestPromptModules" ctrl_request_prompt_modules
+  ui_core.native_method "Controller" "commandHelpCount" ctrl_command_help_count
+  ui_core.native_method "Controller" "syntaxLanguages" ctrl_syntax_languages
+  ui_core.native_method "Controller" "downloadGuides" ctrl_download_guides
+  ui_core.native_method "Controller" "downloadGrammars" ctrl_download_grammars
+  ui_core.native_method "Controller" "ensureLanguage" ctrl_ensure_language
+  ui_core.native_method "Controller" "languageInstalled" ctrl_language_installed
+  ui_core.native_method "Controller" "grammarCount" ctrl_grammar_count
+  ui_core.native_method "Controller" "prettyCommand" ctrl_pretty_command
+  ui_core.native_method "Controller" "shellSyntax" ctrl_shell_syntax
+  ui_core.native_method "Controller" "detectLanguage" ctrl_detect_language
+  ui_core.native_method "Controller" "detectContent" ctrl_detect_content
+  ui_core.native_method "Controller" "docHtml" ctrl_doc_html
+  ui_core.native_method "Controller" "detectFile" ctrl_detect_file
+  ui_core.native_method "Controller" "shellDoubt" ctrl_shell_doubt
+  ui_core.native_method "Controller" "rankLanguages" ctrl_rank_languages
+  ui_core.native_method "Controller" "runnableLanguages" ctrl_runnable_languages
+  ui_core.native_method "Controller" "snippetCommand" ctrl_snippet_command
+  ui_core.native_method "Controller" "languageFor" ctrl_language_for
+  ui_core.native_method "Controller" "newWindow" ctrl_new_window
+  ui_core.native_method "Controller" "newWindowWithTab" ctrl_new_window_with_tab
+  ui_core.native_method "Controller" "initialTab" ctrl_initial_tab
+  ui_core.native_method "Controller" "restoreAllowed" ctrl_restore_allowed
+  ui_core.native_method "Controller" "launchers" ctrl_launchers
+  ui_core.native_method "Controller" "stateFolder" ctrl_state_folder
+  ui_core.native_method "Controller" "pruneSnapshots" ctrl_prune_snapshots
+  ui_core.native_method "Controller" "saveWindowSession" ctrl_save_window_session
+  ui_core.native_method "Controller" "downloadThemePack" ctrl_download_theme_pack
+  ui_core.native_method "Controller" "killSession" ctrl_kill_session
+  ui_core.native_method "Controller" "notify" ctrl_notify
+  ui_core.native_method "Controller" "themes" ctrl_themes
+  ui_core.native_method "Controller" "theme" ctrl_theme
+  ui_core.native_method "Controller" "importTheme" ctrl_import_theme
+  ui_core.native_method "Controller" "deleteTheme" ctrl_delete_theme
+  ui_core.native_method "Controller" "monospaceFamilies" ctrl_monospace_families
+  ui_core.native_method "Controller" "configFolder" ctrl_config_folder
+  ui_core.native_method "Controller" "restorableSessions" ctrl_restorable_sessions
+  ui_core.native_method "Controller" "screenshotPath" ctrl_screenshot_path
+  ui_core.native_method "Controller" "thenCommand" ctrl_then_command
+  ui_core.native_method "Controller" "findQuery" ctrl_find_query
+  ui_core.native_method "Controller" "prefsPage" ctrl_prefs_page
+  ui_core.native_method "Controller" "screenshotDelay" ctrl_screenshot_delay
+  ui_core.native_method "Controller" "testEnv" ctrl_test_env
+  ui_core.native_method "Controller" "trimMemory" ctrl_trim_memory
+  ui_core.native_method "Controller" "openDoc" ctrl_open_doc
+  ui_core.native_method "Controller" "startupCommand" ctrl_startup_command
+  ui_core.native_method "Controller" "fileList" ctrl_list_dir
+  ui_core.native_method "Controller" "execRequest" ctrl_exec_request
+  ui_core.native_method "Controller" "startGuiLink" ctrl_start_gui_link
+  ui_core.native_method "Controller" "guiLinkTouch" ctrl_gui_link_touch
+  ui_core.native_method "Controller" "setActivationToken" ctrl_set_activation_token
+
+  # 2. TerminalView
+  ui_core.register_type "TerminalView" "Item" true [
+    ui_core.prop "attachId" "string" (ui_js.str ""),
+    ui_core.prop "host" "string" (ui_js.str ""),
+    ui_core.prop "ready" "bool" (ui_js.bool true),
+    ui_core.prop "cwd" "string" (ui_js.str ""),
+    ui_core.prop "fontFamily" "string" (ui_js.str ""),
+    ui_core.prop "fontPointSize" "real" (ui_js.num 11.0),
+    ui_core.prop "sessionId" "string" (ui_js.str ""),
+    ui_core.prop "title" "string" (ui_js.str "~"),
+    ui_core.prop "pwd" "string" (ui_js.str ""),
+    ui_core.prop "atPrompt" "bool" (ui_js.bool true),
+    ui_core.prop "fullScreen" "bool" (ui_js.bool false),
+    ui_core.prop "lastStatus" "int" (ui_js.num 0.0),
+    ui_core.prop "aliases" "string" (ui_js.str "{}"),
+    ui_core.prop "richKind" "string" (ui_js.str ""),
+    ui_core.prop "lastDuration" "int" (ui_js.num 0.0),
+    ui_core.prop "exited" "bool" (ui_js.bool false),
+    ui_core.prop "columns" "int" (ui_js.num 80.0),
+    ui_core.prop "rows" "int" (ui_js.num 24.0),
+    ui_core.prop "cellWidth" "real" (ui_js.num 8.0),
+    ui_core.prop "cellHeight" "real" (ui_js.num 16.0),
+    ui_core.prop "padding" "real" (ui_js.num 6.0),
+    ui_core.prop "background" "color" (ui_js.color "#1d1f21"),
+    ui_core.prop "hasSelection" "bool" (ui_js.bool false),
+    ui_core.prop "themeJson" "string" (ui_js.str ""),
+    ui_core.prop "cursorShape" "int" (ui_js.num 0.0),
+    ui_core.prop "scrollback" "int" (ui_js.num 10000.0),
+    ui_core.prop "lineHeight" "real" (ui_js.num 1.1),
+    ui_core.prop "paddingSize" "real" (ui_js.num 6.0),
+    ui_core.prop "copyOnSelect" "bool" (ui_js.bool true),
+    ui_core.prop "command" "string" (ui_js.str ""),
+    ui_core.prop "termName" "string" (ui_js.str "xterm-256color"),
+    ui_core.prop "startupInput" "string" (ui_js.str ""),
+    ui_core.prop "optionsJson" "string" (ui_js.str ""),
+    ui_core.prop "faintOpacity" "real" (ui_js.num 0.6),
+    ui_core.prop "charSpacing" "real" (ui_js.num 1.0),
+    ui_core.prop "cursorBlink" "bool" (ui_js.bool false),
+    ui_core.prop "cursorGuide" "bool" (ui_js.bool false),
+    ui_core.prop "boldFont" "bool" (ui_js.bool true),
+    ui_core.prop "italicText" "bool" (ui_js.bool true),
+    ui_core.prop "transparency" "real" (ui_js.num 0.0),
+    ui_core.prop "keepBackgroundsOpaque" "bool" (ui_js.bool true),
+    ui_core.prop "visualBell" "bool" (ui_js.bool true),
+    ui_core.prop "silenceBell" "bool" (ui_js.bool false),
+    ui_core.prop "middleClickPastes" "bool" (ui_js.bool true),
+    ui_core.prop "rightClickPastes" "bool" (ui_js.bool false),
+    ui_core.prop "focusFollowsMouse" "bool" (ui_js.bool false),
+    ui_core.prop "broadcastTo" "var" (ui_js.arr []),
+    ui_core.prop "logging" "bool" (ui_js.bool false),
+    ui_core.prop "editorBeside" "bool" (ui_js.bool false),
+    ui_core.prop "recording" "bool" (ui_js.bool false),
+    ui_core.prop "showMarks" "bool" (ui_js.bool true),
+    ui_core.prop "markColor" "color" (ui_js.color "#62a8f0"),
+    ui_core.prop "ctrlClickOpens" "bool" (ui_js.bool true),
+    ui_core.prop "preloadFile" "string" (ui_js.str ""),
+    ui_core.prop "keyMappingsJson" "string" (ui_js.str ""),
+    ui_core.prop "scrollTotal" "real" (ui_js.num 0.0),
+    ui_core.prop "scrollOffset" "real" (ui_js.num 0.0),
+    ui_core.prop "scrollLength" "real" (ui_js.num 0.0)
+  ]
+  ui_core.type_init "TerminalView" _init_terminal_view
+  ui_core.type_signal "TerminalView" "contextMenuRequested" ["x", "y"]
+  ui_core.type_signal "TerminalView" "terminalClicked" []
+  ui_core.type_signal "TerminalView" "remoteLinkActivated" ["link"]
+  ui_core.type_signal "TerminalView" "cellsChanged" ["id", "done"]
+  ui_core.type_signal "TerminalView" "aliasesChanged" []
+  ui_core.type_signal "TerminalView" "commandFinished" []
+  ui_core.type_signal "TerminalView" "promptChanged" []
+  ui_core.type_signal "TerminalView" "bellRung" []
+  ui_core.type_signal "TerminalView" "activity" []
+  ui_core.type_signal "TerminalView" "scrollChanged" []
+  ui_core.native_method "TerminalView" "copy" tv_copy
+  ui_core.native_method "TerminalView" "paste" tv_paste
+  ui_core.native_method "TerminalView" "sendText" tv_sendText
+  ui_core.native_method "TerminalView" "killSession" tv_killSession
+  ui_core.native_method "TerminalView" "reportsAllKeys" tv_reportsAllKeys
+  ui_core.native_method "TerminalView" "scrollToBottom" tv_scrollToBottom
+  ui_core.native_method "TerminalView" "scrollLines" tv_scrollLines
+  ui_core.native_method "TerminalView" "selectAll" tv_selectAll
+  ui_core.native_method "TerminalView" "clearScrollback" tv_clearScrollback
+  ui_core.native_method "TerminalView" "clearScreen" tv_clearScreen
+  ui_core.native_method "TerminalView" "copyWithStyles" tv_copy
+  ui_core.native_method "TerminalView" "copyWithControlSequences" tv_copy
+  ui_core.native_method "TerminalView" "pasteSelection" tv_paste
+  ui_core.native_method "TerminalView" "pasteSlowly" tv_paste
+  ui_core.native_method "TerminalView" "pasteText" tv_pasteText
+  ui_core.native_method "TerminalView" "selectedText" tv_selectedText
+  ui_core.native_method "TerminalView" "contentsText" tv_contentsText
+  ui_core.native_method "TerminalView" "resetTerminal" tv_resetTerminal
+  ui_core.native_method "TerminalView" "restart" tv_restart
+  ui_core.native_method "TerminalView" "showMessage" tv_showMessage
+  ui_core.native_method "TerminalView" "startLogging" tv_startLogging
+  ui_core.native_method "TerminalView" "stopLogging" tv_stopLogging
+  ui_core.native_method "TerminalView" "cursorRow" tv_cursorRow
+  ui_core.native_method "TerminalView" "startRecording" tv_startRecording
+  ui_core.native_method "TerminalView" "stopRecording" tv_stopRecording
+  ui_core.native_method "TerminalView" "copyImageFile" tv_false
+  ui_core.native_method "TerminalView" "findCursor" tv_noop
+  ui_core.native_method "TerminalView" "receiveKey" tv_receiveKey
+  ui_core.native_method "TerminalView" "receiveText" tv_receiveText
+  ui_core.native_method "TerminalView" "find" tv_find
+  ui_core.native_method "TerminalView" "findStep" tv_findStep
+  ui_core.native_method "TerminalView" "findRefresh" tv_findRefresh
+  ui_core.native_method "TerminalView" "findIndex" tv_findIndex
+  ui_core.native_method "TerminalView" "endFind" tv_endFind
+  ui_core.native_method "TerminalView" "scrollToRow" tv_scrollToRow
+  ui_core.native_method "TerminalView" "jumpToPrompt" tv_jumpToPrompt
+  ui_core.native_method "TerminalView" "saveSnapshot" tv_saveSnapshot
+  ui_core.native_method "TerminalView" "linkAt" tv_linkAt
+  ui_core.native_method "TerminalView" "selectLastOutput" tv_selectLastOutput
+  ui_core.native_method "TerminalView" "lastOutput" tv_lastOutput
+  ui_core.native_method "TerminalView" "cells" tv_cells
+  ui_core.native_method "TerminalView" "cellOutput" tv_cellOutput
+  ui_scene.register_painter "TerminalView" paint_terminal_view
+  ui_scene.register_key_handler "TerminalView" key_terminal_view
+  ui_scene.register_wheel_handler "TerminalView" wheel_terminal_view
+
+  # 3. SyntaxHighlighter
+  ui_core.register_type "SyntaxHighlighter" "QtObject" false [
+    ui_core.prop "document" "var" ui_js.Val.Null,
+    ui_core.prop "analysis" "string" (ui_js.str ""),
+    ui_core.prop "colors" "var" (ui_js.Val.Obj (ui_js.new_obj ())),
+    ui_core.prop "errorColor" "color" (ui_js.color "#e06c75"),
+    ui_core.prop "warningColor" "color" (ui_js.color "#e5c07b"),
+    ui_core.prop "infoColor" "color" (ui_js.color "#61afef")
+  ]
+
+  # 4. FileClip
+  ui_core.register_type "FileClip" "QtObject" false [
+    ui_core.prop "hasFiles" "bool" (ui_js.bool false),
+    ui_core.prop "cut" "bool" (ui_js.bool false)
+  ]
+  ui_core.type_signal "FileClip" "changed" []
+  ui_core.native_method "FileClip" "put" fc_put
+  ui_core.native_method "FileClip" "files" fc_files
+  ui_core.native_method "FileClip" "clear" fc_clear
+
+  # 5. IconTheme
+  ui_core.register_type "IconTheme" "QtObject" false []
+  ui_core.native_method "IconTheme" "setDark" it_setDark
+  ui_core.native_method "IconTheme" "mono" it_mono

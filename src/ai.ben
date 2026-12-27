@@ -1,0 +1,1293 @@
+## Auto-ported from ai.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import libc
+import sync
+import datetime
+import process
+import ureq
+import settings
+from sync import AtomicBool
+from sync import Ordering
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+@derive(Json, FromJson, Debug, Default, Eq)
+@serde(default)
+pub struct Provider
+  id: String
+  name: String
+  ## "openai" (any OpenAI-compatible server) or "anthropic".
+  kind: String
+  base_url: String
+  ## Sent as reasoning_effort (e.g. "none" turns thinking off on Ollama);
+  ## empty: not sent.
+  reasoning_effort: String
+  ## Local servers: no key, cheap enough for checks as you type.
+  local: bool
+
+impl Provider
+  pub def default -> Provider
+    Provider
+      id: ""
+      name: ""
+      kind: ""
+      base_url: ""
+      reasoning_effort: ""
+      local: false
+  pub def default_val -> Provider = Provider.default
+
+## Providers Tessera knows how to talk to, for the "Add provider" menu.
+pub def presets -> Array[Provider]
+  _ca0 = do
+    mut id: String = "hearth"
+    mut name: String = "Hearth AI hub"
+    mut kind: String = "openai"
+    mut url: String = ""
+    mut local: bool = true
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca1 = do
+    mut id: String = "ollama"
+    mut name: String = "Ollama"
+    mut kind: String = "openai"
+    mut url: String = "http://localhost:11434/v1"
+    mut local: bool = true
+    mut effort: String = "none"
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca2 = do
+    mut id: String = "llamacpp"
+    mut name: String = "llama.cpp server"
+    mut kind: String = "openai"
+    mut url: String = "http://localhost:8080/v1"
+    mut local: bool = true
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca3 = do
+    mut id: String = "lmstudio"
+    mut name: String = "LM Studio"
+    mut kind: String = "openai"
+    mut url: String = "http://localhost:1234/v1"
+    mut local: bool = true
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca4 = do
+    mut id: String = "vllm"
+    mut name: String = "vLLM"
+    mut kind: String = "openai"
+    mut url: String = "http://localhost:8000/v1"
+    mut local: bool = true
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca5 = do
+    mut id: String = "localai"
+    mut name: String = "LocalAI"
+    mut kind: String = "openai"
+    mut url: String = "http://localhost:8080/v1"
+    mut local: bool = true
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca6 = do
+    mut id: String = "anthropic"
+    mut name: String = "Claude (Anthropic)"
+    mut kind: String = "anthropic"
+    mut url: String = "https://api.anthropic.com/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca7 = do
+    mut id: String = "openai"
+    mut name: String = "OpenAI / Codex"
+    mut kind: String = "openai"
+    mut url: String = "https://api.openai.com/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca8 = do
+    mut id: String = "gemini"
+    mut name: String = "Gemini (Google)"
+    mut kind: String = "openai"
+    mut url: String = "https://generativelanguage.googleapis.com/v1beta/openai"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca9 = do
+    mut id: String = "openrouter"
+    mut name: String = "OpenRouter"
+    mut kind: String = "openai"
+    mut url: String = "https://openrouter.ai/api/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca10 = do
+    mut id: String = "groq"
+    mut name: String = "Groq"
+    mut kind: String = "openai"
+    mut url: String = "https://api.groq.com/openai/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca11 = do
+    mut id: String = "mistral"
+    mut name: String = "Mistral"
+    mut kind: String = "openai"
+    mut url: String = "https://api.mistral.ai/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca12 = do
+    mut id: String = "deepseek"
+    mut name: String = "DeepSeek"
+    mut kind: String = "openai"
+    mut url: String = "https://api.deepseek.com/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca13 = do
+    mut id: String = "xai"
+    mut name: String = "xAI (Grok)"
+    mut kind: String = "openai"
+    mut url: String = "https://api.x.ai/v1"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca14 = do
+    mut id: String = "claude-code"
+    mut name: String = "Claude Code (CLI)"
+    mut kind: String = "cli"
+    mut url: String = "claude"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca15 = do
+    mut id: String = "codex"
+    mut name: String = "Codex (CLI)"
+    mut kind: String = "cli"
+    mut url: String = "codex"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca16 = do
+    mut id: String = "gemini-cli"
+    mut name: String = "Gemini CLI"
+    mut kind: String = "cli"
+    mut url: String = "gemini"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  _ca17 = do
+    mut id: String = "opencode"
+    mut name: String = "OpenCode (CLI)"
+    mut kind: String = "cli"
+    mut url: String = "opencode"
+    mut local: bool = false
+    mut effort: String = ""
+    Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
+  [_ca0, _ca1, _ca2, _ca3, _ca4, _ca5, _ca6, _ca7, _ca8, _ca9, _ca10, _ca11, _ca12, _ca13, _ca14, _ca15, _ca16, _ca17]
+
+def secrets_file -> Path
+  settings.config_dir.join "secrets.json"
+
+def secrets -> Map[String, json.Json]
+  (((fs.read_text secrets_file).ok.and_then (fn (t) = (json.try_parse t).ok)).and_then (fn (v) = v.as_object)) ?? Dict {}
+
+## Store a provider's key ("" removes it). The file is readable only by you.
+pub def set_key provider:String key:String -> Result[(), String]
+  mut s = secrets
+  if key.is_empty
+    _ = s.remove provider
+  else
+    s.insert provider key
+  mut path = secrets_file
+  fs.mkdir_p (Some (path.parent)).unwrap
+  ((fs.write_text path (Ok ((json.from_map s).to_json)).unwrap).map_err (fn (e) = e))?
+  fs.set_permissions path (fs.from_mode 0o600)
+  Ok ()
+
+## The key for a provider: stored, "env:NAME", or the usual variable.
+pub def key provider:Provider -> String
+  if provider.id == "hearth"
+    return (hearth_hub.map (fn (h:HearthHub) = h.token)) ?? ""
+  mut stored = ((secrets.get provider.id).and_then (fn (v) = v)) ?? ""
+  _sp18 = stored
+  _pfx19 = "env:"
+  _ifl20 = if (_sp18.starts_with _pfx19) == true then Some _sp18[_pfx19.length:] else None
+  if (_ifl20.is_some)
+    mut var = (_ifl20.unwrap)
+    return (env.var var) ?? ""
+  if not stored.is_empty
+    return stored
+  _mv22 = do
+    _m21 = provider.id
+    match _m21
+      "anthropic" -> "ANTHROPIC_API_KEY"
+      "openai" -> "OPENAI_API_KEY"
+      "gemini" -> "GEMINI_API_KEY"
+      "openrouter" -> "OPENROUTER_API_KEY"
+      "groq" -> "GROQ_API_KEY"
+      "mistral" -> "MISTRAL_API_KEY"
+      "deepseek" -> "DEEPSEEK_API_KEY"
+      "xai" -> "XAI_API_KEY"
+      _ -> return ""
+  mut var = _mv22
+  (env.var var) ?? ""
+
+pub def has_key provider:Provider -> bool
+  if provider.kind == "cli"
+    return (cli_bin provider).is_some
+  not (key provider).is_empty
+
+def agent timeout:i64 -> ureq.Agent
+  (ureq.builder.timeout_read timeout).build
+
+## The models a provider offers.
+pub def models provider_in:Provider -> Result[Array[String], String]
+  if provider_in.kind == "cli"
+    return cli_models provider_in
+  mut provider = provider_in
+  if provider.id == "hearth"
+    if let Some(hp) = hearth_provider
+      provider = hp
+    else
+      return Err "$HEARTH_OFF"
+  mut base = _ben_trim_end_matches provider.base_url "/"
+  mut k = key provider
+  mut a = agent (8 * 1000)
+  mut req = a.get "$base/models"
+  if provider.kind == "anthropic"
+    req = (req.set "x-api-key" k).set "anthropic-version" "2023-06-01"
+  elif not k.is_empty
+    req = req.set "Authorization" "Bearer $k"
+  mut resp = (req.call.map_err (fn (e) = "$e"))?
+  mut status = resp.status_code
+  mut body: json.Json = (json.try_parse resp.body_text)?
+  if status >= 400
+    return Err (error_text body (trunc_u16 status))
+  _call25 = body["data"].as_array.map fn (a:Array[json.Json])
+    _call24 = a.filter_map fn (m:json.Json)
+      m["id"].as_str.map (fn (s:String) = _ben_trim_start_matches s "models/")
+    _call24
+  mut out: Array[String] = _call25 ?? []
+  out.sort
+  Ok out
+
+def error_text body:json.Json status:u16 -> String
+  mut msg = ((body["error"]["message"].as_str.or_else (fn () = body["error"].as_str)).or_else (fn () = body["message"].as_str)) ?? ""
+  if msg.is_empty
+    "HTTP $status"
+  else
+    "$msg (HTTP $status)"
+
+@derive(Debug, Default)
+pub struct Options
+  max_tokens: u32
+  temperature: f32
+  timeout: i64
+  ## Where a CLI runs (the pane's folder); None: home.
+  cwd: Option[Path]
+
+impl Options
+  pub def default -> Options
+    Options
+      max_tokens: 0
+      temperature: 0.0
+      timeout: 0
+      cwd: None
+  pub def default_val -> Options = Options.default
+
+## One chat request. `messages`: [{role: system|user|assistant, content}].
+## `on_delta` gets the text as it streams; returns the whole reply.
+pub def chat provider:Provider model:String messages:Array[json.Json] opts:Options cancel:sync.AtomicBool on_delta_in:fn (String) -> () -> Result[String, String]
+  mut on_delta = on_delta_in
+  if provider.kind == "cli"
+    return cli_chat provider model messages opts cancel on_delta
+  mut base = _ben_trim_end_matches provider.base_url "/"
+  mut k = key provider
+  mut a = agent (if (opts.timeout.is_zero) == true then (300 * 1000) else opts.timeout)
+  mut max = if (opts.max_tokens == 0) == true then 2048 else opts.max_tokens
+  _ifv26 = do
+    if provider.kind == "anthropic"
+      mut system: Array[String] = (messages.filter (fn (m:json.Json) = m["role"] == "system")).filter_map (fn (m:json.Json) = m["content"].as_str)
+      mut rest: Array[json.Json] = messages.filter (fn (m:json.Json) = m["role"] != "system")
+      mut body = json.from_entries [
+        ("model", json.from_str model),
+        ("max_tokens", json.from_i64 (max as i64)),
+        ("temperature", json.from_f64 (opts.temperature as f64)),
+        ("stream", json.from_bool true),
+        ("system", json.from_str (system.join "\n\n")),
+        ("messages", json.from_array rest)
+      ]
+      (((((a.post "$base/messages").set "x-api-key" k).set "anthropic-version" "2023-06-01").set "content-type" "application/json").send_json body)?
+    else
+      mut body_pairs: Array[(String, json.Json)] = [
+        ("model", json.from_str model),
+        ("messages", json.from_array messages),
+        ("stream", json.from_bool true),
+        ("temperature", json.from_f64 (opts.temperature as f64)),
+        ("max_tokens", json.from_i64 (max as i64))
+      ]
+      if not provider.reasoning_effort.is_empty
+        body_pairs.push ("reasoning_effort", json.from_str provider.reasoning_effort)
+      mut body = json.from_entries body_pairs
+      mut req = (a.post "$base/chat/completions").set "content-type" "application/json"
+      if not k.is_empty
+        req = req.set "Authorization" "Bearer $k"
+      if provider.id == "openrouter"
+        req = req.set "X-Title" "Tessera"
+      (req.send_json body)?
+  mut resp = _ifv26
+  mut status = resp.status_code
+  if status >= 400
+    mut body: json.Json = (json.try_parse resp.body_text).ok ?? json.empty_obj
+    return Err (error_text body (trunc_u16 status))
+  mut full = ""
+  for line in str_lines resp.body_text
+    if cancel.load 0
+      return Err "cancelled"
+    _sp28 = line
+    _pfx29 = "data:"
+    _le30 = if (_sp28.starts_with _pfx29) == true then Some _sp28[_pfx29.length:] else None
+    if _le30.is_none
+      continue
+    mut data = (_le30.unwrap)
+    mut data = data.trim
+    if data == "[DONE]"
+      break
+    _le31 = json.try_parse data
+    if _le31.is_err
+      continue
+    mut v = (_le31.unwrap)
+    _ifv33 = do
+      if provider.kind == "anthropic"
+        if v["type"] == "error"
+          return Err (v["error"]["message"].as_str ?? "error")
+        v["delta"]["text"].as_str ?? ""
+      else
+        if let Some(_ifb32) = v.get "error"
+          mut e = _ifb32
+          return Err (e["message"].as_str ?? "error")
+        v["choices"][0]["delta"]["content"].as_str ?? ""
+    mut piece = _ifv33
+    if not piece.is_empty
+      full += piece
+      on_delta piece
+  Ok (strip_thinking full)
+
+## Models that think out loud put it in <think>…</think>: not part of the answer.
+pub def strip_thinking s:String -> String
+  mut out = s
+  while true
+    _wl34 = (out.find "<think>", out.find "</think>")
+    if not (((_wl34.0.is_some) and (_wl34.1.is_some)))
+      break
+    mut a = (_wl34.0.unwrap)
+    mut b = (_wl34.1.unwrap)
+    if b < a
+      break
+    out = out[0:a] + out[(b + "</think>".length):]
+  out.trim
+
+## The provider and model for a "provider/model" name.
+pub def resolve providers:Array[Provider] model_ref:String -> Option[(Provider, String)]
+  _so35 = model_ref
+  _dlm36 = "/"
+  _soi37 = str_index_of _so35 _dlm36
+  mut (pid, model) = (if _soi37 >= 0 then Some (_so35[0:_soi37], _so35[(_soi37 + _dlm36.length):]) else None)?
+  if pid == "hearth"
+    return hearth_provider.map (fn (p:Provider) = (p, "$model"))
+  _call38 = (providers.find (fn (p:Provider) = p.id == pid)).or_else fn ()
+    presets.find (fn (p:Provider) = p.id == pid)
+  mut p = _call38?
+  Some (p, "$model")
+
+const HEARTH_OFF: String = "Hearth's AI hub isn't running here"
+@derive(Debug, Eq)
+pub struct HearthHub
+  url: String
+  token: String
+
+def hearth_file -> Option[Path]
+  if let Some(_ifb39) = env.get "HEARTH_AI_API_FILE"
+    mut f = _ifb39
+    return Some (Path f)
+  (env.get "XDG_RUNTIME_DIR").map (fn (d) = ((Path d).join "hearth").join "ai-api.json")
+
+## The hub, when it's running (its file is there and its process alive).
+## A small tmpfs file: cheap enough to read per request.
+pub def hearth_hub -> Option[HearthHub]
+  mut v: json.Json = (json.try_parse ((fs.read_text (hearth_file?)).ok?)).ok?
+  mut url = v["url"].as_str?
+  mut token = v["token"].as_str ?? ""
+  if let Some(_ifb40) = v["pid"].as_u64
+    mut pid = _ifb40
+    if not (Path "/proc/$pid").exists
+      return None
+  Some (HearthHub { url: url, token: token })
+
+pub def hearth_provider -> Option[Provider]
+  mut hub = hearth_hub?
+  Some (Provider { id: "hearth", name: "Hearth AI hub", kind: "openai", base_url: hub.url, reasoning_effort: "", local: true })
+
+## Tasks answered as you type use the hub's "fast" model; the rest "default".
+pub def hearth_alias task:String -> String
+  if (task == "inline") or (task == "classify") or (task == "language") or (task == "request") or (task == "exit") or (task == "check")
+    "fast"
+  else
+    "default"
+
+def home -> Path
+  (((env.get "HOME").or_else (fn () = env.get "USERPROFILE")).map (fn (_p) = Path _p)) ?? Path ""
+
+## Where these CLIs install themselves, beyond $PATH (a window started
+## from the desktop may not have them on its PATH).
+def search_path -> Array[Path]
+  mut dirs: Array[Path] = ((env.get "PATH").map (fn (p) = env.split_paths p)) ?? []
+  mut h = home
+  for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".claude/local", ".nix-profile/bin", ".cargo/bin", ".volta/bin"]
+    dirs.push (h.join d)
+  if let Ok(_ifb41) = env.var "USER"
+    mut u = _ifb41
+    dirs.push (Path "/etc/profiles/per-user/$u/bin")
+  for d in ["/run/current-system/sw/bin", "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"]
+    dirs.push (Path d)
+  if let Some(_ifb42) = env.get "APPDATA"
+    mut a = _ifb42
+    dirs.push ((Path a).join "npm")
+  dirs
+
+def which name:String -> Option[Path]
+  if (name.contains "/") or (name.contains "\\")
+    mut p = Path name
+    return if (p.is_file) == true then Some p else None
+  mut exts: Array[String] = (if (false) == true then [".exe", ".cmd", ""] else [""])
+  _call43 = search_path.flat_map fn (d:Path)
+    exts.map (fn (e:String) = d.join "$name$e")
+  _call43.find (fn (f) = f.is_file)
+
+## The CLI's program, when it's installed.
+pub def cli_bin p:Provider -> Option[Path]
+  which (if (p.base_url.is_empty) == true then p.id else p.base_url)
+
+def command p:Provider -> Result[process.Command, String]
+  _opt44 = cli_bin p
+  mut b = (if (_opt44.is_some) == true then Ok (_opt44.unwrap) else Err "${p.name} isn't installed")?
+  mut c = process.Command.new "$b"
+  mut path_parts: Array[String] = []
+  for sp in search_path
+    path_parts.push "$sp"
+  if not path_parts.is_empty
+    c.env "PATH" (path_parts.join ":")
+  ((c.stdin 2).stderr 1).stdout 1
+  Ok c
+
+def run_quiet p:Provider args:Array[String] -> String
+  _le46 = command p
+  if _le46.is_err
+    return ""
+  mut c = (_le46.unwrap)
+  (c.args args).current_dir "$home"
+  _le47 = c.spawn
+  if _le47.is_err
+    return ""
+  child = (_le47.unwrap)
+  _ch48 = make_chan[String] 0
+  mut (tx, rx) = (_ch48, _ch48)
+  mut id = child.id
+  _sp49 = fn ()
+    mut child_m = child
+    if let Ok(o) = child_m.wait_with_output
+      _ = tx.send o.stdout
+    else
+      _ = tx.send ""
+    ()
+  spawn _sp49
+  if let Some(out_s) = rx.recv_timeout (20 * 1000)
+    return out_s
+  kill id
+  ""
+
+def kill pid:u32 -> ()
+  libc.kill (trunc_i32 pid) libc.SIGTERM
+
+## The models a CLI offers ("default": the one it's set to use).
+pub def cli_models p:Provider -> Result[Array[String], String]
+  _opt55 = cli_bin p
+  (if (_opt55.is_some) == true then Ok (_opt55.unwrap) else Err "${p.name} isn't installed")?
+  mut out = ["default"]
+  _m56 = p.id
+  match _m56
+    "claude-code" ->
+      out.extend (["opus", "sonnet", "haiku"].map (fn (_s) = "$_s"))
+    "codex" ->
+      _opt57 = (env.get "CODEX_HOME").map (fn (_p) = Path _p)
+      mut dir = _opt57 ?? (home.join ".codex")
+      mut v: json.Json = ((fs.read_text (dir.join "models_cache.json")).ok.and_then (fn (t) = (json.try_parse t).ok)) ?? json.Json.Null
+      for m in v["models"].as_array.flatten
+        if m["visibility"] == "list"
+          if let Some(_ifb58) = m["slug"].as_str
+            mut s = _ifb58
+            out.push s
+    "gemini-cli" ->
+      for l in str_lines (run_quiet p ["models", "list"])
+        if (l.starts_with " ") or (not (l.ends_with ")"))
+          continue
+        _so59 = l
+        _dlm60 = " ("
+        _soi61 = str_index_of _so59 _dlm60
+        _ifl62 = if _soi61 >= 0 then Some (_so59[0:_soi61], _so59[(_soi61 + _dlm60.length):]) else None
+        if (_ifl62.is_some)
+          mut id = ((_ifl62.unwrap)).0
+          if (id != "auto") and (not (id.contains " "))
+            out.push "$id"
+    "opencode" ->
+      out.extend ((((str_lines (run_quiet p ["models"])).map (fn (_s) = _s.trim)).filter (fn (l) = (l.contains "/") and (not (l.contains " ")))).map (fn (_s) = "$_s"))
+    _ ->
+      ()
+  Ok out
+
+## The conversation as one prompt.
+def prompt messages:Array[json.Json] -> String
+  mut s = "You are the AI assistant in a terminal app's side panel. Don't use tools of your own, run anything or edit files: answer in Markdown, giving commands in fenced code blocks for the user to run (their output comes back to you).\n\n"
+  for m in messages
+    mut c = m["content"].as_str ?? ""
+    _m63 = m["role"].as_str ?? "user"
+    match _m63
+      "system" ->
+        s += "$c\n\n"
+      _ ->
+        mut r = _m63
+        s += "${r.to_upper}:\n$c\n\n"
+  s += "ASSISTANT:\n"
+  s
+
+def args p:Provider model:String out_file:Path -> Array[String]
+  mut m = if (((not model.is_empty) and (model != "default"))) == true then Some model else None
+  mut v: Array[String] = []
+  _tmp64 = fn (a:Array[String])
+    v.extend (a.map (fn (s:String) = s))
+  _m65 = p.id
+  match _m65
+    "claude-code" ->
+      _ca66 = do
+        mut a: Array[String] = ["-p", "--output-format", "text", "--tools", ""]
+        v.extend (a.map (fn (s:String) = s))
+      _ca66
+      if let Some(_ifb67) = m
+        mut m = _ifb67
+        _ca68 = do
+          mut a: Array[String] = ["--model", m]
+          v.extend (a.map (fn (s:String) = s))
+        _ca68
+    "codex" ->
+      _ca69 = do
+        mut a: Array[String] = ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-o"]
+        v.extend (a.map (fn (s:String) = s))
+      _ca69
+      v.push "${out_file.display}"
+      if let Some(_ifb70) = m
+        mut m = _ifb70
+        v.extend ["-m", m]
+      v.push "-"
+    "gemini-cli" ->
+      _ca71 = do
+        mut a: Array[String] = ["--approval-mode", "plan", "-p", ""]
+        v.extend (a.map (fn (s:String) = s))
+      _ca71
+      if let Some(_ifb72) = m
+        mut m = _ifb72
+        v.extend ["-m", m]
+    "opencode" ->
+      _ca73 = do
+        mut a: Array[String] = ["run", "--standalone", "--format", "json", "--agent", "plan"]
+        v.extend (a.map (fn (s:String) = s))
+      _ca73
+      if let Some(_ifb74) = m
+        mut m = _ifb74
+        v.extend ["-m", m]
+    _ ->
+      ()
+  v
+
+pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options cancel:sync.AtomicBool on_delta_in:fn (String) -> () -> Result[String, String]
+  mut on_delta = on_delta_in
+  mut text = prompt messages
+  mut out_file = env.temp_dir.join "tessera-codex-${process.id}-$rand_tag.txt"
+  mut c = (command p)?
+  mut a = args p model out_file
+  if p.id == "opencode"
+    a.push text
+  (c.args a).stdin (if (p.id == "opencode") == true then 2 else 1)
+  _opt75 = opts.cwd.filter (fn (d:Path) = d.is_dir)
+  mut cwd = if (_opt75.is_some) == true then _opt75.unwrap else (home ())
+  c.current_dir cwd
+  mut child = (c.spawn.map_err (fn (e) = "${p.name}: $e"))?
+  _ifl76 = child.stdin.take
+  if (_ifl76.is_some)
+    si = (_ifl76.unwrap)
+    t = text
+    _sp77 = fn ()
+      mut si_m = si
+      si_m.write_all t.bytes
+      ()
+    spawn _sp77
+  err_pipe = child.stderr.take
+  _sp79 = fn ()
+    mut e = ""
+    if let Some(_ifb78) = err_pipe
+      mut s = _ifb78
+      s.read_to_string e
+    e
+  mut err_job = spawn _sp79
+  _ch80 = make_chan[String] 0
+  mut (tx, rx) = (_ch80, _ch80)
+  out_pipe = child.stdout.take.unwrap
+  _sp81 = fn ()
+    mut s_chunk = ""
+    mut out_pipe_m = out_pipe
+    _ = out_pipe_m.read_to_string s_chunk
+    if not s_chunk.is_empty
+      _ = tx.send s_chunk
+    ()
+  spawn _sp81
+  mut streams = (p.id == "claude-code") or (p.id == "gemini-cli")
+  mut json_events = p.id == "opencode"
+  mut line_buf = ""
+  mut said = ""
+  mut failure = ""
+  mut limit = if (opts.timeout.is_zero) == true then (600 * 1000) else opts.timeout
+  mut start = os_monotonic_ms ()
+  mut full = ""
+  mut sent: i64 = 0
+  while true
+    if (cancel.load 0) or (((os_monotonic_ms ()) - start) > limit)
+      _ = child.kill
+      _ = child.wait
+      _ = fs.remove_file "$out_file"
+      return Err (if (cancel.load 0) == true then "cancelled" else "${p.name} took too long")
+    _rto82 = rx.recv_timeout 100
+    if let Some(chunk) = _rto82
+      full += chunk
+      if json_events
+        line_buf += chunk
+        mut finished = false
+        while true
+          nl = str_index_of line_buf "\n"
+          if nl < 0
+            break
+          line = line_buf[0:nl]
+          line_buf = line_buf[(nl + 1):]
+          if let Ok(v) = json.try_parse line
+            ty = (v.get "type").as_str ?? ""
+            if ty == "text"
+              t = ((v.get "part").get "text").as_str ?? ""
+              if not t.is_empty
+                if not said.is_empty
+                  said += "\n\n"
+                  on_delta "\n\n"
+                said += t
+                on_delta t
+            elif ty == "error"
+              failure = (((v.get "error").get "data").get "message").as_str ?? ((v.get "error").get "message").as_str ?? "error"
+              finished = true
+            elif ty == "step_finish"
+              if ((v.get "part").get "reason").as_str == (Some "stop")
+                finished = true
+        if finished
+          _ = child.kill
+          break
+      if streams and full.length > sent
+        on_delta full[sent:]
+        sent = full.length
+    else
+      if let Ok(Some(_)) = child.try_wait
+        break
+  mut status = (child.wait)?
+  mut err = err_job.join ?? ""
+  mut reply = full
+  if json_events
+    if not failure.is_empty
+      return Err "${p.name}: $failure"
+    if not said.is_empty
+      return Ok (strip_thinking said)
+    reply = ""
+  if p.id == "codex"
+    reply = (fs.read_text "$out_file") ?? ""
+    _ = fs.remove_file "$out_file"
+    if not reply.is_empty
+      on_delta reply
+  if (not status.success) and reply.trim.is_empty
+    mut e = err.trim
+    mut raw_ls = str_lines e
+    mut start_l = if raw_ls.length > 4 then (raw_ls.length - 4) else 0
+    mut last: Array[String] = []
+    mut li = start_l
+    while li < raw_ls.length
+      last.push raw_ls[li]
+      li += 1
+    _fmt91 = if last.is_empty then "$status" else (last.join "\n")
+    return Err "${p.name} failed: $_fmt91"
+  Ok (strip_thinking (strip_ansi reply))
+
+def rand_tag -> i64
+  datetime.now_utc.timestamp_millis
+
+def strip_ansi s:String -> String
+  mut out = ""
+  mut cs = _ben_utf8_chars s
+  mut idx: i64 = 0
+  while idx < cs.length
+    c = cs[idx]
+    idx += 1
+    if c == "\u{1b}"
+      if idx < cs.length and cs[idx] == "["
+        idx += 1
+        while idx < cs.length
+          n = cs[idx]
+          idx += 1
+          if (n >= "@") and (n <= "~")
+            break
+      continue
+    out += c
+  out
+
+## A base / fill-in-the-middle coder model (qwen2.5-coder:1.5b-base,
+## starcoder2, codestral, ...): it continues text instead of chatting, so
+## suggestions ask it with a raw prompt (`complete`), which is far quicker
+## than a chat model's answer. It can't do the other tasks.
+pub def is_completion_model model_ref:String -> bool
+  mut m = model_ref.to_lower
+  mut name = (m.rsplit "/").next ?? m
+  ((((name.contains "base") or (name.contains "starcoder")) or (name.contains "codestral")) or (name.contains "-fim")) or (name.contains "mellum")
+
+## The model setting a task uses, and the task to route it as. With a
+## completion model for suggestions, the other as-you-type tasks (checks,
+## # endings, guesses) go to the assistant's model instead (unless checks
+## have their own).
+pub def task_model ai:AiSettings task:String -> (String, String)
+  mut fast = (task == "inline") or (task == "classify") or (task == "language") or (task == "request") or (task == "exit") or (task == "check")
+  if (task == "check") and (not ai.check_model.is_empty)
+    return (task, ai.check_model)
+  if fast and (not ((task != "inline") and (is_completion_model ai.inline_model)))
+    return (task, ai.inline_model)
+  mut t = if (fast) == true then "chat" else task
+  (t, ai.chat_model)
+
+## A completion model's prompt for the command being typed: the shell, the
+## folder and recent commands as a script, ending in what's typed. `asked`
+## is the inline task's message ("Recent commands:\n…\n\nComplete this
+## command line: TEXT"). Returns (prompt, typed).
+pub def completion_prompt asked:String ctx:json.Json -> (String, String)
+  _so92 = asked
+  _dlm93 = "\n\nComplete this command line: "
+  _soi94 = str_index_of _so92 _dlm93
+  mut (recent, typed) = (if _soi94 >= 0 then Some (_so92[0:_soi94], _so92[(_soi94 + _dlm93.length):]) else None) ?? ("", asked)
+  _sp95 = recent
+  _pfx96 = "Recent commands:\n"
+  mut recent = (if (_sp95.starts_with _pfx96) == true then Some _sp95[_pfx96.length:] else None) ?? recent
+  mut shell = ctx["shell"].as_str ?? "bash"
+  mut cwd = ctx["cwd"].as_str ?? ""
+  mut p = "#!/usr/bin/env $shell\n# in $cwd\n"
+  for l in (str_lines recent).filter (fn (l:String) = (not l.trim.is_empty) and (not (l.contains "\n")))
+    p += l
+    p += "\n"
+  p += typed
+  (p, typed)
+
+## Continue `prompt` to the end of the line (OpenAI /completions).
+pub def complete provider:Provider model:String prompt:String opts:Options cancel:sync.AtomicBool -> Result[String, String]
+  mut base = _ben_trim_end_matches provider.base_url "/"
+  mut k = key provider
+  mut a = agent (if (opts.timeout.is_zero) == true then (10 * 1000) else opts.timeout)
+  mut body = json.from_entries [
+    ("model", json.from_str model),
+    ("prompt", json.from_str prompt),
+    ("max_tokens", json.from_i64 (if opts.max_tokens == 0 then 48 else (opts.max_tokens as i64))),
+    ("temperature", json.from_f64 (opts.temperature as f64)),
+    ("stop", json.from_array [json.from_str "\n"]),
+    ("stream", json.from_bool false)
+  ]
+  mut req = (a.post "$base/completions").set "content-type" "application/json"
+  if not k.is_empty
+    req = req.set "Authorization" "Bearer $k"
+  mut resp = ((req.send_json body).map_err (fn (e) = "$e"))?
+  mut status = resp.status_code
+  mut v: json.Json = (json.try_parse resp.body_text).ok ?? json.empty_obj
+  if status >= 400
+    return Err (error_text v (trunc_u16 status))
+  if cancel.load 0
+    return Err "cancelled"
+  Ok ((str_lines (v["choices"][0]["text"].as_str ?? "")).next ?? "").trim_end
+
+## Who answers a task. Under Hearth (ai.hearth on and its hub running), the
+## assistant, # commands and fixes use Hearth's assistant model (the hub's
+## "default"); the as-you-type tasks use Tessera's suggestions model, asked
+## through the hub so Hearth loads and unloads it with the desktop's others
+## (empty: the hub's "fast"; a cloud model with a key: directly). Anywhere
+## else, the models set in Preferences, directly.
+## The third value is where to go if the hub doesn't have the model.
+pub def route ai:AiSettings task:String model_ref:String -> Result[(Provider, String, Option[(Provider, String)]), String]
+  mut direct = resolve ai.providers model_ref
+  if ai.hearth
+    if let Some(_ifb97) = hearth_provider
+      mut hub = _ifb97
+      if model_ref.is_empty
+        return Ok (hub, hearth_alias task, None)
+      _sp98 = model_ref
+      _pfx99 = "hearth/"
+      _ifl100 = if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None
+      if (_ifl100.is_some)
+        mut m = (_ifl100.unwrap)
+        return Ok (hub, "$m", None)
+      if (hearth_alias task) == "default"
+        return Ok (hub, "default", None)
+      _mv104 = do
+        _ms101 = direct
+        mut _mf102 = false
+        mut _mres103: Option[Result[(Provider, String, Option[(Provider, String)]), String]] = None
+        if not _mf102
+          if (_ms101.is_some)
+            mut p = ((_ms101.unwrap)).0
+            mut m = ((_ms101.unwrap)).1
+            if (not p.local)
+              _mf102 = true
+              _mres103 = Some (Ok (p, m, None))
+        if not _mf102
+          mut d = _ms101
+          _mf102 = true
+          _mres103 = Some (Ok (hub, model_ref, d))
+        _mres103.unwrap
+      return _mv104
+  if model_ref.starts_with "hearth/"
+    return Err "$HEARTH_OFF (Preferences › AI)."
+  _opt105 = direct.map (fn (_cp0) = (_cp0.0, _cp0.1, None))
+  _tv106 = if (_opt105.is_some) == true then Ok (_opt105.unwrap) else Err "No AI model set up (Preferences › AI)."
+  _tv106
+
+## A model picked by name (the assistant's own pick): the hub's when it
+## says "hearth/...", else that provider's, directly.
+pub def route_explicit ai:AiSettings model_ref:String -> Result[(Provider, String, Option[(Provider, String)]), String]
+  if (model_ref.starts_with "hearth/") and hearth_provider.is_none
+    return Err "$HEARTH_OFF: pick another model."
+  _opt107 = (resolve ai.providers model_ref).map (fn (_cp0) = (_cp0.0, _cp0.1, None))
+  _tv108 = if (_opt107.is_some) == true then Ok (_opt107.unwrap) else Err "No provider for $model_ref (Preferences › AI)."
+  _tv108
+
+## Not for chatting: embeddings, speech, images, OCR, translation, base
+## (completion) models.
+def chat_capable name:String -> bool
+  mut n = name.to_lower
+  (not (["embed", "ocr", "translate", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "image", "transcribe", "rerank", "search"].any (fn (w) = n.contains w))) and (not (is_completion_model n))
+
+## Every model the assistant can use here, for its picker:
+## [{group, items: [{ref, label}]}] — Hearth's hub (its default and fast,
+## then each local model), the coding-agent CLIs that are installed, then
+## each provider set up in Preferences (and Ollama if it's running).
+pub def assistant_models ai:AiSettings -> json.Json
+  mut hub = if (ai.hearth) == true then hearth_provider else None
+  mut provs: Array[Provider] = ai.providers.filter (fn (p) = ((p.id != "hearth") and (p.kind != "cli")) and (p.local or (has_key p)))
+  for p in presets
+    mut set_up = ai.providers.any (fn (q) = q.id == p.id)
+    if (p.kind == "cli") and (cli_bin p).is_some
+      provs.insert 0 p
+    elif ((((not set_up) and (p.id != "hearth")) and (p.kind != "cli")) and (not p.local)) and (has_key p)
+      provs.push p
+    elif (not set_up) and (p.id == "ollama")
+      provs.push p
+  mut hub_job: Option[Task[Result[Array[json.Json], String]]] = None
+  if let Some(h) = hub
+    hub_job = Some (spawn fn () -> Result[Array[json.Json], String]
+      hub_models h)
+  mut jobs: Array[(Provider, Task[Result[Array[String], String]])] = []
+  for p in provs
+    p_cap = p
+    jobs.push (p_cap, spawn fn () -> Result[Array[String], String]
+      models p_cap)
+  mut groups: Array[json.Json] = []
+  if let Some(hj) = hub_job
+    if let Ok(items) = hj.join
+      groups.push (json.from_entries [("group", json.from_str "Hearth AI hub"), ("items", json.from_array items)])
+  mut done: Array[(Provider, Array[String])] = []
+  for _jb in jobs
+    mut p = _jb.0
+    if let Ok(ms) = _jb.1.join
+      if not ms.is_empty
+        done.push (p, ms)
+  done.sort_by_key fn (_cp0)
+    mut p = _cp0.0
+    _ifv135 = do
+      if p.kind == "cli"
+        _ca134 = do
+          mut p: Provider = p
+          (presets.position (fn (q) = q.id == p.id)) ?? 0
+        _ca134
+      else
+        0
+    (p.kind != "cli", _ifv135)
+  for _for136 in done
+    mut p = _for136.0
+    mut ms = _for136.1
+    mut items: Array[json.Json] = []
+    for m in ms
+      if (p.kind == "cli") or (chat_capable m)
+        items.push (json.from_entries [("ref", json.from_str "${p.id}/$m"), ("label", json.from_str m)])
+    if not items.is_empty
+      mut name = if (p.name.is_empty) == true then p.id else p.name
+      groups.push (json.from_entries [("group", json.from_str name), ("items", json.from_array items)])
+  json.from_array groups
+
+## The hub's models: its default and fast, then its local ones (its cloud
+## CLIs are listed as Tessera's own, which run them directly).
+def hub_models hub:Provider -> Result[Array[json.Json], String]
+  mut a = agent (8 * 1000)
+  _fmt140 = _ben_trim_end_matches hub.base_url "/"
+  mut resp = (((a.get "$_fmt140/models").set "Authorization" "Bearer ${key hub}").call.map_err (fn (e) = "$e"))?
+  mut body: json.Json = (json.try_parse resp.body_text)?
+  mut out = []
+  for m in body["data"].as_array.flatten
+    _le141 = m["id"].as_str
+    if _le141.is_none
+      continue
+    mut id = (_le141.unwrap)
+    mut h = m["hearth"]
+    mut label = h["label"].as_str ?? id
+    if h["available"] == false
+      continue
+    _mv145 = do
+      _ms142 = id
+      mut _mf143 = false
+      mut _mres144: Option[String] = None
+      if not _mf143
+        if (_ms142 == "default")
+          _mf143 = true
+          _mres144 = Some ("Default — $label")
+      if not _mf143
+        if (_ms142 == "fast")
+          _mf143 = true
+          _mres144 = Some ("Fast — $label")
+      if not _mf143
+        if ((h["cloud"] == true) or (not (chat_capable id)))
+          _mf143 = true
+          continue
+      if not _mf143
+        _mf143 = true
+        _mres144 = Some (label)
+      _mres144.unwrap
+    mut shown = _mv145
+    out.push (Dict { "ref": "hearth/$id", "label": shown })
+  Ok out
+
+## For Preferences: what "default" and "fast" stand for, from the hub's
+## model list ({running, default: {label, available}, fast: {...}}).
+pub def hearth_info -> json.Json
+  _le146 = hearth_provider
+  if _le146.is_none
+    return json.from_entries [("running", json.from_bool false)]
+  mut p = (_le146.unwrap)
+  mut a = agent (8 * 1000)
+  _fmt147 = _ben_trim_end_matches p.base_url "/"
+  mut resp_res = ((a.get "$_fmt147/models").set "Authorization" "Bearer ${key p}").call
+  if let Err(e) = resp_res
+    return json.from_entries [("running", json.from_bool false), ("error", json.from_str "$e")]
+  mut resp = resp_res.unwrap
+  mut status = resp.status_code
+  mut body: json.Json = (json.try_parse resp.body_text).ok ?? json.empty_obj
+  if status >= 400
+    return json.from_entries [("running", json.from_bool true), ("error", json.from_str (error_text body (trunc_u16 status)))]
+  mut out: Array[(String, json.Json)] = [("running", json.from_bool true), ("url", json.from_str p.base_url)]
+  for m in (body.get "data").as_array.flatten
+    if let Some(id) = (m.get "id").as_str
+      if id == "default" or id == "fast"
+        out.push (id, m.get "hearth")
+  json.from_entries out
+
+## First run: Ollama on this machine, if it's there, with its smallest model
+## for suggestions and its largest for chat.
+pub def autodetect -> Option[(Provider, String, String)]
+  mut ollama = (presets.find (fn (p:Provider) = p.id == "ollama"))?
+  mut a = agent 800
+  mut resp = (a.get "http://localhost:11434/api/tags").call.ok?
+  mut v: json.Json = (json.try_parse resp.body_text).ok?
+  _call150 = (v["models"].as_array?).filter_map fn (m:json.Json)
+    mut name = m["name"].as_str?
+    mut fam = (m["details"]["family"].as_str ?? "").to_lower
+    if ((((fam.contains "ocr") or (fam.contains "bert")) or (name.contains "embed")) or (name.contains "ocr")) or (name.contains "translate")
+      return None
+    Some (m["size"].as_u64 ?? 0, name)
+  mut models: Array[(u64, String)] = _call150
+  if models.is_empty
+    return None
+  models.sort
+  Some (ollama, "ollama/${models[0].1}", "ollama/${models.last.unwrap.1}")
+
+## The system prompt for each use, with what Tessera knows about where the
+## user is.
+pub def system_prompt task:String ctx:json.Json -> String
+  mut os = process.os_name
+  mut shell = ctx["shell"].as_str ?? "bash"
+  mut cwd = ctx["cwd"].as_str ?? ""
+  mut base = "You are built into Tessera, a terminal. The user's OS is $os, shell $shell, current folder $cwd."
+  if let Some(_ifb151) = ctx["aliases"].as_object.filter (fn (a:Map[String, json.Json]) = not a.is_empty)
+    mut a = _ifb151
+    _call153 = a.map fn (_cp0)
+      mut k = _cp0.0
+      mut v = _cp0.1
+      _fmt152 = v ?? ""
+      "$k='$_fmt152'"
+    mut list: Array[String] = _call153
+    _fmt154 = list.join ", "
+    base += " Aliases in their shell: $_fmt154 (an alias runs what it stands for: judge options by that program)."
+  if (shell == "bensh") or (shell == "tessh")
+    base += BENSH_NOTES
+  match task
+    "inline" ->
+      "$base Complete the command the user is typing. Reply with ONLY the complete command line (including what they typed), no explanation, no quotes, no code fence. If you have no good completion, reply with exactly what they typed."
+    "request" ->
+      "$base The user is writing, in plain words, what they want done in their terminal (a request the AI will turn into a command). Finish their sentence with the ending they most likely mean, from their recent commands and folder: add a few words (what to find, where, how). Reply with ONLY the whole request: what they typed, exactly as typed, then your ending. One line, no quotes, no explanation. Only if it's plainly finished already, reply with exactly what they typed."
+    "command" ->
+      "$base Turn the user's request into one shell command (or a short pipeline) for their shell. Reply with ONLY the command, no explanation, no code fence."
+    "check" ->
+      "$base Check the command the user is about to run. If it has a real problem (a mistake, a flag the program doesn't have, something destructive or risky they may not intend), reply with one short sentence naming it. Otherwise reply with exactly OK. Commands that are fine but unusual, and anything you're not sure about, are OK. You can't see their files: never say a file, folder or path doesn't exist, isn't local or can't be used — any path may be real."
+    "classify" ->
+      "$base Say what kind of text the user shows you (a command's output). Reply with exactly one word from: json, csv, tsv, html, markdown, svg, yaml, xml, diff, log, code, text."
+    "language" ->
+      "$base The user typed this into their terminal's input line. Say which language it is written in: their shell ($shell, call it bash) or a programming language. Reply with ONLY a JSON list of up to 3 guesses, most likely first, each [name, probability] with lowercase names (bash, python, javascript, typescript, ruby, perl, lua, php, r, julia, go, rust, c, cpp, java, kotlin, haskell, sql, ...). A command that runs a program is bash."
+    "exit" ->
+      "$base A command the user ran exited with a status that isn't 0. Say what that exit status means for that particular program (its documented meaning, e.g. from its manual), judged from the command, the status and its output: a short phrase, under 15 words, about this program and this status only. Reply with ONLY that phrase. If you don't know, reply with exactly unknown."
+    "fix" ->
+      "$base The user's last command failed. From the command, its exit status and output, reply with ONLY a corrected command, no explanation, no code fence."
+    _ ->
+      "$base You are their assistant in the terminal: answer questions, explain output, and suggest commands. Put each command you suggest in its own ```bash code block: the user can run it with one click (they approve each one), and its output comes back to you. Keep answers short and practical."
+
+## What a model needs to know of bensh (a shell language that no model has
+## seen): ordinary commands work as in any shell; the rest is Python.
+const BENSH_NOTES: String = " Their shell, bensh, runs ordinary commands, pipes and redirections as any shell does, but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \$name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, e.g. `for p in *.py` or `if \$n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. Never use bash's do/done, then/fi, \$(...) or [[ ]]."
+## bensh for models (../../bensh/doc/ai.md, a condensed guide), sent as its own
+## first system message when the shell is bensh.
+pub def bensh_primer -> String
+  mut doc = @embed_str("../vendor/bensh-doc/ai.md")
+  _so155 = doc
+  _dlm156 = "-->"
+  _soi157 = str_index_of _so155 _dlm156
+  ((if _soi157 >= 0 then Some (_so155[0:_soi157], _so155[(_soi157 + _dlm156.length):]) else None).map (fn (_cp0) = _cp0.1.trim)) ?? doc
+
+## Whether a line being typed is bensh's own (Python-ish) rather than an
+## ordinary command, so a suggestion for it needs the primer (it makes a
+## request about twice as slow, so plain commands go without).
+pub def looks_bensh line:String -> bool
+  mut first = line.split_whitespace.next ?? ""
+  ((((first == "for") or (first == "if") or (first == "elif") or (first == "while") or (first == "def") or (first == "with") or (first == "import") or (first == "from") or (first == "try") or (first == "match") or (first == "class") or (first == "return")) or (line.contains ["\$", "(", "[", "{"])) or (line.contains " = ")) or (line.contains " == ")
+
+## A block being typed (the inline task's text has lines above the cursor's):
+## the message to send instead, asking for its last line only, and that
+## line. The reply goes through `block_reply`.
+pub def inline_block asked:String -> Option[(String, String)]
+  _rso158 = asked
+  _dlm159 = "Complete this command line: "
+  _rsoi160 = str_rfind _rso158 _dlm159
+  mut (recent, typed) = (if _rsoi160 >= 0 then Some (_rso158[0:_rsoi160], _rso158[(_rsoi160 + _dlm159.length):]) else None)?
+  _rso161 = typed
+  _dlm162 = "\n"
+  _rsoi163 = str_rfind _rso161 _dlm162
+  mut (_, last) = (if _rsoi163 >= 0 then Some (_rso161[0:_rsoi163], _rso161[(_rsoi163 + _dlm162.length):]) else None)?
+  Some ("${recent}The block so far (the cursor is at the end of its last line):\n$typed\n\nComplete ONLY its last line. Reply with ONLY that line, completed: ${last.trim}", "$typed")
+
+## The whole text with its last line completed from a reply to
+## `inline_block` (the completed line wherever it is in the reply, at the
+## line's own indent); just `typed` when the reply has none.
+pub def block_reply reply:String typed:String tessh:bool -> String
+  _rso164 = typed
+  _dlm165 = "\n"
+  _rsoi166 = str_rfind _rso164 _dlm165
+  _le167 = if _rsoi166 >= 0 then Some (_rso164[0:_rsoi166], _rso164[(_rsoi166 + _dlm165.length):]) else None
+  if _le167.is_none
+    return typed
+  mut head = ((_le167.unwrap)).0
+  mut last = ((_le167.unwrap)).1
+  mut want = last.trim
+  mut clean = (strip_thinking reply).replace "`" ""
+  mut line = (((str_lines clean).map (fn (_s) = _s.trim)).find (fn (l) = l.starts_with want)) ?? want
+  mut done = if (tessh) == true then (tessh_suggestion line want) else line
+  "$head\n${last[:last.length - last.trim_start.length]}$done"
+
+## tessh's block keywords: their lines end with no ':' and no do/then.
+const TESSH_BLOCKS: Array[String] = ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"]
+## A tessh suggestion without the bash or Python a model adds anyway: on a
+## block line (`if`, `for`, `def`, …) cut at a top-level ':' (Python's) or
+## do/then/done/fi/end (bash's); on any line at `do`/`done`. Never shorter
+## than what was typed. (`x = if a then b else c` is tessh: kept.)
+pub def tessh_suggestion reply:String typed:String -> String
+  mut first_w = (reply.trim_start.split " ").next ?? ""
+  mut block = TESSH_BLOCKS.contains first_w
+  mut start = if typed.length < reply.length then typed.length else reply.length
+  mut cut = reply.length
+  mut words: Array[String] = if block then ["do", "then", "done", "fi", "end"] else ["do", "done"]
+  for kw in words
+    for sep in [" ", "; ", ";"]
+      mut pat = "$sep$kw"
+      mut r_from = start
+      while r_from <= reply.length
+        sub = reply[r_from:]
+        idx = str_index_of sub pat
+        if idx < 0
+          break
+        mut i = r_from + idx
+        mut r_end = i + pat.length
+        mut ok_end = true
+        if r_end < reply.length
+          nb = str_byte_at reply r_end
+          if (nb >= 97 and nb <= 122) or (nb >= 65 and nb <= 90) or (nb >= 48 and nb <= 57) or nb == 95
+            ok_end = false
+        if ok_end
+          cut = if cut < i then cut else i
+          break
+        r_from = r_end
+  if block
+    mut depth: i64 = 0
+    mut quote = ""
+    mut i: i64 = 0
+    while i < reply.length
+      c = reply[i:(i + 1)]
+      if not quote.is_empty
+        if c == quote
+          quote = ""
+      elif c == "\"" or c == "'"
+        quote = c
+      elif c == "(" or c == "[" or c == "{"
+        depth += 1
+      elif c == ")" or c == "]" or c == "}"
+        depth -= 1
+      elif c == ":" and depth <= 0 and i >= start
+        cut = if cut < i then cut else i
+        break
+      i += 1
+  mut out = (_ben_trim_end_matches reply[:cut].trim_end ";").trim_end
+  if (out.length < typed.length) or (not (out.starts_with typed))
+    typed
+  else
+    out
+
+## A command from a model's reply: the first code block's contents, or the
+## first non-empty line, without a "$ " prompt.
+pub def command_from reply:String -> String
+  mut r = strip_thinking reply
+  _ifv178 = do
+    if let Some(_ifb174) = r.find "```"
+      mut start = _ifb174
+      mut after = r[start + 3:]
+      _so175 = after
+      _dlm176 = "\n"
+      _soi177 = str_index_of _so175 _dlm176
+      mut after = ((if _soi177 >= 0 then Some (_so175[0:_soi177], _so175[(_soi177 + _dlm176.length):]) else None).map (fn (_cp0) = _cp0.1)) ?? after
+      (after.split "```").next ?? after
+    else
+      r
+  mut body = _ifv178
+  mut line = (((str_lines body).map (fn (_s) = _s.trim)).find (fn (l) = not l.is_empty)) ?? ""
+  _ts179 = _ben_trim_end_matches (_ben_trim_start_matches (_ben_trim_start_matches line "\$ ") "`") "`"
+  "$_ts179"
+
+@test
+def test_replies -> ()
+  assert_eq (strip_thinking "<think>hmm</think> git commit") "git commit"
+  assert_eq (command_from "```bash\n\$ ls -la\n```\nThat lists.") "ls -la"
+  assert_eq (command_from "git status") "git status"
+
+test "replies"
+  test_replies
+
+@test
+def test_tessh_suggestions -> ()
+  assert_eq (tessh_suggestion "for f in *.png do echo \$f done" "for f in *.") "for f in *.png"
+  assert_eq (tessh_suggestion "for f in (glob \"*.py\"); do echo \$f" "for f in (glob") "for f in (glob \"*.py\")"
+  assert_eq (tessh_suggestion "git log --oneline | head" "git log --oneline | he") "git log --oneline | head"
+  assert_eq (tessh_suggestion "cd ~/src/dotfiles" "cd ~/src/do") "cd ~/src/dotfiles"
+  assert_eq (tessh_suggestion "for f in (glob \"*.txt\") do echo \$f end" "for f in (glob") "for f in (glob \"*.txt\")"
+  assert_eq (tessh_suggestion "if True:" "if True") "if True"
+  assert_eq (tessh_suggestion "if \$n > 1: print(many)" "if \$n") "if \$n > 1"
+  assert_eq (tessh_suggestion "for [k v] in ({a: 1}.items):" "for [k v]") "for [k v] in ({a: 1}.items)"
+  assert_eq (tessh_suggestion "size = if \$n > 2 then big else small" "size = if") "size = if \$n > 2 then big else small"
+  assert_eq (block_reply "print \"hello\"" "if True\n  prin" true) "if True\n  print \"hello\""
+  assert_eq (block_reply "if True\n  print hi;" "if True\n  prin" true) "if True\n  print hi"
+  assert_eq (block_reply "nothing" "if True\n  prin" true) "if True\n  prin"
+  assert ((inline_block "Recent commands:\nls\n\nComplete this command line: if True\n  prin").is_some_and (fn (_cp0) = _cp0.0.ends_with "completed: prin"))
+  assert (((looks_bensh "for [k v] in (\$d.it") and (looks_bensh "x = [1 2")) and (not (looks_bensh "sudo nixos-reb")))
+  assert (bensh_primer.starts_with "# bensh in brief")
+
+test "tessh_suggestions"
+  test_tessh_suggestions
+
+@test
+def test_completion_models -> ()
+  assert (is_completion_model "ollama/qwen2.5-coder:1.5b-base")
+  assert (not (is_completion_model "ollama/qwen3.5:4b"))
+  mut (p, typed) = completion_prompt "Recent commands:\ngit status\nls\n\nComplete this command line: git comm" (Dict { "shell": "zsh", "cwd": "/tmp" })
+  assert_eq typed "git comm"
+  assert_eq p "#!/usr/bin/env zsh\n# in /tmp\ngit status\nls\ngit comm"
+
+test "completion_models"
+  test_completion_models
+
+@test
+def test_model_refs -> ()
+  mut (p, m) = (resolve [] "ollama/qwen3.5:4b").unwrap
+  assert_eq (p.id, m) ("ollama", "qwen3.5:4b")
+  mut (p, m) = (resolve [] "openrouter/anthropic/claude-sonnet").unwrap
+  assert_eq (p.kind, m) ("openai", "anthropic/claude-sonnet")
+
+test "model_refs"
+  test_model_refs
+
+## #[ignore] live test in main (requires local Ollama daemon)
+@test
+def _ignored_test_ollama_stream -> ()
+  mut (p, m) = (resolve [] "ollama/qwen3.5:4b").unwrap
+  mut cancel = sync.AtomicBool.new false
+  mut ctx = Dict { "cwd": "/home/ben/src/tessera", "shell": "zsh" }
+  for _for180 in [("inline", "git comm"), ("command", "find rust files changed in the last day"), ("check", "rm -rf \$DIR/")]
+    mut task = _for180.0
+    mut text = _for180.1
+    mut t = os_monotonic_ms ()
+    mut msgs = [Dict { "role": "system", "content": system_prompt task ctx }, Dict { "role": "user", "content": text }]
+    mut n = 0
+    _call181 = chat p m msgs (Options { max_tokens: 80, temperature: 0.2, timeout: 0, cwd: None }) cancel fn (_)
+      n += 1
+    mut r = _call181
+    print "$task: $r ($n pieces, ${(os_monotonic_ms ()) - t})"
+  print "models: ${models p}"
+  print "autodetect: ${autodetect.map (fn (a:(Provider, String, String)) = (a.1, a.2))}"
+
+## #[ignore] live test: test "ollama_stream"
+

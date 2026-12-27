@@ -1,0 +1,865 @@
+## Pure BenLang Terminal Renderer & Session Host (1:1 port of cpp/terminal_item.cpp).
+## Renders libghostty-vt frames from `session.Session` onto an offscreen `ui_canvas`
+## and exposes a `ui.CustomSurface` plus keyboard/mouse/wheel/resize dispatch.
+import ffi
+import json
+import string
+import time
+import libc
+import ui
+import ui_canvas
+import session
+import bridge
+from bridge import Frame, Run, ImagePlace, ImagePixels
+
+const FLAG_BOLD: u32 = 1
+const FLAG_ITALIC: u32 = 2
+const FLAG_UNDERLINE: u32 = 4
+const FLAG_STRIKE: u32 = 8
+const FLAG_FAINT: u32 = 16
+const FLAG_HAS_BG: u32 = 32
+const FLAG_INVISIBLE: u32 = 64
+
+const SIG_DIRTY: u32 = 1
+const SIG_EXITED: u32 = 2
+const SIG_EVENTS: u32 = 4
+
+## Box drawing arm bitmasks for U+2500..U+257F:
+## bits [1:0]=up, [3:2]=right, [5:4]=down, [7:6]=left (0=none, 1=light, 2=heavy, 3=double).
+def _box_code u:i64 -> i64
+  if u < 0x2500 or u > 0x257f
+    return 0
+  idx = u - 0x2500
+  table: Array[i64] = [
+    0x44, 0x88, 0x11, 0x22, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x14, 0x18, 0x24, 0x28,
+    0x50, 0x90, 0x60, 0xa0, 0x05, 0x09, 0x06, 0x0a,
+    0x41, 0x81, 0x42, 0x82, 0x15, 0x19, 0x16, 0x25,
+    0x26, 0x1a, 0x29, 0x2a, 0x51, 0x91, 0x52, 0x61,
+    0x62, 0x92, 0xa1, 0xa2, 0x54, 0x94, 0x58, 0x98,
+    0x64, 0xa4, 0x68, 0xa8, 0x45, 0x85, 0x49, 0x89,
+    0x46, 0x86, 0x4a, 0x8a, 0x55, 0x95, 0x59, 0x99,
+    0x56, 0x65, 0x66, 0x96, 0x5a, 0xa5, 0x69, 0x9a,
+    0xa9, 0xa6, 0x6a, 0xaa, 0x00, 0x00, 0x00, 0x00,
+    0xcc, 0x33, 0x1c, 0x34, 0x3c, 0xd0, 0x70, 0xf0,
+    0x0d, 0x07, 0x0f, 0xc1, 0x43, 0xc3, 0x1d, 0x37,
+    0x3f, 0xd1, 0x73, 0xf3, 0xdc, 0x74, 0xfc, 0xcd,
+    0x47, 0xcf, 0xdd, 0x77, 0xff, 0x14, 0x50, 0x41,
+    0x05, 0x00, 0x00, 0x00, 0x40, 0x01, 0x04, 0x10,
+    0x80, 0x02, 0x08, 0x20, 0x48, 0x21, 0x84, 0x12
+  ]
+  table[idx]
+
+def _rgb_r c:u32 -> i64 = (trunc_i64 (c >> 16)) & 255
+def _rgb_g c:u32 -> i64 = (trunc_i64 (c >> 8)) & 255
+def _rgb_b c:u32 -> i64 = (trunc_i64 c) & 255
+
+def _blend_rgb a:u32 b:u32 t:f64 -> u32
+  ra = _rgb_r a
+  ga = _rgb_g a
+  ba = _rgb_b a
+  rb = _rgb_r b
+  gb = _rgb_g b
+  bb = _rgb_b b
+  nr = trunc_i64 ((ra as f64) + (((rb - ra) as f64) * t))
+  ng = trunc_i64 ((ga as f64) + (((gb - ga) as f64) * t))
+  nb = trunc_i64 ((ba as f64) + (((bb - ba) as f64) * t))
+  trunc_u32 (((nr & 255) << 16) | ((ng & 255) << 8) | (nb & 255))
+
+def _utf8_next_cp s:String i:i64 -> (i64, i64)
+  n = s.length
+  if i >= n
+    return (0, n)
+  b0 = str_byte_at s i
+  if b0 < 0x80
+    return (b0, i + 1)
+  if (b0 & 0xe0) == 0xc0 and i + 1 < n
+    b1 = str_byte_at s (i + 1)
+    return (((b0 & 0x1f) << 6) | (b1 & 0x3f), i + 2)
+  if (b0 & 0xf0) == 0xe0 and i + 2 < n
+    b1 = str_byte_at s (i + 1)
+    b2 = str_byte_at s (i + 2)
+    return (((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f), i + 3)
+  if (b0 & 0xf8) == 0xf0 and i + 3 < n
+    b1 = str_byte_at s (i + 1)
+    b2 = str_byte_at s (i + 2)
+    b3 = str_byte_at s (i + 3)
+    return (((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f), i + 4)
+  (b0, i + 1)
+
+def _is_box_cp u:i64 -> bool
+  if u >= 0x2580 and u <= 0x259f
+    return true
+  if u >= 0xe0b0 and u <= 0xe0bf
+    return true
+  (_box_code u) != 0
+
+def _draw_fill_frac cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 fx0:f64 fy0:f64 fx1:f64 fy1:f64 r:i64 g:i64 b:i64 a:i64 -> ()
+  px0 = x0 + (trunc_i64 (math_round (fx0 * (cw as f64))))
+  py0 = y0 + (trunc_i64 (math_round (fy0 * (ch as f64))))
+  px1 = x0 + (trunc_i64 (math_round (fx1 * (cw as f64))))
+  py1 = y0 + (trunc_i64 (math_round (fy1 * (ch as f64))))
+  if px1 > px0 and py1 > py0
+    ui_canvas.fill_rounded_rect cid px0 py0 (px1 - px0) (py1 - py0) 0 r g b a
+
+def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> ()
+  r = _rgb_r col
+  g = _rgb_g col
+  b = _rgb_b col
+  if u >= 0xe0b0
+    ## Powerline glyphs: scanline triangles & half-rounds aligned cleanly to cell bounds
+    solid = (u & 1) == 0
+    kind = u & 0xfffe
+    mut py: i64 = 0
+    while py < ch
+      t = ((py as f64) + 0.5) / (if ch > 0 then ch as f64 else 1.0)
+      mid_dist = if t < 0.5 then (t * 2.0) else ((1.0 - t) * 2.0)
+      mut sx0: i64 = 0
+      mut sw: i64 = 0
+      if kind == 0xe0b0
+        sx0 = x0
+        sw = trunc_i64 (math_round (mid_dist * (cw as f64)))
+      elif kind == 0xe0b2
+        sw = trunc_i64 (math_round (mid_dist * (cw as f64)))
+        sx0 = x0 + cw - sw
+      elif kind == 0xe0b4
+        dy = (t - 0.5) * 2.0
+        chord = math_sqrt (if (1.0 - dy * dy) > 0.0 then (1.0 - dy * dy) else 0.0)
+        sx0 = x0
+        sw = trunc_i64 (math_round (chord * (cw as f64)))
+      elif kind == 0xe0b6
+        dy = (t - 0.5) * 2.0
+        chord = math_sqrt (if (1.0 - dy * dy) > 0.0 then (1.0 - dy * dy) else 0.0)
+        sw = trunc_i64 (math_round (chord * (cw as f64)))
+        sx0 = x0 + cw - sw
+      elif kind == 0xe0b8
+        sx0 = x0
+        sw = trunc_i64 (math_round (t * (cw as f64)))
+      elif kind == 0xe0ba
+        sw = trunc_i64 (math_round (t * (cw as f64)))
+        sx0 = x0 + cw - sw
+      elif kind == 0xe0bc
+        sx0 = x0
+        sw = trunc_i64 (math_round ((1.0 - t) * (cw as f64)))
+      elif kind == 0xe0be
+        sw = trunc_i64 (math_round ((1.0 - t) * (cw as f64)))
+        sx0 = x0 + cw - sw
+      if solid
+        if sw > 0
+          ui_canvas.fill_rounded_rect cid sx0 (y0 + py) sw 1 0 r g b 255
+      else
+        if kind == 0xe0b0 or kind == 0xe0b4 or kind == 0xe0b8 or kind == 0xe0bc
+          ui_canvas.fill_rounded_rect cid (x0 + sw) (y0 + py) light 1 0 r g b 255
+        else
+          ui_canvas.fill_rounded_rect cid (x0 + cw - sw) (y0 + py) light 1 0 r g b 255
+      py += 1
+    return ()
+  if u >= 0x2580
+    if u == 0x2580
+      _draw_fill_frac cid x0 y0 cw ch 0.0 0.0 1.0 0.5 r g b 255
+    elif u <= 0x2588
+      _draw_fill_frac cid x0 y0 cw ch 0.0 (1.0 - (((u - 0x2580) as f64) / 8.0)) 1.0 1.0 r g b 255
+    elif u <= 0x258f
+      _draw_fill_frac cid x0 y0 cw ch 0.0 0.0 (((0x2590 - u) as f64) / 8.0) 1.0 r g b 255
+    elif u == 0x2590
+      _draw_fill_frac cid x0 y0 cw ch 0.5 0.0 1.0 1.0 r g b 255
+    elif u <= 0x2593
+      ui_canvas.fill_rounded_rect cid x0 y0 cw ch 0 r g b ((u - 0x2590) * 64)
+    elif u == 0x2594
+      _draw_fill_frac cid x0 y0 cw ch 0.0 0.0 1.0 0.125 r g b 255
+    elif u == 0x2595
+      _draw_fill_frac cid x0 y0 cw ch 0.875 0.0 1.0 1.0 r g b 255
+    else
+      qmasks: Array[i64] = [4, 8, 1, 13, 9, 7, 11, 2, 6, 14]
+      qi = u - 0x2596
+      if qi >= 0 and qi < 10
+        qm = qmasks[qi]
+        if (qm & 1) != 0
+          _draw_fill_frac cid x0 y0 cw ch 0.0 0.0 0.5 0.5 r g b 255
+        if (qm & 2) != 0
+          _draw_fill_frac cid x0 y0 cw ch 0.5 0.0 1.0 0.5 r g b 255
+        if (qm & 4) != 0
+          _draw_fill_frac cid x0 y0 cw ch 0.0 0.5 0.5 1.0 r g b 255
+        if (qm & 8) != 0
+          _draw_fill_frac cid x0 y0 cw ch 0.5 0.5 1.0 1.0 r g b 255
+    return ()
+  code = _box_code u
+  if code == 0
+    return ()
+  up = code & 3
+  rt = (code >> 2) & 3
+  dn = (code >> 4) & 3
+  lf = (code >> 6) & 3
+  heavy = if (light + 1) > (2 * light) then (light + 1) else (2 * light)
+  gap = light + (if 1 > (light / 2) then 1 else (light / 2))
+  cx = x0 + (cw / 2)
+  cy = y0 + (ch / 2)
+  h_dbl = lf == 3 or rt == 3
+  v_dbl = up == 3 or dn == 3
+  ## Vertical up / down arms
+  if up > 0
+    t = if up == 2 then heavy else light
+    if up == 3
+      lx1 = cx - gap - (light / 2)
+      lx2 = cx + gap - (light / 2)
+      ui_canvas.fill_rounded_rect cid lx1 y0 light (cy - y0 + (if lf == 0 then gap else 0)) 0 r g b 255
+      ui_canvas.fill_rounded_rect cid lx2 y0 light (cy - y0 + (if rt == 0 then gap else 0)) 0 r g b 255
+    else
+      reach = if h_dbl then (gap + light / 2 + 1) else (((if (if lf == 2 then heavy else light) > (if rt == 2 then heavy else light) then (if lf == 2 then heavy else light) else (if rt == 2 then heavy else light)) + 1) / 2)
+      ui_canvas.fill_rounded_rect cid (cx - t / 2) y0 t ((cy + reach) - y0) 0 r g b 255
+  if dn > 0
+    t = if dn == 2 then heavy else light
+    if dn == 3
+      lx1 = cx - gap - (light / 2)
+      lx2 = cx + gap - (light / 2)
+      py_s1 = cy + (if lf != 0 then gap else (0 - gap))
+      py_s2 = cy + (if rt != 0 then gap else (0 - gap))
+      ui_canvas.fill_rounded_rect cid lx1 py_s1 light ((y0 + ch) - py_s1) 0 r g b 255
+      ui_canvas.fill_rounded_rect cid lx2 py_s2 light ((y0 + ch) - py_s2) 0 r g b 255
+    else
+      reach = if h_dbl then (gap + light / 2 + 1) else (((if (if lf == 2 then heavy else light) > (if rt == 2 then heavy else light) then (if lf == 2 then heavy else light) else (if rt == 2 then heavy else light)) + 1) / 2)
+      py_s = cy - reach
+      ui_canvas.fill_rounded_rect cid (cx - t / 2) py_s t ((y0 + ch) - py_s) 0 r g b 255
+  if lf > 0
+    t = if lf == 2 then heavy else light
+    if lf == 3
+      ly1 = cy - gap - (light / 2)
+      ly2 = cy + gap - (light / 2)
+      ui_canvas.fill_rounded_rect cid x0 ly1 (cx - x0 + (if up == 0 then gap else 0)) light 0 r g b 255
+      ui_canvas.fill_rounded_rect cid x0 ly2 (cx - x0 + (if dn == 0 then gap else 0)) light 0 r g b 255
+    else
+      reach = if v_dbl then (gap + light / 2 + 1) else (((if (if up == 2 then heavy else light) > (if dn == 2 then heavy else light) then (if up == 2 then heavy else light) else (if dn == 2 then heavy else light)) + 1) / 2)
+      ui_canvas.fill_rounded_rect cid x0 (cy - t / 2) ((cx + reach) - x0) t 0 r g b 255
+  if rt > 0
+    t = if rt == 2 then heavy else light
+    if rt == 3
+      ly1 = cy - gap - (light / 2)
+      ly2 = cy + gap - (light / 2)
+      px_s1 = cx + (if up != 0 then gap else (0 - gap))
+      px_s2 = cx + (if dn != 0 then gap else (0 - gap))
+      ui_canvas.fill_rounded_rect cid px_s1 ly1 ((x0 + cw) - px_s1) light 0 r g b 255
+      ui_canvas.fill_rounded_rect cid px_s2 ly2 ((x0 + cw) - px_s2) light 0 r g b 255
+    else
+      reach = if v_dbl then (gap + light / 2 + 1) else (((if (if up == 2 then heavy else light) > (if dn == 2 then heavy else light) then (if up == 2 then heavy else light) else (if dn == 2 then heavy else light)) + 1) / 2)
+      px_s = cx - reach
+      ui_canvas.fill_rounded_rect cid px_s (cy - t / 2) ((x0 + cw) - px_s) t 0 r g b 255
+
+def _is_whitespace_only s:String -> bool
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    if b != 32 and b != 9 and b != 10 and b != 13
+      return false
+    i += 1
+  true
+
+pub static mut SESSIONS: Array[session.Session] = []
+
+pub struct TermView
+  mut id: String
+  mut session_idx: i64
+  mut frame: Frame
+  mut row_runs: Array[Array[Run]]
+  mut row_marks: Array[bool]
+  mut canvas_id: i64
+  mut canvas_w: i64
+  mut canvas_h: i64
+  mut cols: i64
+  mut rows: i64
+  mut cw: i64
+  mut ch: i64
+  mut ascent: i64
+  mut pad: i64
+  mut font_family: String
+  mut font_point_size: f64
+  mut font_px: i64
+  mut line_height: f64
+  mut char_spacing: f64
+  mut padding_size: f64
+  mut bg_rgb: u32
+  mut fg_rgb: u32
+  mut cursor_rgb: u32
+  mut cursor_style: u8
+  mut cursor_blink: bool
+  mut blink_on: bool
+  mut focused: bool
+  mut cursor_visible: bool
+  mut cursor_x: i64
+  mut cursor_y: i64
+  mut cursor_text: String
+  mut cursor_wide: bool
+  mut bold_font: bool
+  mut italic_text: bool
+  mut faint_opacity: f64
+  mut transparency: f64
+  mut keep_opaque: bool
+  mut show_marks: bool
+  mut cursor_guide: bool
+  mut theme_json: String
+  mut options_json: String
+  mut cwd: String
+  mut attach_id: String
+  mut command: String
+  mut term_name: String
+  mut host: String
+  mut startup_input: String
+  mut title: String
+  mut pwd: String
+  mut session_id: String
+  mut exited: bool
+  mut at_prompt: bool
+  mut full_screen: bool
+  mut last_status: i64
+  mut aliases_json: String
+  mut force_full: bool
+  mut opened: bool
+  mut dirty: bool
+  mut has_selection: bool
+  mut scroll_total: i64
+  mut scroll_offset: i64
+  mut scroll_len: i64
+  mut scroll_remainder: f64
+  mut selecting: bool
+
+impl TermView
+  pub def new id:String attach_id:String="" cwd:String="" command:String="" host:String="" theme_json:String="" -> TermView
+    mut tv = TermView
+      id: id
+      session_idx: -1
+      frame: Frame.default_val
+      row_runs: []
+      row_marks: []
+      canvas_id: 0
+      canvas_w: 0
+      canvas_h: 0
+      cols: 80
+      rows: 24
+      cw: 8
+      ch: 16
+      ascent: 13
+      pad: 6
+      font_family: ""
+      font_point_size: 11.0
+      font_px: 15
+      line_height: 1.1
+      char_spacing: 1.0
+      padding_size: 6.0
+      bg_rgb: 0x000000
+      fg_rgb: 0xd7dade
+      cursor_rgb: 0xd7dade
+      cursor_style: 0
+      cursor_blink: false
+      blink_on: true
+      focused: true
+      cursor_visible: true
+      cursor_x: 0
+      cursor_y: 0
+      cursor_text: ""
+      cursor_wide: false
+      bold_font: true
+      italic_text: true
+      faint_opacity: 0.6
+      transparency: 0.0
+      keep_opaque: true
+      show_marks: true
+      cursor_guide: false
+      theme_json: theme_json
+      options_json: ""
+      cwd: cwd
+      attach_id: attach_id
+      command: command
+      term_name: "xterm-256color"
+      host: host
+      startup_input: ""
+      title: "~"
+      pwd: cwd
+      session_id: attach_id
+      exited: false
+      at_prompt: true
+      full_screen: false
+      last_status: 0
+      aliases_json: "{}"
+      force_full: true
+      opened: false
+      dirty: true
+      has_selection: false
+      scroll_total: 0
+      scroll_offset: 0
+      scroll_len: 0
+      scroll_remainder: 0.0
+      selecting: false
+    tv.update_metrics
+    tv
+
+  pub def update_metrics inout self -> ()
+    mut pt = self.font_point_size
+    if pt <= 0.0
+      pt = 11.0
+    mut fpx = trunc_i64 (math_round (pt * 96.0 / 72.0))
+    if fpx < 6
+      fpx = 14
+    self.font_px = fpx
+    if not self.font_family.is_empty
+      _ = ui_canvas.set_mono_font self.font_family
+    fm = ui_canvas.font_metrics_ex self.font_family fpx 400 false true
+    m_w = ui_canvas.measure_text_ex "M" fpx 1 self.font_family 400 false true 0
+    mut cw = trunc_i64 (math_round ((if m_w > 0 then (m_w as f64) else ((fpx as f64) * 0.6)) * self.char_spacing))
+    if cw < 4
+      cw = 7
+    mut gh = fm.height
+    if gh <= 0
+      gh = fpx + 2
+    mut lh = self.line_height
+    if lh < 0.8
+      lh = 1.1
+    mut ch = trunc_i64 (math_round ((gh as f64) * lh))
+    if ch < gh
+      ch = gh
+    self.cw = cw
+    self.ch = ch
+    self.ascent = fm.ascent + ((ch - gh) / 2)
+    self.pad = trunc_i64 (math_round self.padding_size)
+    self.force_full = true
+    self.dirty = true
+
+  pub def set_theme_json inout self tj:String -> ()
+    self.theme_json = tj
+    if let Ok(jv) = json.try_parse tj
+      bgs = (jv.get "background").to_str
+      fgs = (jv.get "foreground").to_str
+      crs = (jv.get "cursor").to_str
+      if not bgs.is_empty
+        self.bg_rgb = bridge.parse_hex_rgb bgs 0x000000
+      if not fgs.is_empty
+        self.fg_rgb = bridge.parse_hex_rgb fgs 0xd7dade
+      if not crs.is_empty
+        self.cursor_rgb = bridge.parse_hex_rgb crs self.fg_rgb
+      else
+        self.cursor_rgb = self.fg_rgb
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].set_theme tj
+    self.force_full = true
+    self.dirty = true
+
+  pub def resize_viewport inout self w:i64 h:i64 -> ()
+    mut vw = if w > 20 then w else 20
+    mut vh = if h > 20 then h else 20
+    if vw == self.canvas_w and vh == self.canvas_h and self.canvas_id != 0
+      return ()
+    self.canvas_w = vw
+    self.canvas_h = vh
+    if self.canvas_id == 0
+      self.canvas_id = ui_canvas.canvas_new vw vh
+    else
+      ui.canvas_resize self.canvas_id vw vh
+    mut ncols = (vw - 2 * self.pad) / (if self.cw > 0 then self.cw else 8)
+    mut nrows = (vh - 2 * self.pad) / (if self.ch > 0 then self.ch else 16)
+    if ncols < 2
+      ncols = 2
+    if nrows < 1
+      nrows = 1
+    self.cols = ncols
+    self.rows = nrows
+    self.row_runs = []
+    self.row_marks = []
+    mut i: i64 = 0
+    while i < nrows
+      self.row_runs.push []
+      self.row_marks.push false
+      i += 1
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].resize (trunc_u16 ncols) (trunc_u16 nrows) (trunc_u32 self.cw) (trunc_u32 self.ch)
+    self.force_full = true
+    self.dirty = true
+
+  pub def dispose inout self -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].kill
+      self.session_idx = -1
+    if self.canvas_id != 0
+      ui.canvas_free self.canvas_id
+      self.canvas_id = 0
+    self.opened = false
+    self.force_full = true
+    self.dirty = true
+
+  pub def open inout self w:i64 h:i64 -> bool
+    self.resize_viewport w h
+    if self.opened
+      return self.session_idx >= 0
+    self.opened = true
+    res = session.session_open self.attach_id self.cwd (trunc_u16 self.cols) (trunc_u16 self.rows) (trunc_u32 self.cw) (trunc_u32 self.ch) 10000 self.command self.term_name self.startup_input self.host
+    match res
+      Ok(s) ->
+        sidx = SESSIONS.length
+        SESSIONS.push s
+        self.session_idx = sidx
+        self.session_id = SESSIONS[sidx].id
+        if not self.theme_json.is_empty
+          SESSIONS[sidx].set_theme self.theme_json
+        if self.cursor_style != 0
+          SESSIONS[sidx].set_cursor_style self.cursor_style
+        if not self.options_json.is_empty
+          SESSIONS[sidx].set_options self.options_json
+        self.force_full = true
+        self.dirty = true
+        return true
+      Err(e) ->
+        self.exited = true
+        self.title = "~"
+        return false
+
+  def _handle_events inout self raw_json:String -> ()
+    if raw_json.is_empty or raw_json == "[]"
+      return ()
+    if let Ok(arr) = json.try_parse raw_json
+      for ev in arr.items
+        typ = (ev.get "type").to_str
+        if typ == "title"
+          self.title = (ev.get "title").to_str
+        elif typ == "pwd"
+          self.pwd = (ev.get "pwd").to_str
+        elif typ == "attached"
+          self.session_id = (ev.get "id").to_str
+        elif typ == "grid"
+          self.force_full = true
+        elif typ == "aliases"
+          self.aliases_json = (ev.get "map").to_json
+        elif typ == "command"
+          self.last_status = (ev.get "status").to_i64
+        elif typ == "prompt"
+          st = (ev.get "state").to_str
+          at = st != "C"
+          if at != self.at_prompt
+            self.at_prompt = at
+            self.dirty = true
+        elif typ == "clipboard"
+          txt = (ev.get "text").to_str
+          if not txt.is_empty
+            _ = ui.clipboard_set txt
+
+  pub def poll inout self -> bool
+    sidx = self.session_idx
+    if sidx < 0 or sidx >= SESSIONS.length
+      return false
+    if not SESSIONS[sidx].has_input
+      return false
+    sig = SESSIONS[sidx].on_readable
+    mut changed = false
+    if (sig & SIG_EVENTS) != 0
+      ev_json = SESSIONS[sidx].take_events
+      self._handle_events ev_json
+      changed = true
+    if (sig & SIG_DIRTY) != 0
+      self.dirty = true
+      changed = true
+    if (sig & SIG_EXITED) != 0
+      self.exited = true
+      changed = true
+    changed
+
+  def _has_visible_runs self -> bool
+    for rrow in self.row_runs
+      for r in rrow
+        if not (_is_whitespace_only r.text)
+          return true
+    false
+
+  pub def pump_startup inout self max_ms:i64=900 -> ()
+    t0 = os_monotonic_ms ()
+    mut first_seen_ms: i64 = 0
+    while ((os_monotonic_ms ()) - t0) < max_ms
+      _ = self.poll
+      sidx = self.session_idx
+      if sidx < 0 or sidx >= SESSIONS.length
+        return ()
+      mut fr = self.frame
+      if SESSIONS[sidx].frame fr self.force_full
+        self.frame = fr
+        self._ingest_frame
+        self.force_full = false
+        self.paint_all
+      if self._has_visible_runs
+        if first_seen_ms == 0
+          first_seen_ms = os_monotonic_ms ()
+        elif ((os_monotonic_ms ()) - first_seen_ms) >= 150
+          return ()
+      _ = libc.sleep_ms 15
+
+  def _ingest_frame inout self -> ()
+    fr = self.frame
+    self.bg_rgb = fr.default_bg
+    self.fg_rgb = fr.default_fg
+    self.cursor_visible = fr.cursor_visible
+    self.cursor_x = trunc_i64 fr.cursor_x
+    self.cursor_y = trunc_i64 fr.cursor_y
+    self.cursor_style = fr.cursor_style
+    self.cursor_rgb = fr.cursor_color
+    self.cursor_text = fr.cursor_text
+    self.cursor_wide = fr.cursor_wide
+    self.scroll_total = trunc_i64 fr.scroll_total
+    self.scroll_offset = trunc_i64 fr.scroll_offset
+    self.scroll_len = trunc_i64 fr.scroll_len
+    nrows = trunc_i64 fr.rows
+    if nrows > 0 and self.row_runs.length != nrows
+      self.row_runs = []
+      self.row_marks = []
+      mut i: i64 = 0
+      while i < nrows
+        self.row_runs.push []
+        self.row_marks.push false
+        i += 1
+      self.rows = nrows
+    self.cols = trunc_i64 fr.cols
+    for dr in fr.dirty_rows
+      ri = trunc_i64 dr
+      if ri >= 0 and ri < self.row_runs.length
+        self.row_runs[ri] = []
+        self.row_marks[ri] = false
+    for mr in fr.mark_rows
+      mi = trunc_i64 mr
+      if mi >= 0 and mi < self.row_marks.length
+        self.row_marks[mi] = true
+    for run in fr.runs
+      ri = trunc_i64 run.row
+      if ri >= 0 and ri < self.row_runs.length
+        self.row_runs[ri].push run
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      self.full_screen = SESSIONS[self.session_idx].full_screen
+
+  def _paint_row inout self row:i64 -> ()
+    cid = self.canvas_id
+    if cid == 0 or row < 0 or row >= self.row_runs.length
+      return ()
+    y0 = self.pad + (row * self.ch)
+    x0 = self.pad
+    w_grid = self.cols * self.cw
+    br = _rgb_r self.bg_rgb
+    bg = _rgb_g self.bg_rgb
+    bb = _rgb_b self.bg_rgb
+    ui_canvas.fill_rounded_rect cid 0 y0 self.canvas_w self.ch 0 br bg bb 255
+    if self.cursor_guide and self.cursor_visible and row == self.cursor_y
+      ui_canvas.fill_rounded_rect cid x0 y0 w_grid self.ch 0 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 20
+    runs = self.row_runs[row]
+    ## Pass 1: cell backgrounds
+    for run in runs
+      if (run.flags & FLAG_HAS_BG) != 0
+        rx = x0 + ((trunc_i64 run.col) * self.cw)
+        rw = (trunc_i64 run.width) * self.cw
+        ui_canvas.fill_rounded_rect cid rx y0 rw self.ch 0 (_rgb_r run.bg) (_rgb_g run.bg) (_rgb_b run.bg) 255
+    ## Pass 2: glyphs, box chars, powerline shapes, underline, strikethrough
+    for run in runs
+      if (run.flags & FLAG_INVISIBLE) != 0
+        continue
+      rx = x0 + ((trunc_i64 run.col) * self.cw)
+      rw = (trunc_i64 run.width) * self.cw
+      mut fg = run.fg
+      if (run.flags & FLAG_FAINT) != 0
+        base = if (run.flags & FLAG_HAS_BG) != 0 then run.bg else self.bg_rgb
+        fg = _blend_rgb fg base (1.0 - self.faint_opacity)
+      fr_c = _rgb_r fg
+      fg_c = _rgb_g fg
+      fb_c = _rgb_b fg
+      if not (_is_whitespace_only run.text)
+        bold = (run.flags & FLAG_BOLD) != 0 and self.bold_font
+        ital = (run.flags & FLAG_ITALIC) != 0 and self.italic_text
+        wt = if bold then 700 else 400
+        mut cell_col: i64 = 0
+        mut pos: i64 = 0
+        while pos < run.text.length
+          step = _utf8_next_cp run.text pos
+          cp = step.0
+          nxt = step.1
+          cx = rx + (cell_col * self.cw)
+          if _is_box_cp cp
+            _draw_box_cp cid cx y0 self.cw self.ch cp fg 1
+          elif cp != 32 and cp != 0
+            ch_str = run.text[pos:nxt]
+            ui_canvas.draw_text_ex cid cx y0 ch_str self.font_px self.font_family wt ital true 0 false false fr_c fg_c fb_c 255
+          pos = nxt
+          cell_col += 1
+      if (run.flags & FLAG_UNDERLINE) != 0
+        uy = y0 + (if self.ch - 1 < (self.ascent + 2) then (self.ch - 1) else (self.ascent + 2))
+        ui_canvas.fill_rounded_rect cid rx uy rw 1 0 fr_c fg_c fb_c 255
+      if (run.flags & FLAG_STRIKE) != 0
+        sy = y0 + (trunc_i64 ((self.ascent as f64) * 0.65))
+        ui_canvas.fill_rounded_rect cid rx sy rw 1 0 fr_c fg_c fb_c 255
+    ## Pass 3: cursor
+    if self.cursor_visible and self.blink_on and row == self.cursor_y and self.cursor_x >= 0
+      cx = x0 + (self.cursor_x * self.cw)
+      cw_cur = (if self.cursor_wide then 2 else 1) * self.cw
+      cr = _rgb_r self.cursor_rgb
+      cg = _rgb_g self.cursor_rgb
+      cb = _rgb_b self.cursor_rgb
+      if (not self.focused) or self.cursor_style == 3
+        ui_canvas.fill_rounded_rect cid cx y0 cw_cur 1 0 cr cg cb 255
+        ui_canvas.fill_rounded_rect cid cx (y0 + self.ch - 1) cw_cur 1 0 cr cg cb 255
+        ui_canvas.fill_rounded_rect cid cx y0 1 self.ch 0 cr cg cb 255
+        ui_canvas.fill_rounded_rect cid (cx + cw_cur - 1) y0 1 self.ch 0 cr cg cb 255
+      elif self.cursor_style == 1
+        ui_canvas.fill_rounded_rect cid cx y0 2 self.ch 0 cr cg cb 255
+      elif self.cursor_style == 2
+        ui_canvas.fill_rounded_rect cid cx (y0 + self.ch - 2) cw_cur 2 0 cr cg cb 255
+      else
+        ui_canvas.fill_rounded_rect cid cx y0 cw_cur self.ch 0 cr cg cb 255
+        if not (_is_whitespace_only self.cursor_text)
+          ui_canvas.draw_text_ex cid cx y0 self.cursor_text self.font_px self.font_family 400 false true 0 false false br bg bb 255
+    ## Pass 4: OSC 133 left margin mark
+    if self.show_marks and self.pad >= 2 and self.row_marks[row]
+      mw = if 2 > (trunc_i64 ((self.pad as f64) * 0.45)) then 2 else (trunc_i64 ((self.pad as f64) * 0.45))
+      mh = trunc_i64 ((self.ch as f64) * 0.62)
+      mx = (self.pad - mw) / 2
+      my = y0 + ((self.ch - mh) / 2)
+      ui_canvas.fill_rounded_rect cid (if mx > 0 then mx else 1) my mw (if mh > 2 then mh else 2) 1 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 160
+
+  pub def paint_all inout self -> ()
+    cid = self.canvas_id
+    if cid == 0 or self.canvas_w <= 0 or self.canvas_h <= 0
+      return ()
+    br = _rgb_r self.bg_rgb
+    bg = _rgb_g self.bg_rgb
+    bb = _rgb_b self.bg_rgb
+    ui_canvas.fill_rounded_rect cid 0 0 self.canvas_w self.canvas_h 0 br bg bb 255
+    mut r: i64 = 0
+    while r < self.row_runs.length
+      self._paint_row r
+      r += 1
+    ## Kitty graphics images
+    for im in self.frame.images
+      if im.width > 0 and im.height > 0 and self.session_idx >= 0 and self.session_idx < SESSIONS.length
+        px = SESSIONS[self.session_idx].image_pixels im.id
+        if px.width > 0 and px.height > 0 and px.rgba.length >= (trunc_i64 px.width) * (trunc_i64 px.height) * 4
+          unsafe
+            ptr = ffi.alloc px.rgba.length
+            if ptr != 0
+              mut k: i64 = 0
+              while k < px.rgba.length
+                ffi.write_u8 ptr k (trunc_i64 px.rgba[k])
+                k += 1
+              ui_canvas.blit_custom_surface cid ptr (trunc_i64 px.width) (trunc_i64 px.height) (self.pad + (trunc_i64 im.x)) (self.pad + (trunc_i64 im.y)) (trunc_i64 im.width) (trunc_i64 im.height) true 0 255
+              ffi.free ptr
+
+  pub def sync_frame inout self -> bool
+    sidx = self.session_idx
+    if sidx < 0 or sidx >= SESSIONS.length
+      return false
+    mut fr = self.frame
+    if not (SESSIONS[sidx].frame fr self.force_full)
+      return false
+    self.frame = fr
+    self._ingest_frame
+    self.force_full = false
+    if fr.dirty_rows.length == self.row_runs.length
+      self.paint_all
+    else
+      for dr in fr.dirty_rows
+        self._paint_row (trunc_i64 dr)
+    self.dirty = false
+    true
+
+  pub def send_text inout self txt:String -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].send_text txt
+      self.dirty = true
+
+  pub def paste inout self txt:String -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].paste txt
+      self.dirty = true
+
+  pub def send_wayland_key inout self evdev_kc:i64 keysym:i64 text:String mods:i64 -> bool
+    sidx = self.session_idx
+    if sidx < 0 or sidx >= SESSIONS.length
+      return false
+    ## Convert ui mod_flags bitmask to Qt::KeyboardModifiers
+    ## mod_flags: 1=Shift, 2=Caps, 4=Ctrl, 8=Alt, 64=Super
+    mut qt_mods: u32 = 0
+    if (mods & 1) != 0
+      qt_mods = qt_mods | 0x02000000
+    if (mods & 4) != 0
+      qt_mods = qt_mods | 0x04000000
+    if (mods & 8) != 0
+      qt_mods = qt_mods | 0x08000000
+    if (mods & 64) != 0
+      qt_mods = qt_mods | 0x10000000
+    mut qt_key: i32 = trunc_i32 keysym
+    ## XKB Special keys (0xffXX) -> Qt::Key (0x010000XX)
+    if keysym == 0xff08
+      qt_key = 0x01000003
+    elif keysym == 0xff09
+      qt_key = 0x01000001
+    elif keysym == 0xff0d or keysym == 0xff8d
+      qt_key = 0x01000004
+    elif keysym == 0xff1b
+      qt_key = 0x01000000
+    elif keysym == 0xffff
+      qt_key = 0x01000007
+    elif keysym == 0xff50
+      qt_key = 0x01000010
+    elif keysym == 0xff51
+      qt_key = 0x01000012
+    elif keysym == 0xff52
+      qt_key = 0x01000013
+    elif keysym == 0xff53
+      qt_key = 0x01000014
+    elif keysym == 0xff54
+      qt_key = 0x01000015
+    elif keysym == 0xff55
+      qt_key = 0x01000016
+    elif keysym == 0xff56
+      qt_key = 0x01000017
+    elif keysym == 0xff57
+      qt_key = 0x01000011
+    elif keysym >= 0xffbe and keysym <= 0xffc9
+      qt_key = trunc_i32 (0x01000030 + (keysym - 0xffbe))
+    elif keysym >= 97 and keysym <= 122
+      qt_key = trunc_i32 (keysym - 32)
+    ok = SESSIONS[sidx].key_event qt_key qt_mods text false (trunc_u32 keysym) (trunc_u32 (evdev_kc + 8))
+    self.dirty = true
+    ok
+
+  pub def on_mouse inout self action:u8 button:u8 lx:f64 ly:f64 mods:i64 -> bool
+    sidx = self.session_idx
+    if sidx < 0 or sidx >= SESSIONS.length
+      return false
+    mut qt_mods: u32 = 0
+    if (mods & 1) != 0
+      qt_mods = qt_mods | 0x02000000
+    if (mods & 4) != 0
+      qt_mods = qt_mods | 0x04000000
+    if (mods & 8) != 0
+      qt_mods = qt_mods | 0x08000000
+    changed = SESSIONS[sidx].mouse_event action button (trunc_f32 lx) (trunc_f32 ly) qt_mods (trunc_u32 self.canvas_w) (trunc_u32 self.canvas_h) (trunc_u32 self.cw) (trunc_u32 self.ch) (trunc_u32 self.pad)
+    if action == 0 and button == 1
+      self.selecting = true
+    elif action == 1 and button == 1 and self.selecting
+      self.selecting = false
+      sel = SESSIONS[sidx].selected_text
+      if not sel.is_empty
+        _ = ui.clipboard_set sel
+      self.has_selection = not sel.is_empty
+    if changed
+      self.dirty = true
+    changed
+
+  pub def on_wheel inout self dy:i64 -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].scroll_lines (trunc_i32 (0 - dy * 3))
+      self.dirty = true
+
+  pub def render_el self width:i64 height:i64 -> ui.El
+    if self.canvas_id == 0
+      return ui.Rectangle width=width height=height bg=(ui.rgb (_rgb_r self.bg_rgb) (_rgb_g self.bg_rgb) (_rgb_b self.bg_rgb))
+    px_ptr = ui_canvas.canvas_pixels_ptr self.canvas_id
+    buf_w = ui_canvas.canvas_pixel_w self.canvas_id
+    buf_h = ui_canvas.canvas_pixel_h self.canvas_id
+    ui.CustomSurface pixels_ptr=px_ptr buf_w=buf_w buf_h=buf_h width=width height=height is_rgba_bytes=false fill_w=true fill_h=true action="Terminal:click" id="term_surface_${self.id}"
+
+test "termview_live_prompt_runs"
+  mut tv = TermView.new "test_0" "" "/tmp" "" "" ""
+  ok = tv.open 800 400
+  assert ok
+  tv.pump_startup 1500
+  _ = tv.sync_frame
+  assert tv._has_visible_runs
+  tv.session_idx = -1

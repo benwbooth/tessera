@@ -1,0 +1,580 @@
+## Auto-ported from jobs.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import libc
+import ffi
+import sync
+import datetime
+import process
+import syntax
+import prompt
+import daemon
+import procinfo
+
+## Output kept per job; past it the oldest goes (`dropped` counts it).
+const MAX_OUT: i64 = 4 << 20
+## Finished jobs kept (the oldest finished go first).
+const MAX_DONE: i64 = 100
+struct Job
+  id: u64
+  ## The notebook it belongs to (its kernel key) and its card.
+  owner: String
+  cell: String
+  command: String
+  pid: u32
+  started: u64
+  ended: u64
+  status: Option[i32]
+  ## (stream: 1 stdout, 2 stderr; text), in order.
+  out: Array[(u8, String)]
+  ## Bytes of output so far (the offset after the last chunk), and how
+  ## many of them were let go.
+  total: u64
+  dropped: u64
+  exec: json.Json
+  ## A card's command moved to the background with its terminal (its
+  ## output is that terminal's, read from tesserad's cell for it; `text`
+  ## once it's done).
+  tty: bool
+  text: String
+
+@derive(Default)
+struct Jobs
+  next: u64
+  list: Array[Mutex[Job]]
+
+impl Jobs
+  pub def default -> Jobs
+    Jobs
+      next: 0
+      list: []
+  pub def default_val -> Jobs = Jobs.default
+
+static mut _JOBS_MUTEX: Mutex[Jobs] = Mutex.new (Jobs { next: 0, list: [] })
+
+def jobs -> Mutex[Jobs]
+  _JOBS_MUTEX
+
+def now_ms -> u64
+  ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = trunc_u64 d)) ?? 0
+
+def _find_job id:u64 -> Option[Mutex[Job]]
+  mut js = _JOBS_MUTEX.raw_lock
+  mut res: Option[Mutex[Job]] = None
+  for j in js.list
+    mut jj = j.raw_lock
+    if jj.id == id
+      res = Some j
+    j.raw_store jj
+    j.unlock
+    if res.is_some
+      break
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  res
+
+def user_name -> String
+  mut u = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_pw = ffi.dlsym h "getpwuid"
+    if fn_pw != 0
+      pw = ffi.call1 fn_pw libc.getuid
+      if pw != 0
+        np = ffi.read_i64 pw 0
+        if np != 0
+          u = ffi.read_cstr np
+  if not u.is_empty
+    return u
+  (env.get "USER") ?? ((env.get "USERNAME") ?? "")
+
+## The program that runs a job's line: tessh for a tessh notebook, else the
+## pane's shell (what `pid` runs), else sh.
+def runner lang:String pid:u32 -> String
+  if (lang == "bensh") or (lang == "tessh")
+    if let Some(_ifb1) = syntax.bensh_program
+      mut p = _ifb1
+      return "${p.display}"
+    return "bensh"
+  if pid > 0
+    if let Ok(_ifb2) = fs.read_link "/proc/$pid/exe"
+      mut exe = _ifb2
+      mut name = (exe.file_name.map (fn (n) = "$n")) ?? ""
+      if ["bash", "zsh", "fish", "sh", "dash", "ksh"].contains name
+        return "${exe.display}"
+  pid
+  "sh"
+
+def append job:Mutex[Job] stream:u8 text:String -> ()
+  _mtx3 = job
+  mut j = _mtx3.raw_lock
+  mut _held4 = true
+  defer
+    if _held4
+      _mtx3.raw_store j
+      _mtx3.unlock
+  j.total += trunc_u64 text.length
+  if (not j.out.is_empty) and (j.out[j.out.length - 1].0 == stream) and (j.out[j.out.length - 1].1.length < (64 << 10))
+    mut last = j.out[j.out.length - 1]
+    j.out[j.out.length - 1] = (last.0, last.1 + text)
+  else
+    j.out.push (stream, text)
+  mut size: i64 = 0
+  for item in j.out
+    size += item.1.length
+  while (size > MAX_OUT) and (j.out.length > 1)
+    mut (_, t) = j.out.remove 0
+    size -= t.length
+    j.dropped += trunc_u64 t.length
+
+def _bytes_utf8_split bs:Array[u8] -> (String, Array[u8])
+  mut cut = bs.length
+  mut i = bs.length - 1
+  mut back: i64 = 0
+  while i >= 0 and back < 4
+    b = bs[i] as i64
+    if (b & 0xC0) != 0x80
+      mut need: i64 = 1
+      if (b & 0xF8) == 0xF0
+        need = 4
+      elif (b & 0xF0) == 0xE0
+        need = 3
+      elif (b & 0xE0) == 0xC0
+        need = 2
+      if (bs.length - i) < need
+        cut = i
+      break
+    i -= 1
+    back += 1
+  mut text = ""
+  mut ti: i64 = 0
+  while ti < cut
+    text += str_from_byte (bs[ti] as i64)
+    ti += 1
+  mut rem: Array[u8] = []
+  mut ri = cut
+  while ri < bs.length
+    rem.push bs[ri]
+    ri += 1
+  (text, rem)
+
+def read_into job:Mutex[Job] stream:u8 r_in:process.ChildPipe -> ()
+  r = r_in
+  _sp13 = fn ()
+    mut carry: Array[u8] = []
+    while true
+      chunk = libc.read_bytes r.fd 16384
+      if chunk.is_empty
+        break
+      for b in chunk
+        carry.push b
+      mut split = _bytes_utf8_split carry
+      mut text = split.0
+      carry = split.1
+      if not text.is_empty
+        append job stream text
+    if not carry.is_empty
+      mut rest = ""
+      for b in carry
+        rest += str_from_byte (b as i64)
+      append job stream rest
+    mut r_m = r
+    r_m.close
+    ()
+  spawn _sp13
+
+## Start one: {command, lang ("tessh" or a shell's), cwd, pid (the pane's
+## shell, for its environment), owner, cell}. Gives {id, pid, exec} or {error}.
+pub def start p:json.Json -> json.Json
+  mut s = fn (k:String) = p[k].as_str ?? ""
+  _ca14 = do
+    mut k: String = "command"
+    p[k].as_str ?? ""
+  mut command = _ca14
+  mut shell_pid = trunc_u32 (p["pid"].as_u64 ?? 0)
+  _blk17 = do
+    _ca15 = do
+      mut k: String = "cwd"
+      p[k].as_str ?? ""
+    mut c = _ca15
+    if (not c.is_empty) and (Path c).is_dir
+      c
+    else
+      _opt16 = env.get "HOME"
+      _opt16 ?? "/"
+  mut cwd = _blk17
+  _opt18 = prompt.shell_env shell_pid
+  mut env_pairs: Array[(String, String)] = _opt18 ?? []
+  if env_pairs.is_empty
+    if let Ok(bs) = fs.read_bytes "/proc/self/environ"
+      mut cur = ""
+      for b in bs
+        if b == 0
+          if not cur.is_empty
+            eq = str_index_of cur "="
+            if eq >= 0
+              env_pairs.push (cur[:eq], cur[(eq + 1):])
+            cur = ""
+        else
+          cur += str_from_byte (b as i64)
+  env_pairs.retain (fn (_cp0:(String, String)) = (not (_cp0.0.starts_with "BASH_FUNC_")) and (_cp0.0 != "_"))
+  if not (env_pairs.any (fn (_cp0:(String, String)) = _cp0.0 == "PYTHONUNBUFFERED"))
+    env_pairs.push ("PYTHONUNBUFFERED", "1")
+  env_pairs.sort
+  _ca19 = do
+    mut k: String = "lang"
+    p[k].as_str ?? ""
+  mut prog = runner _ca19 shell_pid
+  mut cmd = process.Command.new prog
+  _ = cmd.arg "-c"
+  _ = cmd.arg command
+  _ = cmd.current_dir cwd
+  _ = cmd.envs env_pairs
+  _ = cmd.stdin 2
+  _ = cmd.stdout 1
+  _ = cmd.stderr 1
+  _ = cmd.process_group 0
+  mut child = match cmd.spawn
+    Ok(c) -> c
+    Err(e) -> return json.from_entries [("error", json.from_str "$prog: $e")]
+  mut pid = child.id
+  mut exec = json.from_entries [("command", json.from_str command), ("argv", json.from_array [json.from_str prog, json.from_str "-c", json.from_str command]), ("cwd", json.from_str cwd), ("user", json.from_str (user_name ())), ("env", json.from_array (env_pairs.map (fn (_cp0:(String, String)) = json.from_str "${_cp0.0}=${_cp0.1}"))), ("pid", json.from_i64 (pid as i64))]
+  mut id: u64 = 0
+  mut js = _JOBS_MUTEX.raw_lock
+  js.next += 1
+  id = js.next
+  _ca25 = p["owner"].as_str ?? ""
+  _ca26 = p["cell"].as_str ?? ""
+  mut job = Mutex.new (Job { id: id, owner: _ca25, cell: _ca26, command: command, pid: pid, started: now_ms (), ended: 0, status: None, out: [], total: 0, dropped: 0, exec: exec, tty: false, text: "" })
+  js.list.push job
+  mut done_ids: Array[u64] = []
+  for j in js.list
+    mut jj = j.raw_lock
+    if jj.status.is_some
+      done_ids.push jj.id
+    j.raw_store jj
+    j.unlock
+  if done_ids.length > MAX_DONE
+    mut gone = done_ids[:done_ids.length - MAX_DONE]
+    mut kept: Array[Mutex[Job]] = []
+    for j in js.list
+      mut jj = j.raw_lock
+      jid = jj.id
+      j.raw_store jj
+      j.unlock
+      if not (gone.contains jid)
+        kept.push j
+    js.list = kept
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  mut out_p = child.stdout
+  child.stdout = None
+  mut err_p = child.stderr
+  child.stderr = None
+  if let Some(o) = out_p
+    read_into job 1 o
+  if let Some(e) = err_p
+    read_into job 2 e
+  mut j2 = job
+  child_snap = child
+  spawn fn ()
+    mut child_m = child_snap
+    mut st = child_m.wait ()
+    mut code: i32 = match st
+      Ok(s) -> s.code ?? (if s.raw_code != 0 then s.raw_code else 1)
+      Err(_) -> 1
+    sync.sleep_ms 50
+    mut j = j2.raw_lock
+    j.status = Some code
+    j.ended = now_ms ()
+    j2.raw_store j
+    j2.unlock
+  json.from_entries [("id", json.from_i64 (trunc_i64 id)), ("pid", json.from_i64 (pid as i64)), ("exec", exec)]
+
+def facts j:Job -> json.Json
+  mut fg = (j.tty and j.status.is_none) and (daemon.job_fg j.id)
+  mut st_j = match j.status
+    Some(c) -> json.from_i64 (c as i64)
+    None -> json.null_val ()
+  json.from_entries [("id", json.from_i64 (trunc_i64 j.id)), ("owner", json.from_str j.owner), ("cell", json.from_str j.cell), ("command", json.from_str j.command), ("pid", json.from_i64 (j.pid as i64)), ("started", json.from_i64 (trunc_i64 j.started)), ("ended", json.from_i64 (trunc_i64 j.ended)), ("running", json.from_bool j.status.is_none), ("status", st_j), ("size", json.from_i64 (trunc_i64 j.total)), ("tty", json.from_bool j.tty), ("fg", json.from_bool fg)]
+
+## A pane's running command (in `session`, the pane's tesserad session) to
+## the background: {session, owner, cell}. It goes on in its own terminal,
+## the pane gets a new shell. Gives {id, pid, exec} or {error}.
+pub def adopt p:json.Json -> json.Json
+  mut js = _JOBS_MUTEX.raw_lock
+  js.next += 1
+  mut id = js.next
+  _ca41 = p["owner"].as_str ?? ""
+  _ca42 = p["cell"].as_str ?? ""
+  mut empty_st: Option[i32] = None
+  mut empty_out: Array[(u8, String)] = []
+  mut job = Mutex.new (Job { id: id, owner: _ca41, cell: _ca42, command: "", pid: 0, started: now_ms (), ended: 0, status: empty_st, out: empty_out, total: 0, dropped: 0, exec: json.null_val (), tty: true, text: "" })
+  js.list.push job
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  _ca43 = p["session"].as_str ?? ""
+  match daemon.split _ca43 id
+    Ok(r) ->
+      mut pid = trunc_u32 (r["pid"].as_u64 ?? 0)
+      mut exec = r["exec"]
+      if not exec.is_object
+        exec = json.from_entries []
+      exec.set "command" r["command"]
+      exec.set "cwd" r["cwd"]
+      exec.set "pid" (json.from_i64 (pid as i64))
+      mut j = job.raw_lock
+      j.pid = pid
+      j.command = r["command"].as_str ?? ""
+      j.exec = exec
+      job.raw_store j
+      job.unlock
+      json.from_entries [("id", json.from_i64 (trunc_i64 id)), ("pid", json.from_i64 (pid as i64)), ("exec", exec)]
+    Err(e) ->
+      mut js2 = _JOBS_MUTEX.raw_lock
+      mut kept: Array[Mutex[Job]] = []
+      for j in js2.list
+        mut jj = j.raw_lock
+        jid = jj.id
+        j.raw_store jj
+        j.unlock
+        if jid != id
+          kept.push j
+      js2.list = kept
+      _JOBS_MUTEX.raw_store js2
+      _JOBS_MUTEX.unlock
+      json.from_entries [("error", json.from_str e)]
+
+## A terminal job's command ended (tesserad's word, from its terminal).
+pub def tty_ended id:u64 status:i32 text:String -> ()
+  if let Some(job) = _find_job id
+    mut j = job.raw_lock
+    if j.status.is_none
+      j.status = Some status
+      j.ended = now_ms ()
+    j.text = text
+    job.raw_store j
+    job.unlock
+
+## A terminal job back in its pane.
+pub def foreground id:u64 -> json.Json
+  match daemon.foreground id
+    Ok(_) -> json.from_entries [("ok", json.from_bool true)]
+    Err(e) -> json.from_entries [("error", json.from_str e)]
+
+pub def background id:u64 -> json.Json
+  match daemon.background id
+    Ok(_) -> json.from_entries [("ok", json.from_bool true)]
+    Err(e) -> json.from_entries [("error", json.from_str e)]
+
+## Whether any job still runs (tesserad holds off upgrading: they'd be lost).
+pub def any_running -> bool
+  mut js = _JOBS_MUTEX.raw_lock
+  mut res = false
+  for j in js.list
+    mut jj = j.raw_lock
+    if jj.status.is_none
+      res = true
+    j.raw_store jj
+    j.unlock
+    if res
+      break
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  res
+
+pub def running_count -> i64
+  mut js = _JOBS_MUTEX.raw_lock
+  mut cnt: i64 = 0
+  for j in js.list
+    mut jj = j.raw_lock
+    if jj.status.is_none
+      cnt += 1
+    j.raw_store jj
+    j.unlock
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  cnt
+
+## Stop every running job (making way for a newer tesserad).
+pub def stop_all -> ()
+  mut ids: Array[u64] = []
+  mut js = _JOBS_MUTEX.raw_lock
+  for j in js.list
+    mut jj = j.raw_lock
+    if jj.status.is_none
+      ids.push jj.id
+    j.raw_store jj
+    j.unlock
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  for id in ids
+    _ = stop id
+
+## Every job (`owner` given: that notebook's), oldest first.
+pub def list owner:String -> json.Json
+  mut js = _JOBS_MUTEX.raw_lock
+  mut out: Array[json.Json] = []
+  for j in js.list
+    mut jj = j.raw_lock
+    mut ok = owner.is_empty or (jj.owner == owner)
+    mut fj = if ok then Some (facts jj) else None
+    j.raw_store jj
+    j.unlock
+    if let Some(f) = fj
+      out.push f
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+  json.from_array out
+
+## A job's output after offset `from` (what was let go is skipped): {facts,
+## out: [[stream, text]], next, exec}.
+pub def output id:u64 r_from:u64 with_exec:bool -> json.Json
+  _le60 = _find_job id
+  if _le60.is_none
+    return json.from_entries [("gone", json.from_bool true)]
+  mut job = _le60.unwrap
+  mut j = job.raw_lock
+  mut at = j.dropped
+  mut out: Array[json.Json] = []
+  for pair in j.out
+    mut s = pair.0
+    mut t = pair.1
+    mut r_end = at + (trunc_u64 t.length)
+    if r_end > r_from
+      mut skip_raw = trunc_i64 (if r_from > at then (r_from - at) else 0)
+      mut skip = if skip_raw < t.length then skip_raw else t.length
+      while skip > 0 and (not (t.is_char_boundary skip))
+        skip -= 1
+      out.push (json.from_array [json.from_i64 (s as i64), json.from_str t[skip:]])
+    at = r_end
+  mut v = facts j
+  if j.tty
+    mut tup = if j.status.is_none then ((daemon.job_text id) ?? ("", false, false)) else (j.text, false, false)
+    v.set "text" (json.from_str tup.0)
+    v.set "screen" (json.from_bool tup.1)
+    v.set "fg" (json.from_bool tup.2)
+  v.set "out" (json.from_array out)
+  v.set "next" (json.from_i64 (trunc_i64 j.total))
+  if with_exec
+    v.set "exec" j.exec
+  job.raw_store j
+  job.unlock
+  v
+
+## Stop it: TERM to its group, KILL after 3 s if it's still there.
+pub def stop id:u64 -> bool
+  _le65 = _find_job id
+  if _le65.is_none
+    return false
+  mut job = (_le65.unwrap)
+  _blk68 = do
+    _mtx66 = job
+    mut j = _mtx66.raw_lock
+    mut _held67 = true
+    defer
+      if _held67
+        _mtx66.raw_store j
+        _mtx66.unlock
+    (j.pid, j.status.is_none)
+  (pid, running) = _blk68
+  if not running
+    return false
+  libc.kill (-(trunc_i32 pid)) libc.SIGTERM
+  _sp69 = fn ()
+    sync.sleep_ms (3 * 1000)
+    if job.get.status.is_none
+      libc.kill (-(trunc_i32 pid)) libc.SIGKILL
+      ()
+    else
+      ()
+  spawn _sp69
+  true
+
+## Signal `name` to a running job's process group.
+pub def signal id:u64 name:String -> bool
+  _le70 = _find_job id
+  if _le70.is_none
+    return false
+  mut job = (_le70.unwrap)
+  _blk73 = do
+    _mtx71 = job
+    mut j = _mtx71.raw_lock
+    mut _held72 = true
+    defer
+      if _held72
+        _mtx71.raw_store j
+        _mtx71.unlock
+    (j.pid, j.status.is_none)
+  mut (pid, running) = _blk73
+  if not running
+    return false
+  _le74 = procinfo.signal_number name
+  if _le74.is_none
+    return false
+  mut sig = (_le74.unwrap)
+  (libc.kill (-(trunc_i32 pid)) sig) == 0
+
+## Let a finished one go.
+pub def forget id:u64 -> ()
+  mut js = _JOBS_MUTEX.raw_lock
+  mut kept: Array[Mutex[Job]] = []
+  for j in js.list
+    mut jj = j.raw_lock
+    keep = (jj.id != id) or jj.status.is_none
+    j.raw_store jj
+    j.unlock
+    if keep
+      kept.push j
+  js.list = kept
+  _JOBS_MUTEX.raw_store js
+  _JOBS_MUTEX.unlock
+
+def wait_done id:u64 -> json.Json
+  for _ in 0..200
+    mut v = output id 0 true
+    if not (v["running"].as_bool ?? true)
+      return v
+    sync.sleep_ms 20
+  panic "job $id didn't end"
+  json.null_val ()
+
+@test
+def test_runs_and_keeps_output -> ()
+  mut r = start (json.from_entries [("command", json.from_str "echo out; echo err >&2; exit 3"), ("lang", json.from_str "sh"), ("cwd", json.from_str "/"), ("owner", json.from_str "nb"), ("cell", json.from_str "c1")])
+  mut id = r["id"].as_u64.unwrap
+  assert_eq r["exec"]["cwd"].as_str (Some "/")
+  mut v = wait_done id
+  assert_eq v["status"].as_i64 (Some 3)
+  mut out_arr = v["out"].as_array.unwrap
+  mut all = ""
+  mut has_err_stream = false
+  for c in out_arr
+    all += c[1].as_str.unwrap
+    if c[0].as_i64 == (Some 2)
+      has_err_stream = true
+  assert ((all.contains "out\n") and (all.contains "err\n"))
+  assert has_err_stream
+  mut next = v["next"].as_u64.unwrap
+  assert (output id next false)["out"].as_array.unwrap.is_empty
+  assert ((list "nb").as_array.unwrap.any (fn (j:json.Json) = j["id"].as_u64 == (Some id)))
+  forget id
+  assert (output id 0 false)["gone"].as_bool.unwrap
+
+test "runs_and_keeps_output"
+  test_runs_and_keeps_output ()
+
+@test
+def test_stops -> ()
+  mut r = start (json.from_entries [("command", json.from_str "sleep 30"), ("lang", json.from_str "sh"), ("cwd", json.from_str "/tmp"), ("owner", json.from_str "nb2")])
+  mut id = r["id"].as_u64.unwrap
+  assert (stop id)
+  mut v = wait_done id
+  assert_eq v["status"].as_i64 (Some (128 + 15))
+
+test "stops"
+  test_stops ()
+

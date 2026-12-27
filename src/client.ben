@@ -1,0 +1,723 @@
+## Auto-ported from client.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import ffi
+import fs
+import env
+import path
+from path import Path
+import libc
+import sync
+from sync import Mutex, AtomicBool, Ordering
+import process
+import net
+from net import UnixStream
+import proto
+from proto import T_RPC, T_RPC_REPLY, T_ERROR, T_SUBSCRIBE, T_SUBSCRIBED, T_EVENT, T_LIST, T_SESSIONS, T_KILL_ID, T_INFO, T_INFO_REPLY, T_JOB, T_JOB_REPLY, T_VERSION, T_VERSION_REPLY, T_UPGRADE, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity_of
+import remote
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+
+def _parse_frame_json payload:Array[u8] -> Result[json.Json, String]
+  json.try_parse (libc.bytes_to_string payload)
+
+## A connection to `host`'s tesserad ("" for this computer's, started if
+## it isn't running). Another host's only once it's connected
+## (remote::connect, in the background: SSH can take a while, or ask for a
+## password); never set up here, so the window's thread never waits on it.
+pub def connect_to host:String -> Result[UnixStream, String]
+  if host.is_empty
+    connect ()
+  else
+    remote.connect_ready host
+
+## One request to `host`'s tesserad (rpc.rs): its result.
+pub def rpc host:String method:String params:json.Json -> Result[json.Json, String]
+  rpc_within host method params (120 * 1000)
+
+## A request that must answer within `wait` (the window's thread asks).
+pub def rpc_within host:String method:String params:json.Json wait:i64 -> Result[json.Json, String]
+  mut s = (connect_to host)?
+  _ = s.set_read_timeout (Some wait)
+  mut req_j = json.from_entries [("method", json.from_str method), ("params", params)]
+  if let Err(e) = write_json s T_RPC req_j
+    s.close ()
+    return Err e
+  mut fr = read_frame s
+  s.close ()
+  mut (tag, p) = fr?
+  if tag == T_RPC_REPLY
+    return _parse_frame_json p
+  elif tag == T_ERROR
+    mut emsg = ((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_str)) ?? ""
+    return Err emsg
+  Err "tesserad: unexpected reply $tag"
+
+## A request that only reads (a tab's kept cells, its notebook), tried again
+## for a few seconds when the connection fails or drops: tesserad swapping
+## itself for a new build ends requests it was in the middle of, and a tab
+## that asked then came up empty. tesserad's own errors aren't retried.
+pub def rpc_read host:String method:String params:json.Json -> Result[json.Json, String]
+  mut start = os_monotonic_ms ()
+  while true
+    mut attempt: Result[Result[json.Json, String], String] = do
+      mut s = (connect_to host)?
+      _ = s.set_read_timeout (Some (120 * 1000))
+      mut req_j = json.from_entries [("method", json.from_str method), ("params", params)]
+      if let Err(e) = write_json s T_RPC req_j
+        s.close ()
+        return Err e
+      mut fr = read_frame s
+      s.close ()
+      mut (tag, p) = fr?
+      if tag == T_RPC_REPLY
+        Ok (_parse_frame_json p)
+      elif tag == T_ERROR
+        mut emsg = ((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_str)) ?? ""
+        Ok (Err emsg)
+      else
+        Ok (Err "tesserad: unexpected reply $tag")
+    match attempt
+      Ok(answer) -> return answer
+      Err(e) ->
+        if ((os_monotonic_ms ()) - start) > 8000
+          return Err "$e"
+        sync.sleep_ms 250
+  Err "timeout"
+
+## tesserad on this computer, started unless it's running.
+pub def ensure_daemon -> Result[(), String]
+  mut s = (connect ())?
+  s.close ()
+  Ok ()
+
+## The tesserad to run here: the one next to this program (the window's
+## build), this program when it's tesserad, else `tessera daemon`.
+pub def daemon_exe -> Result[Path, String]
+  mut exe = (env.current_exe ())?
+  mut name = "tesserad"
+  if exe.file_name.is_some_and (fn (n:String) = n == name)
+    return Ok exe
+  mut beside = exe.with_file_name name
+  Ok (if beside.is_file then beside else exe)
+
+type Deliver = fn (String, json.Json) -> ()
+
+struct Subs
+  ids: Dict[String, u64]
+  claimed: Dict[String, Array[String]]
+  deliver: Option[Deliver]
+
+def _empty_ids -> Dict[String, u64] = Dict {}
+def _empty_claimed -> Dict[String, Array[String]] = Dict {}
+def _empty_deliver -> Option[Deliver] = None
+def _empty_str_map -> Dict[String, String] = Dict {}
+
+def _default_subs -> Subs
+  Subs { ids: _empty_ids (), claimed: _empty_claimed (), deliver: _empty_deliver () }
+
+static mut _SUBS: Mutex[Subs] = Mutex.new (_default_subs ())
+static mut _SESSION_HOSTS: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
+static mut _CLIENT_HOMES: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
+static mut _OLD_DAEMON: AtomicBool = AtomicBool.new false
+
+## A kernel key as the window has it: "host//key" for another host's.
+pub def split_key key:String -> (String, String)
+  mut idx = str_index_of key "//"
+  if idx >= 0
+    (key[:idx], key[(idx + 2):])
+  else
+    ("", key)
+
+def join_key host:String key:String -> String
+  if host.is_empty
+    key
+  else
+    "$host//$key"
+
+## Where kernels' events go (the window's Qt thread).
+pub def set_event_sink deliver:Deliver -> ()
+  mut g = _SUBS.raw_lock
+  g.deliver = Some deliver
+  _SUBS.raw_store g
+  _SUBS.unlock
+
+def _claim_add host:String k:String -> ()
+  mut g = _SUBS.raw_lock
+  mut list = (g.claimed.get host) ?? []
+  if not (list.contains k)
+    list.push k
+  g.claimed[host] = list
+  _SUBS.raw_store g
+  _SUBS.unlock
+
+def _get_deliver -> Option[Deliver]
+  mut g = _SUBS.raw_lock
+  res = g.deliver
+  _SUBS.raw_store g
+  _SUBS.unlock
+  res
+
+## This window's subscription on `host` (its event connection started now
+## if it isn't up): its id, for kernel.start/attach.
+pub def subscription host:String -> u64
+  mut g = _SUBS.raw_lock
+  mut existing = g.ids.get host
+  _SUBS.raw_store g
+  _SUBS.unlock
+  if let Some(id) = existing
+    return id
+  _le18 = connect_to host
+  if _le18.is_err
+    return 0
+  mut s = _le18.unwrap
+  if (write_frame s T_SUBSCRIBE []).is_err
+    s.close ()
+    return 0
+  mut fr = read_frame s
+  if fr.is_err
+    s.close ()
+    return 0
+  mut (tag, p) = fr.unwrap
+  if tag != T_SUBSCRIBED
+    s.close ()
+    return 0
+  mut id = trunc_u64 (((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_i64)) ?? 0)
+  mut g2 = _SUBS.raw_lock
+  g2.ids[host] = id
+  _SUBS.raw_store g2
+  _SUBS.unlock
+  s_snap = s
+  h_copy = host
+  spawn fn ()
+    while true
+      match read_frame s_snap
+        Ok((rtag, rp)) ->
+          if rtag != T_EVENT
+            continue
+          mut v = (_parse_frame_json rp).ok ?? (json.null_val ())
+          if let (Some(d), Some(k)) = (_get_deliver (), v["key"].as_str)
+            d (join_key h_copy k) v["event"]
+        Err(_) ->
+          break
+    mut s_m = s_snap
+    s_m.close ()
+    mut g3 = _SUBS.raw_lock
+    _ = g3.ids.remove h_copy
+    _SUBS.raw_store g3
+    _SUBS.unlock
+    for _ in 0..600
+      sync.sleep_ms (1 * 1000)
+      mut g4 = _SUBS.raw_lock
+      mut keys = (g4.claimed.get h_copy) ?? []
+      _SUBS.raw_store g4
+      _SUBS.unlock
+      if keys.is_empty
+        return ()
+      if (subscription h_copy) == 0
+        continue
+      for k in keys
+        _ = attach_kernels (join_key h_copy k) ""
+      return ()
+  id
+
+## Start kernel `spec` for `key` (unless it runs already); its events come
+## to the event sink. Returns what tesserad said ({running, events}).
+pub def start_kernel key:String spec:String cwd:String pid:u32 session:String -> json.Json
+  mut (host, k) = split_key key
+  mut sub = subscription host
+  _claim_add host k
+  mut params = json.from_entries [("key", json.from_str k), ("spec", json.from_str spec), ("cwd", json.from_str cwd), ("pid", json.from_i64 (pid as i64)), ("sub", json.from_i64 (trunc_i64 sub)), ("session", json.from_str session)]
+  match rpc host "kernel.start" params
+    Ok(v) ->
+      deliver_buffered host k v["events"]
+      v
+    Err(e) ->
+      if let Some(d) = _get_deliver ()
+        d key (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
+      json.null_val ()
+
+def deliver_buffered host:String key:String events:json.Json -> ()
+  mut d_opt = _get_deliver ()
+  if d_opt.is_none
+    return ()
+  mut d = d_opt.unwrap
+  for e in (events.as_array ?? [])
+    if let Some(k) = e["key"].as_str
+      if not e["event"].is_null
+        d (join_key host k) e["event"]
+        continue
+    d (join_key host key) e
+
+## A notebook (key) takes its kernels back after the window was away:
+## {kernels: [running ones, keys as the window has them]}; what they said
+## meanwhile is delivered as events.
+pub def attach_kernels key:String session:String -> json.Json
+  mut (host, k) = split_key key
+  mut sub = subscription host
+  _claim_add host k
+  mut params = json.from_entries [("key", json.from_str k), ("sub", json.from_i64 (trunc_i64 sub)), ("session", json.from_str session)]
+  mut r = rpc host "kernel.attach" params
+  if r.is_err
+    return json.from_entries [("kernels", json.from_array [])]
+  mut v = r.unwrap
+  mut new_list: Array[json.Json] = []
+  for x_in in (v["kernels"].as_array ?? [])
+    mut x = x_in
+    if let Some(kk) = x["key"].as_str
+      mut joined = join_key host kk
+      x.set "key" (json.from_str joined)
+      mut (_, base) = split_key joined
+      _claim_add host base
+    new_list.push x
+  v.set "kernels" (json.from_array new_list)
+  mut events = v["events"]
+  deliver_buffered host k events
+  v
+
+## The kernel for `key` is done with (stopped, or the notebook closed).
+pub def release_kernel key:String -> ()
+  mut (host, k) = split_key key
+  mut g = _SUBS.raw_lock
+  if let Some(mut list) = g.claimed.get host
+    list.retain (fn (x:String) = x != k)
+    g.claimed[host] = list
+  _SUBS.raw_store g
+  _SUBS.unlock
+
+pub def connect -> Result[UnixStream, String]
+  mut path = socket_path ()
+  if let Ok(s) = UnixStream.connect "$path"
+    return Ok s
+  for scoped in [true, false]
+    if (not scoped) and (scope_runner ()).is_none
+      break
+    (spawn_daemon scoped)?
+    mut start = os_monotonic_ms ()
+    while true
+      match UnixStream.connect "$path"
+        Ok(s) -> return Ok s
+        Err(_) ->
+          if ((os_monotonic_ms ()) - start) > (3 * 1000)
+            break
+          sync.sleep_ms 20
+  UnixStream.connect "$path"
+
+def scope_runner -> Option[Path]
+  if (env.get "TESSERA_NO_SCOPE").is_some or (env.get "FLATPAK_ID").is_some
+    return None
+  mut bus = (Path ((env.get "XDG_RUNTIME_DIR")?)).join "bus"
+  if not bus.exists
+    return None
+  mut path_s = (env.get "PATH")?
+  for dir_s in path_s.split ":"
+    if not dir_s.is_empty
+      mut cand = (Path dir_s).join "systemd-run"
+      if cand.is_file
+        return Some cand
+  None
+
+def spawn_daemon scoped:bool -> Result[(), String]
+  mut exe = (daemon_exe ())?
+  mut log = log_path ()
+  _ = fs.mkdir_p "${log.parent}"
+  mut runner = if scoped then (scope_runner ()) else None
+  mut cmd = match runner
+    Some(run) ->
+      mut c = process.Command.new "$run"
+      _ = c.args ["--user", "--scope", "--quiet", "--collect", "--description=Tessera's backend (tesserad)", "--"]
+      _ = c.arg "$exe"
+      c
+    None -> process.Command.new "$exe"
+  if (env.get "TESSERA_REMOTE").is_none
+    for kv in session_env ()
+      _ = cmd.env kv.0 kv.1
+  _ = cmd.arg "daemon"
+  _ = cmd.stdin 2
+  _ = cmd.stdout 2
+  _ = cmd.stderr 2
+  _ = cmd.process_group 0
+  _ = cmd.spawn?
+  Ok ()
+
+def log_path -> Path
+  mut base = match env.get "XDG_STATE_HOME"
+    Some(p) -> Path p
+    None ->
+      match env.get "HOME"
+        Some(h) -> (Path h).join ".local/state"
+        None -> env.temp_dir ()
+  mut d = base.join "tessera"
+  _ = fs.mkdir_p "$d"
+  d.join "daemon.log"
+
+## `host`'s home folder (asked once; "" while it can't be reached).
+pub def host_home host:String -> String
+  mut g = _CLIENT_HOMES.raw_lock
+  mut cached = g.get host
+  _CLIENT_HOMES.raw_store g
+  _CLIENT_HOMES.unlock
+  if let Some(h) = cached
+    return h
+  mut r = rpc_within host "host.info" (json.null_val ()) 5000
+  if let Some(h) = r.ok.and_then (fn (v:json.Json) = v["home"].as_str)
+    mut g2 = _CLIENT_HOMES.raw_lock
+    g2[host] = h
+    _CLIENT_HOMES.raw_store g2
+    _CLIENT_HOMES.unlock
+    return h
+  ""
+
+## A path on `host` as the window has it: ssh://<host, URL-encoded><path>.
+pub def ssh_path host:String path:String -> String
+  mut enc = ""
+  mut i: i64 = 0
+  while i < host.length
+    b = str_byte_at host i
+    ok = (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 45 or b == 95 or b == 46 or b == 33 or b == 126 or b == 42 or b == 39 or b == 40 or b == 41
+    if ok
+      enc += str_from_byte b
+    else
+      enc += "%${_ben_fmt_hex b 2 true}"
+    i += 1
+  "ssh://$enc$path"
+
+pub def set_session_host id:String host:String -> ()
+  if not host.is_empty
+    mut g = _SESSION_HOSTS.raw_lock
+    g[id] = host
+    _SESSION_HOSTS.raw_store g
+    _SESSION_HOSTS.unlock
+
+pub def host_of id:String -> String
+  mut g = _SESSION_HOSTS.raw_lock
+  res = (g.get id) ?? ""
+  _SESSION_HOSTS.raw_store g
+  _SESSION_HOSTS.unlock
+  res
+
+## A session's connection: to its host's tesserad, never starting one
+## just to ask about it.
+def connect_for id:String -> Result[UnixStream, String]
+  mut host = host_of id
+  if host.is_empty
+    UnixStream.connect "${socket_path ()}"
+  else
+    remote.connect_ready host
+
+pub def list_sessions host:String -> Result[Array[SessionInfo], String]
+  mut s = if host.is_empty then ((UnixStream.connect "${socket_path ()}")?) else ((remote.connect_ready host)?)
+  if let Err(e) = write_frame s T_LIST []
+    s.close ()
+    return Err e
+  mut fr = read_frame s
+  s.close ()
+  mut (tag, payload) = fr?
+  if tag != T_SESSIONS
+    return Ok []
+  mut jv = (_parse_frame_json payload)?
+  mut out: Array[SessionInfo] = []
+  for item in (jv.as_array ?? [])
+    out.push (SessionInfo { id: item["id"].as_str ?? "", attached: item["attached"].as_bool ?? false, created: trunc_u64 (item["created"].as_i64 ?? 0) })
+  Ok out
+
+## End a (detached) session.
+pub def kill_session id:String -> ()
+  if let Ok(s) = connect_for id
+    _ = write_json s T_KILL_ID (json.from_str id)
+    s.close ()
+
+## The foreground program of a session when it isn't the shell ("" if idle).
+@derive(ToJson)
+pub struct ProcInfo
+  job: String
+  cwd: String
+  shell: String
+  pid: u32
+
+impl ProcInfo
+  pub def to_json self -> Result[String, String]
+    Ok (json.stringify (json.from_entries [
+      ("job", json.from_str self.job),
+      ("cwd", json.from_str self.cwd),
+      ("shell", json.from_str self.shell),
+      ("pid", json.from_i64 (self.pid as i64))
+    ]))
+  pub def default -> ProcInfo
+    ProcInfo
+      job: ""
+      cwd: ""
+      shell: ""
+      pid: 0
+  pub def default_val -> ProcInfo = ProcInfo.default
+
+## What a session is doing; from a daemon older than T_INFO, just the job.
+pub def proc_info id:String -> Result[ProcInfo, String]
+  if not (_OLD_DAEMON.load 0)
+    mut s = (connect_for id)?
+    _ = s.set_read_timeout (Some 500)
+    if let Err(e) = write_json s T_INFO (json.from_str id)
+      s.close ()
+      return Err e
+    mut r = read_frame s
+    s.close ()
+    if let Ok((tag, payload)) = r
+      if tag == T_INFO_REPLY
+        if let Ok(jv) = _parse_frame_json payload
+          return Ok (ProcInfo { job: jv["job"].as_str ?? "", cwd: jv["cwd"].as_str ?? "", shell: jv["shell"].as_str ?? "", pid: trunc_u32 (jv["pid"].as_i64 ?? 0) })
+        return Ok (ProcInfo.default ())
+      elif tag == T_ERROR
+        _OLD_DAEMON.store true 0
+  Ok (ProcInfo { job: (session_job id)?, cwd: "", shell: "", pid: 0 })
+
+pub def session_job id:String -> Result[String, String]
+  mut s = (connect_for id)?
+  _ = s.set_read_timeout (Some 500)
+  if let Err(e) = write_json s T_JOB (json.from_str id)
+    s.close ()
+    return Err e
+  mut fr = read_frame s
+  s.close ()
+  mut (tag, payload) = fr?
+  if tag != T_JOB_REPLY
+    return Ok ""
+  Ok (((_parse_frame_json payload).ok.and_then (fn (v:json.Json) = v.as_str)) ?? "")
+
+def _ask_version -> Option[Result[String, ()]]
+  mut s = (UnixStream.connect "${socket_path ()}").ok?
+  _ = s.set_read_timeout (Some (2 * 1000))
+  if (write_json s T_VERSION (json.null_val ())).is_err
+    s.close ()
+    return None
+  mut fr = read_frame s
+  s.close ()
+  match fr
+    Ok((tag, p)) ->
+      if tag == T_VERSION_REPLY
+        mut id_s = ((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_str)) ?? ""
+        Some (Ok id_s)
+      elif tag == T_ERROR
+        Some (Err ())
+      else
+        None
+    Err(_) -> None
+
+def _mtime_ns id:String -> i64
+  mut parts = id.split ":"
+  if parts.length >= 2
+    parts[1].parse[i64] ?? 0
+  else
+    0
+
+## Bring the running daemon up to this build.
+pub def sync_daemon -> String
+  mut exe_res = daemon_exe ()
+  if exe_res.is_err
+    return "current"
+  mut exe = exe_res.unwrap
+  mut mine = exe_identity_of exe
+  mut theirs = match _ask_version ()
+    None -> return "none"
+    Some(vr) ->
+      match vr
+        Err(_) -> return "outdated"
+        Ok(id) -> id
+  if (theirs == mine) or mine.is_empty
+    return "current"
+  if (_mtime_ns theirs) > (_mtime_ns mine)
+    return "newer"
+  mut sent: Result[String, String] = do
+    mut s = (UnixStream.connect "${socket_path ()}")?
+    _ = s.set_read_timeout (Some (5 * 1000))
+    if let Err(e) = write_json s T_UPGRADE (json.from_entries [("exe", json.from_str "${exe.display}")])
+      s.close ()
+      return Err e
+    mut fr = read_frame s
+    s.close ()
+    mut (_, p) = fr?
+    Ok (((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_str)) ?? "")
+  match sent
+    Ok(msg) ->
+      if msg == "deferred"
+        return "waiting"
+    Err(_) -> return "current"
+  mut start = os_monotonic_ms ()
+  while ((os_monotonic_ms ()) - start) < (5 * 1000)
+    if let Some(Ok(id)) = _ask_version ()
+      if id == mine
+        return "upgraded"
+    sync.sleep_ms 50
+  "current"
+
+## Whether the running daemon is this build (false: another, or none).
+pub def daemon_current -> bool
+  mut exe_res = daemon_exe ()
+  if exe_res.is_err
+    return true
+  mut exe = exe_res.unwrap
+  match _ask_version ()
+    Some(Ok(id)) -> id == (exe_identity_of exe)
+    _ -> false
+
+## End the daemon (and its shells): for a build too old to upgrade itself.
+pub def stop_daemon -> bool
+  _le85 = UnixStream.connect "${socket_path ()}"
+  if _le85.is_err
+    return false
+  mut s = _le85.unwrap
+  mut pid: i64 = 0
+  unsafe
+    cred_b = ffi.alloc 16
+    len_b = ffi.alloc 8
+    if cred_b != 0 and len_b != 0
+      ffi.memset cred_b 0 16
+      ffi.write_i32 len_b 0 12
+      if (libc.getsockopt s.as_raw_fd libc.SOL_SOCKET libc.SO_PEERCRED cred_b len_b) == 0
+        pid = ffi.read_i32 cred_b 0
+    if cred_b != 0
+      ffi.free cred_b
+    if len_b != 0
+      ffi.free len_b
+  s.close ()
+  if pid <= 0
+    return false
+  _ = libc.kill pid libc.SIGTERM
+  mut start = os_monotonic_ms ()
+  while ((os_monotonic_ms ()) - start) < 3000
+    if let Ok(chk) = UnixStream.connect "${socket_path ()}"
+      chk.close ()
+      sync.sleep_ms 50
+    else
+      return true
+  _ = libc.kill pid libc.SIGKILL
+  _ = fs.remove_file "${socket_path ()}"
+  true
+
+def _proc_env_pairs -> Array[(String, String)]
+  mut res: Array[(String, String)] = []
+  if let Ok(bs) = fs.read_bytes "/proc/self/environ"
+    mut cur = ""
+    for b in bs
+      if b == 0
+        if not cur.is_empty
+          eq = str_index_of cur "="
+          if eq >= 0
+            res.push (cur[:eq], cur[(eq + 1):])
+          cur = ""
+      else
+        cur += str_from_byte (b as i64)
+  res
+
+## The desktop session's environment.
+def session_env -> Array[(String, String)]
+  mut res: Array[(String, String)] = []
+  for kv in _proc_env_pairs ()
+    k = kv.0
+    if (["HOME", "USER", "LOGNAME", "LANG", "PATH", "DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "EDITOR", "TZ"].contains k) or (k.starts_with "LC_") or (k.starts_with "XDG_")
+      res.push kv
+  for k in ["TESSERA_SOCKET", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME"]
+    if let Some(v) = env.get k
+      res.retain (fn (_cp0:(String, String)) = _cp0.0 != k)
+      res.push (k, v)
+  if let Some(shell) = login_shell ()
+    res.retain (fn (_cp0:(String, String)) = _cp0.0 != "SHELL")
+    res.push ("SHELL", shell)
+  res
+
+## `systemctl --user show-environment` prints KEY=value, quoting values with
+## special characters as $'...'.
+def parse_systemd_env text:String -> Array[(String, String)]
+  mut out: Array[(String, String)] = []
+  for l in text.split "\n"
+    mut eq = str_index_of l "="
+    if eq < 0
+      continue
+    mut k = l[:eq]
+    mut v = l[(eq + 1):]
+    if v.starts_with "\$'" and v.ends_with "'"
+      mut q = v[2:(v.length - 1)]
+      mut dec = ""
+      mut cs = _ben_utf8_chars q
+      mut ci: i64 = 0
+      while ci < cs.length
+        c = cs[ci]
+        ci += 1
+        if c != "\\"
+          dec += c
+          continue
+        if ci < cs.length
+          nxt = cs[ci]
+          ci += 1
+          if nxt == "n"
+            dec += "\n"
+          elif nxt == "t"
+            dec += "\t"
+          elif nxt == "e"
+            dec += "\x1b"
+          else
+            dec += nxt
+      v = dec
+    out.push (k, v)
+  out
+
+pub def login_shell -> Option[String]
+  mut sh = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_pw = ffi.dlsym h "getpwuid"
+    if fn_pw != 0
+      pw = ffi.call1 fn_pw (libc.getuid ())
+      if pw != 0
+        sp = ffi.read_i64 pw 40
+        if sp != 0
+          sh = ffi.read_cstr sp
+  if sh.is_empty
+    return env.get "SHELL"
+  Some sh
+
+@test
+def test_systemd_env -> ()
+  mut v = parse_systemd_env "A=1\nB=\$'x\\ny \\'q\\''\nPATH=/bin:/usr/bin\n"
+  assert_eq v[0] ("A", "1")
+  assert_eq v[1] ("B", "x\ny 'q'")
+  assert_eq v[2].1 "/bin:/usr/bin"
+
+test "systemd_env"
+  test_systemd_env ()

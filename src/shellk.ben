@@ -1,0 +1,936 @@
+## Auto-ported from shellk.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import libc
+import ffi
+import sync
+import process
+import encoding
+import jupyter
+import prompt
+from sync import AtomicBool
+from sync import Ordering
+
+def _proc_env -> Dict[String, String]
+  mut d: Dict[String, String] = Dict {}
+  if let Ok(bs) = fs.read_bytes "/proc/self/environ"
+    mut cur = ""
+    for b in bs
+      if b == 0
+        if not cur.is_empty
+          eq = str_index_of cur "="
+          if eq >= 0
+            d.insert cur[:eq] cur[(eq + 1):]
+          cur = ""
+      else
+        cur += str_from_byte (b as i64)
+  d
+
+def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
+  mut cur = _proc_env ()
+  for k in cur.keys
+    if not (env_map.contains_key k)
+      _ = cmd.env_remove k
+  mut pairs: Array[(String, String)] = []
+  for k in env_map.keys
+    pairs.push (k, (env_map.get k) ?? "")
+  _ = cmd.envs pairs
+
+def _str_of_bytes bs:Array[u8] -> String
+  libc.bytes_to_string bs
+
+def _bytes_of_str s:String -> Array[u8]
+  libc.string_to_bytes s
+
+def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+  if needle.is_empty or hay.length < needle.length
+    return None
+  mut i: i64 = 0
+  limit = hay.length - needle.length
+  while i <= limit
+    mut ok = true
+    mut j: i64 = 0
+    while j < needle.length
+      if hay[i + j] != needle[j]
+        ok = false
+        break
+      j += 1
+    if ok
+      return Some i
+    i += 1
+  None
+
+def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+  mut i = start
+  while i < bs.length
+    if bs[i] == target
+      return Some i
+    i += 1
+  None
+
+def _ends_with_prefix_len bs:Array[u8] pat:Array[u8] -> i64
+  mut max_l = pat.length
+  if (bs.length + 1) < max_l
+    max_l = bs.length + 1
+  mut l = max_l - 1
+  while l >= 1
+    if bs.length >= l
+      mut ok = true
+      mut j: i64 = 0
+      base = bs.length - l
+      while j < l
+        if bs[base + j] != pat[j]
+          ok = false
+          break
+        j += 1
+      if ok
+        return l
+    l -= 1
+  0
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+pub type Sink = fn (json.Json) -> ()
+const DONE: Array[u8] = [27, 93, 55, 55, 55, 55, 59, 116, 101, 115, 115, 101, 114, 97, 45, 100, 111, 110, 101, 59]
+## The shells it can run, by the names their programs go by: (program, nixpkgs attr, display).
+def known shell:String -> Option[(String, String, String)]
+  _mv0 = do
+    match shell
+      "bash" -> ("bash", "bashInteractive", "bash")
+      "zsh" -> ("zsh", "zsh", "zsh")
+      "sh" -> ("sh", "bashInteractive", "sh")
+      "dash" -> ("dash", "dash", "dash")
+      "ksh" -> ("ksh", "ksh", "ksh")
+      "mksh" -> ("mksh", "mksh", "mksh")
+      "fish" -> ("fish", "fish", "fish")
+      "xonsh" -> ("xonsh", "xonsh", "xonsh")
+      "pwsh" -> ("pwsh", "powershell", "PowerShell")
+      "powershell" -> ("pwsh", "powershell", "PowerShell")
+      "nu" -> ("nu", "nushell", "nushell")
+      "elvish" -> ("elvish", "elvish", "elvish")
+      "tcsh" -> ("tcsh", "tcsh", "tcsh")
+      _ -> return None
+  Some _mv0
+
+def stateless shell:String -> bool
+  (shell == "nu") or (shell == "elvish") or (shell == "tcsh")
+
+## The kernels it offers (for the notebook's list): "tessera-sh-<shell>".
+pub def specs -> Array[json.Json]
+  _call1 = ["bash", "zsh", "fish", "nu", "xonsh", "pwsh", "sh", "dash", "ksh", "mksh", "elvish", "tcsh"].filter_map fn (s)
+    (known s).map (fn (_cp0) = json.from_entries [("name", json.from_str "tessera-sh-$s"), ("display", json.from_str _cp0.2), ("language", json.from_str s)])
+  _call1
+
+pub def is_spec name:String -> bool
+  _sp2 = name
+  _pfx3 = "tessera-sh-"
+  _tv4 = (if (_sp2.starts_with _pfx3) == true then Some _sp2[_pfx3.length:] else None).is_some_and (fn (s) = (known s).is_some)
+  _tv4
+
+def on_path prog:String -> Option[String]
+  _call5 = (env.get "PATH").and_then fn (p)
+    ((env.split_paths p).map (fn (d) = d.join prog)).find (fn (f) = f.is_file)
+  _call5.map (fn (f) = "$f")
+
+## Whether the shell kernel `spec` needs Nix to start (it isn't installed).
+pub def needs_nix spec:String -> bool
+  _sp6 = spec
+  _pfx7 = "tessera-sh-"
+  mut shell = ((if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None).map (fn (s) = if (s == "powershell") == true then "pwsh" else s)) ?? ""
+  (known shell).is_some_and (fn (_cp0) = (on_path _cp0.0).is_none)
+
+## The program: installed, else from Nix (built once, kept).
+def program shell:String status:fn (String) -> () -> Option[String]
+  mut (prog, pkg, _) = (known shell)?
+  if let Some(_ifb8) = on_path prog
+    mut p = _ifb8
+    return Some p
+  mut argv: Array[String] = (["nix", "shell", "nixpkgs#$pkg", "-c", prog].map (fn (s) = "$s"))
+  if let Some(_ifb9) = jupyter.nix_kept argv
+    mut p = _ifb9
+    return Some p
+  status "Getting $prog with Nix (the first time only)…"
+  (jupyter.nix_cached argv (fn (_) = ())).map (fn (_cp0) = _cp0.0[0])
+
+def q s:String -> String
+  _fmt10 = s.replace "'" "'\\''"
+  "'$_fmt10'"
+
+## The loop the shell runs: read a line of base64 from `fifo`, run it, write
+## the environment and folder to `dir`, print the mark with the status.
+def loop_script shell:String dir:Path -> String
+  mut d = "$dir"
+  _ts11 = dir.join "in"
+  mut fifo = "$_ts11"
+  match shell
+    "fish" ->
+      "set -g __tessera_d ${q d}\nwhile read -l __tessera_l\nset -l __tessera_c (printf '%s' \$__tessera_l | base64 -d | string collect)\neval \$__tessera_c\nset -l __tessera_s \$status\ncommand env -0 > \$__tessera_d/env 2>/dev/null\nprintf '%s' \$PWD > \$__tessera_d/pwd\nprintf '\\e]7777;tessera-done;%s\\a' \$__tessera_s\nend < ${q fifo}\n"
+    "xonsh" ->
+      "import base64 as _tb, os as _to, sys as _ts\n_td = $d\nwith open($fifo) as _tf:\n\x20   for _tl in _tf:\n\x20       _tc = _tb.b64decode(_tl.strip()).decode()\n\x20       try:\n\x20           execx(_tc, 'exec', globals())\n\x20           _tst = __xonsh__.env.get('LAST_RETURN_CODE', 0)\n\x20       except BaseException as _te:\n\x20           print(repr(_te), file=_ts.stderr)\n\x20           _tst = 1\n\x20       _ = open(_td + '/env', 'w').write(''.join(k + '=' + v + '\\0' for k, v in __xonsh__.env.detype().items()))\n\x20       _ = open(_td + '/pwd', 'w').write(_to.getcwd())\n\x20       _ts.stderr.flush()\n\x20       _ = _ts.stdout.write('\\x1b]7777;tessera-done;%s\\x07' % _tst)\n\x20       _ts.stdout.flush()\n"
+    "pwsh" ->
+      _fmt12 = d.replace "'" "''"
+      _fmt13 = fifo.replace "'" "''"
+      _fmt14 = "'$_fmt12'"
+      _fmt15 = "'$_fmt13'"
+      "\$__tessera_d = $_fmt14\n\$__tessera_r = [IO.StreamReader]::new($_fmt15)\nwhile (\$null -ne (\$__tessera_l = \$__tessera_r.ReadLine())) {\n\x20 \$__tessera_c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$__tessera_l))\n\x20 \$global:LASTEXITCODE = 0\n\x20 \$__tessera_ok = \$true\n\x20 try { Invoke-Expression \$__tessera_c | Out-Host; \$__tessera_ok = \$? } catch { Write-Host \$_ -ForegroundColor Red; \$__tessera_ok = \$false }\n\x20 \$__tessera_s = if (\$LASTEXITCODE) { \$LASTEXITCODE } elseif (\$__tessera_ok) { 0 } else { 1 }\n\x20 try { [Environment]::CurrentDirectory = (Get-Location -PSProvider FileSystem).ProviderPath } catch {}\n\x20 [IO.File]::WriteAllText(\"\$__tessera_d/env\", ((Get-ChildItem env: | ForEach-Object { \"\$(\$_.Name)=\$(\$_.Value)`0\" }) -join ''))\n\x20 [IO.File]::WriteAllText(\"\$__tessera_d/pwd\", (Get-Location).ProviderPath)\n\x20 [Console]::Out.Write(\"\$([char]27)]7777;tessera-done;\$__tessera_s\$([char]7)\")\n\x20 [Console]::Out.Flush()\n}\n"
+    "powershell" ->
+      _fmt16 = d.replace "'" "''"
+      _fmt17 = fifo.replace "'" "''"
+      _fmt18 = "'$_fmt16'"
+      _fmt19 = "'$_fmt17'"
+      "\$__tessera_d = $_fmt18\n\$__tessera_r = [IO.StreamReader]::new($_fmt19)\nwhile (\$null -ne (\$__tessera_l = \$__tessera_r.ReadLine())) {\n\x20 \$__tessera_c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$__tessera_l))\n\x20 \$global:LASTEXITCODE = 0\n\x20 \$__tessera_ok = \$true\n\x20 try { Invoke-Expression \$__tessera_c | Out-Host; \$__tessera_ok = \$? } catch { Write-Host \$_ -ForegroundColor Red; \$__tessera_ok = \$false }\n\x20 \$__tessera_s = if (\$LASTEXITCODE) { \$LASTEXITCODE } elseif (\$__tessera_ok) { 0 } else { 1 }\n\x20 try { [Environment]::CurrentDirectory = (Get-Location -PSProvider FileSystem).ProviderPath } catch {}\n\x20 [IO.File]::WriteAllText(\"\$__tessera_d/env\", ((Get-ChildItem env: | ForEach-Object { \"\$(\$_.Name)=\$(\$_.Value)`0\" }) -join ''))\n\x20 [IO.File]::WriteAllText(\"\$__tessera_d/pwd\", (Get-Location).ProviderPath)\n\x20 [Console]::Out.Write(\"\$([char]27)]7777;tessera-done;\$__tessera_s\$([char]7)\")\n\x20 [Console]::Out.Flush()\n}\n"
+    _ ->
+      "__tessera_d=${q d}\nwhile IFS= read -r __tessera_l; do\n__tessera_c=\$(printf '%s' \"\$__tessera_l\" | base64 -d)\neval \"\$__tessera_c\"\n__tessera_s=\$?\ncommand env -0 > \"\$__tessera_d/env\" 2>/dev/null\nprintf '%s' \"\$PWD\" > \"\$__tessera_d/pwd\"\nprintf '\\033]7777;tessera-done;%s\\007' \"\$__tessera_s\"\ndone < ${q fifo}\n"
+
+## Code that sets the environment and folder, in the shell's words (the
+## pane's shell's, before a run).
+def prelude shell:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> String
+  _tmp23 = fn (a:String)
+    mut _sc22 = (not a.is_empty)
+    if _sc22
+      _call21 = (_ben_utf8_chars a).all fn (c:String)
+        _asc20 = c
+        ((((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) >= 48) and ((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) <= 57)) or (((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) >= 65) and ((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) <= 90)) or (((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) >= 97) and ((if (_asc20.is_empty) == true then -1 else (str_byte_at _asc20 0)) <= 122))) or (c == "_")
+      _sc22 = _call21
+    _sc22
+  _tmp25 = fn (s_in:String)
+    mut s = s_in
+    _fmt24 = s.replace "'" "''"
+    "'$_fmt24'"
+  mut out: Array[String] = []
+  _call30 = set.filter fn (_cp0)
+    mut a = _cp0.0
+    _ca29 = do
+      mut a: String = a
+      mut _sc28 = (not a.is_empty)
+      if _sc28
+        _call27 = (_ben_utf8_chars a).all fn (c:String)
+          _asc26 = c
+          ((((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) >= 48) and ((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) <= 57)) or (((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) >= 65) and ((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) <= 90)) or (((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) >= 97) and ((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) <= 122))) or (c == "_")
+        _sc28 = _call27
+      _sc28
+    _ca29
+  for _for31 in _call30
+    mut a = _for31.0
+    mut b = _for31.1
+    _mv36 = do
+      match shell
+        "fish" -> "set -gx $a ${q b}"
+        "xonsh" -> "\$$a = $b"
+        "pwsh" ->
+          _ca33 = do
+            mut s: String = b
+            _fmt32 = s.replace "'" "''"
+            "'$_fmt32'"
+          "\$env:$a = $_ca33"
+        "powershell" ->
+          _ca35 = do
+            mut s: String = b
+            _fmt34 = s.replace "'" "''"
+            "'$_fmt34'"
+          "\$env:$a = $_ca35"
+        _ -> "export $a=${q b}"
+    out.push _mv36
+  _call41 = unset.filter fn (a:String)
+    _ca40 = do
+      mut a: String = a
+      mut _sc39 = (not a.is_empty)
+      if _sc39
+        _call38 = (_ben_utf8_chars a).all fn (c:String)
+          _asc37 = c
+          ((((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 48) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 57)) or (((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 65) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 90)) or (((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 97) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 122))) or (c == "_")
+        _sc39 = _call38
+      _sc39
+    _ca40
+  for a in _call41
+    _mv42 = do
+      match shell
+        "fish" -> "set -e $a"
+        "xonsh" -> "__xonsh__.env.pop($a, None)"
+        "pwsh" -> "Remove-Item -ErrorAction SilentlyContinue env:$a"
+        "powershell" -> "Remove-Item -ErrorAction SilentlyContinue env:$a"
+        _ -> "unset $a"
+    out.push _mv42
+  if let Some(_ifb43) = cd
+    mut d = _ifb43
+    _mv48 = do
+      match shell
+        "xonsh" -> "cd ${q d}"
+        "pwsh" ->
+          _ca45 = do
+            mut s: String = d
+            _fmt44 = s.replace "'" "''"
+            "'$_fmt44'"
+          "Set-Location -LiteralPath $_ca45"
+        "powershell" ->
+          _ca47 = do
+            mut s: String = d
+            _fmt46 = s.replace "'" "''"
+            "'$_fmt46'"
+          "Set-Location -LiteralPath $_ca47"
+        "fish" -> "cd ${q d}"
+        _ -> "cd -- ${q d}"
+    out.push _mv48
+  out.join "\n"
+
+const SKIP: Array[String] = ["PS1", "PS2", "PROMPT", "RPROMPT", "SHLVL", "_", "OLDPWD", "PWD", "COLUMNS", "LINES", "TERM", "TESSERA_SHELL_INTEGRATION", "LAST_RETURN_CODE", "XONSH_VERSION", "XONSH_INTERACTIVE", "fish_pid"]
+def skip k:String -> bool
+  ((((((SKIP.contains k) or (k.starts_with "__tessera")) or (k.starts_with "BASH_FUNC_")) or (k.starts_with "ZSH")) or (k.starts_with "__fish")) or (k.starts_with "PSModule")) or (k.starts_with "POWERSHELL")
+
+def read_env path:Path -> Option[Dict[String, String]]
+  mut raw = (fs.read_bytes path).ok?
+  mut d: Dict[String, String] = Dict {}
+  mut cur = ""
+  for b in raw
+    if b == 0
+      if not cur.is_empty
+        eq = str_index_of cur "="
+        if eq >= 0
+          d.insert cur[:eq] cur[(eq + 1):]
+        cur = ""
+    else
+      cur += str_from_byte (b as i64)
+  Some d
+
+struct Run
+  ## "" for one of Tessera's own (the environment brought in).
+  cell: String
+  code: String
+
+pub struct Kernel
+  shell: String
+  display: String
+  prog: String
+  dir: Path
+  child: Mutex[Option[process.Child]]
+  ## The pipe the loop reads (opened once it's up).
+  feed: Mutex[Option[process.ChildPipe]]
+  runs: Mutex[Array[Run]]
+  executing: sync.AtomicBool
+  ## Its environment and folder after the last run.
+  state: Mutex[(Dict[String, String], String)]
+  ## What the pane's shell had when last brought in (to send only changes).
+  given: Mutex[(Dict[String, String], String)]
+  pane_pid: Mutex[u32]
+  count: Mutex[i64]
+  busy: Mutex[String]
+  started: i64
+  sink: Sink
+
+def _empty_kernels -> Dict[String, Kernel]
+  mut d: Dict[String, Kernel] = Dict {}
+  d
+
+static mut _SHELLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels ())
+def kernels -> Mutex[Dict[String, Kernel]]
+  _SHELLK_KERNELS
+
+pub def has key:String -> bool
+  kernels.with_lock (fn (_mg53) = _mg53.contains_key key)
+
+def get key:String -> Option[Kernel]
+  kernels.with_lock (fn (_mg54) = _mg54.get key)
+
+## Start `tessera-sh-<shell>` for a notebook (key), in the pane's shell's
+## folder and environment (pid).
+pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
+  stop key
+  _sp55 = spec
+  _pfx56 = "tessera-sh-"
+  _le57 = (if (_sp55.starts_with _pfx56) == true then Some _sp55[_pfx56.length:] else None).map (fn (s) = if (s == "powershell") == true then "pwsh" else "$s")
+  if _le57.is_none
+    return ()
+  shell = (_le57.unwrap)
+  _sp66 = fn ()
+    mut display = ((known shell).map (fn (k:(String, String, String)) = k.2)) ?? "shell"
+    sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str "Starting $display…")])
+    _le58 = program shell (fn (m:String) -> () = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
+    if _le58.is_none
+      sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "$display isn't installed, and Nix couldn't get it.")])
+      return ()
+    mut prog = (_le58.unwrap)
+    _opt59 = prompt.shell_env pid
+    mut env_map: Dict[String, String] = Dict {}
+    if let Some(pairs) = _opt59
+      for p in pairs
+        env_map.insert p.0 p.1
+    else
+      env_map = _proc_env ()
+    _call61 = (_ben_utf8_chars key).map fn (c:String)
+      _asc60 = c
+      if ((((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) >= 48) and ((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) <= 57)) or (((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) >= 65) and ((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) <= 90)) or (((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) >= 97) and ((if (_asc60.is_empty) == true then -1 else (str_byte_at _asc60 0)) <= 122))) == true then c else "_"
+    mut tag: String = _call61.string.join ""
+    _opt62 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+    mut dir = ((if (_opt62.is_some) == true then _opt62.unwrap else (env.temp_dir ())).join "tessera-shellk").join "${process.id}-$tag"
+    fs.remove_dir_all dir
+    if (fs.mkdir_p dir).is_err
+      sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Couldn't make its folder.")])
+      return ()
+    mut no_child: Option[process.Child] = None
+    mut no_feed: Option[process.ChildPipe] = None
+    mut no_runs: Array[Run] = []
+    mut k = Kernel { shell: shell, display: display, prog: prog, dir: dir, child: Mutex.new no_child, feed: Mutex.new no_feed, runs: Mutex.new no_runs, executing: sync.AtomicBool.new false, state: Mutex.new (env_map, cwd), given: Mutex.new (env_map, cwd), pane_pid: Mutex.new pid, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms (), sink: sink }
+    if not (stateless shell)
+      if let Err(_ifb63) = k.spawn_loop cwd
+        mut e = _ifb63
+        sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
+        return ()
+      _mv64 = do
+        match shell
+          "xonsh" -> "pass"
+          "pwsh" -> "\$null = 0"
+          "fish" -> "true"
+          _ -> ":"
+      mut noop = _mv64
+      k.send "" noop
+    kernels.with_lock (fn (_mg65) = _mg65.insert key k)
+    sink (json.from_entries [("type", json.from_str "info"), ("language", json.from_str shell), ("version", json.from_str "")])
+    sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
+    ()
+  spawn _sp66
+
+impl Kernel
+  def spawn_loop self cwd:String -> Result[(), String]
+    mut fifo = self.dir.join "in"
+    mut mk_rc: i64 = -1
+    unsafe
+      fn_mk = ffi.dlsym (ffi.dlopen "") "mkfifo"
+      if fn_mk != 0
+        cp = ffi.cstr "$fifo"
+        mk_rc = libc.c_i32 (ffi.call2 fn_mk cp 0o600)
+        ffi.free cp
+    if mk_rc != 0
+      return Err "Couldn't make its pipe."
+    mut script = loop_script self.shell self.dir
+    mut cmd = process.Command.new self.prog
+    _m67 = self.shell
+    match _m67
+      "fish" ->
+        _ = cmd.args ["--no-config", "-c", script]
+      "xonsh" ->
+        _ = cmd.args ["--no-rc", "-c", script]
+      "pwsh" ->
+        _ = cmd.args ["-NoProfile", "-NonInteractive", "-NoLogo", "-Command", script]
+      "zsh" ->
+        _ = cmd.args ["-f", "-c", script]
+      "bash" ->
+        _ = cmd.args ["--noprofile", "--norc", "-c", script]
+      _ ->
+        _ = cmd.args ["-c", script]
+    mut (env_map, _) = self.state.get
+    _apply_clean_env cmd env_map
+    _ = cmd.env "HISTFILE" "/dev/null"
+    _ = cmd.env "TERM" "xterm-256color"
+    _ = cmd.env_remove "NO_COLOR"
+    if (Path cwd).is_dir
+      _ = cmd.current_dir cwd
+    _ = cmd.stdin 2
+    _ = cmd.stdout 1
+    _ = cmd.stderr 1
+    _ = cmd.process_group 0
+    mut child = (cmd.spawn.map_err (fn (e) = "Couldn't start ${self.prog}: $e"))?
+    mut out_p = child.stdout
+    child.stdout = None
+    mut err_p = child.stderr
+    child.stderr = None
+    self.child.set (Some child)
+    mut feed_fd = libc.open "$fifo" 1 0
+    if feed_fd < 0
+      return Err "Couldn't open kernel pipe."
+    self.feed.set (Some (process.ChildPipe { fd: feed_fd }))
+    if let Some(ep_in) = err_p
+      ep = ep_in
+      k = self
+      _sp69 = fn ()
+        while true
+          chunk = libc.read_bytes ep.fd 8192
+          if chunk.is_empty
+            break
+          k.emit "stderr" chunk
+        mut ep_m = ep
+        ep_m.close
+        ()
+      spawn _sp69
+    if let Some(op_in) = out_p
+      op = op_in
+      k = self
+      _sp79 = fn ()
+        mut pending: Array[u8] = []
+        while true
+          chunk = libc.read_bytes op.fd 8192
+          if chunk.is_empty
+            break
+          for b in chunk
+            pending.push b
+          while true
+            mut mi = _find_sub_bytes pending DONE
+            if mi.is_none
+              break
+            i = mi.unwrap
+            mut mend = _find_byte pending i 7
+            if mend.is_none
+              break
+            r_end = mend.unwrap
+            mut st_str = _str_of_bytes pending[(i + DONE.length):r_end]
+            mut status: i64 = st_str.trim.parse[i64] ?? 0
+            mut before: Array[u8] = pending[:i]
+            mut tail: Array[u8] = pending[(r_end + 1):]
+            pending = tail
+            k.emit "stdout" before
+            k.finished status
+          keep = _ends_with_prefix_len pending DONE
+          send = pending.length - keep
+          if send > 0
+            mut s: Array[u8] = pending[:send]
+            pending = pending[send:]
+            k.emit "stdout" s
+        mut op_m = op
+        op_m.close
+        k.busy.set "dead"
+        k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "${k.display} stopped.")])
+        ()
+      spawn _sp79
+    Ok ()
+
+  def emit self stream:String data:Array[u8] -> ()
+    if data.is_empty
+      return ()
+    mut cell = self.runs.with_lock (fn (_mg80:Array[Run]) = if _mg80.is_empty then "" else _mg80[0].cell)
+    if cell.is_empty
+      return ()
+    mut text = _str_of_bytes data
+    mut out_obj = json.from_entries [("output_type", json.from_str "stream"), ("name", json.from_str stream), ("text", json.from_str text)]
+    self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", out_obj)])
+
+  ## A run ended: its status, and what it changed back to the pane's shell.
+  def finished self status:i64 -> ()
+    mut run = self.runs.with_lock (fn (inout _mg81:Array[Run]) -> Option[Run] = if _mg81.is_empty then None else (Some (_mg81.remove 0)))
+    mut after = (read_env (self.dir.join "env"), (fs.read_text (self.dir.join "pwd")).ok)
+    mut (was_env, was_pwd) = self.state.get
+    _ifl82 = after
+    if ((_ifl82.0.is_some) and (_ifl82.1.is_some))
+      mut env = (_ifl82.0.unwrap)
+      mut pwd = (_ifl82.1.unwrap)
+      self.state.set (env, pwd)
+      if run.is_some_and (fn (r) = not r.cell.is_empty)
+        mut set: Array[(String, String)] = []
+        for ek in env.keys
+          ev = (env.get ek) ?? ""
+          if (not (skip ek)) and ((was_env.get ek) != (Some ev))
+            set.push (ek, ev)
+        mut unset: Array[String] = []
+        for wk in was_env.keys
+          if (not (skip wk)) and (not (env.contains_key wk))
+            unset.push wk
+        mut cd = if (((not pwd.is_empty) and (pwd != was_pwd))) == true then Some pwd else None
+        if ((not set.is_empty) or (not unset.is_empty)) or cd.is_some
+          _mtx83 = self.given
+          mut g = _mtx83.raw_lock
+          mut _held84 = true
+          defer
+            if _held84
+              _mtx83.raw_store g
+              _mtx83.unlock
+          for _for85 in set
+            mut a = _for85.0
+            mut b = _for85.1
+            g.0.insert a b
+          for a in unset
+            _ = g.0.remove a
+          if let Some(_ifb86) = cd
+            mut d = _ifb86
+            g.1 = d
+          mut pid = self.pane_pid.get
+          if pid > 0
+            jupyter.write_apply pid set unset cd
+    _le87 = run
+    if _le87.is_none
+      return ()
+    mut run = (_le87.unwrap)
+    if run.cell.is_empty
+      self.dispatch
+      return ()
+    _blk90 = do
+      _mtx88 = self.count
+      mut c = _mtx88.raw_lock
+      mut _held89 = true
+      defer
+        if _held89
+          _mtx88.raw_store c
+          _mtx88.unlock
+      c += 1
+      c
+    mut n = _blk90
+    if self.runs.with_lock (fn (_mg91) = _mg91.is_empty)
+      self.busy.set "idle"
+    mut pwd = self.state.get.1
+    self.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str run.cell), ("status", json.from_str (if (status == 0) == true then "ok" else "error")), ("exit", json.from_i64 status), ("count", json.from_i64 n), ("cwd", json.from_str was_pwd), ("cwd_after", json.from_str pwd)])
+    if self.runs.with_lock (fn (_mg92) = _mg92.is_empty)
+      self.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
+    self.dispatch
+
+  def send self cell:String code:String -> bool
+    self.runs.with_lock (fn (inout _mg93:Array[Run]) = _mg93.push (Run { cell: cell, code: code }))
+    if not (self.executing.swap true 0)
+      self.dispatch
+    true
+
+  def dispatch self -> ()
+    _mtx94 = self.runs
+    mut runs = _mtx94.raw_lock
+    mut _held95 = true
+    defer
+      if _held95
+        _mtx94.raw_store runs
+        _mtx94.unlock
+    if runs.is_empty
+      self.executing.store false 0
+      return ()
+    mut run = runs[0]
+    mut code = run.code
+    if _held95
+      _mtx94.raw_store runs
+      _mtx94.unlock
+      _held95 = false
+    if stateless self.shell
+      self.run_afresh code
+      return ()
+    mut line = encoding.STANDARD.encode_str code
+    mut ok = false
+    if let Some(f_in) = self.feed.get
+      mut f = f_in
+      ok = (f.write_all "$line\n").is_ok
+    if not ok
+      self.finished 127
+
+  ## nushell, elvish, tcsh: each run its own process, in the environment
+  ## and folder the last one left (nushell's written back by it).
+  def run_afresh self code:String -> ()
+    k = self
+    _sp112 = fn ()
+      mut (env_map, cwd) = k.state.get
+      mut d = "${k.dir}"
+      _mv109 = do
+        _m98 = k.shell
+        match _m98
+          "nu" ->
+            _fmt99 = "${json.from_str "$d/env"}"
+            _fmt100 = "${json.from_str "$d/pwd"}"
+            "\$env._TESSERA_CELL_STATUS = 0\ntry { do --env --capture-errors {\n$code\n} } catch {|e| print -e \$e.msg; \$env._TESSERA_CELL_STATUS = (\$e.exit_code? | default 1) }\nlet __tessera_status = \$env._TESSERA_CELL_STATUS\nhide-env _TESSERA_CELL_STATUS\n^env -0 | save -f $_fmt99\n\$env.PWD | save -f $_fmt100\nprint -n \$\"\\e]7777;tessera-done;(\$__tessera_status)\\a\""
+          "tcsh" ->
+            _fmt101 = q "$d/env"
+            _fmt102 = q "$d/pwd"
+            "$code\nset __tessera_status = \$status\nenv -0 > $_fmt101\nprintf '%s' \"\$cwd\" > $_fmt102\nprintf '\\033]7777;tessera-done;%s\\007' \"\$__tessera_status\""
+          "elvish" ->
+            _ca106 = do
+              mut s: String = "$d/env"
+              _fmt105 = s.replace "'" "''"
+              "'$_fmt105'"
+            _ca108 = do
+              mut s: String = "$d/pwd"
+              _fmt107 = s.replace "'" "''"
+              "'$_fmt107'"
+            "var __tessera_status = 0\ntry {\n$code\n} catch err { set __tessera_status = 1; echo \$err >&2 }\ne:env -0 > $_ca106\ne:printf '%s' \$pwd > $_ca108\ne:printf '\\033]7777;tessera-done;%s\\007' \$__tessera_status"
+          _ -> code
+      mut script = _mv109
+      mut cmd = process.Command.new k.prog
+      if k.shell == "nu"
+        _ = cmd.args ["--no-config-file", "-c", script]
+      elif k.shell == "tcsh"
+        _ = cmd.args ["-f", "-c", script]
+      else
+        _ = cmd.args ["-c", script]
+      _apply_clean_env cmd env_map
+      _ = cmd.env "TERM" "xterm-256color"
+      if (Path cwd).is_dir
+        _ = cmd.current_dir cwd
+      mut out = (cmd.stdin 2).output
+      match out
+        Ok(o) ->
+          mut stdout_bs = _bytes_of_str o.stdout
+          mut status = trunc_i64 (o.status.code ?? 1)
+          if let Some(i) = _find_sub_bytes stdout_bs DONE
+            mut r_end = (_find_byte stdout_bs i 7) ?? stdout_bs.length
+            mut st_str = _str_of_bytes stdout_bs[(i + DONE.length):r_end]
+            status = st_str.trim.parse[i64] ?? status
+            stdout_bs = stdout_bs[:i]
+          else
+            _ = fs.write_text "$d/pwd" cwd
+            mut raw: Array[u8] = []
+            mut st_env = k.state.get.0
+            for ek in st_env.keys
+              ev = (st_env.get ek) ?? ""
+              for b in _bytes_of_str "$ek=$ev"
+                raw.push b
+              raw.push 0
+            _ew_fd = libc.open "$d/env" ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_TRUNC)) 420
+            if _ew_fd >= 0
+              _ = libc.write_bytes _ew_fd raw
+              _ = libc.close _ew_fd
+          k.emit "stdout" stdout_bs
+          k.emit "stderr" (_bytes_of_str o.stderr)
+          k.finished status
+          ()
+        Err(e) ->
+          k.emit "stderr" (_bytes_of_str "Couldn't run ${k.prog}: $e\n")
+          _ = fs.write_text "$d/pwd" cwd
+          k.finished 127
+          ()
+    spawn _sp112
+
+  ## The pane's shell's environment and folder, what changed since last time.
+  def sync self pid:u32 cwd:String -> ()
+    self.pane_pid.set pid
+    _le113 = prompt.shell_env pid
+    if _le113.is_none
+      return ()
+    mut env_pairs = _le113.unwrap
+    mut env_map: Dict[String, String] = Dict {}
+    for ep in env_pairs
+      env_map.insert ep.0 ep.1
+    _blk116 = do
+      _mtx114 = self.given
+      mut g = _mtx114.raw_lock
+      mut _held115 = true
+      defer
+        if _held115
+          _mtx114.raw_store g
+          _mtx114.unlock
+      mut set: Array[(String, String)] = []
+      for ek in env_map.keys
+        ev = (env_map.get ek) ?? ""
+        if (not (skip ek)) and ((g.0.get ek) != (Some ev))
+          set.push (ek, ev)
+      mut unset: Array[String] = []
+      for wk in g.0.keys
+        if (not (skip wk)) and (not (env_map.contains_key wk))
+          unset.push wk
+      mut cd = if ((((not cwd.is_empty) and (cwd != g.1)) and (Path cwd).is_dir)) == true then Some cwd else None
+      g = (env_map, if (cwd.is_empty) == true then g.1 else cwd)
+      (set, unset, cd)
+    mut (set, unset, cd) = _blk116
+    if (set.is_empty and unset.is_empty) and cd.is_none
+      return ()
+    if stateless self.shell
+      _mtx117 = self.state
+      mut s = _mtx117.raw_lock
+      mut _held118 = true
+      defer
+        if _held118
+          _mtx117.raw_store s
+          _mtx117.unlock
+      for _for119 in set
+        mut a = _for119.0
+        mut b = _for119.1
+        s.0.insert a b
+      for a in unset
+        _ = s.0.remove a
+      if let Some(_ifb120) = cd
+        mut d = _ifb120
+        s.1 = d
+      return ()
+    mut code = prelude self.shell set unset cd
+    _ = self.send "" code
+
+  def interrupt self -> ()
+    mut pid = (self.child.get.map (fn (c:process.Child) = c.id)) ?? 0
+    if pid == 0
+      return ()
+    mut kids = (fs.read_text "/proc/$pid/task/$pid/children") ?? ""
+    _call122 = kids.split_whitespace.filter_map fn (x)
+      x.parse[i32]
+    for k in _call122
+      _ = libc.kill (k as i64) libc.SIGINT
+
+  def stop self -> ()
+    _mtx_f = self.feed
+    mut fd_opt = _mtx_f.raw_lock
+    if let Some(f_in) = fd_opt
+      mut fp = f_in
+      fp.close
+    fd_opt = None
+    _mtx_f.raw_store fd_opt
+    _mtx_f.unlock
+
+    _mtx_c = self.child
+    mut ch_opt = _mtx_c.raw_lock
+    mut taken_c = ch_opt
+    ch_opt = None
+    _mtx_c.raw_store ch_opt
+    _mtx_c.unlock
+    if let Some(c_in) = taken_c
+      mut c = c_in
+      _ = libc.kill (-(trunc_i32 c.id)) libc.SIGTERM
+      _ = c.kill
+      _ = c.wait
+    _ = fs.remove_dir_all self.dir
+
+
+pub def execute key:String cell:String code:String -> bool
+  _le125 = get key
+  if _le125.is_none
+    return false
+  mut k = (_le125.unwrap)
+  k.busy.set "busy"
+  k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "busy")])
+  k.send cell code
+
+pub def sync key:String pid:u32 cwd:String -> bool
+  _le126 = get key
+  if _le126.is_none
+    return false
+  mut k = (_le126.unwrap)
+  _opt127 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+  mut dir = (_opt127 ?? "/tmp").join "tessera-env"
+  mut pending = (fs.read_text (dir.join "$pid.cwd")).ok.filter (fn (d) = not d.is_empty)
+  k.sync pid (pending ?? cwd)
+  true
+
+pub def interrupt key:String -> ()
+  if let Some(_ifb128) = get key
+    mut k = _ifb128
+    k.interrupt
+
+pub def stop key:String -> ()
+  mut _mtx_ks = kernels ()
+  mut ks = _mtx_ks.raw_lock
+  mut k_opt = ks.get key
+  _ = ks.remove key
+  _mtx_ks.raw_store ks
+  _mtx_ks.unlock
+  if let Some(k) = k_opt
+    k.stop
+    k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Stopped.")])
+
+pub def stop_all -> ()
+  mut keys: Array[String] = kernels.with_lock (fn (_mg131) = _mg131.keys)
+  for k in keys
+    stop k
+
+## For the notebook's kernels list (as jupyter::running's entries).
+pub def running -> Array[json.Json]
+  mut ks = kernels.get
+  mut out: Array[json.Json] = []
+  for key in ks.keys
+    mut k_opt = ks.get key
+    if let Some(k) = k_opt
+      mut pid = (k.child.get.map (fn (c) = c.id)) ?? 0
+      mut rss: i64 = 0
+      if let Ok(st) = fs.read_text "/proc/$pid/status"
+        for l in str_lines st
+          if l.starts_with "VmRSS:"
+            if let Some(col1) = l.split_whitespace.nth 1
+              rss = col1.parse[i64] ?? 0
+            break
+      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-sh-${k.shell}"), ("display", json.from_str k.display), ("language", json.from_str k.shell), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 (((os_monotonic_ms ()) - k.started) / 1000))])
+  out
+
+def run_in shell:String codes:Array[String] -> Array[(String, i64)]
+  _ch135 = make_chan[json.Json] 0
+  mut (tx, rx) = (_ch135, _ch135)
+  mut tx = Mutex.new tx
+  _tmp137 = fn (v:json.Json) -> ()
+    tx.with_lock (fn (_mg136) = _mg136.send v)
+    ()
+  mut sink: Sink = _tmp137
+  mut key = "test-$shell"
+  start key "tessera-sh-$shell" "/" 0 sink
+  while true
+    _rto138 = rx.recv_timeout (15 * 1000)
+    mut v = (if (_rto138.is_some) == true then Ok (_rto138.unwrap) else Err "timeout").expect "up"
+    mut vt = v["type"].as_str ?? ""
+    mut vs = v["state"].as_str ?? ""
+    if (vt == "status") and (vs == "idle")
+      break
+    assert (vs != "dead")
+  mut out: Array[(String, i64)] = []
+  for _for139 in codes.enumerate
+    mut i = _for139.0
+    mut c = _for139.1
+    mut cell = "c$i"
+    assert (execute key cell c)
+    mut text = ""
+    while true
+      _rto140 = rx.recv_timeout (15 * 1000)
+      mut v = (if (_rto140.is_some) == true then Ok (_rto140.unwrap) else Err "timeout").expect "event"
+      mut vt = v["type"].as_str ?? ""
+      if vt == "output"
+        text += v["output"]["text"].as_str ?? ""
+      if vt == "done"
+        out.push (text.trim, v["exit"].as_i64 ?? -1)
+        break
+  stop key
+  out
+
+@test
+def test_bash_keeps_state -> ()
+  mut r = run_in "bash" ["x=41; cd /tmp", "echo \$((x+1)) \$PWD", "false"]
+  assert_eq r[1].0 "42 /tmp"
+  assert_eq r[2].1 1
+
+test "bash_keeps_state"
+  test_bash_keeps_state
+
+@test
+def test_queued_cells_report_their_own_directories -> ()
+  _ch141 = make_chan[json.Json] 0
+  mut (tx, rx) = (_ch141, _ch141)
+  mut tx = Mutex.new tx
+  _tmp143 = fn (v:json.Json) -> ()
+    tx.with_lock (fn (_mg142) = _mg142.send v)
+    ()
+  mut sink: Sink = _tmp143
+  mut key = "test-queued-directories"
+  start key "tessera-sh-sh" "/" 0 sink
+  while true
+    _rto144 = rx.recv_timeout (15 * 1000)
+    mut v = (if (_rto144.is_some) == true then Ok (_rto144.unwrap) else Err "timeout").unwrap
+    mut vs = v["state"].as_str ?? ""
+    assert (vs != "dead")
+    if vs == "idle"
+      break
+  for _for145 in [("a", "cd /tmp"), ("b", "cd /"), ("c", "false")]
+    mut cell = _for145.0
+    mut code = _for145.1
+    assert (execute key cell code)
+  mut done: Array[json.Json] = []
+  while done.length < 3
+    _rto146 = rx.recv_timeout (15 * 1000)
+    mut v = (if (_rto146.is_some) == true then Ok (_rto146.unwrap) else Err "timeout").unwrap
+    if (v["type"].as_str ?? "") == "done"
+      done.push v
+  stop key
+  for _for147 in done.zip [("/", "/tmp"), ("/tmp", "/"), ("/", "/")]
+    mut v = _for147.0
+    mut before = (_for147.1).0
+    mut after = (_for147.1).1
+    assert_eq (v["cwd"].as_str ?? "") before
+    assert_eq (v["cwd_after"].as_str ?? "") after
+  assert_eq (done[2]["exit"].as_i64 ?? -1) 1
+
+test "queued_cells_report_their_own_directories"
+  test_queued_cells_report_their_own_directories
+
+## The other shells (fetched with Nix when missing): --ignored.
+## skipped (Nix-fetched network test): test_shells_keep_state
+

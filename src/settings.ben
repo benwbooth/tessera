@@ -1,97 +1,115 @@
-## Tessera Settings, Themes (285+ iTerm2 + built-ins + .itermcolors), Keymaps & Contrast
-import contrast
-import env
-import fs
-import json
-import launchers
+## Auto-ported from settings.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import string
-import ui
+import json
+import fs
+import env
+import path
+import process
+import ghostty_vt
 
-struct ThemeColor
-  r: i64
-  g: i64
-  b: i64
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
 
-struct TesseraTheme
-  name: String
-  bg_hex: String
-  fg_hex: String
-  cursor_hex: String
-  sel_hex: String
-  bg: ThemeColor
-  fg: ThemeColor
-  accent: ThemeColor
-  ansi0: ThemeColor
-  ansi1: ThemeColor
-  ansi2: ThemeColor
-  ansi3: ThemeColor
-  ansi4: ThemeColor
-  ansi5: ThemeColor
-  ansi6: ThemeColor
-  ansi7: ThemeColor
-  dark: bool
-  source: String
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
 
-struct KeyMapping
-  key: String
-  action: String
-  arg: String
-
-struct TriggerRule
-  pattern: String
-  action: String
-  param: String
-  enabled: bool
-
-struct ProfileConfig
-  name: String
-  command_mode: String
-  command: String
-  initial_dir_mode: String
-  directory: String
-  theme_mode: String
-  theme: String
-  theme_dark: String
-  theme_light: String
-  font_family: String
-  font_size: i64
-  scrollback: i64
-  unlimited_scrollback: bool
-  minimum_contrast: i64
-  cursor_style: String
-  cursor_blink: bool
-  show_marks: bool
-  transparency: i64
-  key_mappings: Array[KeyMapping]
-  triggers: Array[TriggerRule]
-
-struct AiProvider
-  id: String
-  name: String
-  kind: String
-  base_url: String
-  api_key: String
-  local: bool
-
-struct AiSettings
-  providers: Array[AiProvider]
-  assistant_provider: String
-  inline_model: String
-  chat_model: String
-  assistant_model: String
-  inline_enabled: bool
-  check_enabled: bool
-  hearth: bool
-
-struct TesseraSettings
-  version: i64
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+## Global preferences (iTerm2's General, Appearance, Pointer panels) plus
+## the profiles.
+@derive(Json, FromJson, Debug)
+@serde(default)
+pub struct Settings
+  ## Format version (2: profiles default to one theme, as in iTerm2).
+  version: u32
+  ## Reopen the shells (and their layout) that were open when the window
+  ## closed. Off: closing the window ends them.
   restore_sessions: bool
+  ## Local mode: no tesserad. The window keeps its shells, kernels and
+  ## cells in its own process (on a socket only it serves); they end with
+  ## it. Off (the default): tesserad keeps them running between windows.
+  ## Takes effect the next time Tessera opens (or `tessera --local`).
   local_mode: bool
   confirm_close_multiple: bool
+  confirm_quit: bool
   copy_on_select: bool
   copy_trailing_newline: bool
+  ## Programs may set the clipboard (OSC 52).
   clipboard_access: bool
+  triple_click_wrapped: bool
+  ## Characters besides letters and digits that count as part of a word.
+  word_chars: String
+  ## A program's title escape changes only its own tab's title.
+  tab_titles_per_tab: bool
   always_show_tabs: bool
+  ## "top" or "bottom".
   tab_position: String
   show_tab_numbers: bool
   tab_close_buttons: bool
@@ -99,580 +117,888 @@ struct TesseraSettings
   stretch_tabs: bool
   pane_titles: bool
   dim_inactive: bool
-  dim_amount_pct: i64
+  dim_amount: f64
+  dim_background_windows: bool
   middle_click_pastes: bool
+  ## "menu" or "paste".
   right_click: String
   focus_follows_mouse: bool
+  warn_multiline_paste: bool
+  undo_close_seconds: u32
   input_editor: bool
   editor_keys: String
-  editor_prompt: bool
-  prompt_engine: String
+  ## bensh code is type-checked as you type (ty, or pyright), in the input
+  ## editor and bensh's own: `bensh --check --types`. Off: syntax only.
+  @serde(alias = "tessh_type_check")
+  bensh_type_check: bool
+  ## The input editor's indentation per language, as picked on its indent
+  ## chip: {lang: {"mode": "spaces"|"tabs"|"mixed", "size": n}} (a
+  ## language not here has its usual one).
+  editor_indent_langs: json.Json
+  ## Indentation detected from the text (tabs, spaces and their size)
+  ## over the language's setting, once the text has indented lines.
+  editor_detect_indent: bool
+  ## Lines down the indentation, one per level, as VS Code draws them.
+  editor_indent_guides: bool
+  ## How wide a tab is drawn in the input editor, in columns (with tabs a
+  ## level is one; mixed puts one for every this many columns).
+  editor_tab_width: u32
+  ## Line numbers in the input editor once it has more than one line.
+  editor_line_numbers: bool
+  ## A file card's terminal editor ("" = the shell's $VISUAL or $EDITOR).
+  terminal_editor: String
+  ## The guide page's contents list, how wide (dragged at its edge).
+  guide_contents_width: u32
   markdown_style: String
   notebook_kernel: String
   new_tab_view: String
-  terminal_editor: String
-  default_profile: String
-  profiles: Array[ProfileConfig]
+  editor_prompt: bool
+  prompt_engine: String
+  prompt_config: String
   ai: AiSettings
+  prompt_segments: Array[String]
+  prompt_layout: Array[String]
+  prompt_styles: json.Json
+  file_browser: json.Json
+  ssh_hosts: json.Json
+  ctrl_click_opens: bool
+  snippets: Array[Snippet]
+  default_profile: String
+  profiles: Array[Profile]
 
-def _hex_digit b:i64 -> i64
-  if b >= 48 and b <= 57
-    return b - 48
-  if b >= 65 and b <= 70
-    return 10 + (b - 65)
-  if b >= 97 and b <= 102
-    return 10 + (b - 97)
-  0
+impl Settings
+  pub def default -> Settings
+    Settings { version: 0, restore_sessions: true, local_mode: false, confirm_close_multiple: true, confirm_quit: false, copy_on_select: true, copy_trailing_newline: false, clipboard_access: true, triple_click_wrapped: true, word_chars: "/-+\\~_.", tab_titles_per_tab: true, always_show_tabs: true, tab_position: "top", show_tab_numbers: false, tab_close_buttons: false, show_activity: true, stretch_tabs: false, pane_titles: false, dim_inactive: true, dim_amount: 0.22, dim_background_windows: false, middle_click_pastes: true, right_click: "menu", focus_follows_mouse: false, warn_multiline_paste: false, undo_close_seconds: 5, input_editor: true, editor_keys: "emacs", bensh_type_check: false, editor_indent_langs: Dict {}, editor_detect_indent: true, editor_indent_guides: true, editor_tab_width: 4, editor_line_numbers: true, terminal_editor: "", guide_contents_width: 230, markdown_style: "rich", notebook_kernel: "bensh", new_tab_view: "terminal", editor_prompt: true, prompt_engine: "auto", prompt_config: "own", ai: AiSettings.default_val, prompt_segments: (["dir", "git", "venv", "nix", "status", "duration", "|", "kube", "aws", "gcloud", "host", "time"].map (fn (_s) = "$_s")).to_vec, prompt_layout: [], prompt_styles: Dict {}, file_browser: Dict {}, ssh_hosts: Dict {}, ctrl_click_opens: true, snippets: [Snippet { title: "Git status", text: "git status\\n" }], default_profile: "Default", profiles: [Profile.default_val] }
 
-def parse_hex_rgb hex:String -> ThemeColor
-  mut s = hex.trim
-  if s.starts_with "#"
-    s = s[1:]
-  if s.length < 6
-    return ThemeColor { r: 215, g: 218, b: 222 }
-  r = (_hex_digit (str_byte_at s 0)) * 16 + (_hex_digit (str_byte_at s 1))
-  g = (_hex_digit (str_byte_at s 2)) * 16 + (_hex_digit (str_byte_at s 3))
-  b = (_hex_digit (str_byte_at s 4)) * 16 + (_hex_digit (str_byte_at s 5))
-  ThemeColor { r, g, b }
+  pub def default_val -> Settings = Settings.default
 
-def theme_color_to_ui c:ThemeColor -> Color
-  Color { r: c.r, g: c.g, b: c.b, a: 255 }
+@derive(Json, FromJson, Debug, Default)
+@serde(default)
+pub struct Snippet
+  title: String
+  ## \\n, \\t and \\e are a newline, tab and escape.
+  text: String
 
-def color_luma_255 c:ThemeColor -> i64
-  (c.r * 299 + c.g * 587 + c.b * 114) / 1000
+impl Snippet
+  pub def default -> Snippet
+    Snippet
+      title: ""
+      text: ""
+  pub def default_val -> Snippet = Snippet.default
 
-def mix_rgb a:ThemeColor b:ThemeColor pct:i64 -> ThemeColor
-  r = a.r + ((b.r - a.r) * pct) / 100
-  g = a.g + ((b.g - a.g) * pct) / 100
-  bl = a.b + ((b.b - a.b) * pct) / 100
-  ThemeColor { r, g, b: bl }
+@derive(Json, FromJson, Debug)
+@serde(default)
+pub struct Trigger
+  regex: String
+  ## "highlight", "notify", "bell" or "send".
+  action: String
+  ## A color for highlight, a title for notify, text for send.
+  param: String
+  enabled: bool
 
-## Contrast adjustment enforcing WCAG 2.1 minimum contrast between fg and bg (wired to transpiled contrast.ben).
-def ensure_contrast fg:ThemeColor bg:ThemeColor min_pct:i64 -> ThemeColor
-  if min_pct <= 0
-    return fg
-  fg_u = ((fg.r & 255) << 16) | ((fg.g & 255) << 8) | (fg.b & 255)
-  bg_u = ((bg.r & 255) << 16) | ((bg.g & 255) << 8) | (bg.b & 255)
-  tgt = contrast.target ((min_pct as f64) / 100.0)
-  out_u = contrast.ensure fg_u bg_u tgt
-  ThemeColor { r: (out_u >> 16) & 255, g: (out_u >> 8) & 255, b: out_u & 255 }
+impl Trigger
+  pub def default -> Trigger
+    Trigger { regex: "", action: "highlight", param: "#d9b43b", enabled: true }
 
-def config_dir -> String
-  xdg = env.get_env_or "XDG_CONFIG_HOME" ""
-  if not xdg.is_empty
-    return "$xdg/tessera"
-  home = env.get_env_or "HOME" "/tmp"
-  "$home/.config/tessera"
+  pub def default_val -> Trigger = Trigger.default
 
-def state_dir -> String
-  xdg = env.get_env_or "XDG_STATE_HOME" ""
-  if not xdg.is_empty
-    return "$xdg/tessera"
-  home = env.get_env_or "HOME" "/tmp"
-  "$home/.local/state/tessera"
+@derive(Json, FromJson, Debug, Default)
+@serde(default)
+pub struct KeyMapping
+  ## A key sequence such as "Ctrl+Alt+K".
+  key: String
+  ## "send_text", "send_hex", "send_escape", "ignore" or "action".
+  action: String
+  value: String
 
-def cache_dir -> String
-  xdg = env.get_env_or "XDG_CACHE_HOME" ""
-  if not xdg.is_empty
-    return "$xdg/tessera"
-  home = env.get_env_or "HOME" "/tmp"
-  "$home/.cache/tessera"
+impl KeyMapping
+  pub def default -> KeyMapping
+    KeyMapping
+      key: ""
+      action: ""
+      value: ""
+  pub def default_val -> KeyMapping = KeyMapping.default
 
-def settings_path -> String
-  "${config_dir}/settings.json"
+## One profile (iTerm2's Profiles panel, tab by tab).
+@derive(Json, FromJson, Debug)
+@serde(default)
+pub struct Profile
+  name: String
+  ## "login" (the login shell) or "custom" (`command`, run through the shell).
+  command_mode: String
+  command: String
+  ## "home", "recycle" (the current tab's directory) or "custom".
+  initial_dir_mode: String
+  directory: String
+  ## Typed into new sessions once they start (a newline is added).
+  send_text: String
+  ## Empty: the program's title, else the folder name.
+  tab_title: String
+  badge: String
+  theme_mode: String
+  theme: String
+  theme_light: String
+  theme_dark: String
+  faint_opacity: f64
+  ## 0 (off) to 1: text too close to its background is moved toward
+  ## black or white until it reaches the contrast this asks for.
+  minimum_contrast: f64
+  cursor_guide: bool
+  font_family: String
+  font_size: f64
+  line_height: f64
+  char_spacing: f64
+  cursor_style: String
+  cursor_blink: bool
+  bold_font: bool
+  italic: bool
+  blink_text: bool
+  ## 0 (opaque) to 0.9.
+  transparency: f64
+  keep_backgrounds_opaque: bool
+  columns: u32
+  rows: u32
+  padding: f64
+  scrollback: u32
+  unlimited_scrollback: bool
+  term: String
+  silence_bell: bool
+  visual_bell: bool
+  bell_icon: bool
+  notify_bell: bool
+  notify_exit: bool
+  ## Shell integration mark indicators at each prompt.
+  show_marks: bool
+  mouse_reporting: bool
+  alternate_scroll: bool
+  allow_title: bool
+  bracketed_paste: bool
+  ## "close", "restart" or "keep".
+  on_exit: String
+  ## "never", "always" or "jobs" (when something besides the shell runs).
+  confirm_close: String
+  ## Shell jobs that don't count as running jobs for "jobs".
+  ignored_jobs: String
+  ## Log every session's output to a file in `log_folder`.
+  auto_log: bool
+  log_folder: String
+  ## Alt sends Esc+key ("esc") or the key itself ("normal").
+  alt_mode: String
+  key_mappings: Array[KeyMapping]
+  triggers: Array[Trigger]
 
-def themes_dir -> String
-  "${config_dir}/themes"
+impl Profile
+  pub def default -> Profile
+    Profile { name: "Default", command_mode: "login", command: "", initial_dir_mode: "recycle", directory: "", send_text: "", tab_title: "", badge: "", theme_mode: "fixed", theme: "Tessera Dark", theme_light: "Tessera Light", theme_dark: "Tessera Dark", faint_opacity: 0.6, minimum_contrast: 0.1, cursor_guide: false, font_family: "", font_size: 0.0, line_height: 1.1, char_spacing: 1.0, cursor_style: "block", cursor_blink: false, bold_font: true, italic: true, blink_text: true, transparency: 0.0, keep_backgrounds_opaque: true, columns: 100, rows: 30, padding: 6.0, scrollback: 10000, unlimited_scrollback: false, term: "xterm-256color", silence_bell: false, visual_bell: true, bell_icon: true, notify_bell: false, notify_exit: false, show_marks: true, mouse_reporting: true, alternate_scroll: true, allow_title: true, bracketed_paste: true, on_exit: "close", confirm_close: "jobs", ignored_jobs: "rlogin, ssh, slogin, telnet, sh, bash, zsh, fish, nu, tmux, screen", auto_log: false, log_folder: "~/tessera-logs", alt_mode: "esc", key_mappings: [], triggers: [] }
 
-def make_theme name:String bg_hex:String fg_hex:String cur_hex:String sel_hex:String a0:String a1:String a2:String a3:String a4:String a5:String a6:String a7:String src:String -> TesseraTheme
-  bg = parse_hex_rgb bg_hex
-  fg = parse_hex_rgb fg_hex
-  ac = parse_hex_rgb a4
-  is_dk = (color_luma_255 bg) < 128
-  TesseraTheme {
-    name, bg_hex, fg_hex, cursor_hex: cur_hex, sel_hex,
-    bg, fg, accent: ac,
-    ansi0: parse_hex_rgb a0,
-    ansi1: parse_hex_rgb a1,
-    ansi2: parse_hex_rgb a2,
-    ansi3: parse_hex_rgb a3,
-    ansi4: ac,
-    ansi5: parse_hex_rgb a5,
-    ansi6: parse_hex_rgb a6,
-    ansi7: parse_hex_rgb a7,
-    dark: is_dk,
-    source: src
-  }
+  pub def default_val -> Profile = Profile.default
 
-def builtin_themes -> Array[TesseraTheme]
-  [
-    make_theme "Tessera Dark" "#1b1d20" "#d7dade" "#e8eaed" "#36404d" "#2a2d32" "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" "#c9ccd1" "builtin",
-    make_theme "Tessera OLED" "#000000" "#d3d6db" "#eef0f3" "#253248" "#000000" "#ff5f6d" "#7ee081" "#ffd166" "#5eb0ff" "#d38cff" "#4fd6d6" "#c9ccd1" "builtin",
-    make_theme "Tessera Light" "#fbfbfa" "#2b2f36" "#2b2f36" "#cfe0f7" "#2b2f36" "#c8323c" "#3d8a2c" "#a67c00" "#2862c9" "#9a3fb5" "#1e8a8f" "#c4c7cc" "builtin",
-    make_theme "Catppuccin Mocha" "#1e1e2e" "#cdd6f4" "#f5e0dc" "#45475a" "#45475a" "#f38ba8" "#a6e3a1" "#f9e2af" "#89b4fa" "#f5c2e7" "#94e2d5" "#bac2de" "builtin",
-    make_theme "Catppuccin Latte" "#eff1f5" "#4c4f69" "#dc8a78" "#ccd0da" "#5c5f77" "#d20f39" "#40a02b" "#df8e1d" "#1e66f5" "#ea76cb" "#179299" "#acb0be" "builtin",
-    make_theme "Dracula" "#282a36" "#f8f8f2" "#f8f8f2" "#44475a" "#21222c" "#ff5555" "#50fa7b" "#f1fa8c" "#bd93f9" "#ff79c6" "#8be9fd" "#f8f8f2" "builtin",
-    make_theme "Nord" "#2e3440" "#d8dee9" "#d8dee9" "#434c5e" "#3b4252" "#bf616a" "#a3be8c" "#ebcb8b" "#81a1c1" "#b48ead" "#88c0d0" "#e5e9f0" "builtin",
-    make_theme "Gruvbox Dark" "#282828" "#ebdbb2" "#ebdbb2" "#504945" "#282828" "#cc241d" "#98971a" "#d79921" "#458588" "#b16286" "#689d6a" "#a89984" "builtin",
-    make_theme "Tokyo Night" "#1a1b26" "#c0caf5" "#c0caf5" "#33467c" "#15161e" "#f7768e" "#9ece6a" "#e0af68" "#7aa2f7" "#bb9af7" "#7dcfff" "#a9b1d6" "builtin",
-    make_theme "Solarized Dark" "#002b36" "#839496" "#93a1a1" "#073642" "#073642" "#dc322f" "#859900" "#b58900" "#268bd2" "#d33682" "#2aa198" "#eee8d5" "builtin",
-    make_theme "Solarized Light" "#fdf6e3" "#657b83" "#586e75" "#eee8d5" "#073642" "#dc322f" "#859900" "#b58900" "#268bd2" "#d33682" "#2aa198" "#eee8d5" "builtin",
-    make_theme "One Dark" "#282c34" "#abb2bf" "#528bff" "#3e4451" "#282c34" "#e06c75" "#98c379" "#e5c07b" "#61afef" "#c678dd" "#56b6c2" "#abb2bf" "builtin",
-    make_theme "Tango Light" "#ffffff" "#2e3436" "#2e3436" "#c6dcf5" "#2e3436" "#cc0000" "#4e9a06" "#c4a000" "#3465a4" "#75507b" "#06989a" "#d3d7cf" "builtin"
-  ]
+impl Settings
+  pub def profile self name:String -> Profile
+    _call0 = (self.profiles.find (fn (p:Profile) = p.name == name)).or_else fn ()
+      self.profiles.find (fn (p:Profile) = p.name == self.default_profile)
+    (_call0.or_else (fn () = self.profiles.first)) ?? Profile.default_val
 
-def _extract_json_array_items raw:String -> Array[String]
-  mut items: Array[String] = []
-  n = raw.length
-  mut depth: i64 = 0
-  mut in_str = false
-  mut esc = false
-  mut start: i64 = -1
-  mut i: i64 = 0
-  while i < n
-    b = str_byte_at raw i
-    if in_str
-      if esc
-        esc = false
-      elif b == 92
-        esc = true
-      elif b == 34
-        in_str = false
+  def unique_name self base:String -> String
+    if not (self.profiles.any (fn (p:Profile) = p.name == base))
+      return base
+    mut n: i64 = 2
+    while self.profiles.any (fn (p:Profile) = p.name == "$base $n")
+      n += 1
+    "$base $n"
+
+  ## Add a profile copied from `from` (or a fresh one). Returns its name.
+  pub def add_profile inout self r_from:Option[String] -> String
+    _mv2 = do
+      match r_from
+        Some(f) ->
+          mut f = f
+          self.profile f
+        None -> Profile.default_val
+    mut p = _mv2
+    p.name = self.unique_name (if (r_from.is_some) == true then p.name else "New Profile")
+    mut name = p.name
+    self.profiles.push p
+    name
+
+  pub def remove_profile inout self name:String -> ()
+    if self.profiles.length > 1
+      self.profiles.retain (fn (p) = p.name != name)
+      if self.default_profile == name
+        self.default_profile = self.profiles[0].name
+
+  ## Set one profile field (JSON value). Renaming keeps the default pointing at it.
+  pub def set_profile_field inout self name:String key:String value:String -> bool
+    _le3 = self.profiles.position (fn (p) = p.name == name)
+    if _le3.is_none
+      return false
+    mut i = (_le3.unwrap)
+    _le4 = json.try_parse value
+    if _le4.is_err
+      return false
+    mut v = (_le4.unwrap)
+    if key == "name"
+      _le5 = (v.map (fn (_s) = _s.trim)).filter (fn (n) = not n.is_empty)
+      if _le5.is_none
+        return false
+      mut new = (_le5.unwrap)
+      if (new != name) and (self.profiles.any (fn (p:Profile) = p.name == new))
+        return false
+      if self.default_profile == name
+        self.default_profile = "$new"
+    mut obj = (json.try_parse (self.profiles[i].to_json)).unwrap
+    mut map = obj.as_object_mut.unwrap
+    if (map.get key).is_null
+      return false
+    map.set key v
+    _m6 = Profile_from_json (json.stringify obj)
+    match _m6
+      Ok(p) ->
+        mut p = p
+        self.profiles[i] = p
+        true
+      Err(_) ->
+        false
+
+
+@derive(Json, FromJson, Debug, Eq)
+pub struct Theme
+  name: String
+  background: String
+  foreground: String
+  cursor: String
+  @serde(default)
+  cursor_text: String
+  selection_background: String
+  @serde(default)
+  selection_foreground: String
+  ## The 16 ANSI colors: black, red, green, yellow, blue, magenta, cyan,
+  ## white, then the bright versions.
+  ansi: Array[String]
+  @serde(default)
+  builtin: bool
+  @serde(default)
+  dark: bool
+  ## Where it comes from ("Tessera", "iTerm2-Color-Schemes", "Imported").
+  @serde(default)
+  source: String
+  @serde(default)
+  license: String
+
+@derive(Json, FromJson, Debug)
+@serde(default)
+pub struct AiSettings
+  providers: Array[Provider]
+  ## "provider/model" for each use; empty: off.
+  inline_model: String
+  chat_model: String
+  check_model: String
+  ## The assistant panel's own pick ("hearth/default", "claude-code/opus",
+  ## "ollama/qwen3.5:9b", ...); empty: the model above (or Hearth's).
+  assistant_model: String
+  ## Grey suggestions in the editor as you type (Tab or → takes them).
+  inline: bool
+  ## The AI looks over the command before you run it.
+  check: bool
+  ## Lines starting with "# " become a command (Enter asks, Enter again runs).
+  natural_language: bool
+  ## The first-run look for a local model server happened.
+  autodetected: bool
+  ## Use Hearth's AI hub when it runs here (the desktop's models and
+  ## memory manager); the models above when it doesn't.
+  hearth: bool
+
+impl AiSettings
+  pub def default -> AiSettings
+    AiSettings { providers: [], inline_model: "", chat_model: "", check_model: "", assistant_model: "", inline: true, check: true, natural_language: true, autodetected: false, hearth: true }
+
+  pub def default_val -> AiSettings = AiSettings.default
+
+pub def config_dir -> Path
+  _call7 = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (h) = (Path h).join ".config")
+  _tv8 = (if (_call7.is_some) == true then _call7.unwrap else (env.temp_dir ())).join "tessera"
+  _tv8
+
+def settings_path -> Path
+  config_dir.join "settings.json"
+
+def themes_dir -> Path
+  config_dir.join "themes"
+
+def _merge_json_object base:json.Json overlay:json.Json -> json.Json
+  mut merged = base
+  if overlay.is_object and merged.is_object
+    match overlay.as_object
+      Some(ov) ->
+        match merged.as_object_mut
+          Some(m) ->
+            mut m = m
+            for k in ov.keys
+              m.set k ov[k]
+            merged = m
+          None -> ()
+      None -> ()
+  merged
+
+def _merge_object_array default_item:json.Json items:json.Json -> json.Json
+  mut out: Array[json.Json] = []
+  for item in items.items
+    if item.is_object
+      out.push (_merge_json_object default_item item)
     else
-      if b == 34
-        in_str = true
-      elif b == 123
-        if depth == 0
-          start = i
-        depth += 1
-      elif b == 125
-        depth -= 1
-        if depth == 0 and start >= 0
-          items.push raw[start:(i + 1)]
-          start = -1
-    i += 1
-  items
+      out.push item
+  json.from_array out
 
-def _extract_ansi_array obj:String -> Array[String]
-  mut out: Array[String] = []
-  idx = string.index_of obj "\"ansi\""
-  if idx < 0
-    return out
-  sub = obj[idx:]
-  lb = string.index_of sub "["
-  rb = string.index_of sub "]"
-  if lb < 0 or rb <= lb
-    return out
-  inner = sub[(lb + 1):rb]
-  for part in inner.split ","
-    mut t = part.trim
-    if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
-      t = t[1:(t.length - 1)]
-    out.push t
-  out
-
-## Loads all 285+ iTerm2-Color-Schemes plus built-in & user themes.
-def load_all_themes -> Array[TesseraTheme]
-  mut all = builtin_themes
-  mut pack_path = "themes/iterm2-color-schemes.json"
-  if not (fs.path_exists pack_path)
-    pack_path = "/home/ben/src/tessera/themes/iterm2-color-schemes.json"
-  if fs.path_exists pack_path
-    raw = (fs.read_text pack_path) ?? ""
-    if not raw.is_empty
-      objs = _extract_json_array_items raw
-      for obj in objs
-        j = json.parse obj
-        name = (j.get "name").as_str ?? ""
-        bgh = (j.get "background").as_str ?? ""
-        fgh = (j.get "foreground").as_str ?? ""
-        if not name.is_empty and not bgh.is_empty and not fgh.is_empty
-          curh = (j.get "cursor").as_str ?? fgh
-          selh = (j.get "selection_background").as_str ?? "#36404d"
-          ans = _extract_ansi_array obj
-          mut a0 = "#2a2d32"
-          mut a1 = "#ef6b73"
-          mut a2 = "#8fcf7a"
-          mut a3 = "#e8c46b"
-          mut a4 = "#62a8f0"
-          mut a5 = "#c792ea"
-          mut a6 = "#5cc8c8"
-          mut a7 = "#c9ccd1"
-          if ans.length >= 8
-            a0 = ans[0]
-            a1 = ans[1]
-            a2 = ans[2]
-            a3 = ans[3]
-            a4 = ans[4]
-            a5 = ans[5]
-            a6 = ans[6]
-            a7 = ans[7]
-          all.push (make_theme name bgh fgh curh selh a0 a1 a2 a3 a4 a5 a6 a7 "iTerm2-Color-Schemes")
-  tdir = themes_dir
-  if fs.path_exists tdir
-    for fname in fs.list_dir tdir
-      if fname.ends_with ".json"
-        raw = (fs.read_text "$tdir/$fname") ?? ""
-        if not raw.is_empty
-          j = json.parse raw
-          name = (j.get "name").as_str ?? ""
-          bgh = (j.get "background").as_str ?? ""
-          fgh = (j.get "foreground").as_str ?? ""
-          if not name.is_empty and not bgh.is_empty and not fgh.is_empty
-            all.push (make_theme name bgh fgh fgh "#36404d" bgh "#ef6b73" "#8fcf7a" "#e8c46b" "#62a8f0" "#c792ea" "#5cc8c8" fgh "user")
-      elif fname.ends_with ".itermcolors"
-        imp = import_itermcolors "$tdir/$fname"
-        if imp.is_some
-          all.push (imp.unwrap)
-  all
-
-def list_ssh_hosts -> Array[String]
-  all = launchers.ssh_hosts
-  if all.length <= 12
-    return all
-  all[0:12]
-
-def find_theme themes:Array[TesseraTheme] name:String -> TesseraTheme
-  for t in themes
-    if t.name == name
-      return t
-  for t in themes
-    if t.name == "Tessera Dark"
-      return t
-  themes[0]
-
-def _plist_real_after body:String tag:String -> i64
-  p = string.index_of body tag
-  if p < 0
-    return 128
-  sub = body[p:]
-  r0 = string.index_of sub "<real>"
-  r1 = string.index_of sub "</real>"
-  if r0 < 0 or r1 <= r0 + 6
-    return 128
-  num_s = sub[(r0 + 6):r1].trim
-  ## Parse 0.xxx float into 0..255
-  if num_s.starts_with "1"
-    return 255
-  dot = string.index_of num_s "."
-  if dot < 0
-    return 0
-  mut frac_s = num_s[(dot + 1):]
-  if frac_s.length > 4
-    frac_s = frac_s[0:4]
-  while frac_s.length < 4
-    frac_s = "${frac_s}0"
-  v = string.parse_i64 frac_s 0
-  mut px = (v * 255 + 5000) / 10000
-  if px < 0
-    px = 0
-  if px > 255
-    px = 255
-  px
-
-def _to_hex2 v:i64 -> String
-  hex = "0123456789abcdef"
-  hi = (v / 16) % 16
-  lo = v % 16
-  "${hex[hi:(hi + 1)]}${hex[lo:(lo + 1)]}"
-
-def _plist_color_hex xml:String key_name:String fallback:String -> String
-  k = "<key>$key_name</key>"
-  pos = string.index_of xml k
-  if pos < 0
-    return fallback
-  sub = xml[pos:]
-  d1 = string.index_of sub "</dict>"
-  mut block = sub
-  if d1 > 0
-    block = sub[0:d1]
-  r = _plist_real_after block "Red Component"
-  g = _plist_real_after block "Green Component"
-  b = _plist_real_after block "Blue Component"
-  "#${_to_hex2 r}${_to_hex2 g}${_to_hex2 b}"
-
-## Imports an .itermcolors XML plist file into a TesseraTheme.
-def import_itermcolors path:String -> Option[TesseraTheme]
-  xml = (fs.read_text path) ?? ""
-  if xml.is_empty or (not (xml.contains "Background Color"))
-    return None
-  mut name = fs.basename path
-  if name.ends_with ".itermcolors"
-    name = name[0:(name.length - 12)]
-  bg = _plist_color_hex xml "Background Color" "#1b1d20"
-  fg = _plist_color_hex xml "Foreground Color" "#d7dade"
-  cur = _plist_color_hex xml "Cursor Color" fg
-  sel = _plist_color_hex xml "Selection Color" "#36404d"
-  a0 = _plist_color_hex xml "Ansi 0 Color" "#2a2d32"
-  a1 = _plist_color_hex xml "Ansi 1 Color" "#ef6b73"
-  a2 = _plist_color_hex xml "Ansi 2 Color" "#8fcf7a"
-  a3 = _plist_color_hex xml "Ansi 3 Color" "#e8c46b"
-  a4 = _plist_color_hex xml "Ansi 4 Color" "#62a8f0"
-  a5 = _plist_color_hex xml "Ansi 5 Color" "#c792ea"
-  a6 = _plist_color_hex xml "Ansi 6 Color" "#5cc8c8"
-  a7 = _plist_color_hex xml "Ansi 7 Color" "#c9ccd1"
-  Some (make_theme name bg fg cur sel a0 a1 a2 a3 a4 a5 a6 a7 "itermcolors")
-
-def default_profile -> ProfileConfig
-  ProfileConfig {
-    name: "Default",
-    command_mode: "login",
-    command: "",
-    initial_dir_mode: "recycle",
-    directory: "",
-    theme_mode: "fixed",
-    theme: "Tessera Dark",
-    theme_dark: "Tessera Dark",
-    theme_light: "Tessera Light",
-    font_family: "",
-    font_size: 11,
-    scrollback: 10000,
-    unlimited_scrollback: false,
-    minimum_contrast: 10,
-    cursor_style: "block",
-    cursor_blink: false,
-    show_marks: true,
-    transparency: 0,
-    key_mappings: [
-      KeyMapping { key: "Ctrl+Shift+T", action: "new_tab", arg: "terminal" },
-      KeyMapping { key: "Ctrl+Shift+J", action: "new_tab", arg: "notebook" },
-      KeyMapping { key: "Ctrl+Shift+D", action: "split_v", arg: "" },
-      KeyMapping { key: "Ctrl+Shift+E", action: "split_h", arg: "" },
-      KeyMapping { key: "Ctrl+F", action: "find", arg: "" },
-      KeyMapping { key: "Ctrl+,", action: "prefs", arg: "general" }
-    ],
-    triggers: [
-      TriggerRule { pattern: "error:|FATAL:", action: "highlight", param: "red", enabled: true },
-      TriggerRule { pattern: "warning:", action: "highlight", param: "yellow", enabled: true }
-    ]
-  }
-
-def default_settings -> TesseraSettings
-  TesseraSettings {
-    version: 2,
-    restore_sessions: true,
-    local_mode: false,
-    confirm_close_multiple: true,
-    copy_on_select: true,
-    copy_trailing_newline: false,
-    clipboard_access: true,
-    always_show_tabs: true,
-    tab_position: "top",
-    show_tab_numbers: false,
-    tab_close_buttons: false,
-    show_activity: true,
-    stretch_tabs: false,
-    pane_titles: false,
-    dim_inactive: true,
-    dim_amount_pct: 22,
-    middle_click_pastes: true,
-    right_click: "menu",
-    focus_follows_mouse: false,
-    input_editor: true,
-    editor_keys: "emacs",
-    editor_prompt: true,
-    prompt_engine: "auto",
-    markdown_style: "rich",
-    notebook_kernel: "bensh",
-    new_tab_view: "terminal",
-    terminal_editor: "emacs -nw",
-    default_profile: "Default",
-    profiles: [default_profile],
-    ai: AiSettings {
-      providers: [
-        AiProvider { id: "ollama", name: "Ollama", kind: "openai", base_url: "http://localhost:11434/v1", api_key: "", local: true }
-      ],
-      assistant_provider: "ollama",
-      inline_model: "ollama/qwen3.5:4b",
-      chat_model: "hearth/default",
-      assistant_model: "hearth/default",
-      inline_enabled: true,
-      check_enabled: true,
-      hearth: true
-    }
-  }
-
-def load_settings -> TesseraSettings
-  mut s = default_settings
-  p = settings_path
-  if not (fs.path_exists p)
-    return s
-  raw = (fs.read_text p) ?? ""
-  if raw.is_empty
-    return s
-  j = json.parse raw
-  s.restore_sessions = (j.get "restore_sessions").as_bool ?? s.restore_sessions
-  s.local_mode = (j.get "local_mode").as_bool ?? s.local_mode
-  s.confirm_close_multiple = (j.get "confirm_close_multiple").as_bool ?? s.confirm_close_multiple
-  s.copy_on_select = (j.get "copy_on_select").as_bool ?? s.copy_on_select
-  s.copy_trailing_newline = (j.get "copy_trailing_newline").as_bool ?? s.copy_trailing_newline
-  s.clipboard_access = (j.get "clipboard_access").as_bool ?? s.clipboard_access
-  s.always_show_tabs = (j.get "always_show_tabs").as_bool ?? s.always_show_tabs
-  s.tab_position = (j.get "tab_position").as_str ?? s.tab_position
-  s.show_tab_numbers = (j.get "show_tab_numbers").as_bool ?? s.show_tab_numbers
-  s.tab_close_buttons = (j.get "tab_close_buttons").as_bool ?? s.tab_close_buttons
-  s.show_activity = (j.get "show_activity").as_bool ?? s.show_activity
-  s.stretch_tabs = (j.get "stretch_tabs").as_bool ?? s.stretch_tabs
-  s.pane_titles = (j.get "pane_titles").as_bool ?? s.pane_titles
-  s.dim_inactive = (j.get "dim_inactive").as_bool ?? s.dim_inactive
-  s.middle_click_pastes = (j.get "middle_click_pastes").as_bool ?? s.middle_click_pastes
-  s.right_click = (j.get "right_click").as_str ?? s.right_click
-  s.focus_follows_mouse = (j.get "focus_follows_mouse").as_bool ?? s.focus_follows_mouse
-  s.input_editor = (j.get "input_editor").as_bool ?? s.input_editor
-  s.editor_keys = (j.get "editor_keys").as_str ?? s.editor_keys
-  s.editor_prompt = (j.get "editor_prompt").as_bool ?? s.editor_prompt
-  s.prompt_engine = (j.get "prompt_engine").as_str ?? s.prompt_engine
-  s.markdown_style = (j.get "markdown_style").as_str ?? s.markdown_style
-  s.notebook_kernel = (j.get "notebook_kernel").as_str ?? s.notebook_kernel
-  s.new_tab_view = (j.get "new_tab_view").as_str ?? s.new_tab_view
-  s.terminal_editor = (j.get "terminal_editor").as_str ?? s.terminal_editor
-  s.default_profile = (j.get "default_profile").as_str ?? s.default_profile
-  ## Read first profile's theme & font if present in JSON
-  pidx = string.index_of raw "\"profiles\""
-  if pidx >= 0
-    psub = raw[pidx:]
-    objs = _extract_json_array_items psub
-    if objs.length > 0
-      pj = json.parse objs[0]
-      mut prof = s.profiles[0]
-      prof.name = (pj.get "name").as_str ?? prof.name
-      prof.command_mode = (pj.get "command_mode").as_str ?? prof.command_mode
-      prof.command = (pj.get "command").as_str ?? prof.command
-      prof.theme_mode = (pj.get "theme_mode").as_str ?? prof.theme_mode
-      prof.theme = (pj.get "theme").as_str ?? prof.theme
-      prof.theme_dark = (pj.get "theme_dark").as_str ?? prof.theme_dark
-      prof.theme_light = (pj.get "theme_light").as_str ?? prof.theme_light
-      prof.font_family = (pj.get "font_family").as_str ?? prof.font_family
-      prof.font_size = (pj.get "font_size").as_i64 ?? prof.font_size
-      prof.minimum_contrast = (pj.get "minimum_contrast").as_i64 ?? prof.minimum_contrast
-      prof.cursor_style = (pj.get "cursor_style").as_str ?? prof.cursor_style
-      prof.cursor_blink = (pj.get "cursor_blink").as_bool ?? prof.cursor_blink
-      prof.show_marks = (pj.get "show_marks").as_bool ?? prof.show_marks
-      prof.scrollback = (pj.get "scrollback").as_i64 ?? prof.scrollback
-      prof.unlimited_scrollback = (pj.get "unlimited_scrollback").as_bool ?? prof.unlimited_scrollback
-      ## Load key_mappings if present in profile JSON
-      kidx = string.index_of objs[0] "\"key_mappings\""
-      if kidx >= 0
-        kobjs = _extract_json_array_items (objs[0])[kidx:]
-        if kobjs.length > 0
-          mut kms: Array[KeyMapping] = []
-          for ko in kobjs
-            kj = json.parse ko
-            kk = (kj.get "key").as_str ?? ""
-            ka = (kj.get "action").as_str ?? ""
-            karg = (kj.get "arg").as_str ?? ""
-            if not kk.is_empty
-              kms.push (KeyMapping { key: kk, action: ka, arg: karg })
-          if kms.length > 0
-            prof.key_mappings = kms
-      ## Load triggers if present in profile JSON
-      tidx = string.index_of objs[0] "\"triggers\""
-      if tidx >= 0
-        tobjs = _extract_json_array_items (objs[0])[tidx:]
-        if tobjs.length > 0
-          mut trs: Array[TriggerRule] = []
-          for to in tobjs
-            tj = json.parse to
-            tp = (tj.get "pattern").as_str ?? ""
-            ta = (tj.get "action").as_str ?? ""
-            tparam = (tj.get "param").as_str ?? ""
-            ten = (tj.get "enabled").as_bool ?? true
-            if not tp.is_empty
-              trs.push (TriggerRule { pattern: tp, action: ta, param: tparam, enabled: ten })
-          if trs.length > 0
-            prof.triggers = trs
-      s.profiles.set 0 prof
-  ## Load AI settings block if present
-  aidx = string.index_of raw "\"ai\""
-  if aidx >= 0
-    aobjs = _extract_json_array_items raw[aidx:]
-    if aobjs.length > 0
-      aj = json.parse aobjs[0]
-      s.ai.assistant_provider = (aj.get "assistant_provider").as_str ?? s.ai.assistant_provider
-      s.ai.inline_model = (aj.get "inline_model").as_str ?? s.ai.inline_model
-      s.ai.chat_model = (aj.get "chat_model").as_str ?? s.ai.chat_model
-      s.ai.assistant_model = (aj.get "assistant_model").as_str ?? s.ai.assistant_model
-      s.ai.inline_enabled = (aj.get "inline_enabled").as_bool ?? s.ai.inline_enabled
-      s.ai.check_enabled = (aj.get "check_enabled").as_bool ?? s.ai.check_enabled
-      s.ai.hearth = (aj.get "hearth").as_bool ?? s.ai.hearth
+pub def load -> Settings
+  _le9 = (fs.read_bytes settings_path).ok
+  if _le9.is_none
+    return Settings.default_val
+  mut bytes = (_le9.unwrap)
+  _le10 = json.try_parse bytes
+  if _le10.is_err
+    return Settings.default_val
+  mut raw = (_le10.unwrap)
+  ## Older settings files can lack fields added later (or use the old
+  ## tessh_type_check alias). Fill missing fields from the defaults before
+  ## deserializing so a valid old file never turns into a zeroed Settings.
+  mut merged = json.parse (Settings.default_val.to_json)
+  merged = _merge_json_object merged raw
+  if (not (raw.has "bensh_type_check")) and (raw.has "tessh_type_check")
+    merged.set "bensh_type_check" (raw.get "tessh_type_check")
+  raw_ai = raw.get "ai"
+  if raw_ai.is_object
+    ai_base = json.parse (AiSettings.default_val.to_json)
+    merged.set "ai" (_merge_json_object ai_base raw_ai)
+  raw_profiles = raw.get "profiles"
+  if raw_profiles.is_array
+    prof_base = json.parse (Profile.default_val.to_json)
+    merged.set "profiles" (_merge_object_array prof_base raw_profiles)
+  raw_snippets = raw.get "snippets"
+  if raw_snippets.is_array
+    snip_base = json.parse (Snippet.default_val.to_json)
+    merged.set "snippets" (_merge_object_array snip_base raw_snippets)
+  mut s: Settings = Settings.default_val
+  match Settings_from_json (json.stringify merged)
+    Ok(v) ->
+      s = v
+    Err(_) ->
+      s = Settings.default_val
+  if (raw.get "profiles").is_null
+    if let Some(_ifb11) = raw.as_object
+      mut obj = _ifb11
+      mut p = (json.try_parse (Profile.default_val.to_json)).unwrap
+      _dmap12 = obj
+      for _dk13 in _dmap12.keys
+        mut k = _dk13
+        mut v = _dmap12[_dk13]
+        if let Some(_ifb14) = p.get_mut k
+          mut slot = _ifb14
+          slot = v
+      if let Ok(_ifb15) = Profile_from_json (json.stringify p)
+        mut p = _ifb15
+        s.profiles = [p]
+  if s.profiles.is_empty
+    s.profiles.push Profile.default_val
+  if s.version < 2
+    for _p in s.profiles
+      mut p = _p
+      if p.theme_mode == "system"
+        _ifv16 = do
+          if p.theme_light != "Tessera Light"
+            p.theme_light
+          elif p.theme_dark != "Tessera Dark"
+            p.theme_dark
+          else
+            "Tessera Dark"
+        p.theme = _ifv16
+        p.theme_mode = "fixed"
+    s.version = 2
+    save s
   s
 
-def _bstr b:bool -> String
-  if b
-    return "true"
-  "false"
+def arrangements_path -> Path
+  config_dir.join "arrangements.json"
 
-def save_settings s:TesseraSettings -> bool
-  dir = config_dir
-  _ = fs.mkdir_p dir
-  prof = s.profiles[0]
-  mut km_strs: Array[String] = []
-  for km in prof.key_mappings
-    km_strs.push "{\"key\":${json.quote km.key},\"action\":${json.quote km.action},\"arg\":${json.quote km.arg}}"
-  mut tr_strs: Array[String] = []
-  for tr in prof.triggers
-    tr_strs.push "{\"pattern\":${json.quote tr.pattern},\"action\":${json.quote tr.action},\"param\":${json.quote tr.param},\"enabled\":${_bstr tr.enabled}}"
-  mut lines: Array[String] = [
-    "{",
-    "  \"version\": ${s.version},",
-    "  \"restore_sessions\": ${_bstr s.restore_sessions},",
-    "  \"local_mode\": ${_bstr s.local_mode},",
-    "  \"confirm_close_multiple\": ${_bstr s.confirm_close_multiple},",
-    "  \"copy_on_select\": ${_bstr s.copy_on_select},",
-    "  \"copy_trailing_newline\": ${_bstr s.copy_trailing_newline},",
-    "  \"clipboard_access\": ${_bstr s.clipboard_access},",
-    "  \"always_show_tabs\": ${_bstr s.always_show_tabs},",
-    "  \"tab_position\": ${json.quote s.tab_position},",
-    "  \"show_tab_numbers\": ${_bstr s.show_tab_numbers},",
-    "  \"tab_close_buttons\": ${_bstr s.tab_close_buttons},",
-    "  \"show_activity\": ${_bstr s.show_activity},",
-    "  \"stretch_tabs\": ${_bstr s.stretch_tabs},",
-    "  \"pane_titles\": ${_bstr s.pane_titles},",
-    "  \"dim_inactive\": ${_bstr s.dim_inactive},",
-    "  \"middle_click_pastes\": ${_bstr s.middle_click_pastes},",
-    "  \"right_click\": ${json.quote s.right_click},",
-    "  \"focus_follows_mouse\": ${_bstr s.focus_follows_mouse},",
-    "  \"input_editor\": ${_bstr s.input_editor},",
-    "  \"editor_keys\": ${json.quote s.editor_keys},",
-    "  \"editor_prompt\": ${_bstr s.editor_prompt},",
-    "  \"prompt_engine\": ${json.quote s.prompt_engine},",
-    "  \"markdown_style\": ${json.quote s.markdown_style},",
-    "  \"notebook_kernel\": ${json.quote s.notebook_kernel},",
-    "  \"new_tab_view\": ${json.quote s.new_tab_view},",
-    "  \"terminal_editor\": ${json.quote s.terminal_editor},",
-    "  \"default_profile\": ${json.quote s.default_profile},",
-    "  \"ai\": {",
-    "    \"assistant_provider\": ${json.quote s.ai.assistant_provider},",
-    "    \"inline_model\": ${json.quote s.ai.inline_model},",
-    "    \"chat_model\": ${json.quote s.ai.chat_model},",
-    "    \"assistant_model\": ${json.quote s.ai.assistant_model},",
-    "    \"inline_enabled\": ${_bstr s.ai.inline_enabled},",
-    "    \"check_enabled\": ${_bstr s.ai.check_enabled},",
-    "    \"hearth\": ${_bstr s.ai.hearth}",
-    "  },",
-    "  \"profiles\": [",
-    "    {",
-    "      \"name\": ${json.quote prof.name},",
-    "      \"command_mode\": ${json.quote prof.command_mode},",
-    "      \"command\": ${json.quote prof.command},",
-    "      \"theme_mode\": ${json.quote prof.theme_mode},",
-    "      \"theme\": ${json.quote prof.theme},",
-    "      \"theme_dark\": ${json.quote prof.theme_dark},",
-    "      \"theme_light\": ${json.quote prof.theme_light},",
-    "      \"font_family\": ${json.quote prof.font_family},",
-    "      \"font_size\": ${prof.font_size},",
-    "      \"minimum_contrast\": ${prof.minimum_contrast},",
-    "      \"cursor_style\": ${json.quote prof.cursor_style},",
-    "      \"cursor_blink\": ${_bstr prof.cursor_blink},",
-    "      \"show_marks\": ${_bstr prof.show_marks},",
-    "      \"scrollback\": ${prof.scrollback},",
-    "      \"unlimited_scrollback\": ${_bstr prof.unlimited_scrollback},",
-    "      \"key_mappings\": [${km_strs.join ","}],",
-    "      \"triggers\": [${tr_strs.join ","}]",
-    "    }",
-    "  ]",
-    "}"
-  ]
-  body = "${lines.join "\n"}\n"
-  res = fs.write_text settings_path body
-  res.is_ok
+## Saved arrangements: name -> layout JSON (written by the QML side).
+pub def arrangements -> Map[String, json.Json]
+  ((fs.read_bytes arrangements_path).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)) ?? Dict {}
+
+pub def save_arrangements m:Map[String, json.Json] -> Result[(), String]
+  (fs.mkdir_p config_dir)?
+  fs.write_text arrangements_path (Ok (m.to_json)).unwrap
+
+pub def state_dir -> Path
+  _call17 = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (h) = (Path h).join ".local/state")
+  _tv18 = (if (_call17.is_some) == true then _call17.unwrap else (env.temp_dir ())).join "tessera"
+  _tv18
+
+## The layout to bring back at the next start (state, not a preference).
+def last_layout_path -> Path
+  state_dir.join "last-layout.json"
+
+pub def last_layout -> String
+  (fs.read_text last_layout_path) ?? ""
+
+pub def save_last_layout json:String -> ()
+  mut p = last_layout_path
+  if let Some(_ifb19) = Some (p.parent)
+    mut d = _ifb19
+    fs.mkdir_p d
+  fs.write_text p json
+
+## The main window's size and position, kept apart from the layout so it's
+## remembered with session restore off too, and saved as it changes (a
+## rebuild or crash never closes the window).
+def window_geometry_path -> Path
+  state_dir.join "window.json"
+
+pub def window_geometry -> String
+  (fs.read_text window_geometry_path) ?? ""
+
+pub def save_window_geometry json:String -> ()
+  mut p = window_geometry_path
+  if let Some(_ifb20) = Some (p.parent)
+    mut d = _ifb20
+    fs.mkdir_p d
+  mut tmp = p.with_extension "json.tmp"
+  if (fs.write_text tmp json).is_ok
+    fs.rename tmp p
+
+pub def save s:Settings -> Result[(), String]
+  (fs.mkdir_p config_dir)?
+  mut tmp = settings_path.with_extension "json.tmp"
+  (fs.write_text tmp (Ok (s.to_json)).unwrap)?
+  fs.rename tmp settings_path
+
+## Set one field from QML: `key` is a field name, `value` its JSON value.
+pub def set inout s:Settings key:String value:String -> bool
+  mut obj = (json.try_parse (s.to_json)).unwrap
+  _le21 = json.try_parse value
+  if _le21.is_err
+    return false
+  mut v = (_le21.unwrap)
+  _le22 = obj.as_object_mut
+  if _le22.is_none
+    return false
+  mut map = (_le22.unwrap)
+  if (map.get key).is_null
+    return false
+  map.set key v
+  _m23 = Settings_from_json (json.stringify obj)
+  match _m23
+    Ok(n) ->
+      mut n = n
+      s = n
+      true
+    Err(_) ->
+      false
+
+def parse_hex s:String -> Option[(u8, u8, u8)]
+  mut h = _ben_trim_start_matches s.trim "#"
+  if h.length != 6
+    return None
+  mut v = (_ben_from_str_radix_u32 h (16 as i64)).ok?
+  Some (trunc_u8 (v >> 16), trunc_u8 (v >> 8), trunc_u8 v)
+
+pub def hex_rgb s:String -> Option[ghostty_vt.RgbColor]
+  (parse_hex s).map (fn (_cp0) = ghostty_vt.RgbColor { r: _cp0.0, g: _cp0.1, b: _cp0.2 })
+
+def is_dark bg:String -> bool
+  mut (r, g, b) = (parse_hex bg) ?? (0, 0, 0)
+  (((0.299 * ((trunc_i64 r) as f64)) + (0.587 * ((trunc_i64 g) as f64))) + (0.114 * ((trunc_i64 b) as f64))) < 128.0
+
+def t name:String bg:String fg:String cursor:String sel:String ansi:Array[String] -> Theme
+  Theme { name: name, background: bg, foreground: fg, cursor: cursor, cursor_text: bg, selection_background: sel, selection_foreground: "", ansi: ansi.map (fn (s:String) = s), builtin: true, dark: is_dark bg, source: "Tessera", license: "" }
+
+static mut BUNDLED_PACK_CACHE: Option[Array[Theme]] = None
+
+def _theme_from_jv jv:json.Json -> Option[Theme]
+  name = (jv.get "name").to_str
+  bg = (jv.get "background").to_str
+  fg = (jv.get "foreground").to_str
+  if name.is_empty or bg.is_empty or fg.is_empty
+    return None
+  cursor = (jv.get "cursor").to_str
+  cursor_text = (jv.get "cursor_text").to_str
+  sel_bg = (jv.get "selection_background").to_str
+  sel_fg = (jv.get "selection_foreground").to_str
+  mut ansi: Array[String] = []
+  for a in (jv.get "ansi").items
+    ansi.push a.to_str
+  src = (jv.get "source").to_str
+  lic = (jv.get "license").to_str
+  Some (Theme {
+    name: name,
+    background: bg,
+    foreground: fg,
+    cursor: if cursor.is_empty then fg else cursor,
+    cursor_text: if cursor_text.is_empty then bg else cursor_text,
+    selection_background: if sel_bg.is_empty then "#36404d" else sel_bg,
+    selection_foreground: sel_fg,
+    ansi: ansi,
+    builtin: (jv.get "builtin").as_bool ?? false,
+    dark: is_dark bg,
+    source: src,
+    license: lic
+  })
+
+## The permissively licensed iTerm2-Color-Schemes (themes/README.md).
+def bundled_pack -> Array[Theme]
+  if let Some(cached) = BUNDLED_PACK_CACHE
+    return cached
+  mut out: Array[Theme] = []
+  if let Ok(root) = json.try_parse @embed_str("../themes/iterm2-color-schemes.json")
+    for it in root.items
+      if let Some(th0) = _theme_from_jv it
+        mut th = th0
+        th.builtin = true
+        th.source = "iTerm2-Color-Schemes"
+        out.push th
+  BUNDLED_PACK_CACHE = Some out
+  out
+
+pub def builtin_themes -> Array[Theme]
+  [t "Tessera Dark" "#1b1d20" "#d7dade" "#e8eaed" "#36404d" ["#2a2d32", "#ef6b73", "#8fcf7a", "#e8c46b", "#62a8f0", "#c792ea", "#5cc8c8", "#c9ccd1", "#5c636e", "#ff8a92", "#a9e392", "#f5d68a", "#86bdf7", "#d8acf2", "#7fdede", "#f2f4f7"], t "Tessera OLED" "#000000" "#d3d6db" "#eef0f3" "#253248" ["#000000", "#ff5f6d", "#7ee081", "#ffd166", "#5eb0ff", "#d38cff", "#4fd6d6", "#c9ccd1", "#555b64", "#ff7b86", "#9ff0a1", "#ffe08a", "#85c3ff", "#e3adff", "#7ce8e8", "#ffffff"], t "Tessera Light" "#fbfbfa" "#2b2f36" "#2b2f36" "#cfe0f7" ["#2b2f36", "#c8323c", "#3d8a2c", "#a67c00", "#2862c9", "#9a3fb5", "#1e8a8f", "#c4c7cc", "#6b717b", "#e0434d", "#4ea33a", "#c49200", "#3a78e0", "#b356cf", "#2aa3a8", "#e6e8eb"], t "Classic" "#000000" "#c7c7c7" "#c7c7c7" "#3a4659" ["#000000", "#c91b00", "#00c200", "#c7c400", "#0225c7", "#ca30c7", "#00c5c7", "#c7c7c7", "#686868", "#ff6e67", "#5ffa68", "#fffc67", "#6871ff", "#ff77ff", "#60fdff", "#ffffff"], t "Solarized Dark" "#002b36" "#839496" "#93a1a1" "#073642" ["#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5", "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3"], t "Solarized Light" "#fdf6e3" "#657b83" "#586e75" "#eee8d5" ["#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5", "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3"], t "Dracula" "#282a36" "#f8f8f2" "#f8f8f2" "#44475a" ["#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2", "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff"], t "Nord" "#2e3440" "#d8dee9" "#d8dee9" "#434c5e" ["#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0", "#4c566a", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4"], t "Gruvbox Dark" "#282828" "#ebdbb2" "#ebdbb2" "#504945" ["#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984", "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2"], t "Gruvbox Light" "#fbf1c7" "#3c3836" "#3c3836" "#ebdbb2" ["#fbf1c7", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#7c6f64", "#928374", "#9d0006", "#79740e", "#b57614", "#076678", "#8f3f71", "#427b58", "#3c3836"], t "One Dark" "#282c34" "#abb2bf" "#528bff" "#3e4451" ["#282c34", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#abb2bf", "#5c6370", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#ffffff"], t "Catppuccin Mocha" "#1e1e2e" "#cdd6f4" "#f5e0dc" "#45475a" ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de", "#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8"], t "Catppuccin Latte" "#eff1f5" "#4c4f69" "#dc8a78" "#ccd0da" ["#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be", "#6c6f85", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#bcc0cc"], t "Tokyo Night" "#1a1b26" "#c0caf5" "#c0caf5" "#33467c" ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"], t "Tango Light" "#ffffff" "#2e3436" "#2e3436" "#c6dcf5" ["#2e3436", "#cc0000", "#4e9a06", "#c4a000", "#3465a4", "#75507b", "#06989a", "#d3d7cf", "#555753", "#ef2929", "#8ae234", "#fce94f", "#729fcf", "#ad7fa8", "#34e2e2", "#eeeeec"]]
+
+pub def user_themes -> Array[Theme]
+  mut out: Array[Theme] = []
+  if let Ok(_ifb26) = fs.read_dir themes_dir
+    mut rd = _ifb26
+    for e in rd.flatten
+      if let Ok(raw) = fs.read_text e.path
+        if let Ok(jv) = json.try_parse raw
+          if let Some(th0) = _theme_from_jv jv
+            mut th = th0
+            th.builtin = false
+            th.dark = is_dark th.background
+            if th.source.is_empty
+              th.source = "Imported"
+            out.push th
+          else
+            for it in jv.items
+              if let Some(th0) = _theme_from_jv it
+                mut th = th0
+                th.builtin = true
+                th.dark = is_dark th.background
+                out.push th
+  out.sort_by (fn (a, b) = if (a.name.to_lower < b.name.to_lower) == true then -1 else (if (a.name.to_lower > b.name.to_lower) == true then 1 else 0))
+  out
+
+pub def all_themes -> Array[Theme]
+  mut v = builtin_themes
+  mut seen: Set[String] = v.map (fn (t:Theme) = t.name.to_lower)
+  for t in bundled_pack.chain user_themes
+    if seen.insert t.name.to_lower
+      v.push t
+  v
+
+## Download the complete iTerm2-Color-Schemes collection (git) and save it
+## as one pack file in the themes folder. Returns how many it holds.
+pub def download_pack -> Result[i64, String]
+  _call30 = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (h) = (Path h).join ".cache")
+  mut cache = ((if (_call30.is_some) == true then _call30.unwrap else (env.temp_dir ())).join "tessera").join "iTerm2-Color-Schemes"
+  _ifv31 = do
+    if (cache.join ".git").exists
+      ((((process.Command.new "git").arg "-C").arg cache).args ["pull", "-q", "--depth", "1"]).status
+    else
+      fs.mkdir_p (Some (cache.parent)).unwrap
+      (((process.Command.new "git").args ["clone", "-q", "--depth", "1", "https://github.com/mbadolato/iTerm2-Color-Schemes.git"]).arg cache).status
+  mut ok = _ifv31
+  mut _mf32 = false
+  if not _mf32
+    if (ok.is_ok)
+      mut s = (ok.unwrap)
+      if (s.success)
+        _mf32 = true
+        ()
+  if not _mf32
+    if (ok.is_ok)
+      _mf32 = true
+      return Err "git couldn't download the collection"
+  if not _mf32
+    match ok
+      Err(e) ->
+        _mf32 = true
+        return Err "couldn't run git: $e"
+      _ -> ()
+  mut pack: Array[Theme] = []
+  mut rd = ((fs.read_dir (cache.join "ghostty")).map_err (fn (e) = e))?
+  mut files: Array[Path] = rd.flatten.map (fn (e) = e.path)
+  files.sort
+  for f in files
+    _le33 = fs.read_text f
+    if _le33.is_err
+      continue
+    mut text = (_le33.unwrap)
+    if let Some(_ifb34) = parse_ghostty_theme (f.file_name ?? "") text
+      mut t = _ifb34
+      pack.push t
+  ((fs.mkdir_p themes_dir).map_err (fn (e) = e))?
+  ((fs.write_text (themes_dir.join "iterm2-color-schemes-all.json") (Ok (pack.to_json)).unwrap).map_err (fn (e) = e))?
+  Ok pack.length
+
+## A theme in Ghostty's format (key = value, palette = N=#rrggbb).
+pub def parse_ghostty_theme name:String text:String -> Option[Theme]
+  mut kv: Dict[String, String] = Dict {}
+  mut pal: Array[Option[String]] = []
+  for line in str_lines text
+    _so35 = line
+    _dlm36 = "="
+    _soi37 = str_index_of _so35 _dlm36
+    _le38 = if _soi37 >= 0 then Some (_so35[0:_soi37], _so35[(_soi37 + _dlm36.length):]) else None
+    if _le38.is_none
+      continue
+    mut k = ((_le38.unwrap)).0
+    mut v = ((_le38.unwrap)).1
+    mut (k, v) = (k.trim, v.trim)
+    if k == "palette"
+      _so39 = v
+      _dlm40 = "="
+      _soi41 = str_index_of _so39 _dlm40
+      _ifl42 = if _soi41 >= 0 then Some (_so39[0:_soi41], _so39[(_soi41 + _dlm40.length):]) else None
+      if (_ifl42.is_some)
+        mut i = ((_ifl42.unwrap)).0
+        mut c = ((_ifl42.unwrap)).1
+        _prs43 = i.trim.parse[i64]
+        _ifl44 = if (_prs43.is_some) == true then Ok (_prs43.unwrap) else Err "parse error"
+        if (_ifl44.is_ok)
+          mut i = (_ifl44.unwrap)
+          if i < 16
+            pal[i] = Some c.trim
+    else
+      kv.insert k v
+  mut hex = fn (c:String) = if (c.starts_with "#") == true then c else "#$c"
+  mut ansi: Array[String] = (pal.map (fn (c:Option[String]) = c.map hex))?
+  _ca45 = do
+    mut c: String = (kv.get "background")?
+    if (c.starts_with "#") == true then c else "#$c"
+  mut bg = _ca45
+  _ca46 = do
+    mut c: String = (kv.get "foreground")?
+    if (c.starts_with "#") == true then c else "#$c"
+  mut fg = _ca46
+  _call48 = (kv.get "cursor-color").map fn (c:String)
+    _ca47 = do
+      mut c: String = c
+      if (c.starts_with "#") == true then c else "#$c"
+    _ca47
+  _call50 = (kv.get "cursor-text").map fn (c:String)
+    _ca49 = do
+      mut c: String = c
+      if (c.starts_with "#") == true then c else "#$c"
+    _ca49
+  _call52 = (kv.get "selection-background").map fn (c:String)
+    _ca51 = do
+      mut c: String = c
+      if (c.starts_with "#") == true then c else "#$c"
+    _ca51
+  _call54 = (kv.get "selection-foreground").map fn (c:String)
+    _ca53 = do
+      mut c: String = c
+      if (c.starts_with "#") == true then c else "#$c"
+    _ca53
+  Some (Theme { name: name, cursor: _call48 ?? fg, cursor_text: _call50 ?? bg, selection_background: _call52 ?? ansi[8], selection_foreground: _call54 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: true, source: "iTerm2-Color-Schemes", license: "" })
+
+pub def find_theme name:String -> Theme
+  mut builtins = builtin_themes
+  for bt in builtins
+    if bt.name == name
+      return bt
+  mut all = all_themes
+  _opt55 = all.find (fn (t:Theme) = t.name == name)
+  _opt55 ?? all[0]
+
+## Import an iTerm2 .itermcolors file (an XML property list) as a theme.
+pub def import_itermcolors path:String -> Result[Theme, String]
+  mut xml = ((fs.read_text path).map_err (fn (e) = e))?
+  _opt56 = parse_plist_colors xml
+  mut colors = (if (_opt56.is_some) == true then Ok (_opt56.unwrap) else Err "not an .itermcolors file")?
+  _tmp57 = fn (k:String)
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  mut ansi = []
+  for i in 0..16
+    _ca58 = do
+      mut k: String = "Ansi $i Color"
+      (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+    ansi.push ((if (_ca58.is_some) == true then Ok (_ca58.unwrap) else Err "missing Ansi $i Color")?)
+  _ca59 = do
+    mut k: String = "Background Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  mut bg = (if (_ca59.is_some) == true then Ok (_ca59.unwrap) else Err "missing Background Color")?
+  _ca60 = do
+    mut k: String = "Foreground Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  mut fg = (if (_ca60.is_some) == true then Ok (_ca60.unwrap) else Err "missing Foreground Color")?
+  _pfs61 = (Path path).file_stem
+  _opt62 = (if (_pfs61.is_empty) == true then None else Some _pfs61).map (fn (s:String) = s)
+  mut name = _opt62 ?? "Imported"
+  _ca63 = do
+    mut k: String = "Cursor Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  _ca64 = do
+    mut k: String = "Cursor Text Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  _ca65 = do
+    mut k: String = "Selection Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  _ca66 = do
+    mut k: String = "Selected Text Color"
+    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  mut th = Theme { name: name, cursor: _ca63 ?? fg, cursor_text: _ca64 ?? bg, selection_background: _ca65 ?? ansi[8], selection_foreground: _ca66 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: false, source: "Imported", license: "" }
+  ((fs.mkdir_p themes_dir).map_err (fn (e) = e))?
+  mut file: String = ((_ben_utf8_chars th.name).map (fn (c:String) = if (c.is_alphanumeric or (c == "-")) == true then c else "_")).string.join ""
+  ((fs.write_text (themes_dir.join "$file.json") (Ok (th.to_json)).unwrap).map_err (fn (e) = e))?
+  Ok th
+
+## Pull `<key>Name</key><dict>…Red/Green/Blue Component…</dict>` pairs out
+## of a plist. Enough for .itermcolors without an XML dependency.
+def parse_plist_colors xml:String -> Option[Array[(String, String)]]
+  mut out = []
+  mut rest = xml
+  mut top = (rest.find "<dict>")?
+  rest = rest[top + 6:]
+  while true
+    _le67 = rest.find "<key>"
+    if _le67.is_none
+      break
+    mut k = (_le67.unwrap)
+    mut after = rest[k + 5:]
+    _le68 = after.find "</key>"
+    if _le68.is_none
+      break
+    mut ke = (_le68.unwrap)
+    mut name = after[:ke].trim
+    mut after = after[ke + 6:]
+    mut ds = after.find "<dict>"
+    mut next_key = after.find "<key>"
+    _m69 = (ds, next_key)
+    mut _mf70 = false
+    if not _mf70
+      if ((_m69.0.is_some) and (_m69.1.is_some))
+        mut ds = (_m69.0.unwrap)
+        mut nk = (_m69.1.unwrap)
+        if (ds < nk)
+          _mf70 = true
+          mut body_start = ds + 6
+          _le71 = after[body_start:].find "</dict>"
+          if _le71.is_none
+            break
+          mut de = (_le71.unwrap)
+          mut body = after[body_start:body_start + de]
+          _tmp74 = fn (c:String) -> Option[f64]
+            mut i = (body.find "<key>$c Component</key>")?
+            mut b = body[i:]
+            mut rs = ((b.find "<real>")?) + 6
+            mut re = (b[rs:].find "</real>")?
+            _prs72 = b[rs:rs + re].trim.parse[f64]
+            _tv73 = (if (_prs72.is_some) == true then Ok (_prs72.unwrap) else Err "parse error").ok
+            _tv73
+          mut comp = _tmp74
+          _ifl75 = (comp "Red", comp "Green", comp "Blue")
+          if ((_ifl75.0.is_some) and (_ifl75.1.is_some) and (_ifl75.2.is_some))
+            mut r = (_ifl75.0.unwrap)
+            mut g = (_ifl75.1.unwrap)
+            mut b = (_ifl75.2.unwrap)
+            _ca76 = do
+              mut v: f64 = r
+              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+            _ca77 = do
+              mut v: f64 = g
+              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+            _ca78 = do
+              mut v: f64 = b
+              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+            out.push (name, "#${_ben_fmt_hex (_ca76 as i64) 2 false}${_ben_fmt_hex (_ca77 as i64) 2 false}${_ben_fmt_hex (_ca78 as i64) 2 false}")
+          rest = after[(body_start + de) + 7:]
+    if not _mf70
+      _mf70 = true
+      rest = after
+  _tv79 = if ((not out.is_empty)) == true then Some out else None
+  _tv79
+
+@test
+def test_bundled_pack_loads -> ()
+  mut all = all_themes
+  assert (all.length > 250)
+  assert (all.any (fn (t:Theme) = t.name == "Tessera OLED"))
+  mut names: Array[String] = all.map (fn (t:Theme) = t.name.to_lower)
+  names.sort
+  names.dedup
+  assert_eq names.length all.length
+
+test "bundled_pack_loads"
+  test_bundled_pack_loads
+
+@test
+def test_ghostty_format -> ()
+  mut s = ""
+  for i in 0..16
+    s += "palette = $i=#0${_ben_fmt_hex (i as i64) 0 false}0000\n"
+  s += "background = #000000\nforeground = fafafa\n"
+  mut t = (parse_ghostty_theme "X" s).unwrap
+  assert_eq t.foreground "#fafafa"
+  assert_eq t.ansi.length 16
+  assert t.dark
+
+test "ghostty_format"
+  test_ghostty_format
+
+@test
+def test_plist -> ()
+  mut xml = "<?xml version=\"1.0\"?><plist><dict>\n            <key>Ansi 0 Color</key><dict><key>Blue Component</key><real>0.5</real>\n            <key>Green Component</key><real>0</real><key>Red Component</key><real>1</real></dict>\n            <key>Background Color</key><dict><key>Alpha Component</key><real>1</real>\n            <key>Blue Component</key><real>0</real><key>Green Component</key><real>0</real>\n            <key>Red Component</key><real>0</real></dict></dict></plist>"
+  mut c = (parse_plist_colors xml).unwrap
+  assert_eq c[0] ("Ansi 0 Color", "#ff0080")
+  assert_eq c[1] ("Background Color", "#000000")
+
+test "plist"
+  test_plist
+
+@test
+def test_set_field -> ()
+  mut s = Settings.default_val
+  assert (set s "dim_amount" "0.3")
+  assert_eq s.dim_amount 0.3
+  assert (not (set s "nope" "1"))
+  assert (not (set s "dim_amount" "\"big\""))
+
+test "set_field"
+  test_set_field
+
+@test
+def test_old_follow_system_becomes_the_picked_theme -> ()
+  mut p = Profile.default_val
+  p.theme_mode = "system"
+  p.theme_light = "Solarized Light"
+  mut s = Settings { version: 0, restore_sessions: false, local_mode: false, confirm_close_multiple: false, confirm_quit: false, copy_on_select: false, copy_trailing_newline: false, clipboard_access: false, triple_click_wrapped: false, word_chars: "", tab_titles_per_tab: false, always_show_tabs: false, tab_position: "", show_tab_numbers: false, tab_close_buttons: false, show_activity: false, stretch_tabs: false, pane_titles: false, dim_inactive: false, dim_amount: 0.0, dim_background_windows: false, middle_click_pastes: false, right_click: "", focus_follows_mouse: false, warn_multiline_paste: false, undo_close_seconds: 0, input_editor: false, editor_keys: "", bensh_type_check: false, editor_indent_langs: json.Json.Null, editor_detect_indent: false, editor_indent_guides: false, editor_tab_width: 0, editor_line_numbers: false, terminal_editor: "", guide_contents_width: 0, markdown_style: "", notebook_kernel: "", new_tab_view: "", editor_prompt: false, prompt_engine: "", prompt_config: "", ai: AiSettings.default_val, prompt_segments: [], prompt_layout: [], prompt_styles: json.Json.Null, file_browser: json.Json.Null, ssh_hosts: json.Json.Null, ctrl_click_opens: false, snippets: [], default_profile: "", profiles: [p] }
+  s.version = 1
+  mut dir = env.temp_dir.join "tessera-test-${process.id}"
+  env.set_var "XDG_CONFIG_HOME" dir
+  (save s).unwrap
+  mut l = load
+  assert_eq l.version 2
+  assert_eq l.profiles[0].theme_mode "fixed"
+  assert_eq l.profiles[0].theme "Solarized Light"
+  fs.remove_dir_all dir
+
+test "old_follow_system_becomes_the_picked_theme"
+  test_old_follow_system_becomes_the_picked_theme
+
+@test
+def test_profiles -> ()
+  mut s = Settings.default_val
+  mut n = s.add_profile (Some "Default")
+  assert_eq n "Default 2"
+  assert (s.set_profile_field n "font_size" "14")
+  assert_eq (s.profile n).font_size 14.0
+  assert (s.set_profile_field "Default" "name" "\"Main\"")
+  assert_eq s.default_profile "Main"
+  assert (not (s.set_profile_field "Main" "name" "\"Default 2\""))
+  s.remove_profile "Main"
+  assert_eq s.default_profile "Default 2"
+
+test "profiles"
+  test_profiles
+

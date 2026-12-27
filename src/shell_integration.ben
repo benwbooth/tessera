@@ -1,55 +1,241 @@
-## Auto-ported from shell_integration.rs via ben-port v2 (Rust -> BenLang Waves A-D).
-## Embeds the real shell integration scripts from shell/tessera.* via @embed_str.
-import env
+## Auto-ported from shell_integration.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import fs
+import env
+import path
+import pty
+import client
+import jupyter
+import prompt
+from pty import CommandBuilder
 
-def BASH -> String = @embed_str("../shell/tessera.bash")
-def ZSH -> String = @embed_str("../shell/tessera.zsh")
-def FISH -> String = @embed_str("../shell/tessera.fish")
-def NU -> String = @embed_str("../shell/tessera.nu")
-def XONSH -> String = @embed_str("../shell/tessera.xsh")
-def PWSH -> String = @embed_str("../shell/tessera.ps1")
+def _sh_quote s:String -> String
+  if s.is_empty
+    return "''"
+  mut safe = true
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut ok = (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 45 or b == 95 or b == 46 or b == 47 or b == 58
+    if not ok
+      safe = false
+      break
+    i += 1
+  if safe
+    return s
+  "'" + (s.replace "'" "'\\''") + "'"
 
-def ZSHENV -> String
-  "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
+## The shell integration scripts (shell/tessera.*), loaded into the shells
+## Tessera starts (no startup file is edited).
+const BASH: String = @embed_str("../shell/tessera.bash")
+const ZSH: String = @embed_str("../shell/tessera.zsh")
+const FISH: String = @embed_str("../shell/tessera.fish")
+const NU: String = @embed_str("../shell/tessera.nu")
+const XONSH: String = @embed_str("../shell/tessera.xsh")
+const PWSH: String = @embed_str("../shell/tessera.ps1")
+## Loads the integration into new shells automatically, as Ghostty and
+## iTerm2 do, so prompts are marked without editing any startup file:
+## zsh through a ZDOTDIR whose .zshenv puts the user's ZDOTDIR back, runs
+## their .zshenv and then the script; fish through a vendor_conf.d folder on
+## XDG_DATA_DIRS. (The marks let the terminal clear a prompt that the shell
+## redraws on resize, instead of leaving its old lines behind.)
+pub def inject inout cmd:CommandBuilder -> ()
+  if (env.get "TESSERA_NO_SHELL_INTEGRATION").is_some
+    return ()
+  _le0 = write_auto_scripts
+  if _le0.is_none
+    return ()
+  mut base = (_le0.unwrap)
+  if let Some(_ifb1) = app_binary ()
+    mut app = _ifb1
+    cmd.env "TESSERA_COMMAND_NOT_FOUND" "${app.display}"
+  mut zdot = base.join "zsh"
+  if let Some(_ifb2) = env.get "ZDOTDIR"
+    mut old = _ifb2
+    cmd.env "TESSERA_ZDOTDIR" old
+  cmd.env "ZDOTDIR" "${zdot.display}"
+  _opt3 = (env.var "XDG_DATA_DIRS").ok
+  mut data = _opt3 ?? "/usr/local/share:/usr/share"
+  cmd.env "XDG_DATA_DIRS" "${base.display}:$data"
+  cmd.env "TESSERA_FISH_DATA_DIR" "${base.display}"
+  cmd.env "PROMPT_COMMAND" "__tessera_boot"
+  _ts4 = (base.join "bash/tessera.bash").display
+  _fmt5 = _sh_quote "$_ts4"
+  cmd.env "BASH_FUNC___tessera_boot%%" "() { unset -f __tessera_boot; PROMPT_COMMAND=\"\${PROMPT_COMMAND//__tessera_boot/}\"; PROMPT_COMMAND=\"\${PROMPT_COMMAND#; }\"; export -n PROMPT_COMMAND; [[ \$- == *i* ]] && . $_fmt5 && __tessera_prompt; }"
 
-def script_for shell_name:String -> String
-  if shell_name == "zsh"
-    return ZSH
-  if shell_name == "fish"
-    return FISH
-  if shell_name == "nu"
-    return NU
-  if shell_name == "xonsh" or shell_name == "xsh"
-    return XONSH
-  if shell_name == "pwsh" or shell_name == "ps1"
-    return PWSH
-  BASH
+const ZSHENV: String = "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
+def write_auto_scripts -> Option[Path]
+  _call6 = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
+    (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
+  mut base = (_call6?).join "tessera/shell-integration"
+  mut files = [("zsh/.zshenv", ZSHENV), ("zsh/tessera.zsh", ZSH), ("fish/vendor_conf.d/tessera.fish", FISH), ("bash/tessera.bash", BASH), ("bash/bashrc", BASHRC), ("nu/tessera.nu", NU), ("xonsh/tessera.xsh", XONSH), ("powershell/tessera.ps1", PWSH)]
+  for _for7 in files
+    mut rel = _for7.0
+    mut text = _for7.1
+    mut p = base.join rel
+    if (fs.read_text p).ok != (Some text)
+      if (fs.mkdir_p p.parent).is_err
+        return None
+      if (fs.write_text "$p" text).is_err
+        return None
+  Some base
 
-def write_auto_scripts -> String
-  xdg = env.get_env_or "XDG_DATA_HOME" ""
-  home = env.get_env_or "HOME" "/tmp"
-  mut base = "$home/.local/share/tessera/shell-integration"
-  if not xdg.is_empty
-    base = "$xdg/tessera/shell-integration"
-  _ = fs.mkdir_p "$base/zsh"
-  _ = fs.mkdir_p "$base/bash"
-  _ = fs.mkdir_p "$base/fish/vendor_conf.d"
-  _ = fs.mkdir_p "$base/nu"
-  _ = fs.mkdir_p "$base/xonsh"
-  _ = fs.mkdir_p "$base/powershell"
-  files = [
-    ["zsh/.zshenv", ZSHENV],
-    ["zsh/tessera.zsh", ZSH],
-    ["fish/vendor_conf.d/tessera.fish", FISH],
-    ["bash/tessera.bash", BASH],
-    ["nu/tessera.nu", NU],
-    ["xonsh/tessera.xsh", XONSH],
-    ["powershell/tessera.ps1", PWSH]
-  ]
-  for pair in files
-    dst = "$base/${pair[0]}"
-    existing = (fs.read_text dst) ?? ""
-    if existing != pair[1]
-      _ = fs.write_text dst pair[1]
-  base
+## The app's own executable (the window, or beside tesserad when the daemon
+## starts a shell): what `TESSERA_COMMAND_NOT_FOUND` points the shell hooks
+## at, so they run the picker built into it.
+pub def app_binary -> Option[Path]
+  mut exe = env.current_exe.ok?
+  mut name = if (false) == true then "tessera.exe" else "tessera"
+  if exe.file_name.is_some_and (fn (n) = n == name)
+    return Some exe
+  mut beside = exe.with_file_name name
+  _tv8 = if (beside.is_file) == true then Some beside else None
+  _tv8
+
+## A pane's default shell on Windows: PowerShell (7 when installed, else
+## Windows PowerShell) with Tessera's integration, as Windows Terminal starts
+## it (cmd.exe has no prompt hook to mark). (program, its arguments)
+pub def windows_default_shell -> Option[(String, Array[String])]
+  mut shell = client.login_shell?
+  if (env.get "TESSERA_NO_SHELL_INTEGRATION").is_some
+    return Some (shell, ["-NoLogo"])
+  mut base = write_auto_scripts?
+  mut script = (base.join "powershell").join "tessera.ps1"
+  _fmt9 = "${script.display}".replace "'" "''"
+  Some (shell, ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '$_fmt9'"])
+
+const BASHRC: String = "[ -f ~/.bashrc ] && . ~/.bashrc\n. \"\$(dirname \"\${BASH_SOURCE[0]}\")/tessera.bash\"\n"
+## The line that starts `shell` inside the pane's shell (parent: its pid),
+## with Tessera's integration loaded (zsh, bash, fish), the program from Nix
+## when it isn't installed. (A space first: kept out of the history.)
+pub def launch_line shell:String parent:u32 -> String
+  _mv10 = do
+    match shell
+      "bash" -> ("bash", "bashInteractive")
+      "zsh" -> ("zsh", "zsh")
+      "fish" -> ("fish", "fish")
+      "nu" -> ("nu", "nushell")
+      "xonsh" -> ("xonsh", "xonsh")
+      "powershell" -> ("pwsh", "powershell")
+      "pwsh" -> ("pwsh", "powershell")
+      "elvish" -> ("elvish", "elvish")
+      "ksh" -> ("ksh", "ksh")
+      "mksh" -> ("mksh", "mksh")
+      "dash" -> ("dash", "dash")
+      "tcsh" -> ("tcsh", "tcsh")
+      "sh" -> ("sh", "bashInteractive")
+      _ -> return ""
+  mut (prog, pkg) = _mv10
+  _call11 = (env.get "PATH").is_some_and fn (p)
+    (env.split_paths p).any (fn (d) = (d.join prog).is_file)
+  mut on_path = _call11
+  _ifv15 = do
+    if (on_path and true)
+      prog
+    else
+      argv: Array[String] = (["nix", "shell", "nixpkgs#$pkg", "-c", prog].map (fn (s) = "$s"))
+      _m12 = jupyter.nix_kept argv
+      match _m12
+        Some(exe) ->
+          mut exe = exe
+          _fmt13 = exe.replace "'" "'\\''"
+          "'$_fmt13'"
+        None ->
+          _sp14 = fn ()
+            jupyter.nix_cached argv (fn (_) = ())
+            ()
+          spawn _sp14
+          "nix shell nixpkgs#$pkg -c $prog"
+  mut run = _ifv15
+  _tmp17 = fn (p:Path)
+    _fmt16 = "${p.display}".replace "'" "'\\''"
+    "'$_fmt16'"
+  _le18 = write_auto_scripts
+  if _le18.is_none
+    return " $run"
+  mut base = (_le18.unwrap)
+  match shell
+    "zsh" ->
+      _call19 = (prompt.shell_env parent).and_then fn (e)
+        (e.find (fn (_cp0) = _cp0.0 == "ZDOTDIR")).map (fn (_cp0) = _cp0.1)
+      mut user = _call19.filter (fn (z) = not (z.contains "tessera/shell-integration"))
+      _call21 = user.map fn (z_in)
+        mut z = z_in
+        _fmt20 = z.replace "'" "'\\''"
+        " TESSERA_ZDOTDIR='$_fmt20'"
+      mut back = _call21 ?? ""
+      _ca23 = do
+        mut p: Path = base.join "zsh"
+        _fmt22 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt22'"
+      " env ZDOTDIR=$_ca23$back $run"
+    "bash" ->
+      _ca25 = do
+        mut p: Path = base.join "bash/bashrc"
+        _fmt24 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt24'"
+      " $run --rcfile $_ca25"
+    "fish" ->
+      _fmt26 = (base.join "fish/vendor_conf.d/tessera.fish").display
+      " $run --init-command 'source $_fmt26'"
+    "nu" ->
+      _fmt27 = (base.join "nu/tessera.nu").display
+      _ca29 = do
+        mut p: Path = Path "source $_fmt27"
+        _fmt28 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt28'"
+      " $run -e $_ca29"
+    "xonsh" ->
+      _ca31 = do
+        mut p: Path = base.join "xonsh/tessera.xsh"
+        _fmt30 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt30'"
+      " $run -i --rc $_ca31"
+    "powershell" ->
+      _fmt32 = (base.join "powershell/tessera.ps1").display
+      _ca34 = do
+        mut p: Path = Path ". '$_fmt32'"
+        _fmt33 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt33'"
+      " $run -NoLogo -NoExit -Command $_ca34"
+    "pwsh" ->
+      _fmt35 = (base.join "powershell/tessera.ps1").display
+      _ca37 = do
+        mut p: Path = Path ". '$_fmt35'"
+        _fmt36 = "${p.display}".replace "'" "'\\''"
+        "'$_fmt36'"
+      " $run -NoLogo -NoExit -Command $_ca37"
+    _ ->
+      " $run"
+
+## Leaving a nested shell (pid) for the one it was started from (parent):
+## its folder and what it exported go back down (applied there before its
+## next prompt), so switching shells carries them along.
+pub def hand_back child:u32 parent:u32 -> ()
+  if ((child == 0) or (parent == 0)) or (child == parent)
+    return ()
+  mut pairs_now = (prompt.shell_env child)?
+  mut pairs_was = (prompt.shell_env parent)?
+  mut now: Dict[String, String] = Dict {}
+  for p in pairs_now
+    now.insert p.0 p.1
+  mut was: Dict[String, String] = Dict {}
+  for p in pairs_was
+    was.insert p.0 p.1
+  _is_special = fn (k:String) -> bool
+    ((((k == "SHLVL") or (k == "_") or (k == "PWD") or (k == "OLDPWD") or (k == "PS1") or (k == "PS2") or (k == "PROMPT") or (k == "RPROMPT") or (k == "ZDOTDIR") or (k == "TESSERA_ZDOTDIR") or (k == "SHELL") or (k == "TESSERA_SHELL_INTEGRATION") or (k == "fish_pid") or (k == "XONSH_VERSION")) or (k.starts_with "BASH")) or (k.starts_with "ZSH")) or (k.starts_with "__fish")
+  mut set: Array[(String, String)] = []
+  for k in now.keys
+    v = (now.get k) ?? ""
+    if (not (_is_special k)) and ((was.get k) != (Some v))
+      set.push (k, v)
+  mut unset: Array[String] = []
+  for k in was.keys
+    if (not (_is_special k)) and (not (now.contains_key k))
+      unset.push k
+  mut cwd = ((fs.read_link "/proc/$child/cwd").map (fn (p) = "$p")) ?? ""
+  mut pcwd = ((fs.read_link "/proc/$parent/cwd").map (fn (p) = "$p")) ?? ""
+  mut cd = if (((not cwd.is_empty) and (cwd != pcwd))) == true then Some cwd else None
+  if (set.is_empty and unset.is_empty) and cd.is_none
+    return ()
+  jupyter.write_apply parent set unset cd
+

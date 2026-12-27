@@ -1,0 +1,67 @@
+## Auto-ported from background.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import sync
+
+type Job = fn () -> ()
+def lanes -> Mutex[Dict[String, Channel[Job]]]
+  mut L: Option[Mutex[Dict[String, Channel[Job]]]] = None
+  L ?? (Mutex.new (Dict {}))
+
+## Run `f` on its own thread.
+pub def spawn f:fn () -> () -> ()
+  _ = (sync.ThreadBuilder.new.name "tessera-bg").spawn fn ()
+    f ()
+    ()
+  ()
+
+## Run `f` after everything sent to `lane` before it.
+pub def in_order_on lane:String f:fn () -> () -> ()
+  _mtx1 = lanes
+  mut l = _mtx1.raw_lock
+  mut _held2 = true
+  defer
+    if _held2
+      _mtx1.raw_store l
+      _mtx1.unlock
+  _tmp5 = fn ()
+    mut (tx, rx) = channel
+    _tmp3 = fn ()
+      for job in rx
+        job
+      ()
+    _call4 = (sync.ThreadBuilder.new.name "tessera-$lane").spawn fn ()
+      for job in rx
+        job
+      ()
+    _call4.expect "ordered worker"
+    tx
+  _call6 = (l.entry lane).or_insert_with fn ()
+    mut (tx, rx) = channel
+    _tmp3 = fn ()
+      for job in rx
+        job
+      ()
+    _call4 = (sync.ThreadBuilder.new.name "tessera-$lane").spawn fn ()
+      for job in rx
+        job
+      ()
+    _call4.expect "ordered worker"
+    tx
+  mut tx = _call6
+  tx.send f
+
+## The "kernel" lane.
+pub def in_order f:fn () -> () -> ()
+  in_order_on "kernel" f
+
+## Wait (at most `limit` in all) until every lane has run what was sent so far.
+pub def drain limit:i64 -> ()
+  mut names: Array[String] = lanes.with_lock (fn (_mg7) = _mg7.keys)
+  mut r_end = (os_monotonic_ms ()) + limit
+  for lane in names
+    mut (tx, rx) = channel
+    in_order_on lane fn ()
+      tx.send ()
+      ()
+    _rto8 = rx.recv_timeout (if (r_end > (os_monotonic_ms ())) == true then (r_end - (os_monotonic_ms ())) else 0)
+    if (_rto8.is_some) == true then Ok (_rto8.unwrap) else Err "timeout"
+

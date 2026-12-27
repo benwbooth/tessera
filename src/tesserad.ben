@@ -1,0 +1,142 @@
+## Auto-ported from tesserad.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import env
+import process
+import sync
+import ai
+import cells
+import client
+import complete
+import manopts
+import carapace
+import daemon
+import files
+import find
+import grammars
+import history
+import images
+import jobs
+import jupyter
+import launchers
+import mux
+import lsp
+import manual
+import app_net as net
+import nixcmds
+import procinfo
+import replay_cwd
+import prompt
+import prompt_widgets
+import proto
+import remote
+import rpc
+import settings
+import shell_integration
+import replk
+import shellk
+import snapshot
+import snippets
+import syntax
+import tables
+
+## tesserad: Tessera's backend, the part that keeps running when the window
+## closes, as tmux's server does. It owns the shells (PTYs), the notebook
+## kernels (Jupyter's and Tessera's own shell kernels), each session's cells
+## and notebook, Nix runs and command lookups. The window is a client of it,
+## locally over a Unix socket and on another host through SSH (the window
+## forwards a local socket to the remote tesserad's).
+## 
+## No Qt: it builds as a static binary (musl) that can be copied to any
+## Linux host.
+## 
+## Usage:
+## tesserad                 serve (start detached with `tesserad start`)
+## tesserad start           start one in the background unless running;
+## prints the socket's path
+## tesserad --socket PATH   serve or start at PATH instead of the default
+## tesserad connect HOST [--wait]  reach HOST's tesserad over SSH (started, or
+## copied there, when missing); prints the local
+## socket forwarded to it
+## tesserad version         this build's version
+def main -> ()
+  grammars.check_from_args
+  mut cmd = ""
+  mut it = env.args.skip 1
+  while let Some(a) = it.next
+    mut _mf0 = false
+    if not _mf0
+      if (a == "--socket")
+        _mf0 = true
+        if let Some(_ifb1) = it.next
+          mut p = _ifb1
+          env.set_var "TESSERA_SOCKET" p
+    if not _mf0
+      if (a == "--resume")
+        _mf0 = true
+        it.next
+    if not _mf0
+      if (cmd.is_empty and (not (a.starts_with "-")))
+        _mf0 = true
+        cmd = a
+    if not _mf0
+      _mf0 = true
+      ()
+  match cmd
+    "version" ->
+      _fmt2 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
+      print "tesserad $_fmt2 ${proto.exe_identity}"
+    "--version" ->
+      _fmt3 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
+      print "tesserad $_fmt3 ${proto.exe_identity}"
+    "connect" ->
+      mut host = ((env.args.skip_while (fn (a) = a != "connect")).nth 1) ?? ""
+      env.set_var "TESSERA_INSTALL_TESSERAD" "1"
+      _m4 = remote.connect host
+      match _m4
+        Ok(_) ->
+          print "${(remote.local_socket host).display}"
+          if (env.args ()).any (fn (a:String) = a == "--wait")
+            while true
+              sync.sleep_ms 60000
+        Err(e) ->
+          mut e = e
+          eprint "tesserad: $host: $e"
+          process.exit 1
+    "mux" ->
+      if let Err(_ifb5) = mux.run
+        mut e = _ifb5
+        eprint "tesserad: $e"
+        process.exit 1
+    "start" ->
+      _m6 = client.ensure_daemon
+      mut _mf7 = false
+      if not _mf7
+        if ((_m6.is_ok) and ((_m6.unwrap) == ()))
+          _mf7 = true
+          print "${(proto.socket_path ()).display}"
+      if not _mf7
+        match _m6
+          Err(e) ->
+            _mf7 = true
+            eprint "tesserad: $e"
+            process.exit 1
+          _ -> ()
+    "" ->
+      if let Err(_ifb8) = daemon.run
+        mut e = _ifb8
+        eprint "tesserad: $e"
+        process.exit 1
+    "daemon" ->
+      if let Err(_ifb9) = daemon.run
+        mut e = _ifb9
+        eprint "tesserad: $e"
+        process.exit 1
+    "serve" ->
+      if let Err(_ifb10) = daemon.run
+        mut e = _ifb10
+        eprint "tesserad: $e"
+        process.exit 1
+    _ ->
+      mut other = cmd
+      eprint "tesserad: unknown command $other (start, version, or none to serve)"
+      process.exit 2
+

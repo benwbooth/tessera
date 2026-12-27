@@ -1,0 +1,235 @@
+## Auto-ported from image_places.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import ghostty_vt
+import bridge
+import ffi
+import images
+import image
+import libc
+from ghostty_vt import Compression
+from ghostty_vt import ImageFormat
+from ghostty_vt import PlacementIterator
+from ghostty_vt import Terminal
+from images import png_1x1
+
+## Where each visible image goes, in device pixels from the grid's origin.
+pub def placements term:Terminal cell_w:u32 cell_h:u32 inout out:Array[ImagePlace] -> ()
+  out.clear
+  _le0 = term.kitty_graphics
+  if _le0.is_err
+    return ()
+  mut g = (_le0.unwrap)
+  _le1 = PlacementIterator.new
+  if _le1.is_err
+    return ()
+  mut it = (_le1.unwrap)
+  _le2 = it.update g
+  if _le2.is_err
+    return ()
+  mut iter = (_le2.unwrap)
+  while let Some(p) = iter.next
+    _le3 = p.image_id
+    if _le3.is_err
+      continue
+    mut id = (_le3.unwrap)
+    _le4 = g.image id
+    if _le4.is_none
+      continue
+    mut img = (_le4.unwrap)
+    _le5 = p.viewport_pos img term
+    if not (((_le5.is_ok) and ((_le5.unwrap).is_some)))
+      continue
+    mut pos = ((_le5.unwrap).unwrap)
+    _le6 = p.pixel_size img term
+    if _le6.is_err
+      continue
+    mut size = (_le6.unwrap)
+    _le7 = p.source_rect img
+    if _le7.is_err
+      continue
+    mut src = (_le7.unwrap)
+    out.push (bridge.ImagePlace { id: id, generation: img.generation ?? 0, x: (pos.col * (trunc_i32 cell_w)) + (trunc_i32 (p.x_offset ?? 0)), y: (pos.row * (trunc_i32 cell_h)) + (trunc_i32 (p.y_offset ?? 0)), width: size.width, height: size.height, src_x: src.x, src_y: src.y, src_w: src.width, src_h: src.height, z: p.z ?? 0 })
+
+def _zlib_uncompress src:Array[u8] max_out:i64 -> Result[Array[u8], String]
+  if src.is_empty
+    return Ok []
+  mut out: Array[u8] = []
+  mut ok = false
+  unsafe
+    mut zlib = ffi.dlopen "libz.so.1"
+    if zlib == 0
+      zlib = ffi.dlopen "libz.so"
+    fn_unc = if zlib != 0 then ffi.dlsym zlib "uncompress" else 0
+    if fn_unc != 0
+      cap = if max_out > 0 then max_out else (src.length * 16 + 4096)
+      dst_p = ffi.alloc cap
+      len_p = ffi.alloc 8
+      src_p = libc.bytes_to_ptr src
+      if dst_p != 0 and len_p != 0 and src_p != 0
+        ffi.write_i64 len_p 0 cap
+        rc = libc.c_i32 (ffi.call4 fn_unc dst_p len_p src_p src.length)
+        if rc == 0
+          actual = ffi.read_i64 len_p 0
+          out = libc.ptr_to_bytes dst_p actual
+          ok = true
+      if src_p != 0
+        ffi.free src_p
+      if len_p != 0
+        ffi.free len_p
+      if dst_p != 0
+        ffi.free dst_p
+  if not ok
+    return Err "zlib uncompress failed"
+  Ok out
+
+## An image's pixels as RGBA (empty when it can't be read).
+pub def rgba term:Terminal id:u32 -> ImagePixels
+  mut none = ImagePixels { width: 0, height: 0, rgba: [] }
+  _le8 = term.kitty_graphics
+  if _le8.is_err
+    return none
+  mut g = (_le8.unwrap)
+  _le9 = g.image id
+  if _le9.is_none
+    return none
+  mut img = (_le9.unwrap)
+  _le10 = (img.width, img.height, img.format, img.data)
+  if not (((_le10.0.is_ok) and (_le10.1.is_ok) and (_le10.2.is_ok) and (_le10.3.is_ok)))
+    return none
+  mut w = (_le10.0.unwrap)
+  mut h = (_le10.1.unwrap)
+  mut fmt = (_le10.2.unwrap)
+  mut data = (_le10.3.unwrap)
+  mut data: Array[u8] = data
+  if (img.compression.is_ok) and ((img.compression.unwrap) == Compression.ZlibDeflate)
+    match _zlib_uncompress data ((trunc_i64 w) * (trunc_i64 h) * 4 + 64)
+      Ok(d) ->
+        data = d
+      Err(_) ->
+        return none
+  mut n = (trunc_i64 w) * (trunc_i64 h)
+  _mv22 = do
+    _ms17 = fmt
+    mut _mf18 = false
+    mut _mres19 = None
+    if not _mf18
+      if (_ms17 == ImageFormat.Rgba)
+        if (data.length >= (n * 4))
+          _mf18 = true
+          _mres19 = Some (data[:n * 4].to_vec)
+    if not _mf18
+      if (_ms17 == ImageFormat.Rgb)
+        if (data.length >= (n * 3))
+          _mf18 = true
+          _mres19 = Some ((data[:n * 3].chunks_exact 3).flat_map (fn (p) = [p[0], p[1], p[2], 255]))
+    if not _mf18
+      if (_ms17 == ImageFormat.Gray)
+        if (data.length >= n)
+          _mf18 = true
+          _mres19 = Some (data[:n].flat_map (fn (g) = [g, g, g, 255]))
+    if not _mf18
+      if (_ms17 == ImageFormat.GrayAlpha)
+        if (data.length >= (n * 2))
+          _mf18 = true
+          _mres19 = Some ((data[:n * 2].chunks_exact 2).flat_map (fn (p) = [p[0], p[0], p[0], p[1]]))
+    if not _mf18
+      if (_ms17 == ImageFormat.Png)
+        _mf18 = true
+        _mv21 = do
+          _m20 = image.load_from_memory data
+          match _m20
+            Ok(i) ->
+              mut i = i
+              0
+            Err(_) -> return none
+        _mres19 = Some (_mv21)
+    if not _mf18
+      _mf18 = true
+      return none
+    _mres19.unwrap
+  mut rgba = _mv22
+  bridge.ImagePixels { width: w, height: h, rgba: rgba }
+
+## Where the runs on each viewport row (`rows[y]`) draw their images.
+pub def placeholder_places term:Terminal rows:Array[Array[PhRun]] cell_w:u32 cell_h:u32 inout out:Array[ImagePlace] -> ()
+  if rows.all (fn (r:Array[PhRun]) = r.is_empty)
+    return ()
+  _le23 = term.kitty_graphics
+  if _le23.is_err
+    return ()
+  mut g = (_le23.unwrap)
+  mut virt: Array[(u32, u32, u32, u32)] = []
+  _ifl24 = PlacementIterator.new
+  if (_ifl24.is_ok)
+    mut it = (_ifl24.unwrap)
+    _ifl25 = it.update g
+    if (_ifl25.is_ok)
+      mut iter = (_ifl25.unwrap)
+      while let Some(p) = iter.next
+        if p.is_virtual ?? false
+          if let Ok(_ifb26) = p.image_id
+            mut id = _ifb26
+            virt.push (id, p.placement_id ?? 0, p.columns ?? 0, p.rows ?? 0)
+  mut (cw, ch) = ((trunc_i64 cell_w) as f64, (trunc_i64 cell_h) as f64)
+  for _for27 in rows.enumerate
+    mut y = _for27.0
+    mut runs = _for27.1
+    for r in runs
+      _le28 = virt.find (fn (v:(u32, u32, u32, u32)) = (v.0 == r.image_id) and ((r.placement_id == 0) or (v.1 == r.placement_id)))
+      if _le28.is_none
+        continue
+      mut cols = ((_le28.unwrap)).2
+      mut prows = ((_le28.unwrap)).3
+      _le29 = g.image r.image_id
+      if _le29.is_none
+        continue
+      mut img = (_le29.unwrap)
+      _le30 = (img.width, img.height)
+      if not (((_le30.0.is_ok) and (_le30.1.is_ok)))
+        continue
+      mut iw = (_le30.0.unwrap)
+      mut ih = (_le30.1.unwrap)
+      _mx31 = 1
+      _mx32 = 1
+      mut (iw, ih) = ((trunc_i64 (if (iw > _mx31) == true then iw else _mx31)) as f64, (trunc_i64 (if (ih > _mx32) == true then ih else _mx32)) as f64)
+      mut cols = if (cols == 0) == true then (math_ceil (iw / cw)) else ((trunc_i64 cols) as f64)
+      mut prows = if (prows == 0) == true then (math_ceil (ih / ch)) else ((trunc_i64 prows) as f64)
+      mut (bw, bh) = (cols * cw, prows * ch)
+      _mn33 = bw / iw
+      _mn34 = bh / ih
+      mut s = if (_mn33 < _mn34) == true then _mn33 else _mn34
+      mut (ox, oy) = ((bw - (iw * s)) / 2.0, (bh - (ih * s)) / 2.0)
+      mut (rx, ry, rw, rh) = (((trunc_i64 r.col) as f64) * cw, ((trunc_i64 r.row) as f64) * ch, ((trunc_i64 r.width) as f64) * cw, ch)
+      mut x0 = if (rx > ox) == true then rx else ox
+      mut y0 = if (ry > oy) == true then ry else oy
+      _mn35 = rx + rw
+      _mn36 = ox + (iw * s)
+      mut x1 = if (_mn35 < _mn36) == true then _mn35 else _mn36
+      _mn37 = ry + rh
+      _mn38 = oy + (ih * s)
+      mut y1 = if (_mn37 < _mn38) == true then _mn37 else _mn38
+      if (x1 <= x0) or (y1 <= y0)
+        continue
+      _mx39 = math_round ((x1 - x0) / s)
+      _mx40 = 1.0
+      _mx41 = math_round ((y1 - y0) / s)
+      _mx42 = 1.0
+      out.push (bridge.ImagePlace { id: r.image_id, generation: img.generation ?? 0, x: trunc_i32 (math_round ((((trunc_i64 r.x) as f64) * cw) + (x0 - rx))), y: trunc_i32 (math_round ((((trunc_i64 y) as f64) * ch) + (y0 - ry))), width: trunc_u32 (math_round (x1 - x0)), height: trunc_u32 (math_round (y1 - y0)), src_x: trunc_u32 (math_round ((x0 - ox) / s)), src_y: trunc_u32 (math_round ((y0 - oy) / s)), src_w: trunc_u32 (if (_mx39 > _mx40) == true then _mx39 else _mx40), src_h: trunc_u32 (if (_mx41 > _mx42) == true then _mx41 else _mx42), z: 0 })
+
+@test
+def test_kitty_image_round_trip -> ()
+  mut t = (Terminal.new (ghostty_vt.TerminalOptions { cols: 40, rows: 10, max_scrollback: 0 })).unwrap
+  (t.resize 40 10 8 16).unwrap
+  enable t
+  mut png = png_1x1
+  assert (is_image png)
+  t.vt_write (kitty_display png 0 8).unwrap
+  mut places = []
+  placements t 8 16 places
+  assert_eq places.length 1
+  mut px = rgba t places[0].id
+  assert_eq (px.width, px.height) (2, 2)
+  assert_eq px.rgba[:4] [255, 0, 0, 255]
+
+test "kitty_image_round_trip"
+  test_kitty_image_round_trip
+
