@@ -3451,7 +3451,7 @@ def build_AssistantPanel _q_req:ui_core.BuildReq -> i64
   _ = ui_core.declare _q_o81 "shiftRight" "bool" (ui_js.bool false)
   _ = ui_core.declare _q_o81 "shiftAt" "double" (ui_js.num 0.0)
   _q_o82 = ui_core.child "MouseArea" _q_ctx _q_o81
-  _q_o83 = ui_core.child "Text" _q_ctx _q_o80
+  _q_o83 = ui_core.child "Text" _q_ctx _q_o81
   _q_o84 = ui_core.child "Rectangle" _q_ctx _q_o79
   _q_o85 = ui_core.child "Text" _q_ctx _q_o84
   _q_o86 = ui_core.child "HoverHandler" _q_ctx _q_o84
