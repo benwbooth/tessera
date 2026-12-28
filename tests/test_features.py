@@ -313,12 +313,110 @@ def test_complete_regressions(td: Path) -> None:
     assert "Pictures/" not in texts, f"Inappropriate folder suggestion 'Pictures/' shown for 'if tr': {texts}"
 
 
+def test_syntax_ctrltap_tabclose_prompt(td: Path) -> None:
+    # 1. BenLang unit/integration tests for SyntaxHighlighter & TesseraCtrlTap
+    ben_bin = Path("/home/ben/src/benos/out/ben")
+    r = subprocess.run(
+        [str(ben_bin), "lang", "test", str(REPO / "tests" / "test_syntax_and_ctrltap.ben")],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert r.returncode == 0, f"test_syntax_and_ctrltap.ben failed rc={r.returncode}:\n{r.stdout}\n{r.stderr}"
+    assert "2 passed, 0 failed" in r.stdout, f"Unexpected test_syntax_and_ctrltap output:\n{r.stdout}"
+
+    # 2. E2E uiprobe: prompt alignment, ComposeBox syntax coloring, Shift+Return, and Tab close (×)
+    rc0, log0, out0 = run_probe(
+        td,
+        "discover_ux",
+        [
+            "wait 500",
+            "paint",
+            "wait 500",
+            "clickables clicks",
+            "quit",
+        ],
+    )
+    assert rc0 == 0, f"discover_ux failed rc={rc0}\n{log0[-600:]}"
+    clicks = json.loads((out0 / "clicks.json").read_text(encoding="utf-8"))
+    compose = next(
+        ((int(c["x"]), int(c["y"])) for c in clicks if "ComposeBox#box/Flickable#flick/TextEdit#edit" in c.get("path", "")),
+        None,
+    )
+    assert compose is not None, f"ComposeBox not found in {clicks}"
+    cx, cy = compose
+
+    rc1, log1, out1 = run_probe(
+        td,
+        "ux_fixes",
+        [
+            "wait 500",
+            "paint",
+            "wait 700",
+            "shot s_prompt",
+            f"click {cx} {cy}",
+            "wait 150",
+            "type if true; then echo hello; fi",
+            "wait 700",
+            "paint",
+            "shot s_syntax",
+            # Verify Shift+Return works as modifier (inserts newline instead of running)
+            "key Return shift",
+            "wait 150",
+            "type echo line2",
+            "wait 300",
+            "dump d_multiline",
+            # Open a second tab via Ctrl+Shift+T, then close it via its × close button
+            "key T ctrl+shift",
+            "wait 600",
+            "paint",
+            "dump d_two_tabs",
+            "move 427 17",
+            "wait 200",
+            "paint",
+            "shot s_tab_hover",
+            "click 427 17",
+            "wait 500",
+            "paint",
+            "dump d_after_close",
+            "quit",
+        ],
+        timeout=60,
+    )
+    assert rc1 == 0, f"ux_fixes probe failed rc={rc1}\n{log1[-800:]}"
+
+    # Assert tab close decremented 2 -> 1 with zero removeTab/retire/later/createQmlObject JS errors
+    d_two = json.loads((out1 / "d_two_tabs.json").read_text(encoding="utf-8"))
+    d_closed = json.loads((out1 / "d_after_close.json").read_text(encoding="utf-8"))
+    tabs_two = find_nodes(d_two[0]["root"], lambda n: n.get("t") == "TabButtonX")
+    tabs_closed = find_nodes(d_closed[0]["root"], lambda n: n.get("t") == "TabButtonX")
+    assert len(tabs_two) == 2, f"Expected 2 tabs before close, got {len(tabs_two)}"
+    assert len(tabs_closed) == 1, f"Expected 1 tab after clicking × close button, got {len(tabs_closed)}"
+    for bad in ("removeTab", "retire", "createQmlObject"):
+        assert bad not in log1, f"Unexpected JS error mentioning {bad!r} during tab close:\n{log1}"
+
+    # Assert Shift+Return did NOT submit the command (Shift modifier prevented Return submission)
+    d_ml = json.loads((out1 / "d_multiline.json").read_text(encoding="utf-8"))
+    edits = find_nodes(d_ml[0]["root"], lambda n: n.get("t") == "TextEdit" and n.get("id") == "edit")
+    assert any("if true; then echo hello; fi" in e.get("text", "") and "echo line2" in e.get("text", "") for e in edits), (
+        f"Shift+Return unexpectedly submitted/cleared ComposeBox: {[e.get('text') for e in edits]}"
+    )
+
+    # Assert syntax screenshot differs from prompt screenshot and has non-empty PNGs
+    for sname in ("s_prompt.png", "s_syntax.png", "s_tab_hover.png"):
+        sp = out1 / sname
+        assert sp.exists() and sp.stat().st_size > 5000, f"Missing/tiny screenshot {sname}"
+    assert sha256_file(out1 / "s_prompt.png") != sha256_file(out1 / "s_syntax.png"), "ComposeBox did not render typed syntax command"
+
+
 def main() -> int:
     assert BIN.exists(), f"Tessera binary not found at {BIN}"
     td = Path(tempfile.mkdtemp(prefix="t_"))
     tests = [
         ("cli_guide_html (bensh & bash)", test_cli_guide_html),
         ("complete_regressions (score_case, is_prefix_command, if tr)", test_complete_regressions),
+        ("syntax_ctrltap_tabclose_prompt (SyntaxHighlighter, CtrlTap, Shift/Ctrl, Tab close, prompt)", test_syntax_ctrltap_tabclose_prompt),
         ("interactive_features (PTY, scroll, titlebar drag, NotebookView, tabs, AppMenu+submenu, clean close)", test_interactive_features),
     ]
     passed = 0

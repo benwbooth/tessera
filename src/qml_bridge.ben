@@ -22,6 +22,257 @@ static mut G_TERM_ITEMS: Array[i64] = []
 static mut G_TERM_VIEWS: Array[TermView] = []
 static mut G_CLIP_FILES: Array[String] = []
 static mut G_CLIP_CUT: bool = false
+static mut G_SH_DOCS: Map[i64, i64] = {}
+static mut G_CTRL_TAP_ARMED: bool = false
+static mut G_CTRL_TAP_RIGHT: bool = false
+static mut G_CTRL_TAP_SINCE_MS: i64 = 0
+static mut G_CTRL_TAP_PENDING_WIN: i64 = -1
+static mut G_CTRL_TAP_PENDING_RIGHT: bool = false
+static mut G_CTRL_TAP_PENDING_DUE_MS: i64 = 0
+
+struct _SHBaseSpan
+  start: i64
+  length: i64
+  color: i64
+  bold: bool
+  italic: bool
+
+struct _SHOverlaySpan
+  start: i64
+  length: i64
+  kind: String
+
+struct _SHRawErr
+  start: i64
+  length: i64
+  color: i64
+
+def _rehighlight sh:i64 -> ui_js.Val
+  if sh < 0 or not (ui_core.alive sh)
+    return ui_js.Val.Undef
+  doc_v = ui_core.read sh "document"
+  analysis = ui_core.read_str sh "analysis"
+  colors_v = ui_core.read sh "colors"
+  err_c = ui_js.to_argb (ui_core.read sh "errorColor")
+  warn_c = ui_js.to_argb (ui_core.read sh "warningColor")
+  info_c = ui_js.to_argb (ui_core.read sh "infoColor")
+  doc_id = match doc_v
+    ui_js.Val.Ref h -> h
+    _ -> -1
+  if G_SH_DOCS.contains sh
+    old_doc = G_SH_DOCS[sh]
+    if old_doc != doc_id and old_doc >= 0 and ui_core.alive old_doc
+      ui_items.clear_text_highlights old_doc
+  G_SH_DOCS[sh] = doc_id
+  if doc_id < 0 or not (ui_core.alive doc_id)
+    return ui_js.Val.Undef
+  txt = ui_core.read_str doc_id "text"
+  if analysis.is_empty or txt.is_empty
+    ui_items.clear_text_highlights doc_id
+    ui_core.mark_dirty ()
+    return ui_js.Val.Undef
+  parsed = ui_js.json_parse analysis
+  spans_v = ui_js.get parsed "spans"
+  errs_v = ui_js.get parsed "errors"
+  mut base_spans: Array[_SHBaseSpan] = []
+  mut ov_spans: Array[_SHOverlaySpan] = []
+  if ui_js.is_arr spans_v
+    s_items = (ui_js.arr_ptr spans_v).items
+    mut si: i64 = 0
+    while si < s_items.length
+      sv = s_items[si]
+      if ui_js.is_arr sv
+        sa = (ui_js.arr_ptr sv).items
+        if sa.length >= 3
+          st = ui_js.to_i64 sa[0]
+          ln = ui_js.to_i64 sa[1]
+          kind = ui_js.to_str sa[2]
+          if ln > 0 and not kind.is_empty
+            if kind.starts_with "="
+              ov_spans.push (_SHOverlaySpan { start: st, length: ln, kind })
+            else
+              col_v = ui_js.get colors_v kind
+              argb = ui_js.to_argb col_v
+              if (ui_js.color_a argb) > 0
+                base_spans.push (_SHBaseSpan {
+                  start: st,
+                  length: ln,
+                  color: argb,
+                  bold: kind == "keyword",
+                  italic: kind == "comment"
+                })
+      si += 1
+  mut raw_errs: Array[_SHRawErr] = []
+  if ui_js.is_arr errs_v
+    e_items = (ui_js.arr_ptr errs_v).items
+    mut ei: i64 = 0
+    while ei < e_items.length
+      ev = e_items[ei]
+      if ui_js.is_arr ev
+        ea = (ui_js.arr_ptr ev).items
+        if ea.length >= 2
+          st = ui_js.to_i64 ea[0]
+          raw_ln = ui_js.to_i64 ea[1]
+          ln = if raw_ln > 1 then raw_ln else 1
+          sev = if ea.length > 3 then ui_js.to_i64 ea[3] else 1
+          col = if sev <= 1 then err_c else (if sev == 2 then warn_c else info_c)
+          raw_errs.push (_SHRawErr { start: st, length: ln, color: col })
+      ei += 1
+  if base_spans.length == 0 and ov_spans.length == 0 and raw_errs.length == 0
+    ui_items.clear_text_highlights doc_id
+    ui_core.mark_dirty ()
+    return ui_js.Val.Undef
+  raw_lines = str_split txt "\n"
+  mut line_starts: Array[i64] = []
+  mut line_lens: Array[i64] = []
+  mut off: i64 = 0
+  mut li: i64 = 0
+  while li < raw_lines.length
+    ll = ui_js.js_len raw_lines[li]
+    line_starts.push off
+    line_lens.push ll
+    off += ll + 1
+    li += 1
+  mut out_spans: Array[ui_items.TextHighlightSpan] = []
+  li = 0
+  while li < raw_lines.length
+    lstart = line_starts[li]
+    llen = line_lens[li]
+    lend = lstart + llen
+    if llen > 0
+      mut any_ov = false
+      mut bi: i64 = 0
+      while bi < base_spans.length
+        sp = base_spans[bi]
+        if sp.start < lend and (sp.start + sp.length) > lstart
+          any_ov = true
+          break
+        bi += 1
+      if not any_ov
+        mut oi: i64 = 0
+        while oi < ov_spans.length
+          sp = ov_spans[oi]
+          if sp.start < lend and (sp.start + sp.length) > lstart
+            any_ov = true
+            break
+          oi += 1
+      if any_ov
+        mut col_arr: Array[i64] = []
+        mut bold_arr: Array[bool] = []
+        mut ital_arr: Array[bool] = []
+        mut ci: i64 = 0
+        while ci < llen
+          col_arr.push 0
+          bold_arr.push false
+          ital_arr.push false
+          ci += 1
+        bi = 0
+        while bi < base_spans.length
+          sp = base_spans[bi]
+          if sp.start < lend and (sp.start + sp.length) > lstart
+            a = math.max_i64 0 (sp.start - lstart)
+            b = math.min_i64 llen (sp.start + sp.length - lstart)
+            mut k = a
+            while k < b
+              col_arr[k] = sp.color
+              bold_arr[k] = sp.bold
+              ital_arr[k] = sp.italic
+              k += 1
+          bi += 1
+        mut oi: i64 = 0
+        while oi < ov_spans.length
+          sp = ov_spans[oi]
+          if sp.start < lend and (sp.start + sp.length) > lstart
+            a = math.max_i64 0 (sp.start - lstart)
+            b = math.min_i64 llen (sp.start + sp.length - lstart)
+            mut k = a
+            while k < b
+              if sp.kind == "=bold"
+                bold_arr[k] = true
+              elif sp.kind == "=italic"
+                ital_arr[k] = true
+              k += 1
+          oi += 1
+        mut run_start: i64 = 0
+        while run_start < llen
+          rc = col_arr[run_start]
+          rb = bold_arr[run_start]
+          ri = ital_arr[run_start]
+          mut run_end = run_start + 1
+          while run_end < llen and col_arr[run_end] == rc and bold_arr[run_end] == rb and ital_arr[run_end] == ri
+            run_end += 1
+          if rc != 0 or rb or ri
+            out_spans.push (ui_items.TextHighlightSpan {
+              line: li,
+              start_col: run_start,
+              length: run_end - run_start,
+              color: rc,
+              bold: rb,
+              italic: ri
+            })
+          run_start = run_end
+    li += 1
+  mut out_errs: Array[ui_items.TextHighlightErr] = []
+  mut ei: i64 = 0
+  while ei < raw_errs.length
+    er = raw_errs[ei]
+    li = 0
+    while li < raw_lines.length
+      lstart = line_starts[li]
+      llen = line_lens[li]
+      lend = lstart + llen
+      if llen > 0 and er.start < lend and (er.start + er.length) > lstart
+        a = math.max_i64 0 (er.start - lstart)
+        b = math.min_i64 llen (er.start + er.length - lstart)
+        if b > a
+          out_errs.push (ui_items.TextHighlightErr {
+            line: li,
+            start_col: a,
+            length: b - a,
+            color: er.color
+          })
+      li += 1
+    ei += 1
+  ui_items.set_text_highlights doc_id out_spans out_errs
+  ui_core.mark_dirty ()
+  ui_js.Val.Undef
+
+def _init_syntax_highlighter sh:i64 -> ()
+  sh_c = sh
+  _ = ui_core.effect sh false (fn () -> ui_js.Val = _rehighlight sh_c)
+
+## TesseraCtrlTap: detect lone LCtrl / RCtrl tap (<500ms, no other key/mouse in
+## between, 120ms debounce) and call win.ctrlTapped(right) on the root window.
+## Qt::Key_Control = 16777249; Shift|Alt|Meta = 33554432|134217728|268435456.
+## Wayland scancode = evdev + 8: LCtrl=37, RCtrl=105 (also 0x11d=285).
+def _ctrl_tap_key_hook win_id:i64 qt_key:i64 scancode:i64 mods:i64 is_release:bool -> bool
+  if not is_release
+    if qt_key != 16777249
+      G_CTRL_TAP_ARMED = false
+      G_CTRL_TAP_PENDING_WIN = -1
+      return false
+    if G_CTRL_TAP_ARMED
+      return false
+    other_mods = mods & (33554432 | 134217728 | 268435456)
+    G_CTRL_TAP_ARMED = (other_mods == 0)
+    G_CTRL_TAP_RIGHT = (scancode == 105 or scancode == 285)
+    if G_CTRL_TAP_ARMED
+      G_CTRL_TAP_SINCE_MS = os_monotonic_ms ()
+    return false
+  else
+    if qt_key != 16777249
+      G_CTRL_TAP_ARMED = false
+      return false
+    if not G_CTRL_TAP_ARMED
+      return false
+    G_CTRL_TAP_ARMED = false
+    elapsed = (os_monotonic_ms ()) - G_CTRL_TAP_SINCE_MS
+    if elapsed > 500
+      return false
+    G_CTRL_TAP_PENDING_WIN = win_id
+    G_CTRL_TAP_PENDING_RIGHT = G_CTRL_TAP_RIGHT
+    G_CTRL_TAP_PENDING_DUE_MS = (os_monotonic_ms ()) + 120
+    return false
 
 def _ctrl -> Controller
   match G_CTRL
@@ -1791,6 +2042,12 @@ static mut G_PENDING_SIG_HEAD: i64 = 0
 pub def pump -> ()
   _perf = not ((env.get "BEN_UI_PERF" ?? "").is_empty)
   tp0 = if _perf then os_monotonic_ms () else 0
+  if G_CTRL_TAP_PENDING_WIN >= 0 and (os_monotonic_ms ()) >= G_CTRL_TAP_PENDING_DUE_MS
+    w = G_CTRL_TAP_PENDING_WIN
+    r = G_CTRL_TAP_PENDING_RIGHT
+    G_CTRL_TAP_PENDING_WIN = -1
+    if ui_core.alive w
+      _ = ui_core.call_method w "ctrlTapped" [ui_js.bool r]
   mut sigs_left = false
   if G_CTRL_OBJ >= 0 and ui_core.alive G_CTRL_OBJ
     _sync_ctrl_props G_CTRL_OBJ
@@ -2165,10 +2422,12 @@ pub def register_tessera -> ()
     ui_core.prop "document" "var" ui_js.Val.Null,
     ui_core.prop "analysis" "string" (ui_js.str ""),
     ui_core.prop "colors" "var" (ui_js.Val.Obj (ui_js.new_obj ())),
-    ui_core.prop "errorColor" "color" (ui_js.color "#e06c75"),
-    ui_core.prop "warningColor" "color" (ui_js.color "#e5c07b"),
-    ui_core.prop "infoColor" "color" (ui_js.color "#61afef")
+    ui_core.prop "errorColor" "color" (ui_js.color (ui_js.parse_color "#e05a5a")),
+    ui_core.prop "warningColor" "color" (ui_js.color (ui_js.parse_color "#e5c07b")),
+    ui_core.prop "infoColor" "color" (ui_js.color (ui_js.parse_color "#61afef"))
   ]
+  ui_core.type_init "SyntaxHighlighter" _init_syntax_highlighter
+  ui_scene.set_window_key_hook _ctrl_tap_key_hook
 
   # 4. FileClip
   ui_core.register_type "FileClip" "QtObject" false [
