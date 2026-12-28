@@ -100,7 +100,7 @@ def _draw_fill_frac cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 fx0:f64 fy0:f64 fx1:f64 
   px1 = x0 + (trunc_i64 (math_round (fx1 * (cw as f64))))
   py1 = y0 + (trunc_i64 (math_round (fy1 * (ch as f64))))
   if px1 > px0 and py1 > py0
-    ui_canvas.fill_rounded_rect cid px0 py0 (px1 - px0) (py1 - py0) 0 r g b a
+    ui.ui_fill_rect cid px0 py0 (px1 - px0) (py1 - py0) 0 r g b a
 
 def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> ()
   r = _rgb_r col
@@ -146,12 +146,12 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
         sx0 = x0 + cw - sw
       if solid
         if sw > 0
-          ui_canvas.fill_rounded_rect cid sx0 (y0 + py) sw 1 0 r g b 255
+          ui.ui_fill_rect cid sx0 (y0 + py) sw 1 0 r g b 255
       else
         if kind == 0xe0b0 or kind == 0xe0b4 or kind == 0xe0b8 or kind == 0xe0bc
-          ui_canvas.fill_rounded_rect cid (x0 + sw) (y0 + py) light 1 0 r g b 255
+          ui.ui_fill_rect cid (x0 + sw) (y0 + py) light 1 0 r g b 255
         else
-          ui_canvas.fill_rounded_rect cid (x0 + cw - sw) (y0 + py) light 1 0 r g b 255
+          ui.ui_fill_rect cid (x0 + cw - sw) (y0 + py) light 1 0 r g b 255
       py += 1
     return ()
   if u >= 0x2580
@@ -164,7 +164,7 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
     elif u == 0x2590
       _draw_fill_frac cid x0 y0 cw ch 0.5 0.0 1.0 1.0 r g b 255
     elif u <= 0x2593
-      ui_canvas.fill_rounded_rect cid x0 y0 cw ch 0 r g b ((u - 0x2590) * 64)
+      ui.ui_fill_rect cid x0 y0 cw ch 0 r g b ((u - 0x2590) * 64)
     elif u == 0x2594
       _draw_fill_frac cid x0 y0 cw ch 0.0 0.0 1.0 0.125 r g b 255
     elif u == 0x2595
@@ -202,11 +202,11 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
     if up == 3
       lx1 = cx - gap - (light / 2)
       lx2 = cx + gap - (light / 2)
-      ui_canvas.fill_rounded_rect cid lx1 y0 light (cy - y0 + (if lf == 0 then gap else 0)) 0 r g b 255
-      ui_canvas.fill_rounded_rect cid lx2 y0 light (cy - y0 + (if rt == 0 then gap else 0)) 0 r g b 255
+      ui.ui_fill_rect cid lx1 y0 light (cy - y0 + (if lf == 0 then gap else 0)) 0 r g b 255
+      ui.ui_fill_rect cid lx2 y0 light (cy - y0 + (if rt == 0 then gap else 0)) 0 r g b 255
     else
       reach = if h_dbl then (gap + light / 2 + 1) else (((if (if lf == 2 then heavy else light) > (if rt == 2 then heavy else light) then (if lf == 2 then heavy else light) else (if rt == 2 then heavy else light)) + 1) / 2)
-      ui_canvas.fill_rounded_rect cid (cx - t / 2) y0 t ((cy + reach) - y0) 0 r g b 255
+      ui.ui_fill_rect cid (cx - t / 2) y0 t ((cy + reach) - y0) 0 r g b 255
   if dn > 0
     t = if dn == 2 then heavy else light
     if dn == 3
@@ -214,22 +214,22 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
       lx2 = cx + gap - (light / 2)
       py_s1 = cy + (if lf != 0 then gap else (0 - gap))
       py_s2 = cy + (if rt != 0 then gap else (0 - gap))
-      ui_canvas.fill_rounded_rect cid lx1 py_s1 light ((y0 + ch) - py_s1) 0 r g b 255
-      ui_canvas.fill_rounded_rect cid lx2 py_s2 light ((y0 + ch) - py_s2) 0 r g b 255
+      ui.ui_fill_rect cid lx1 py_s1 light ((y0 + ch) - py_s1) 0 r g b 255
+      ui.ui_fill_rect cid lx2 py_s2 light ((y0 + ch) - py_s2) 0 r g b 255
     else
       reach = if h_dbl then (gap + light / 2 + 1) else (((if (if lf == 2 then heavy else light) > (if rt == 2 then heavy else light) then (if lf == 2 then heavy else light) else (if rt == 2 then heavy else light)) + 1) / 2)
       py_s = cy - reach
-      ui_canvas.fill_rounded_rect cid (cx - t / 2) py_s t ((y0 + ch) - py_s) 0 r g b 255
+      ui.ui_fill_rect cid (cx - t / 2) py_s t ((y0 + ch) - py_s) 0 r g b 255
   if lf > 0
     t = if lf == 2 then heavy else light
     if lf == 3
       ly1 = cy - gap - (light / 2)
       ly2 = cy + gap - (light / 2)
-      ui_canvas.fill_rounded_rect cid x0 ly1 (cx - x0 + (if up == 0 then gap else 0)) light 0 r g b 255
-      ui_canvas.fill_rounded_rect cid x0 ly2 (cx - x0 + (if dn == 0 then gap else 0)) light 0 r g b 255
+      ui.ui_fill_rect cid x0 ly1 (cx - x0 + (if up == 0 then gap else 0)) light 0 r g b 255
+      ui.ui_fill_rect cid x0 ly2 (cx - x0 + (if dn == 0 then gap else 0)) light 0 r g b 255
     else
       reach = if v_dbl then (gap + light / 2 + 1) else (((if (if up == 2 then heavy else light) > (if dn == 2 then heavy else light) then (if up == 2 then heavy else light) else (if dn == 2 then heavy else light)) + 1) / 2)
-      ui_canvas.fill_rounded_rect cid x0 (cy - t / 2) ((cx + reach) - x0) t 0 r g b 255
+      ui.ui_fill_rect cid x0 (cy - t / 2) ((cx + reach) - x0) t 0 r g b 255
   if rt > 0
     t = if rt == 2 then heavy else light
     if rt == 3
@@ -237,12 +237,12 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
       ly2 = cy + gap - (light / 2)
       px_s1 = cx + (if up != 0 then gap else (0 - gap))
       px_s2 = cx + (if dn != 0 then gap else (0 - gap))
-      ui_canvas.fill_rounded_rect cid px_s1 ly1 ((x0 + cw) - px_s1) light 0 r g b 255
-      ui_canvas.fill_rounded_rect cid px_s2 ly2 ((x0 + cw) - px_s2) light 0 r g b 255
+      ui.ui_fill_rect cid px_s1 ly1 ((x0 + cw) - px_s1) light 0 r g b 255
+      ui.ui_fill_rect cid px_s2 ly2 ((x0 + cw) - px_s2) light 0 r g b 255
     else
       reach = if v_dbl then (gap + light / 2 + 1) else (((if (if up == 2 then heavy else light) > (if dn == 2 then heavy else light) then (if up == 2 then heavy else light) else (if dn == 2 then heavy else light)) + 1) / 2)
       px_s = cx - reach
-      ui_canvas.fill_rounded_rect cid px_s (cy - t / 2) ((x0 + cw) - px_s) t 0 r g b 255
+      ui.ui_fill_rect cid px_s (cy - t / 2) ((x0 + cw) - px_s) t 0 r g b 255
 
 def _is_whitespace_only s:String -> bool
   mut i: i64 = 0
@@ -444,14 +444,10 @@ impl TermView
   pub def resize_viewport inout self w:i64 h:i64 -> ()
     mut vw = if w > 20 then w else 20
     mut vh = if h > 20 then h else 20
-    if vw == self.canvas_w and vh == self.canvas_h and self.canvas_id != 0
+    if vw == self.canvas_w and vh == self.canvas_h and self.rows > 0
       return ()
     self.canvas_w = vw
     self.canvas_h = vh
-    if self.canvas_id == 0
-      self.canvas_id = ui_canvas.canvas_new vw vh
-    else
-      ui.canvas_resize self.canvas_id vw vh
     mut ncols = (vw - 2 * self.pad) / (if self.cw > 0 then self.cw else 8)
     mut nrows = (vh - 2 * self.pad) / (if self.ch > 0 then self.ch else 16)
     if ncols < 2
@@ -578,7 +574,6 @@ impl TermView
         self.frame = fr
         self._ingest_frame
         self.force_full = false
-        self.paint_all
       if self._has_visible_runs
         if first_seen_ms == 0
           first_seen_ms = os_monotonic_ms ()
@@ -627,108 +622,120 @@ impl TermView
     if self.session_idx >= 0 and self.session_idx < SESSIONS.length
       self.full_screen = SESSIONS[self.session_idx].full_screen
 
-  def _paint_row inout self row:i64 -> ()
-    cid = self.canvas_id
-    if cid == 0 or row < 0 or row >= self.row_runs.length
+  pub def paint_into self cid:i64 ox:i64 oy:i64 vw:i64 vh:i64 -> ()
+    if cid == 0 or vw <= 0 or vh <= 0
       return ()
-    y0 = self.pad + (row * self.ch)
-    x0 = self.pad
-    w_grid = self.cols * self.cw
     br = _rgb_r self.bg_rgb
     bg = _rgb_g self.bg_rgb
     bb = _rgb_b self.bg_rgb
-    ui_canvas.fill_rounded_rect cid 0 y0 self.canvas_w self.ch 0 br bg bb 255
-    if self.cursor_guide and self.cursor_visible and row == self.cursor_y
-      ui_canvas.fill_rounded_rect cid x0 y0 w_grid self.ch 0 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 20
-    runs = self.row_runs[row]
-    ## Pass 1: cell backgrounds
-    for run in runs
-      if (run.flags & FLAG_HAS_BG) != 0
+    ui.ui_fill_rect cid ox oy vw vh 0 br bg bb 255
+    x0 = ox + self.pad
+    w_grid = self.cols * self.cw
+    mut row: i64 = 0
+    while row < self.row_runs.length
+      runs = self.row_runs[row]
+      is_cur_row = self.cursor_visible and row == self.cursor_y
+      has_mark = self.show_marks and self.pad >= 2 and row < self.row_marks.length and self.row_marks[row]
+      if runs.is_empty and not is_cur_row and not has_mark
+        row += 1
+        continue
+      y0 = oy + self.pad + (row * self.ch)
+      if self.cursor_guide and is_cur_row
+        ui.ui_fill_rect cid x0 y0 w_grid self.ch 0 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 20
+      ## Pass 1: cell backgrounds
+      for run in runs
+        if (run.flags & FLAG_HAS_BG) != 0
+          rx = x0 + ((trunc_i64 run.col) * self.cw)
+          rw = (trunc_i64 run.width) * self.cw
+          ui.ui_fill_rect cid rx y0 rw self.ch 0 (_rgb_r run.bg) (_rgb_g run.bg) (_rgb_b run.bg) 255
+      ## Pass 2: glyphs, box chars, powerline shapes, underline, strikethrough
+      mut has_row_text = false
+      for run in runs
+        if (run.flags & FLAG_INVISIBLE) != 0
+          continue
         rx = x0 + ((trunc_i64 run.col) * self.cw)
         rw = (trunc_i64 run.width) * self.cw
-        ui_canvas.fill_rounded_rect cid rx y0 rw self.ch 0 (_rgb_r run.bg) (_rgb_g run.bg) (_rgb_b run.bg) 255
-    ## Pass 2: glyphs, box chars, powerline shapes, underline, strikethrough
-    for run in runs
-      if (run.flags & FLAG_INVISIBLE) != 0
-        continue
-      rx = x0 + ((trunc_i64 run.col) * self.cw)
-      rw = (trunc_i64 run.width) * self.cw
-      mut fg = run.fg
-      if (run.flags & FLAG_FAINT) != 0
-        base = if (run.flags & FLAG_HAS_BG) != 0 then run.bg else self.bg_rgb
-        fg = _blend_rgb fg base (1.0 - self.faint_opacity)
-      fr_c = _rgb_r fg
-      fg_c = _rgb_g fg
-      fb_c = _rgb_b fg
-      if not (_is_whitespace_only run.text)
-        bold = (run.flags & FLAG_BOLD) != 0 and self.bold_font
-        ital = (run.flags & FLAG_ITALIC) != 0 and self.italic_text
-        wt = if bold then 700 else 400
-        mut cell_col: i64 = 0
-        mut pos: i64 = 0
-        while pos < run.text.length
-          step = _utf8_next_cp run.text pos
-          cp = step.0
-          nxt = step.1
-          cx = rx + (cell_col * self.cw)
-          if _is_box_cp cp
-            _draw_box_cp cid cx y0 self.cw self.ch cp fg 1
-          elif cp != 32 and cp != 0
-            ch_str = run.text[pos:nxt]
-            ui_canvas.draw_text_ex cid cx y0 ch_str self.font_px self.font_family wt ital true 0 false false fr_c fg_c fb_c 255
-          pos = nxt
-          cell_col += 1
-      if (run.flags & FLAG_UNDERLINE) != 0
-        uy = y0 + (if self.ch - 1 < (self.ascent + 2) then (self.ch - 1) else (self.ascent + 2))
-        ui_canvas.fill_rounded_rect cid rx uy rw 1 0 fr_c fg_c fb_c 255
-      if (run.flags & FLAG_STRIKE) != 0
-        sy = y0 + (trunc_i64 ((self.ascent as f64) * 0.65))
-        ui_canvas.fill_rounded_rect cid rx sy rw 1 0 fr_c fg_c fb_c 255
-    ## Pass 3: cursor
-    if self.cursor_visible and self.blink_on and row == self.cursor_y and self.cursor_x >= 0
-      cx = x0 + (self.cursor_x * self.cw)
-      cw_cur = (if self.cursor_wide then 2 else 1) * self.cw
-      cr = _rgb_r self.cursor_rgb
-      cg = _rgb_g self.cursor_rgb
-      cb = _rgb_b self.cursor_rgb
-      if (not self.focused) or self.cursor_style == 3
-        ui_canvas.fill_rounded_rect cid cx y0 cw_cur 1 0 cr cg cb 255
-        ui_canvas.fill_rounded_rect cid cx (y0 + self.ch - 1) cw_cur 1 0 cr cg cb 255
-        ui_canvas.fill_rounded_rect cid cx y0 1 self.ch 0 cr cg cb 255
-        ui_canvas.fill_rounded_rect cid (cx + cw_cur - 1) y0 1 self.ch 0 cr cg cb 255
-      elif self.cursor_style == 1
-        ui_canvas.fill_rounded_rect cid cx y0 2 self.ch 0 cr cg cb 255
-      elif self.cursor_style == 2
-        ui_canvas.fill_rounded_rect cid cx (y0 + self.ch - 2) cw_cur 2 0 cr cg cb 255
-      else
-        ui_canvas.fill_rounded_rect cid cx y0 cw_cur self.ch 0 cr cg cb 255
-        if not (_is_whitespace_only self.cursor_text)
-          ui_canvas.draw_text_ex cid cx y0 self.cursor_text self.font_px self.font_family 400 false true 0 false false br bg bb 255
-    ## Pass 4: OSC 133 left margin mark (skip blank/prompt-only rows with no text)
-    mut has_row_text = false
-    for run in runs
-      if not (_is_whitespace_only run.text)
-        has_row_text = true
-        break
-    if self.show_marks and self.pad >= 2 and self.row_marks[row] and has_row_text
-      mw = if 2 > (trunc_i64 ((self.pad as f64) * 0.45)) then 2 else (trunc_i64 ((self.pad as f64) * 0.45))
-      mh = trunc_i64 ((self.ch as f64) * 0.62)
-      mx = (self.pad - mw) / 2
-      my = y0 + ((self.ch - mh) / 2)
-      ui_canvas.fill_rounded_rect cid (if mx > 0 then mx else 1) my mw (if mh > 2 then mh else 2) 1 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 160
-
-  pub def paint_all inout self -> ()
-    cid = self.canvas_id
-    if cid == 0 or self.canvas_w <= 0 or self.canvas_h <= 0
-      return ()
-    br = _rgb_r self.bg_rgb
-    bg = _rgb_g self.bg_rgb
-    bb = _rgb_b self.bg_rgb
-    ui_canvas.fill_rounded_rect cid 0 0 self.canvas_w self.canvas_h 0 br bg bb 255
-    mut r: i64 = 0
-    while r < self.row_runs.length
-      self._paint_row r
-      r += 1
+        mut fg = run.fg
+        if (run.flags & FLAG_FAINT) != 0
+          base = if (run.flags & FLAG_HAS_BG) != 0 then run.bg else self.bg_rgb
+          fg = _blend_rgb fg base (1.0 - self.faint_opacity)
+        fr_c = _rgb_r fg
+        fg_c = _rgb_g fg
+        fb_c = _rgb_b fg
+        if not (_is_whitespace_only run.text)
+          has_row_text = true
+          bold = (run.flags & FLAG_BOLD) != 0 and self.bold_font
+          ital = (run.flags & FLAG_ITALIC) != 0 and self.italic_text
+          wt = if bold then 700 else 400
+          batch_ascii = self.char_spacing == 1.0
+          mut cell_col: i64 = 0
+          mut pos: i64 = 0
+          while pos < run.text.length
+            step = _utf8_next_cp run.text pos
+            cp = step.0
+            nxt = step.1
+            cx = rx + (cell_col * self.cw)
+            if _is_box_cp cp
+              _draw_box_cp cid cx y0 self.cw self.ch cp fg 1
+              pos = nxt
+              cell_col += 1
+            elif cp == 32 or cp == 0
+              pos = nxt
+              cell_col += 1
+            elif batch_ascii and cp >= 33 and cp <= 126
+              start_pos = pos
+              mut end_pos = nxt
+              mut run_cols: i64 = 1
+              while end_pos < run.text.length
+                nb = str_byte_at run.text end_pos
+                if nb >= 33 and nb <= 126
+                  end_pos += 1
+                  run_cols += 1
+                else
+                  break
+              seg = run.text[start_pos:end_pos]
+              ui.ui_draw_text_ex cid cx y0 seg self.font_px self.font_family wt ital true 0 false false fr_c fg_c fb_c 255
+              pos = end_pos
+              cell_col += run_cols
+            else
+              ch_str = run.text[pos:nxt]
+              ui.ui_draw_text_ex cid cx y0 ch_str self.font_px self.font_family wt ital true 0 false false fr_c fg_c fb_c 255
+              pos = nxt
+              cell_col += 1
+        if (run.flags & FLAG_UNDERLINE) != 0
+          uy = y0 + (if self.ch - 1 < (self.ascent + 2) then (self.ch - 1) else (self.ascent + 2))
+          ui.ui_fill_rect cid rx uy rw 1 0 fr_c fg_c fb_c 255
+        if (run.flags & FLAG_STRIKE) != 0
+          sy = y0 + (trunc_i64 ((self.ascent as f64) * 0.65))
+          ui.ui_fill_rect cid rx sy rw 1 0 fr_c fg_c fb_c 255
+      ## Pass 3: cursor
+      if is_cur_row and self.blink_on and self.cursor_x >= 0
+        cx = x0 + (self.cursor_x * self.cw)
+        cw_cur = (if self.cursor_wide then 2 else 1) * self.cw
+        cr = _rgb_r self.cursor_rgb
+        cg = _rgb_g self.cursor_rgb
+        cb = _rgb_b self.cursor_rgb
+        if (not self.focused) or self.cursor_style == 3
+          ui.ui_fill_rect cid cx y0 cw_cur 1 0 cr cg cb 255
+          ui.ui_fill_rect cid cx (y0 + self.ch - 1) cw_cur 1 0 cr cg cb 255
+          ui.ui_fill_rect cid cx y0 1 self.ch 0 cr cg cb 255
+          ui.ui_fill_rect cid (cx + cw_cur - 1) y0 1 self.ch 0 cr cg cb 255
+        elif self.cursor_style == 1
+          ui.ui_fill_rect cid cx y0 2 self.ch 0 cr cg cb 255
+        elif self.cursor_style == 2
+          ui.ui_fill_rect cid cx (y0 + self.ch - 2) cw_cur 2 0 cr cg cb 255
+        else
+          ui.ui_fill_rect cid cx y0 cw_cur self.ch 0 cr cg cb 255
+          if not (_is_whitespace_only self.cursor_text)
+            ui.ui_draw_text_ex cid cx y0 self.cursor_text self.font_px self.font_family 400 false true 0 false false br bg bb 255
+      ## Pass 4: OSC 133 left margin mark (skip blank rows)
+      if has_mark and has_row_text
+        mw = if 2 > (trunc_i64 ((self.pad as f64) * 0.45)) then 2 else (trunc_i64 ((self.pad as f64) * 0.45))
+        mh = trunc_i64 ((self.ch as f64) * 0.62)
+        mx = (self.pad - mw) / 2
+        my = y0 + ((self.ch - mh) / 2)
+        ui.ui_fill_rect cid (ox + (if mx > 0 then mx else 1)) my mw (if mh > 2 then mh else 2) 1 (_rgb_r self.fg_rgb) (_rgb_g self.fg_rgb) (_rgb_b self.fg_rgb) 160
+      row += 1
     ## Kitty graphics images
     for im in self.frame.images
       if im.width > 0 and im.height > 0 and self.session_idx >= 0 and self.session_idx < SESSIONS.length
@@ -741,7 +748,7 @@ impl TermView
               while k < px.rgba.length
                 ffi.write_u8 ptr k (trunc_i64 px.rgba[k])
                 k += 1
-              ui_canvas.blit_custom_surface cid ptr (trunc_i64 px.width) (trunc_i64 px.height) (self.pad + (trunc_i64 im.x)) (self.pad + (trunc_i64 im.y)) (trunc_i64 im.width) (trunc_i64 im.height) true 0 255
+              ui_canvas.blit_custom_surface cid ptr (trunc_i64 px.width) (trunc_i64 px.height) (x0 + (trunc_i64 im.x)) (oy + self.pad + (trunc_i64 im.y)) (trunc_i64 im.width) (trunc_i64 im.height) true 0 255
               ffi.free ptr
 
   pub def sync_frame inout self -> bool
@@ -754,11 +761,6 @@ impl TermView
     self.frame = fr
     self._ingest_frame
     self.force_full = false
-    if fr.dirty_rows.length == self.row_runs.length
-      self.paint_all
-    else
-      for dr in fr.dirty_rows
-        self._paint_row (trunc_i64 dr)
     self.dirty = false
     true
 

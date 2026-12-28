@@ -1391,20 +1391,9 @@ def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   if idx < 0
     return
   _ensure_tv_open idx item iw ih
-  tv = G_TERM_VIEWS[idx]
   ix = _round_i64 sx
   iy = _round_i64 sy
-  if tv.canvas_id != 0
-    px_ptr = ui_canvas.canvas_pixels_ptr tv.canvas_id
-    buf_w = ui_canvas.canvas_pixel_w tv.canvas_id
-    buf_h = ui_canvas.canvas_pixel_h tv.canvas_id
-    if px_ptr != 0 and buf_w > 0 and buf_h > 0
-      ui_canvas.blit_custom_surface cid px_ptr buf_w buf_h ix iy iw ih false 0 255
-      return
-  br = (trunc_i64 (tv.bg_rgb >> 16)) & 255
-  bg = (trunc_i64 (tv.bg_rgb >> 8)) & 255
-  bb = (trunc_i64 tv.bg_rgb) & 255
-  ui_canvas.fill_rounded_rect cid ix iy iw ih 0 br bg bb 255
+  G_TERM_VIEWS[idx].paint_into cid ix iy iw ih
 
 def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
   idx = _tv_index item
