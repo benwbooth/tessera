@@ -501,9 +501,7 @@ def _q_fn_26 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   if ui_js.truthy _q_t63
     _q_t63 = (ui_js.lnot (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "p") "view") "logging"))
   if ui_js.truthy _q_t63
-    ui_js.obj_put _q_env "stamp" (ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "Date") [])
-    _ = ui_js.Val.Undef
-    _ = (ui_js.call_method (ui_js.call_method (_q_env_call _q_ctx _q_scope _q_env "toISOString" []) "replace" [(ui_js.new_regexp "[:T]" "g"), (ui_js.str "-")]) "slice" [(ui_js.num 0.0), (ui_js.num 19.0)])
+    ui_js.obj_put _q_env "stamp" (ui_js.call_method (ui_js.call_method (ui_js.call_method (ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "Date") []) "toISOString" []) "replace" [(ui_js.new_regexp "[:T]" "g"), (ui_js.str "-")]) "slice" [(ui_js.num 0.0), (ui_js.num 19.0)])
     mut _q_t65 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "prof") "log_folder")
     if not (ui_js.truthy _q_t65)
       _q_t65 = (ui_js.str "~/tessera-logs")
@@ -4344,49 +4342,27 @@ def _q_comp_187 _q_req:ui_core.BuildReq -> i64
   ui_core.set_id _q_ctx "tp" _q_o4
   _ = ui_core.declare_readonly _q_o4 "prof" "var" (ui_js.Val.Undef)
   _q_o5 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o5 "command" "var" (ui_js.Val.Undef)
   _q_o6 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o6 "termName" "var" (ui_js.Val.Undef)
   _q_o7 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o7 "startupInput" "var" (ui_js.Val.Undef)
   _q_o8 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o8 "optionsJson" "var" (ui_js.Val.Undef)
   _q_o9 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o9 "faintOpacity" "var" (ui_js.Val.Undef)
   _q_o10 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o10 "charSpacing" "var" (ui_js.Val.Undef)
   _q_o11 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o11 "cursorBlink" "var" (ui_js.Val.Undef)
   _q_o12 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o12 "cursorGuide" "var" (ui_js.Val.Undef)
   _q_o13 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o13 "boldFont" "var" (ui_js.Val.Undef)
   _q_o14 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o14 "italicText" "var" (ui_js.Val.Undef)
   _q_o15 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o15 "transparency" "var" (ui_js.Val.Undef)
   _q_o16 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o16 "keepBackgroundsOpaque" "var" (ui_js.Val.Undef)
   _q_o17 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o17 "visualBell" "var" (ui_js.Val.Undef)
   _q_o18 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o18 "silenceBell" "var" (ui_js.Val.Undef)
   _q_o19 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o19 "middleClickPastes" "var" (ui_js.Val.Undef)
   _q_o20 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o20 "rightClickPastes" "var" (ui_js.Val.Undef)
   _q_o21 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o21 "focusFollowsMouse" "var" (ui_js.Val.Undef)
   _q_o22 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o22 "broadcastTo" "var" (ui_js.Val.Undef)
   _q_o23 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o23 "showMarks" "var" (ui_js.Val.Undef)
   _q_o24 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o24 "markColor" "var" (ui_js.Val.Undef)
   _q_o25 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o25 "ctrlClickOpens" "var" (ui_js.Val.Undef)
   _q_o26 = ui_core.child "Binding" _q_ctx _q_o4
-  _ = ui_core.declare _q_o26 "keyMappingsJson" "var" (ui_js.Val.Undef)
   ui_core.defer_bindings_begin ()
   ui_core.bind _q_o4 "prof" (fn () -> ui_js.Val = _q_bind_188 _q_ctx _q_o4)
   ui_core.bind _q_o4 "themeJson" (fn () -> ui_js.Val = _q_bind_189 _q_ctx _q_o4)
@@ -4419,48 +4395,70 @@ def _q_comp_187 _q_req:ui_core.BuildReq -> i64
   ui_core.on _q_o4 "markdownStylePicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_216 _q_ctx _q_o4 _q_args)
   ui_core.on _q_o4 "contextMenu" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_217 _q_ctx _q_o4 _q_args)
   ui_core.bind _q_o5 "target" (fn () -> ui_js.Val = _q_bind_218 _q_ctx _q_o5)
+  ui_core.set_value _q_o5 "property" (ui_js.str "command")
   ui_core.bind _q_o5 "value" (fn () -> ui_js.Val = _q_bind_219 _q_ctx _q_o5)
   ui_core.bind _q_o6 "target" (fn () -> ui_js.Val = _q_bind_220 _q_ctx _q_o6)
+  ui_core.set_value _q_o6 "property" (ui_js.str "termName")
   ui_core.bind _q_o6 "value" (fn () -> ui_js.Val = _q_bind_221 _q_ctx _q_o6)
   ui_core.bind _q_o7 "target" (fn () -> ui_js.Val = _q_bind_222 _q_ctx _q_o7)
+  ui_core.set_value _q_o7 "property" (ui_js.str "startupInput")
   ui_core.bind _q_o7 "value" (fn () -> ui_js.Val = _q_bind_223 _q_ctx _q_o7)
   ui_core.bind _q_o8 "target" (fn () -> ui_js.Val = _q_bind_224 _q_ctx _q_o8)
+  ui_core.set_value _q_o8 "property" (ui_js.str "optionsJson")
   ui_core.bind _q_o8 "value" (fn () -> ui_js.Val = _q_bind_225 _q_ctx _q_o8)
   ui_core.bind _q_o9 "target" (fn () -> ui_js.Val = _q_bind_226 _q_ctx _q_o9)
+  ui_core.set_value _q_o9 "property" (ui_js.str "faintOpacity")
   ui_core.bind _q_o9 "value" (fn () -> ui_js.Val = _q_bind_227 _q_ctx _q_o9)
   ui_core.bind _q_o10 "target" (fn () -> ui_js.Val = _q_bind_228 _q_ctx _q_o10)
+  ui_core.set_value _q_o10 "property" (ui_js.str "charSpacing")
   ui_core.bind _q_o10 "value" (fn () -> ui_js.Val = _q_bind_229 _q_ctx _q_o10)
   ui_core.bind _q_o11 "target" (fn () -> ui_js.Val = _q_bind_230 _q_ctx _q_o11)
+  ui_core.set_value _q_o11 "property" (ui_js.str "cursorBlink")
   ui_core.bind _q_o11 "value" (fn () -> ui_js.Val = _q_bind_231 _q_ctx _q_o11)
   ui_core.bind _q_o12 "target" (fn () -> ui_js.Val = _q_bind_232 _q_ctx _q_o12)
+  ui_core.set_value _q_o12 "property" (ui_js.str "cursorGuide")
   ui_core.bind _q_o12 "value" (fn () -> ui_js.Val = _q_bind_233 _q_ctx _q_o12)
   ui_core.bind _q_o13 "target" (fn () -> ui_js.Val = _q_bind_234 _q_ctx _q_o13)
+  ui_core.set_value _q_o13 "property" (ui_js.str "boldFont")
   ui_core.bind _q_o13 "value" (fn () -> ui_js.Val = _q_bind_235 _q_ctx _q_o13)
   ui_core.bind _q_o14 "target" (fn () -> ui_js.Val = _q_bind_236 _q_ctx _q_o14)
+  ui_core.set_value _q_o14 "property" (ui_js.str "italicText")
   ui_core.bind _q_o14 "value" (fn () -> ui_js.Val = _q_bind_237 _q_ctx _q_o14)
   ui_core.bind _q_o15 "target" (fn () -> ui_js.Val = _q_bind_238 _q_ctx _q_o15)
+  ui_core.set_value _q_o15 "property" (ui_js.str "transparency")
   ui_core.bind _q_o15 "value" (fn () -> ui_js.Val = _q_bind_239 _q_ctx _q_o15)
   ui_core.bind _q_o16 "target" (fn () -> ui_js.Val = _q_bind_240 _q_ctx _q_o16)
+  ui_core.set_value _q_o16 "property" (ui_js.str "keepBackgroundsOpaque")
   ui_core.bind _q_o16 "value" (fn () -> ui_js.Val = _q_bind_241 _q_ctx _q_o16)
   ui_core.bind _q_o17 "target" (fn () -> ui_js.Val = _q_bind_242 _q_ctx _q_o17)
+  ui_core.set_value _q_o17 "property" (ui_js.str "visualBell")
   ui_core.bind _q_o17 "value" (fn () -> ui_js.Val = _q_bind_243 _q_ctx _q_o17)
   ui_core.bind _q_o18 "target" (fn () -> ui_js.Val = _q_bind_244 _q_ctx _q_o18)
+  ui_core.set_value _q_o18 "property" (ui_js.str "silenceBell")
   ui_core.bind _q_o18 "value" (fn () -> ui_js.Val = _q_bind_245 _q_ctx _q_o18)
   ui_core.bind _q_o19 "target" (fn () -> ui_js.Val = _q_bind_246 _q_ctx _q_o19)
+  ui_core.set_value _q_o19 "property" (ui_js.str "middleClickPastes")
   ui_core.bind _q_o19 "value" (fn () -> ui_js.Val = _q_bind_247 _q_ctx _q_o19)
   ui_core.bind _q_o20 "target" (fn () -> ui_js.Val = _q_bind_248 _q_ctx _q_o20)
+  ui_core.set_value _q_o20 "property" (ui_js.str "rightClickPastes")
   ui_core.bind _q_o20 "value" (fn () -> ui_js.Val = _q_bind_249 _q_ctx _q_o20)
   ui_core.bind _q_o21 "target" (fn () -> ui_js.Val = _q_bind_250 _q_ctx _q_o21)
+  ui_core.set_value _q_o21 "property" (ui_js.str "focusFollowsMouse")
   ui_core.bind _q_o21 "value" (fn () -> ui_js.Val = _q_bind_251 _q_ctx _q_o21)
   ui_core.bind _q_o22 "target" (fn () -> ui_js.Val = _q_bind_252 _q_ctx _q_o22)
+  ui_core.set_value _q_o22 "property" (ui_js.str "broadcastTo")
   ui_core.bind _q_o22 "value" (fn () -> ui_js.Val = _q_bind_253 _q_ctx _q_o22)
   ui_core.bind _q_o23 "target" (fn () -> ui_js.Val = _q_bind_254 _q_ctx _q_o23)
+  ui_core.set_value _q_o23 "property" (ui_js.str "showMarks")
   ui_core.bind _q_o23 "value" (fn () -> ui_js.Val = _q_bind_255 _q_ctx _q_o23)
   ui_core.bind _q_o24 "target" (fn () -> ui_js.Val = _q_bind_256 _q_ctx _q_o24)
+  ui_core.set_value _q_o24 "property" (ui_js.str "markColor")
   ui_core.bind _q_o24 "value" (fn () -> ui_js.Val = _q_bind_257 _q_ctx _q_o24)
   ui_core.bind _q_o25 "target" (fn () -> ui_js.Val = _q_bind_258 _q_ctx _q_o25)
+  ui_core.set_value _q_o25 "property" (ui_js.str "ctrlClickOpens")
   ui_core.bind _q_o25 "value" (fn () -> ui_js.Val = _q_bind_259 _q_ctx _q_o25)
   ui_core.bind _q_o26 "target" (fn () -> ui_js.Val = _q_bind_260 _q_ctx _q_o26)
+  ui_core.set_value _q_o26 "property" (ui_js.str "keyMappingsJson")
   ui_core.bind _q_o26 "value" (fn () -> ui_js.Val = _q_bind_261 _q_ctx _q_o26)
   ui_core.defer_bindings_end ()
   _q_o4
@@ -10144,7 +10142,6 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   _q_o2 = ui_core.child "Controller" _q_ctx _q_t366
   ui_core.set_id _q_ctx "controller" _q_o2
   _q_o3 = ui_core.child "Binding" _q_ctx _q_o0
-  _ = ui_core.declare _q_o3 "term" "var" (ui_js.Val.Undef)
   _q_o27 = ui_js.raw_ref (ui_core.component "paneComp" _q_ctx _q_comp_187)
   ui_core.set_id _q_ctx "paneComp" _q_o27
   _q_o29 = ui_js.raw_ref (ui_core.component "splitComp" _q_ctx _q_comp_262)
@@ -10552,6 +10549,7 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.on _q_o0 "completed" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_502 _q_ctx _q_o0 _q_args)
   ui_core.on _q_o1 "completed" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_514 _q_ctx _q_o1 _q_args)
   ui_core.bind _q_o3 "target" (fn () -> ui_js.Val = _q_bind_515 _q_ctx _q_o3)
+  ui_core.set_value _q_o3 "property" (ui_js.str "term")
   ui_core.bind _q_o3 "value" (fn () -> ui_js.Val = _q_bind_516 _q_ctx _q_o3)
   ui_items.mark_explicit_w _q_o38
   ui_core.set_value _q_o38 "width" (ui_js.num 1.0)

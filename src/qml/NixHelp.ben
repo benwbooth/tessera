@@ -522,12 +522,9 @@ def build_NixHelp _q_req:ui_core.BuildReq -> i64
   _q_o6 = ui_js.raw_ref (ui_core.component "Rectangle" _q_ctx _q_comp_22)
   _q_o7 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o8 = ui_core.child "NumberAnimation" _q_ctx _q_o7
-  _ = ui_core.declare _q_o8 "opacity" "var" (ui_js.Val.Undef)
   _q_o9 = ui_core.child "NumberAnimation" _q_ctx _q_o7
-  _ = ui_core.declare _q_o9 "scale" "var" (ui_js.Val.Undef)
   _q_o10 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o11 = ui_core.child "NumberAnimation" _q_ctx _q_o10
-  _ = ui_core.declare _q_o11 "opacity" "var" (ui_js.Val.Undef)
   _q_o12 = ui_core.child "Rectangle" _q_ctx _q_o0
   _q_o13 = ui_core.child "Rectangle" _q_ctx _q_o12
   _q_o14 = ui_core.child "ColumnLayout" _q_ctx _q_o0
@@ -569,14 +566,17 @@ def build_NixHelp _q_req:ui_core.BuildReq -> i64
   _q_t26 = ui_core.attached _q_o0 "Overlay"
   ui_core.set_value _q_t26 "modal" (ui_js.ref _q_o6)
   ui_core.set_value _q_o0 "enter" (ui_js.ref _q_o7)
+  ui_core.set_value _q_o8 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o8 "from" (ui_js.num 0.0)
   ui_core.set_value _q_o8 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o8 "duration" (ui_js.num 120.0)
+  ui_core.set_value _q_o9 "property" (ui_js.str "scale")
   ui_core.set_value _q_o9 "from" (ui_js.num 0.96)
   ui_core.set_value _q_o9 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o9 "duration" (ui_js.num 140.0)
   ui_core.bind_sub _q_o9 "easing" "type" (fn () -> ui_js.Val = _q_bind_41 _q_ctx _q_o9)
   ui_core.set_value _q_o0 "exit" (ui_js.ref _q_o10)
+  ui_core.set_value _q_o11 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o11 "to" (ui_js.num 0.0)
   ui_core.set_value _q_o11 "duration" (ui_js.num 90.0)
   ui_core.set_value _q_o0 "background" (ui_js.ref _q_o12)

@@ -3197,9 +3197,7 @@ def build_FileView _q_req:ui_core.BuildReq -> i64
   ui_core.declare_method _q_o0 "poll" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_48 _q_ctx _q_o0 _q_call.args)
   _q_o3 = ui_core.child "Connections" _q_ctx _q_o0
   _q_o4 = ui_core.child "Binding" _q_ctx _q_o0
-  _ = ui_core.declare _q_o4 "fileName" "var" (ui_js.Val.Undef)
   _q_o5 = ui_core.child "Binding" _q_ctx _q_o0
-  _ = ui_core.declare _q_o5 "folder" "var" (ui_js.Val.Undef)
   _q_o6 = ui_core.child "Connections" _q_ctx _q_o0
   _q_o7 = ui_core.child "Timer" _q_ctx _q_o0
   ui_core.set_id _q_ctx "findTimer" _q_o7
@@ -3347,8 +3345,10 @@ def build_FileView _q_req:ui_core.BuildReq -> i64
   ui_items.register_connection _q_o3 "editFile" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_174 _q_ctx _q_o3 _q_args)
   ui_items.register_connection _q_o3 "setOption" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_175 _q_ctx _q_o3 _q_args)
   ui_core.bind _q_o4 "target" (fn () -> ui_js.Val = _q_bind_176 _q_ctx _q_o4)
+  ui_core.set_value _q_o4 "property" (ui_js.str "fileName")
   ui_core.bind _q_o4 "value" (fn () -> ui_js.Val = _q_bind_177 _q_ctx _q_o4)
   ui_core.bind _q_o5 "target" (fn () -> ui_js.Val = _q_bind_178 _q_ctx _q_o5)
+  ui_core.set_value _q_o5 "property" (ui_js.str "folder")
   ui_core.bind _q_o5 "value" (fn () -> ui_js.Val = _q_bind_179 _q_ctx _q_o5)
   ui_core.bind _q_o6 "target" (fn () -> ui_js.Val = _q_bind_180 _q_ctx _q_o6)
   ui_core.bind _q_o6 "enabled" (fn () -> ui_js.Val = _q_bind_181 _q_ctx _q_o6)

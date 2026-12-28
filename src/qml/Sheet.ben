@@ -427,12 +427,9 @@ def build_Sheet _q_req:ui_core.BuildReq -> i64
   _q_o2 = ui_js.raw_ref (ui_core.component "Rectangle" _q_ctx _q_comp_2)
   _q_o3 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o4 = ui_core.child "NumberAnimation" _q_ctx _q_o3
-  _ = ui_core.declare _q_o4 "opacity" "var" (ui_js.Val.Undef)
   _q_o5 = ui_core.child "NumberAnimation" _q_ctx _q_o3
-  _ = ui_core.declare _q_o5 "scale" "var" (ui_js.Val.Undef)
   _q_o6 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o7 = ui_core.child "NumberAnimation" _q_ctx _q_o6
-  _ = ui_core.declare _q_o7 "opacity" "var" (ui_js.Val.Undef)
   _q_o8 = ui_core.child "Rectangle" _q_ctx _q_o0
   _q_o9 = ui_core.child "Rectangle" _q_ctx _q_o8
   _q_o10 = ui_core.child "ColumnLayout" _q_ctx _q_o0
@@ -474,14 +471,17 @@ def build_Sheet _q_req:ui_core.BuildReq -> i64
   _q_t21 = ui_core.attached _q_o0 "Overlay"
   ui_core.set_value _q_t21 "modal" (ui_js.ref _q_o2)
   ui_core.set_value _q_o0 "enter" (ui_js.ref _q_o3)
+  ui_core.set_value _q_o4 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o4 "from" (ui_js.num 0.0)
   ui_core.set_value _q_o4 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o4 "duration" (ui_js.num 120.0)
+  ui_core.set_value _q_o5 "property" (ui_js.str "scale")
   ui_core.set_value _q_o5 "from" (ui_js.num 0.96)
   ui_core.set_value _q_o5 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o5 "duration" (ui_js.num 140.0)
   ui_core.bind_sub _q_o5 "easing" "type" (fn () -> ui_js.Val = _q_bind_18 _q_ctx _q_o5)
   ui_core.set_value _q_o0 "exit" (ui_js.ref _q_o6)
+  ui_core.set_value _q_o7 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o7 "to" (ui_js.num 0.0)
   ui_core.set_value _q_o7 "duration" (ui_js.num 90.0)
   ui_core.set_value _q_o0 "background" (ui_js.ref _q_o8)
