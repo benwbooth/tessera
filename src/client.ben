@@ -579,7 +579,7 @@ pub def sync_daemon -> String
         return "waiting"
     Err(_) -> return "current"
   mut start = os_monotonic_ms ()
-  while ((os_monotonic_ms ()) - start) < (5 * 1000)
+  while ((os_monotonic_ms ()) - start) < 800
     if let Some(Ok(id)) = _ask_version ()
       if id == mine
         return "upgraded"

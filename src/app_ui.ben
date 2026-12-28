@@ -19,7 +19,7 @@ pub def run_app _session:String -> i32
       ui_core.write_raw win "visible" (ui_js.bool true)
 
   pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
-  ui_core.write_raw pump_timer "interval" (ui_js.num 33.0)
+  ui_core.write_raw pump_timer "interval" (ui_js.num 16.0)
   ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
   ui_core.write_raw pump_timer "running" (ui_js.bool true)
   _ = ui_core.connect pump_timer "triggered" (fn (_a:Array[ui_js.Val]) -> ui_js.Val

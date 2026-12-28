@@ -1367,7 +1367,11 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
     if not si.is_empty and si != "undefined"
       tv.startup_input = si
     if tv.open iw ih
-      tv.pump_startup 350
+      is_headless_shot = (env.get "BENUI_SCREENSHOT").is_some or (env.get "TESSERA_SCREENSHOT").is_some or (env.get "UIPROBE_SCRIPT").is_some
+      if is_headless_shot
+        tv.pump_startup 350
+      else
+        tv.pump_startup 10
       _ = tv.sync_frame
       _sync_tv_props item tv
   elif iw != tv.canvas_w or ih != tv.canvas_h
@@ -1775,11 +1779,27 @@ def it_mono _r:ui_js.HostReq -> ui_js.Val = ui_js.bool true
 
 ## ── Periodic pump (PTY output + Controller async signals) ───────────────────
 
+static mut G_PENDING_SIGS: Array[(String, String, String, String)] = []
+static mut G_PENDING_SIG_HEAD: i64 = 0
+
 pub def pump -> ()
+  _perf = not ((env.get "BEN_UI_PERF" ?? "").is_empty)
+  tp0 = if _perf then os_monotonic_ms () else 0
+  mut sigs_left = false
   if G_CTRL_OBJ >= 0 and ui_core.alive G_CTRL_OBJ
     _sync_ctrl_props G_CTRL_OBJ
-    sigs = bridge.ctrl_drain_signals ()
-    for sig in sigs
+    fresh_sigs = bridge.ctrl_drain_signals ()
+    for fs in fresh_sigs
+      G_PENDING_SIGS.push fs
+    mut emitted: i64 = 0
+    while G_PENDING_SIG_HEAD < G_PENDING_SIGS.length
+      if emitted > 0 and ((os_monotonic_ms ()) - tp0) >= 12
+        sigs_left = true
+        break
+      sig = G_PENDING_SIGS[G_PENDING_SIG_HEAD]
+      G_PENDING_SIG_HEAD += 1
+      emitted += 1
+      ts0 = if _perf then os_monotonic_ms () else 0
       name = sig.0
       a1 = sig.1
       a2 = sig.2
@@ -1790,7 +1810,14 @@ pub def pump -> ()
         ui_core.emit G_CTRL_OBJ name [ui_js.str a1, ui_js.str a2, ui_js.str a3]
       else
         ui_core.emit G_CTRL_OBJ name [ui_js.str a1, ui_js.str a2]
-  mut any_dirty = false
+      if _perf
+        dt_s = (os_monotonic_ms ()) - ts0
+        if dt_s >= 50
+          eprint "perf_pump_sig: name=$name a1=$a1 dt=${dt_s}ms objs=${ui_core.obj_count ()}"
+    if G_PENDING_SIG_HEAD >= G_PENDING_SIGS.length
+      G_PENDING_SIGS = []
+      G_PENDING_SIG_HEAD = 0
+  mut any_dirty = sigs_left
   mut i: i64 = 0
   while i < G_TERM_ITEMS.length
     item = G_TERM_ITEMS[i]
@@ -1805,6 +1832,10 @@ pub def pump -> ()
     i += 1
   if any_dirty
     ui_core.mark_dirty
+  if _perf
+    dt_p = (os_monotonic_ms ()) - tp0
+    if dt_p >= 50
+      eprint "perf_pump: total=${dt_p}ms tvs=${G_TERM_ITEMS.length} left=$sigs_left"
 
 pub def register_tessera -> ()
   if G_REGISTERED

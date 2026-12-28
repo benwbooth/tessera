@@ -283,14 +283,18 @@ pub struct Controller
   mut dirty: bool
   mut emitted_signals: Array[String]
 
+static mut _CTRL_QUEUE_MTX: Mutex[i64] = Mutex.new 0
+
 impl Controller
   pub def from_rust inner:ControllerRust -> Controller
     Controller { inner, dirty: false, emitted_signals: [] }
   pub def rust self -> ControllerRust = self.inner
-  pub def qt_thread self -> Controller = self
+  pub def qt_thread self -> Controller = Controller { inner: ControllerRust.default, dirty: false, emitted_signals: [] }
   pub def queue self cb:(inout Controller -> ()) -> Result[(), String]
-    mut qtmp = self
+    _ = _CTRL_QUEUE_MTX.raw_lock
+    mut qtmp = Controller { inner: ControllerRust.default, dirty: false, emitted_signals: [] }
     cb qtmp
+    _CTRL_QUEUE_MTX.unlock
     Ok ()
   pub def revision self -> i32 = _CTRL_REV
   pub def revision_changed inout self -> ()
@@ -426,19 +430,29 @@ impl Controller
         background.spawn job
 
 
+static mut _SETTINGS_JSON_CACHE: String = ""
+static mut _HAS_STARSHIP_CACHED: i64 = -1
+static mut _PROMPT_FMT_CACHE: String = ""
+static mut _STARSHIP_CACHE_MTX: Mutex[i64] = Mutex.new 0
+static mut _STARSHIP_CACHE: Dict[String, (i64, String)] = Dict {}
+
 impl Controller
   pub def settings self -> String
-    qs (Ok (settings.load.to_json)).unwrap
+    if _SETTINGS_JSON_CACHE.is_empty
+      _SETTINGS_JSON_CACHE = qs (Ok (settings.load.to_json)).unwrap
+    _SETTINGS_JSON_CACHE
 
   pub def set_setting inout self key:String value:String -> bool
     mut s = settings.load
     if not (settings.set s key value)
       return false
     mut ok = (settings.save s).is_ok
+    _SETTINGS_JSON_CACHE = ""
     self.bump
     ok
 
   pub def bump inout self -> ()
+    _SETTINGS_JSON_CACHE = ""
     mut r = self.inner.revision + 1
     self.set_revision r
 
@@ -1522,20 +1536,28 @@ impl Controller
     spawn _sp144
 
   pub def has_starship self -> bool
-    prompt.has_starship
+    if _HAS_STARSHIP_CACHED < 0
+      _HAS_STARSHIP_CACHED = if prompt.has_starship then 1 else 0
+    _HAS_STARSHIP_CACHED == 1
 
   pub def has_starship_on self reply:String host:String -> ()
     mut host = host
     self.answer_on reply None fn ()
       if host.is_empty
         return "${prompt.has_starship}"
-      if let Some(v) = _KNOWN_STARSHIP.get host
+      mut known: Option[bool] = None
+      _ = _STARSHIP_CACHE_MTX.raw_lock
+      known = _KNOWN_STARSHIP.get host
+      _STARSHIP_CACHE_MTX.unlock
+      if let Some(v) = known
         return "$v"
       _m146 = client.rpc_within host "prompt.has_starship" (Dict {}) (2 * 1000)
       match _m146
         Ok(v) ->
           mut has = v.as_bool ?? false
+          _ = _STARSHIP_CACHE_MTX.raw_lock
           _KNOWN_STARSHIP[host] = has
+          _STARSHIP_CACHE_MTX.unlock
           "$has"
         Err(_) ->
           "false"
@@ -1543,6 +1565,18 @@ impl Controller
   pub def request_starship inout self key:String cwd:String status:i32 duration_ms:f64 width:i32 pid:i32 host:String -> ()
     cwd_s = local_path cwd
     qt = self.qt_thread
+    ckey = "$host|$cwd_s|$status|$width"
+    now_ms = os_monotonic_ms ()
+    mut cached_json = ""
+    _ = _STARSHIP_CACHE_MTX.raw_lock
+    if _STARSHIP_CACHE.contains ckey
+      ent = _STARSHIP_CACHE[ckey]
+      if (now_ms - ent.0) < 2000
+        cached_json = ent.1
+    _STARSHIP_CACHE_MTX.unlock
+    if not cached_json.is_empty
+      qt.queue (fn (c) = c.starship_ready (qs key) (qs cached_json))
+      return ()
     _sp152 = fn ()
       dur = trunc_u64 (trunc_i32 (if duration_ms > 0.0 then duration_ms else 0.0))
       uw = trunc_u32 (if width > 1 then width else 1)
@@ -1557,6 +1591,9 @@ impl Controller
           Err(_) -> ()
       if json.is_empty
         json = "{}"
+      _ = _STARSHIP_CACHE_MTX.raw_lock
+      _STARSHIP_CACHE[ckey] = (os_monotonic_ms (), json)
+      _STARSHIP_CACHE_MTX.unlock
       qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
       ()
     spawn _sp152
@@ -1565,7 +1602,9 @@ impl Controller
     qs ((Ok (prompt_widgets.module_list.to_json)) ?? "")
 
   pub def prompt_format_modules self -> String
-    qs ((Ok (prompt_widgets.format_modules.to_json)) ?? "")
+    if _PROMPT_FMT_CACHE.is_empty
+      _PROMPT_FMT_CACHE = qs ((Ok (prompt_widgets.format_modules.to_json)) ?? "")
+    _PROMPT_FMT_CACHE
 
   pub def prompt_choices self reply:String widget:String cwd:String pid:i32 host:String -> ()
     mut (widget, cwd, host) = (widget, local_path cwd, host)
