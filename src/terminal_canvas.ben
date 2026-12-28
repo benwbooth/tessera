@@ -444,16 +444,16 @@ impl TermView
   pub def resize_viewport inout self w:i64 h:i64 -> ()
     mut vw = if w > 20 then w else 20
     mut vh = if h > 20 then h else 20
-    if vw == self.canvas_w and vh == self.canvas_h and self.rows > 0
-      return ()
-    self.canvas_w = vw
-    self.canvas_h = vh
     mut ncols = (vw - 2 * self.pad) / (if self.cw > 0 then self.cw else 8)
     mut nrows = (vh - 2 * self.pad) / (if self.ch > 0 then self.ch else 16)
     if ncols < 2
       ncols = 2
     if nrows < 1
       nrows = 1
+    if vw == self.canvas_w and vh == self.canvas_h and ncols == self.cols and nrows == self.rows
+      return ()
+    self.canvas_w = vw
+    self.canvas_h = vh
     self.cols = ncols
     self.rows = nrows
     self.row_runs = []
@@ -870,3 +870,19 @@ test "termview_live_prompt_runs"
   _ = tv.sync_frame
   assert tv._has_visible_runs
   tv.session_idx = -1
+
+test "resize_viewport_recomputes_on_metrics_change"
+  mut tv = TermView.new "test_resize" "" "/tmp" "" "" ""
+  tv.cw = 10
+  tv.ch = 20
+  tv.pad = 10
+  tv.resize_viewport 820 420
+  assert_eq tv.cols 80
+  assert_eq tv.rows 20
+  # Change cell metrics while keeping viewport dimensions identical
+  tv.cw = 8
+  tv.ch = 16
+  tv.pad = 10
+  tv.resize_viewport 820 420
+  assert_eq tv.cols 100
+  assert_eq tv.rows 25

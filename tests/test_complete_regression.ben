@@ -1,0 +1,34 @@
+import env
+import fs
+import json
+import process
+from complete import complete, score_case, is_prefix_command
+
+test "score_case_rejects_out_of_order"
+  assert (score_case "result/" "tr" false).is_none
+  assert (score_case "Projects/" "tr" false).is_none
+  assert (score_case "art" "tr" false).is_none
+  assert (score_case "true" "tr" false).is_some
+  assert (score_case "tr" "tr" false).is_some
+  assert (score_case "tree" "tr" false).is_some
+  assert (score_case "tar" "tr" false).is_some
+
+test "is_prefix_command_shell_keywords"
+  for kw in ["if", "elif", "then", "else", "while", "until", "do", "!"]
+    assert (is_prefix_command kw)
+
+test "if_tr_completes_commands_not_dirs"
+  mut d = env.temp_dir.join "tessera-iftr-reg-${process.id}"
+  (fs.mkdir_p (d.join "result")).unwrap
+  (fs.mkdir_p (d.join "Pictures")).unwrap
+  mut r: json.Json = (json.try_parse (complete "if tr" 5 d json.null_val)).unwrap
+  mut labels: Array[String] = (r["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  fs.remove_dir_all d
+  assert (not (labels.contains "result/"))
+  assert (not (labels.contains "Pictures/"))
+  assert ((labels.contains "tr") or (labels.contains "true"))
+  mut r_home: json.Json = (json.try_parse (complete "if tr" 5 "/home/ben" json.null_val)).unwrap
+  mut home_labels: Array[String] = (r_home["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  assert (not (home_labels.contains "result/"))
+  assert (not (home_labels.contains "Pictures/"))
+  assert ((home_labels.contains "tr") or (home_labels.contains "true"))

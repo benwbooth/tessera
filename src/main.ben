@@ -1,5 +1,6 @@
 ## Auto-ported from main.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import fs
+import libc
 import env
 import path
 import process
@@ -58,6 +59,7 @@ from gui_link import Exec
 from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
 def main -> ()
+  _ = libc.signal 13 1
   grammars.check_from_args
   mut args: Array[String] = env.args
   if ((args.get 1).map (fn (_s:String) = _s)) == (Some "daemon")

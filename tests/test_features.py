@@ -258,11 +258,67 @@ def test_interactive_features(td: Path) -> None:
         assert req in sub_labels, f"AppMenu Shell submenu missing {req!r}; got {sorted(sub_labels)}"
 
 
+def test_complete_regressions(td: Path) -> None:
+    ben_bin = Path("/home/ben/src/benos/out/ben")
+    r = subprocess.run(
+        [str(ben_bin), "lang", "test", str(REPO / "tests" / "test_complete_regression.ben")],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, f"test_complete_regression.ben failed rc={r.returncode}:\n{r.stdout}\n{r.stderr}"
+    assert "3 passed, 0 failed" in r.stdout, f"Unexpected test_complete_regression output:\n{r.stdout}"
+
+    # UI regression: typing "if tr" in ComposeBox must NOT suggest "result/" or "Pictures/"
+    rc0, log0, out0 = run_probe(
+        td,
+        "discover_comp",
+        [
+            "wait 500",
+            "paint",
+            "wait 400",
+            "clickables clicks",
+            "quit",
+        ],
+    )
+    assert rc0 == 0, f"discover_comp failed rc={rc0}\n{log0[-600:]}"
+    clicks = json.loads((out0 / "clicks.json").read_text(encoding="utf-8"))
+    compose = next(
+        ((int(c["x"]), int(c["y"])) for c in clicks if "ComposeBox#box/Flickable#flick/TextEdit#edit" in c.get("path", "")),
+        None,
+    )
+    assert compose is not None, f"ComposeBox not found in {clicks}"
+    cx, cy = compose
+    rc1, log1, out1 = run_probe(
+        td,
+        "if_tr_comp",
+        [
+            "wait 400",
+            "paint",
+            "wait 600",
+            f"click {cx} {cy}",
+            "wait 150",
+            "type if tr",
+            "wait 400",
+            "dump s_if_tr",
+            "quit",
+        ],
+        timeout=45,
+    )
+    assert rc1 == 0, f"if_tr_comp probe failed rc={rc1}\n{log1[-600:]}"
+    d = json.loads((out1 / "s_if_tr.json").read_text(encoding="utf-8"))
+    texts = [n.get("text", "") for n in find_nodes(d[0]["root"], lambda n: "text" in n and n.get("text"))]
+    assert "result/" not in texts, f"Inappropriate folder suggestion 'result/' shown for 'if tr': {texts}"
+    assert "Pictures/" not in texts, f"Inappropriate folder suggestion 'Pictures/' shown for 'if tr': {texts}"
+
+
 def main() -> int:
     assert BIN.exists(), f"Tessera binary not found at {BIN}"
     td = Path(tempfile.mkdtemp(prefix="t_"))
     tests = [
         ("cli_guide_html (bensh & bash)", test_cli_guide_html),
+        ("complete_regressions (score_case, is_prefix_command, if tr)", test_complete_regressions),
         ("interactive_features (PTY, scroll, titlebar drag, NotebookView, tabs, AppMenu+submenu, clean close)", test_interactive_features),
     ]
     passed = 0

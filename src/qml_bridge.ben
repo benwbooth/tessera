@@ -1299,7 +1299,7 @@ def _sync_tv_props item:i64 tv:TermView -> ()
   if (ui_core.peek_str item "background") != bg_hex
     ui_core.write_raw item "background" (ui_js.color bg_hex)
 
-def _apply_item_settings_to_tv item:i64 inout tv:TermView -> ()
+def _apply_item_settings_to_tv item:i64 inout tv:TermView -> bool
   ff = ui_core.peek_str item "fontFamily"
   mut metrics_dirty = false
   if not ff.is_empty and ff != "undefined" and ff != tv.font_family
@@ -1321,8 +1321,13 @@ def _apply_item_settings_to_tv item:i64 inout tv:TermView -> ()
   if ps >= 0.0 and ps != tv.padding_size
     tv.padding_size = ps
     metrics_dirty = true
+  mut cell_changed = false
   if metrics_dirty
+    old_cw = tv.cw
+    old_ch = tv.ch
+    old_pad = tv.pad
     tv.update_metrics
+    cell_changed = (tv.cw != old_cw) or (tv.ch != old_ch) or (tv.pad != old_pad)
   tj = ui_core.peek_str item "themeJson"
   if not tj.is_empty and tj != "undefined" and tj != tv.theme_json
     tv.set_theme_json tj
@@ -1334,6 +1339,7 @@ def _apply_item_settings_to_tv item:i64 inout tv:TermView -> ()
   tv.keep_opaque = ui_core.peek_bool item "keepBackgroundsOpaque"
   tv.faint_opacity = ui_core.peek_num item "faintOpacity"
   tv.focused = ui_core.peek_bool item "activeFocus"
+  cell_changed
 
 def _init_terminal_view item:i64 -> ()
   if (_tv_index item) >= 0
@@ -1346,7 +1352,7 @@ def _init_terminal_view item:i64 -> ()
 
 def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
   mut tv = G_TERM_VIEWS[idx]
-  _apply_item_settings_to_tv item tv
+  metrics_dirty = _apply_item_settings_to_tv item tv
   if not tv.opened
     if not (ui_core.peek_bool item "ready")
       G_TERM_VIEWS[idx] = tv
@@ -1374,7 +1380,7 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
         tv.pump_startup 10
       _ = tv.sync_frame
       _sync_tv_props item tv
-  elif iw != tv.canvas_w or ih != tv.canvas_h
+  elif metrics_dirty or iw != tv.canvas_w or ih != tv.canvas_h
     tv.resize_viewport iw ih
     _ = tv.sync_frame
     _sync_tv_props item tv

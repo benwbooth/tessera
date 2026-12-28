@@ -1,0 +1,17 @@
+from terminal_canvas import TermView
+
+test "resize_viewport_recomputes_on_metrics_change"
+  mut tv = TermView.new "test_resize" "" "/tmp" "" "" ""
+  tv.cw = 10
+  tv.ch = 20
+  tv.pad = 10
+  tv.resize_viewport 820 420
+  assert_eq tv.cols 80
+  assert_eq tv.rows 20
+  # Change cell metrics while keeping viewport dimensions identical
+  tv.cw = 8
+  tv.ch = 16
+  tv.pad = 10
+  tv.resize_viewport 820 420
+  assert_eq tv.cols 100
+  assert_eq tv.rows 25

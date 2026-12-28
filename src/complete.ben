@@ -214,8 +214,8 @@ def words line:String -> Array[Word]
     out.remove 0
   out
 
-def is_prefix_command w:String -> bool
-  (w == "sudo") or (w == "doas") or (w == "env") or (w == "nice") or (w == "time") or (w == "exec") or (w == "command") or (w == "builtin") or (w == "nohup") or (w == "watch") or (w == "xargs") or (w == "strace")
+pub def is_prefix_command w:String -> bool
+  (w == "sudo") or (w == "doas") or (w == "env") or (w == "nice") or (w == "time") or (w == "exec") or (w == "command") or (w == "builtin") or (w == "nohup") or (w == "watch") or (w == "xargs") or (w == "strace") or (w == "if") or (w == "elif") or (w == "then") or (w == "else") or (w == "while") or (w == "until") or (w == "do") or (w == "!")
 
 const BUILTINS: Array[(String, String)] = [("cd", "change the current folder"), ("echo", "print arguments"), ("export", "set an environment variable"), ("source", "run a script in this shell"), ("alias", "define or list aliases"), ("unset", "remove a variable or function"), ("history", "show the command history"), ("pushd", "push a folder onto the stack"), ("popd", "pop a folder off the stack"), ("exit", "leave the shell"), ("jobs", "list background jobs"), ("fg", "bring a job to the foreground"), ("bg", "resume a job in the background"), ("type", "how a name would be interpreted"), ("set", "set shell options"), ("read", "read a line into variables"), ("printf", "print formatted text"), ("test", "evaluate a condition"), ("eval", "run arguments as a command"), ("trap", "run a command on a signal"), ("wait", "wait for jobs to finish"), ("kill", "send a signal to a process"), ("umask", "set the file creation mask"), ("ulimit", "set resource limits"), ("for", "loop over words"), ("while", "loop while a command succeeds"), ("if", "run commands on a condition"), ("case", "match a word against patterns"), ("function", "define a function")]
 ## Executables on PATH (cached for a minute).
@@ -1007,7 +1007,7 @@ def score cand:String typed:String -> Option[u32]
   score_case cand typed false
 
 ## `score`, with the case as typed (`exact`) or ignored.
-def score_case cand:String typed:String exact:bool -> Option[u32]
+pub def score_case cand:String typed:String exact:bool -> Option[u32]
   if typed.is_empty
     return Some 0
   mut (c, t) = if (exact) == true then (cand, typed) else (cand.to_lower, typed.to_lower)
@@ -1017,10 +1017,13 @@ def score_case cand:String typed:String exact:bool -> Option[u32]
     mut p = _ifb164
     return Some (10 + (trunc_u32 p))
   mut it = _ben_utf8_chars c
+  mut pos: i64 = 0
   mut gaps = 0
   for ch in _ben_utf8_chars t
     mut found = false
-    for x in it.by_ref
+    while pos < it.length
+      x = it[pos]
+      pos += 1
       if x == ch
         found = true
         break
@@ -1868,4 +1871,36 @@ def test_exit_meanings -> ()
 
 test "exit_meanings"
   test_exit_meanings
+
+@test
+def test_score_case_rejects_out_of_order -> ()
+  assert (score_case "result/" "tr" false).is_none
+  assert (score_case "Projects/" "tr" false).is_none
+  assert (score_case "art" "tr" false).is_none
+  assert (score_case "true" "tr" false).is_some
+  assert (score_case "tr" "tr" false).is_some
+  assert (score_case "tar" "tr" false).is_some
+
+test "score_case_rejects_out_of_order"
+  test_score_case_rejects_out_of_order
+
+@test
+def test_if_tr_completes_commands_not_dirs -> ()
+  mut d = env.temp_dir.join "tessera-iftr-${process.id}"
+  (fs.mkdir_p (d.join "result")).unwrap
+  (fs.mkdir_p (d.join "Pictures")).unwrap
+  mut r: json.Json = (json.try_parse (complete "if tr" 5 d json.null_val)).unwrap
+  mut labels: Array[String] = (r["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  fs.remove_dir_all d
+  assert (not (labels.contains "result/"))
+  assert (not (labels.contains "Pictures/"))
+  assert ((labels.contains "tr") or (labels.contains "true"))
+  mut r_home: json.Json = (json.try_parse (complete "if tr" 5 "/home/ben" json.null_val)).unwrap
+  mut home_labels: Array[String] = (r_home["items"].as_array ?? []).map (fn (i:json.Json) = i["label"].as_str ?? "")
+  assert (not (home_labels.contains "result/"))
+  assert (not (home_labels.contains "Pictures/"))
+  assert ((home_labels.contains "tr") or (home_labels.contains "true"))
+
+test "if_tr_completes_commands_not_dirs"
+  test_if_tr_completes_commands_not_dirs
 
