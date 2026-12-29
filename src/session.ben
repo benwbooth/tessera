@@ -72,21 +72,7 @@ from cells import decode_b64_text
 from cells import strip_zsh_marker
 from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-extern "C" def tessera_fd_read_nb fd:i64 buf_ptr:i64 cap:i64 -> i64
-extern "C" def tessera_fd_write_nb fd:i64 buf_ptr:i64 len:i64 -> i64
-extern "C" def tessera_vt_alloc_slot term_h:i64 cols:i64 rows:i64 cw:i64 ch:i64 -> i64
-extern "C" def tessera_vt_free_slot slot_h:i64 -> ()
-extern "C" def tessera_vt_set_size slot_h:i64 cols:i64 rows:i64 cw:i64 ch:i64 -> ()
-extern "C" def tessera_vt_take_outbox_len slot_h:i64 -> i64
-extern "C" def tessera_vt_copy_outbox slot_h:i64 dst:i64 max_len:i64 -> ()
-extern "C" def tessera_vt_take_flag slot_h:i64 which:i64 -> i64
-extern "C" def tessera_vt_set_flag slot_h:i64 which:i64 val:i64 -> ()
-extern "C" def tessera_vt_take_clipboard_len slot_h:i64 -> i64
-extern "C" def tessera_vt_copy_clipboard slot_h:i64 dst:i64 max_len:i64 -> ()
-extern "C" def tessera_vt_set_theme_colors term_h:i64 has_fg:i64 fg_rgb:i64 has_bg:i64 bg_rgb:i64 has_cur:i64 cur_rgb:i64 ansi_ptr:i64 ansi_mask:i64 -> i64
-extern "C" def tessera_vt_grid_ref_hyperlink node:i64 x:i64 y:i64 out_buf:i64 cap:i64 -> i64
-extern "C" def tessera_vt_row_set_dirty iter_h:i64 dirty:i64 -> ()
-extern "C" def tessera_vt_rs_set_dirty rs_h:i64 dirty:i64 -> ()
+from ghostty_hooks import tessera_fd_read_nb, tessera_fd_write_nb, tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty
 
 def _find_bytes hay:Array[u8] pat:Array[u8] -> Option[i64]
   plen = pat.length

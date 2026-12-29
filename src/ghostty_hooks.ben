@@ -1,0 +1,548 @@
+## Pure BenLang Ghostty VT callback hooks & non-blocking fd I/O (`src/ghostty_hooks.ben`).
+## Replaces `c/ghostty_hooks.c` (405 lines) with zero C sources: uses `ffi.fn_ptr`
+## C-ABI callbacks, `pthread_mutex_*` locking, `libghostty-vt` FFI, and `libc`.
+import ffi
+import libc
+
+## ── `TesseraVtSlot` Raw Layout (168 bytes, 8-byte aligned) ──────────────────
+##   0..63  pthread_mutex_t mu (40 bytes on x86_64 glibc; 64 bytes reserved)
+##   64     cols          (i64)
+##   72     rows          (i64)
+##   80     cw            (i64)
+##   88     ch            (i64)
+##   96     outbox        (ptr / i64)
+##   104    outbox_len    (i64)
+##   112    outbox_cap    (i64)
+##   120    title_changed (i64)
+##   128    pwd_changed   (i64)
+##   136    bell          (i64)
+##   144    clipboard     (ptr / i64)
+##   152    clipboard_len (i64)
+##   160    has_clipboard (i64)
+
+def _OFF_COLS -> i64 = 64
+def _OFF_ROWS -> i64 = 72
+def _OFF_CW -> i64 = 80
+def _OFF_CH -> i64 = 88
+def _OFF_OUTBOX -> i64 = 96
+def _OFF_OUTBOX_LEN -> i64 = 104
+def _OFF_OUTBOX_CAP -> i64 = 112
+def _OFF_TITLE_CHANGED -> i64 = 120
+def _OFF_PWD_CHANGED -> i64 = 128
+def _OFF_BELL -> i64 = 136
+def _OFF_CLIPBOARD -> i64 = 144
+def _OFF_CLIPBOARD_LEN -> i64 = 152
+def _OFF_HAS_CLIPBOARD -> i64 = 160
+def _SLOT_BYTES -> i64 = 168
+
+## ── Cached C Symbol Table (12 slots = 96 bytes) ─────────────────────────────
+##  0: pthread_mutex_init
+##  1: pthread_mutex_lock
+##  2: pthread_mutex_unlock
+##  3: pthread_mutex_destroy
+##  4: send
+##  5: ghostty_terminal_set
+##  6: ghostty_terminal_get
+##  7: ghostty_grid_ref_hyperlink_uri
+##  8: ghostty_render_state_set
+##  9: ghostty_render_state_row_set
+## 10: __errno_location
+## 11: read
+
+static mut _G_HOOKS_TBL: i64 = 0
+
+def _tget p:i64 idx:i64 -> i64
+  unsafe
+    ffi.read_i64 p (idx * 8)
+
+def _tset p:i64 idx:i64 v:i64 -> ()
+  unsafe
+    ffi.write_i64 p (idx * 8) v
+
+def _hooks_tbl -> i64
+  if _G_HOOKS_TBL != 0
+    return _G_HOOKS_TBL
+  mut p: i64 = 0
+  unsafe
+    p = ffi.alloc (12 * 8)
+    if p == 0
+      return 0
+    ffi.memset p 0 (12 * 8)
+    mut ch = ffi.dlopen ""
+    if ch == 0
+      ch = ffi.dlopen "libc.so.6"
+    if ch != 0
+      _tset p 0 (ffi.dlsym ch "pthread_mutex_init")
+      _tset p 1 (ffi.dlsym ch "pthread_mutex_lock")
+      _tset p 2 (ffi.dlsym ch "pthread_mutex_unlock")
+      _tset p 3 (ffi.dlsym ch "pthread_mutex_destroy")
+      _tset p 4 (ffi.dlsym ch "send")
+      _tset p 10 (ffi.dlsym ch "__errno_location")
+      _tset p 11 (ffi.dlsym ch "read")
+    ## Resolve `libghostty-vt` using the exact same search order as `stdlib/ghostty_vt.ben`,
+    ## falling back to the main executable (`""`) if statically linked.
+    mut gh = ffi.dlopen "/home/ben/src/benos/out/lib/libghostty-vt.so"
+    if gh == 0
+      gh = ffi.dlopen "/home/ben/.local/lib/libghostty-vt.so"
+    if gh != 0 and (ffi.dlsym gh "ghostty_terminal_set") == 0
+      ffi.dlclose gh
+      gh = 0
+    if gh == 0
+      gh = ffi.dlopen "libghostty-vt.so.0"
+    if gh == 0
+      gh = ffi.dlopen "libghostty-vt.so"
+    if gh == 0 or (ffi.dlsym gh "ghostty_terminal_set") == 0
+      gh = ch
+    if gh != 0
+      _tset p 5 (ffi.dlsym gh "ghostty_terminal_set")
+      _tset p 6 (ffi.dlsym gh "ghostty_terminal_get")
+      _tset p 7 (ffi.dlsym gh "ghostty_grid_ref_hyperlink_uri")
+      _tset p 8 (ffi.dlsym gh "ghostty_render_state_set")
+      _tset p 9 (ffi.dlsym gh "ghostty_render_state_row_set")
+    _G_HOOKS_TBL = p
+  p
+
+def _sym idx:i64 -> i64
+  t = _hooks_tbl ()
+  if t == 0
+    return 0
+  _tget t idx
+
+def _mu_lock slot:i64 -> ()
+  fn_l = _sym 1
+  if fn_l != 0 and slot != 0
+    unsafe
+      _ = ffi.call1 fn_l slot
+
+def _mu_unlock slot:i64 -> ()
+  fn_u = _sym 2
+  if fn_u != 0 and slot != 0
+    unsafe
+      _ = ffi.call1 fn_u slot
+
+def _get_errno -> i64
+  fn_e = _sym 10
+  if fn_e == 0
+    return 0
+  unsafe
+    ep = ffi.call0 fn_e
+    if ep == 0
+      return 0
+    ffi.read_i32 ep 0
+
+def _is_text_plain ptr:i64 -> bool
+  unsafe
+    (ffi.read_u8 ptr 0) == 116 and (ffi.read_u8 ptr 1) == 101 and (ffi.read_u8 ptr 2) == 120 and (ffi.read_u8 ptr 3) == 116 and (ffi.read_u8 ptr 4) == 47 and (ffi.read_u8 ptr 5) == 112 and (ffi.read_u8 ptr 6) == 108 and (ffi.read_u8 ptr 7) == 97 and (ffi.read_u8 ptr 8) == 105 and (ffi.read_u8 ptr 9) == 110
+
+## ── C-ABI Callbacks Registered with `libghostty-vt` ─────────────────────────
+
+def _cb_write_pty _term:i64 userdata:i64 data:i64 len:i64 -> ()
+  if userdata == 0 or data == 0 or len <= 0
+    return ()
+  _mu_lock userdata
+  unsafe
+    cur_len = ffi.read_i64 userdata _OFF_OUTBOX_LEN
+    mut cur_cap = ffi.read_i64 userdata _OFF_OUTBOX_CAP
+    mut buf = ffi.read_i64 userdata _OFF_OUTBOX
+    need = cur_len + len
+    if need > cur_cap
+      mut ncap = if cur_cap > 0 then cur_cap * 2 else 256
+      while ncap < need
+        ncap = ncap * 2
+      np = ffi.alloc ncap
+      if np != 0
+        if buf != 0 and cur_len > 0
+          ffi.memcpy np buf cur_len
+        if buf != 0
+          ffi.free buf
+        buf = np
+        cur_cap = ncap
+        ffi.write_i64 userdata _OFF_OUTBOX buf
+        ffi.write_i64 userdata _OFF_OUTBOX_CAP cur_cap
+    if buf != 0 and need <= cur_cap
+      ffi.memcpy (buf + cur_len) data len
+      ffi.write_i64 userdata _OFF_OUTBOX_LEN need
+  _mu_unlock userdata
+
+def _cb_bell _term:i64 userdata:i64 -> ()
+  if userdata == 0
+    return ()
+  _mu_lock userdata
+  unsafe
+    ffi.write_i64 userdata _OFF_BELL 1
+  _mu_unlock userdata
+
+def _cb_title_changed _term:i64 userdata:i64 -> ()
+  if userdata == 0
+    return ()
+  _mu_lock userdata
+  unsafe
+    ffi.write_i64 userdata _OFF_TITLE_CHANGED 1
+  _mu_unlock userdata
+
+def _cb_pwd_changed _term:i64 userdata:i64 -> ()
+  if userdata == 0
+    return ()
+  _mu_lock userdata
+  unsafe
+    ffi.write_i64 userdata _OFF_PWD_CHANGED 1
+  _mu_unlock userdata
+
+def _cb_size _term:i64 userdata:i64 out_size:i64 -> bool
+  if userdata == 0 or out_size == 0
+    return false
+  _mu_lock userdata
+  unsafe
+    rows = ffi.read_i64 userdata _OFF_ROWS
+    cols = ffi.read_i64 userdata _OFF_COLS
+    cw = ffi.read_i64 userdata _OFF_CW
+    ch = ffi.read_i64 userdata _OFF_CH
+    ffi.write_u16 out_size 0 rows
+    ffi.write_u16 out_size 2 cols
+    ffi.write_i32 out_size 4 cw
+    ffi.write_i32 out_size 8 ch
+  _mu_unlock userdata
+  true
+
+def _cb_device_attributes _term:i64 _userdata:i64 out_attrs:i64 -> bool
+  if out_attrs == 0
+    return false
+  unsafe
+    ffi.memset out_attrs 0 160
+    ffi.write_u16 out_attrs 0 62     ## VT220 conformance level
+    ffi.write_u16 out_attrs 2 1      ## COLUMNS_132
+    ffi.write_u16 out_attrs 4 6      ## SELECTIVE_ERASE
+    ffi.write_u16 out_attrs 6 22     ## ANSI_COLOR
+    ffi.write_i64 out_attrs 136 3    ## primary.num_features
+    ffi.write_u16 out_attrs 144 1    ## secondary.device_type = VT220
+    ffi.write_u16 out_attrs 146 1    ## secondary.firmware_version
+    ffi.write_u16 out_attrs 148 0    ## secondary.rom_cartridge
+    ffi.write_i32 out_attrs 152 0    ## tertiary.unit_id
+  true
+
+def _cb_clipboard_write _term:i64 userdata:i64 w:i64 -> i32
+  if userdata == 0 or w == 0
+    return 0
+  unsafe
+    contents = ffi.read_i64 w 16
+    contents_len = ffi.read_i64 w 24
+    if contents == 0 or contents_len <= 0
+      return 0
+    mut picked = contents
+    mut i: i64 = 0
+    while i < contents_len
+      ent = contents + i * 32
+      m_ptr = ffi.read_i64 ent 0
+      m_len = ffi.read_i64 ent 8
+      if m_ptr != 0 and m_len >= 10 and (_is_text_plain m_ptr)
+        picked = ent
+        break
+      i += 1
+    d_ptr = ffi.read_i64 picked 16
+    d_len = ffi.read_i64 picked 24
+    _mu_lock userdata
+    old_cb = ffi.read_i64 userdata _OFF_CLIPBOARD
+    if old_cb != 0
+      ffi.free old_cb
+    ffi.write_i64 userdata _OFF_CLIPBOARD 0
+    ffi.write_i64 userdata _OFF_CLIPBOARD_LEN 0
+    if d_ptr != 0 and d_len > 0
+      cb = ffi.alloc (d_len + 1)
+      if cb != 0
+        ffi.memcpy cb d_ptr d_len
+        ffi.write_u8 cb d_len 0
+        ffi.write_i64 userdata _OFF_CLIPBOARD cb
+        ffi.write_i64 userdata _OFF_CLIPBOARD_LEN d_len
+        ffi.write_i64 userdata _OFF_HAS_CLIPBOARD 1
+    else
+      ffi.write_i64 userdata _OFF_HAS_CLIPBOARD 1
+    _mu_unlock userdata
+  0
+
+## `GhosttyString` is `{ const uint8_t* ptr; size_t len; }`, identical in
+## x86_64 SysV ABI (returned in RAX + RDX) to BenLang `%ben.str = type { ptr, i64 }`.
+def _cb_xtversion _term:i64 _userdata:i64 -> String
+  "Tessera 0.4.3"
+
+## ── Public Slot Lifecycle & Accessors ───────────────────────────────────────
+
+pub def tessera_vt_alloc_slot term_h:i64 cols:i64 rows:i64 cw:i64 ch:i64 -> i64
+  if term_h == 0
+    return 0
+  t = _hooks_tbl ()
+  if t == 0
+    return 0
+  fn_init = _tget t 0
+  fn_tset = _tget t 5
+  mut s: i64 = 0
+  unsafe
+    s = ffi.alloc _SLOT_BYTES
+    if s == 0
+      return 0
+    ffi.memset s 0 _SLOT_BYTES
+    if fn_init != 0
+      _ = ffi.call2 fn_init s 0
+    ffi.write_i64 s _OFF_COLS (cols & 65535)
+    ffi.write_i64 s _OFF_ROWS (rows & 65535)
+    ffi.write_i64 s _OFF_CW (cw & 4294967295)
+    ffi.write_i64 s _OFF_CH (ch & 4294967295)
+    ffi.write_i64 s _OFF_TITLE_CHANGED 1
+    if fn_tset != 0
+      _ = ffi.call3 fn_tset term_h 0 s                                     ## USERDATA
+      _ = ffi.call3 fn_tset term_h 1 (ffi.fn_ptr _cb_write_pty)            ## WRITE_PTY
+      _ = ffi.call3 fn_tset term_h 2 (ffi.fn_ptr _cb_bell)                 ## BELL
+      _ = ffi.call3 fn_tset term_h 4 (ffi.fn_ptr _cb_xtversion)            ## XTVERSION
+      _ = ffi.call3 fn_tset term_h 5 (ffi.fn_ptr _cb_title_changed)        ## TITLE_CHANGED
+      _ = ffi.call3 fn_tset term_h 6 (ffi.fn_ptr _cb_size)                 ## SIZE
+      _ = ffi.call3 fn_tset term_h 8 (ffi.fn_ptr _cb_device_attributes)    ## DEVICE_ATTRIBUTES
+      _ = ffi.call3 fn_tset term_h 25 (ffi.fn_ptr _cb_pwd_changed)         ## PWD_CHANGED
+      _ = ffi.call3 fn_tset term_h 26 (ffi.fn_ptr _cb_clipboard_write)     ## CLIPBOARD_WRITE
+  s
+
+pub def tessera_vt_free_slot slot_h:i64 -> ()
+  if slot_h == 0
+    return ()
+  fn_destroy = _sym 3
+  unsafe
+    if fn_destroy != 0
+      _ = ffi.call1 fn_destroy slot_h
+    ob = ffi.read_i64 slot_h _OFF_OUTBOX
+    if ob != 0
+      ffi.free ob
+    cb = ffi.read_i64 slot_h _OFF_CLIPBOARD
+    if cb != 0
+      ffi.free cb
+    ffi.free slot_h
+
+pub def tessera_vt_set_size slot_h:i64 cols:i64 rows:i64 cw:i64 ch:i64 -> ()
+  if slot_h == 0
+    return ()
+  _mu_lock slot_h
+  unsafe
+    ffi.write_i64 slot_h _OFF_COLS (cols & 65535)
+    ffi.write_i64 slot_h _OFF_ROWS (rows & 65535)
+    ffi.write_i64 slot_h _OFF_CW (cw & 4294967295)
+    ffi.write_i64 slot_h _OFF_CH (ch & 4294967295)
+  _mu_unlock slot_h
+
+pub def tessera_vt_take_outbox_len slot_h:i64 -> i64
+  if slot_h == 0
+    return 0
+  _mu_lock slot_h
+  mut n: i64 = 0
+  unsafe
+    n = ffi.read_i64 slot_h _OFF_OUTBOX_LEN
+  _mu_unlock slot_h
+  n
+
+pub def tessera_vt_copy_outbox slot_h:i64 dst:i64 max_len:i64 -> ()
+  if slot_h == 0
+    return ()
+  _mu_lock slot_h
+  unsafe
+    mut n = ffi.read_i64 slot_h _OFF_OUTBOX_LEN
+    if n > max_len
+      n = max_len
+    ob = ffi.read_i64 slot_h _OFF_OUTBOX
+    if n > 0 and dst != 0 and ob != 0
+      ffi.memcpy dst ob n
+    ffi.write_i64 slot_h _OFF_OUTBOX_LEN 0
+  _mu_unlock slot_h
+
+pub def tessera_vt_take_flag slot_h:i64 which:i64 -> i64
+  if slot_h == 0
+    return 0
+  _mu_lock slot_h
+  mut v: i64 = 0
+  unsafe
+    if which == 0
+      v = ffi.read_i64 slot_h _OFF_TITLE_CHANGED
+      ffi.write_i64 slot_h _OFF_TITLE_CHANGED 0
+    elif which == 1
+      v = ffi.read_i64 slot_h _OFF_PWD_CHANGED
+      ffi.write_i64 slot_h _OFF_PWD_CHANGED 0
+    elif which == 2
+      v = ffi.read_i64 slot_h _OFF_BELL
+      ffi.write_i64 slot_h _OFF_BELL 0
+  _mu_unlock slot_h
+  v
+
+pub def tessera_vt_set_flag slot_h:i64 which:i64 val:i64 -> ()
+  if slot_h == 0
+    return ()
+  bv: i64 = if val != 0 then 1 else 0
+  _mu_lock slot_h
+  unsafe
+    if which == 0
+      ffi.write_i64 slot_h _OFF_TITLE_CHANGED bv
+    elif which == 1
+      ffi.write_i64 slot_h _OFF_PWD_CHANGED bv
+    elif which == 2
+      ffi.write_i64 slot_h _OFF_BELL bv
+  _mu_unlock slot_h
+
+pub def tessera_vt_take_clipboard_len slot_h:i64 -> i64
+  if slot_h == 0
+    return -1
+  _mu_lock slot_h
+  mut n: i64 = -1
+  unsafe
+    has_cb = ffi.read_i64 slot_h _OFF_HAS_CLIPBOARD
+    clen = ffi.read_i64 slot_h _OFF_CLIPBOARD_LEN
+    if has_cb != 0
+      n = clen
+      if clen == 0
+        ffi.write_i64 slot_h _OFF_HAS_CLIPBOARD 0
+  _mu_unlock slot_h
+  n
+
+pub def tessera_vt_copy_clipboard slot_h:i64 dst:i64 max_len:i64 -> ()
+  if slot_h == 0
+    return ()
+  _mu_lock slot_h
+  unsafe
+    mut n = ffi.read_i64 slot_h _OFF_CLIPBOARD_LEN
+    if n > max_len
+      n = max_len
+    cb = ffi.read_i64 slot_h _OFF_CLIPBOARD
+    if n > 0 and dst != 0 and cb != 0
+      ffi.memcpy dst cb n
+    ffi.write_i64 slot_h _OFF_HAS_CLIPBOARD 0
+  _mu_unlock slot_h
+
+## ── Theme Colors, Hyperlinks & Dirty Flags ──────────────────────────────────
+
+pub def tessera_vt_set_theme_colors term_h:i64 has_fg:i64 fg_rgb:i64 has_bg:i64 bg_rgb:i64 has_cur:i64 cur_rgb:i64 ansi_rgb16_ptr:i64 ansi_mask16:i64 -> i64
+  if term_h == 0
+    return -1
+  t = _hooks_tbl ()
+  if t == 0
+    return -1
+  fn_tset = _tget t 5
+  fn_tget = _tget t 6
+  if fn_tset == 0
+    return -1
+  unsafe
+    cbuf = ffi.alloc 8
+    if cbuf != 0
+      if has_fg != 0
+        ffi.write_u8 cbuf 0 ((fg_rgb >> 16) & 255)
+        ffi.write_u8 cbuf 1 ((fg_rgb >> 8) & 255)
+        ffi.write_u8 cbuf 2 (fg_rgb & 255)
+        _ = ffi.call3 fn_tset term_h 11 cbuf   ## COLOR_FOREGROUND
+      else
+        _ = ffi.call3 fn_tset term_h 11 0
+      if has_bg != 0
+        ffi.write_u8 cbuf 0 ((bg_rgb >> 16) & 255)
+        ffi.write_u8 cbuf 1 ((bg_rgb >> 8) & 255)
+        ffi.write_u8 cbuf 2 (bg_rgb & 255)
+        _ = ffi.call3 fn_tset term_h 12 cbuf   ## COLOR_BACKGROUND
+      else
+        _ = ffi.call3 fn_tset term_h 12 0
+      if has_cur != 0
+        ffi.write_u8 cbuf 0 ((cur_rgb >> 16) & 255)
+        ffi.write_u8 cbuf 1 ((cur_rgb >> 8) & 255)
+        ffi.write_u8 cbuf 2 (cur_rgb & 255)
+        _ = ffi.call3 fn_tset term_h 13 cbuf   ## COLOR_CURSOR
+      else
+        _ = ffi.call3 fn_tset term_h 13 0
+      ffi.free cbuf
+    if ansi_rgb16_ptr != 0 and ansi_mask16 != 0 and fn_tget != 0
+      pal = ffi.alloc 768   ## 256 * sizeof(GhosttyColorRgb = 3)
+      if pal != 0
+        ffi.memset pal 0 768
+        rc = libc.c_i32 (ffi.call3 fn_tget term_h 25 pal)   ## COLOR_PALETTE_DEFAULT
+        if rc == 0
+          mut i: i64 = 0
+          while i < 16
+            if ((ansi_mask16 >> i) & 1) != 0
+              v = ffi.read_u32 ansi_rgb16_ptr (i * 4)
+              ffi.write_u8 pal (i * 3) ((v >> 16) & 255)
+              ffi.write_u8 pal (i * 3 + 1) ((v >> 8) & 255)
+              ffi.write_u8 pal (i * 3 + 2) (v & 255)
+            i += 1
+          _ = ffi.call3 fn_tset term_h 14 pal   ## COLOR_PALETTE
+        ffi.free pal
+  0
+
+pub def tessera_vt_grid_ref_hyperlink node:i64 x:i64 y:i64 out_buf:i64 cap:i64 -> i64
+  if out_buf == 0 or cap <= 0
+    return 0
+  fn_hl = _sym 7
+  if fn_hl == 0
+    return -1
+  mut res: i64 = -1
+  unsafe
+    ## [0..23] GhosttyGridRef (size=24, node, u16 x, u16 y), [24..31] size_t out_len
+    buf = ffi.alloc 32
+    if buf != 0
+      ffi.memset buf 0 32
+      ffi.write_i64 buf 0 24
+      ffi.write_i64 buf 8 node
+      ffi.write_u16 buf 16 x
+      ffi.write_u16 buf 18 y
+      rc = libc.c_i32 (ffi.call4 fn_hl buf out_buf cap (buf + 24))
+      if rc == 0
+        res = ffi.read_i64 buf 24
+      ffi.free buf
+  res
+
+pub def tessera_vt_row_set_dirty iter_h:i64 dirty:i64 -> ()
+  if iter_h == 0
+    return ()
+  fn_row = _sym 9
+  if fn_row == 0
+    return ()
+  mut d: u8 = trunc_u8 (if dirty != 0 then 1 else 0)
+  unsafe
+    _ = ffi.call3 fn_row iter_h 0 (ffi.addr_of d)
+
+pub def tessera_vt_rs_set_dirty rs_h:i64 dirty:i64 -> ()
+  if rs_h == 0
+    return ()
+  fn_rs = _sym 8
+  if fn_rs == 0
+    return ()
+  mut d: u32 = trunc_u32 dirty
+  unsafe
+    _ = ffi.call3 fn_rs rs_h 0 (ffi.addr_of d)
+
+## ── Non-Blocking FD Read / Write ────────────────────────────────────────────
+
+pub def tessera_fd_read_nb fd:i64 buf_ptr:i64 cap:i64 -> i64
+  if fd < 0 or buf_ptr == 0 or cap <= 0
+    return -3
+  fn_read = _sym 11
+  if fn_read == 0
+    return -3
+  mut n: i64 = -1
+  unsafe
+    n = ffi.call3 fn_read fd buf_ptr cap
+  if n >= 0
+    return n
+  err = _get_errno ()
+  if err == 11     ## EAGAIN / EWOULDBLOCK
+    return -1
+  if err == 4      ## EINTR
+    return -2
+  -3
+
+pub def tessera_fd_write_nb fd:i64 buf_ptr:i64 len:i64 -> i64
+  if fd < 0
+    return -3
+  if buf_ptr == 0 or len <= 0
+    return 0
+  fn_send = _sym 4
+  if fn_send == 0
+    return -3
+  mut n: i64 = -1
+  unsafe
+    n = ffi.call4 fn_send fd buf_ptr len 16384   ## MSG_NOSIGNAL
+  if n >= 0
+    return n
+  err = _get_errno ()
+  if err == 11     ## EAGAIN / EWOULDBLOCK
+    return -1
+  if err == 4      ## EINTR
+    return -2
+  -3

@@ -1,0 +1,201 @@
+## Comprehensive unit & integration tests for pure-BenLang `src/ghostty_hooks.ben`.
+import ffi
+import fs
+import ghostty_vt
+import libc
+import net
+import process
+from ghostty_vt import Terminal, TerminalOptions, RenderState, RowIterator, Point, PointCoordinate
+from ghostty_hooks import tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty, tessera_fd_read_nb, tessera_fd_write_nb
+
+def _read_outbox slot:i64 -> String
+  n = tessera_vt_take_outbox_len slot
+  if n <= 0
+    return ""
+  mut s = ""
+  unsafe
+    p = ffi.alloc n
+    if p != 0
+      tessera_vt_copy_outbox slot p n
+      s = ffi.read_bytes p n
+      ffi.free p
+  s
+
+def _read_clipboard slot:i64 -> String
+  n = tessera_vt_take_clipboard_len slot
+  if n <= 0
+    return ""
+  mut s = ""
+  unsafe
+    p = ffi.alloc n
+    if p != 0
+      tessera_vt_copy_clipboard slot p n
+      s = ffi.read_bytes p n
+      ffi.free p
+  s
+
+test "vt_callbacks_bell_title_pwd_xtversion_da_size_osc52"
+  mut term = (Terminal.new (TerminalOptions { cols: 80, rows: 24, max_scrollback: 1024 })).unwrap
+  slot = tessera_vt_alloc_slot term.handle 80 24 9 18
+  assert (slot != 0)
+
+  ## Initial title_changed flag is 1, pwd & bell are 0
+  assert ((tessera_vt_take_flag slot 0) == 1)
+  assert ((tessera_vt_take_flag slot 0) == 0)
+  assert ((tessera_vt_take_flag slot 1) == 0)
+  assert ((tessera_vt_take_flag slot 2) == 0)
+
+  ## set_flag / take_flag roundtrip
+  tessera_vt_set_flag slot 2 1
+  assert ((tessera_vt_take_flag slot 2) == 1)
+  assert ((tessera_vt_take_flag slot 2) == 0)
+
+  ## BEL (0x07) triggers on_bell callback
+  term.vt_write [7]
+  assert ((tessera_vt_take_flag slot 2) == 1)
+
+  ## OSC 2 title triggers on_title_changed callback
+  term.vt_write "\x1b]2;Hello Tessera\x07".bytes
+  assert ((tessera_vt_take_flag slot 0) == 1)
+
+  ## OSC 7 PWD triggers on_pwd_changed callback
+  term.vt_write "\x1b]7;file://localhost/tmp\x07".bytes
+  assert ((tessera_vt_take_flag slot 1) == 1)
+
+  ## XTVERSION (CSI > 0 q) triggers on_xtversion -> on_write_pty outbox
+  term.vt_write "\x1b[>0q".bytes
+  xtv = _read_outbox slot
+  assert (xtv.contains "Tessera 0.4.3")
+  assert ((tessera_vt_take_outbox_len slot) == 0)
+
+  ## Primary DA (CSI c) triggers on_device_attributes -> on_write_pty outbox
+  term.vt_write "\x1b[c".bytes
+  da1 = _read_outbox slot
+  assert (da1.contains "?62;1;6;22c")
+
+  ## Secondary DA (CSI > c) triggers on_device_attributes
+  term.vt_write "\x1b[>c".bytes
+  da2 = _read_outbox slot
+  assert (da2.contains ">1;1;0c")
+
+  ## Size report (CSI 18 t -> rows;cols) and CSI 14 t (pixel size) after set_size
+  tessera_vt_set_size slot 100 30 10 20
+  term.vt_write "\x1b[18t".bytes
+  sz18 = _read_outbox slot
+  assert (sz18.contains "8;30;100t")
+
+  ## OSC 52 clipboard write ("hello" = "aGVsbG8=") and empty clipboard clear
+  assert ((tessera_vt_take_clipboard_len slot) == -1)
+  term.vt_write "\x1b]52;c;aGVsbG8=\x07".bytes
+  assert ((tessera_vt_take_clipboard_len slot) == 5)
+  assert ((_read_clipboard slot) == "hello")
+  assert ((tessera_vt_take_clipboard_len slot) == -1)
+
+  ## Outbox growth beyond initial 256-byte capacity (20 XTVERSION queries -> >360 bytes)
+  mut qi: i64 = 0
+  while qi < 20
+    term.vt_write "\x1b[>0q".bytes
+    qi += 1
+  big_len = tessera_vt_take_outbox_len slot
+  assert (big_len > 300)
+  big_out = _read_outbox slot
+  assert (big_out.length == big_len)
+  assert (big_out.contains "Tessera 0.4.3")
+  assert ((tessera_vt_take_outbox_len slot) == 0)
+
+  tessera_vt_free_slot slot
+
+test "vt_theme_colors_hyperlink_and_dirty_flags"
+  mut term = (Terminal.new (TerminalOptions { cols: 80, rows: 24, max_scrollback: 1024 })).unwrap
+
+  ## Set theme fg/bg/cursor + ANSI palette entries 0 and 1
+  unsafe
+    aptr = ffi.alloc (16 * 4)
+    assert (aptr != 0)
+    ffi.memset aptr 0 (16 * 4)
+    ffi.write_i32 aptr 0 0x112233
+    ffi.write_i32 aptr 4 0x445566
+    rc = tessera_vt_set_theme_colors term.handle 1 0xabcdef 1 0x102030 1 0xfedcba aptr 3
+    ffi.free aptr
+    assert (rc == 0)
+
+  ## OSC 8 hyperlink at (0, 0)
+  term.vt_write "\x1b]8;;https://example.com/tessera\x1b\\link\x1b]8;;\x1b\\".bytes
+  gr = (term.grid_ref (Point.Viewport (PointCoordinate { x: 0, y: 0 }))).unwrap
+  mut uri = ""
+  unsafe
+    ubuf = ffi.alloc 512
+    assert (ubuf != 0)
+    un = tessera_vt_grid_ref_hyperlink gr.node gr.x gr.y ubuf 512
+    assert (un > 0)
+    uri = ffi.read_bytes ubuf un
+    ffi.free ubuf
+  assert (uri == "https://example.com/tessera")
+
+  ## RenderState + RowIterator dirty flag clearing
+  mut rs = RenderState.new.unwrap
+  rs.update term
+  mut rit = RowIterator.new.unwrap
+  _ = rit.next
+  tessera_vt_row_set_dirty rit.handle 0
+  tessera_vt_rs_set_dirty rs.handle 0
+
+test "fd_read_nb_eagain_and_data"
+  pfds = libc.pipe
+  rfd = pfds[0]
+  wfd = pfds[1]
+  assert (rfd >= 0 and wfd >= 0)
+  _ = libc.set_nonblocking rfd true
+  unsafe
+    buf = ffi.alloc 32
+    assert (buf != 0)
+    ## Empty non-blocking pipe returns -1 (EAGAIN)
+    assert ((tessera_fd_read_nb rfd buf 32) == -1)
+    ## Invalid fd returns -3
+    assert ((tessera_fd_read_nb -1 buf 32) == -3)
+    assert ((tessera_fd_write_nb -1 buf 4) == -3)
+    assert ((tessera_fd_write_nb wfd buf 0) == 0)
+    ## Write 4 bytes and read back via tessera_fd_read_nb
+    ffi.write_u8 buf 0 65
+    ffi.write_u8 buf 1 66
+    ffi.write_u8 buf 2 67
+    ffi.write_u8 buf 3 68
+    wn = libc.write wfd buf 4
+    assert (wn == 4)
+    ffi.memset buf 0 32
+    rn = tessera_fd_read_nb rfd buf 32
+    assert (rn == 4)
+    assert ((ffi.read_bytes buf 4) == "ABCD")
+    ffi.free buf
+  _ = libc.close rfd
+  _ = libc.close wfd
+
+test "fd_write_nb_unix_socket_roundtrip"
+  sp = "/tmp/tessera_hooks_sock_${process.id}.sock"
+  _ = fs.remove_file sp
+  listener = (net.UnixListener.bind sp).unwrap
+  client = (net.UnixStream.connect sp).unwrap
+  server = listener.accept.unwrap
+  _ = libc.set_nonblocking client.fd true
+  _ = libc.set_nonblocking server.fd true
+  unsafe
+    sbuf = ffi.alloc 16
+    rbuf = ffi.alloc 16
+    assert (sbuf != 0 and rbuf != 0)
+    ffi.write_u8 sbuf 0 79
+    ffi.write_u8 sbuf 1 75
+    ffi.write_u8 sbuf 2 33
+    wn = tessera_fd_write_nb client.fd sbuf 3
+    assert (wn == 3)
+    ffi.memset rbuf 0 16
+    rn = tessera_fd_read_nb server.fd rbuf 16
+    assert (rn == 3)
+    assert ((ffi.read_bytes rbuf 3) == "OK!")
+    ## Next non-blocking read returns -1 (EAGAIN)
+    assert ((tessera_fd_read_nb server.fd rbuf 16) == -1)
+    ffi.free sbuf
+    ffi.free rbuf
+  _ = libc.close client.fd
+  _ = libc.close server.fd
+  _ = libc.close listener.fd
+  _ = fs.remove_file sp

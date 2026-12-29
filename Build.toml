@@ -2,4 +2,31 @@
 name = "tessera_ben"
 version = "0.1.0"
 entry = "src/main.ben"
-backend = "cpp"
+
+[build]
+backend = "llvm"
+libs = ["/home/ben/src/benos/out/lib/libghostty-vt.a", "wayland-client", "dbus-1"]
+c_sources = ["vendor/tree-sitter-bensh/src/parser.c", "vendor/tree-sitter-bensh/src/scanner.c"]
+
+# ── Apps: `ben dev` watches, builds, installs and launches these (see `ben dev help`) ──
+
+[[app]]
+id = "tessera"
+name = "Tessera"
+comment = "Terminal with tabs, splits, notebooks and SSH hosts (dev build)"
+bin = "tessera"
+entry = "src/main.ben"
+icon = "icons/tessera.svg"
+categories = "System;TerminalEmulator;"
+env = ["TESSERA_TESSERAD_STATIC=/home/ben/.local/state/ben-dev/tesserad-static/bin/tesserad", "TESSERA_TESSERAD_TAG=tesserad-dev"]
+
+[[app]]
+id = "tesserad-static"
+name = "tesserad (static)"
+comment = "Tessera's backend, static, for SSH hosts (build only)"
+bin = "tesserad"
+entry = "src/tesserad.ben"
+icon = "icons/tessera.svg"
+categories = "Development;"
+build_only = true
+autostart = true
