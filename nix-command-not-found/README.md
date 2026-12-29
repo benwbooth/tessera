@@ -136,7 +136,7 @@ cargo build -p nix-command-not-found
 nix build .#nix-command-not-found && file result/bin/nix-command-not-found
 # Built into Tessera too (no window; answers and exits):
 target/debug/tessera command-not-found --help
-uv run python nix-command-not-found/tests/terminal_integration.py --live
+ben lang build nix-command-not-found/tests/terminal_integration.ben -o /tmp/nix_cnf_terminal_integration && /tmp/nix_cnf_terminal_integration --live
 ```
 
 The PTY checks use real interactive Bash, Zsh and Bensh with deterministic Nix

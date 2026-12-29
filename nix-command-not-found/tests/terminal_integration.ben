@@ -1,0 +1,701 @@
+## Real PTY integration checks for nix-command-not-found (Bash, Zsh, Bensh, TUI).
+## Pure BenLang — zero Python!
+## Uses deterministic nix/nix-locate fixtures, but actual Bash, Zsh, Bensh and TUI.
+## Pass --live to additionally query the real index and execute nixpkgs#hello and xzcat.
+##
+## Build & run:
+##   ben lang build nix-command-not-found/tests/terminal_integration.ben -o /tmp/nix_cnf_terminal_integration
+##   /tmp/nix_cnf_terminal_integration [--live]
+
+import env
+import ffi
+import fs
+import json
+import libc
+import process
+import pty
+import string
+
+def ROOT -> String = "/home/ben/src/tessera"
+
+struct HandlerSpec
+  bin: String
+  prefix_args: Array[String]
+
+def find_handler -> HandlerSpec
+  ov = env.get_env_or "NIX_CNF_BIN" ""
+  if (not ov.is_empty) and (fs.path_exists ov)
+    return HandlerSpec { bin: ov, prefix_args: [] }
+  for cand in [
+    "${ROOT}/target/debug/nix-command-not-found",
+    "${ROOT}/out/nix-command-not-found",
+    "/home/ben/.local/bin/nix-command-not-found"
+  ]
+    if fs.path_exists cand
+      return HandlerSpec { bin: cand, prefix_args: [] }
+  w = process.which "nix-command-not-found"
+  if not w.is_empty
+    return HandlerSpec { bin: w, prefix_args: [] }
+  tessera_bin = "${ROOT}/out/tessera"
+  if fs.path_exists tessera_bin
+    return HandlerSpec { bin: tessera_bin, prefix_args: ["command-not-found"] }
+  HandlerSpec { bin: "", prefix_args: [] }
+
+def find_bensh -> String
+  ov = env.get_env_or "BENSH_BIN" ""
+  if (not ov.is_empty) and (fs.path_exists ov)
+    return ov
+  for cand in [
+    "${ROOT}/target/debug/bensh",
+    "${ROOT}/out/bensh",
+    "/home/ben/.local/bin/bensh"
+  ]
+    if fs.path_exists cand
+      return cand
+  process.which "bensh"
+
+def append_text path:String text:String -> ()
+  fd = libc.open path (libc.O_WRONLY | libc.O_CREAT | libc.O_APPEND) 420
+  if fd >= 0
+    _ = libc.write_str fd text
+    _ = libc.close fd
+
+def read_all_stdin -> String
+  mut parts: Array[String] = []
+  while true
+    chunk = libc.read_bytes 0 65536
+    if chunk.is_empty
+      break
+    parts.push (libc.bytes_to_string chunk)
+  parts.join ""
+
+def json_str_array xs:Array[String] -> String
+  mut q: Array[String] = []
+  for x in xs
+    q.push (json.quote x)
+  json.arr q
+
+def handle_fixture_nix_locate args:Array[String] -> ()
+  log_p = env.get_env_or "LOOKUP_LOG" ""
+  if not log_p.is_empty
+    append_text log_p ((json_str_array args) + "\n")
+  print "z-provider.out"
+  print "a-provider.out"
+  print "a-provider.bin"
+  print "(reverse.out)"
+  process.exit 0
+
+def handle_fixture_nix args:Array[String] -> ()
+  log_p = env.get_env_or "RUN_LOG" ""
+  if not log_p.is_empty
+    append_text log_p ((json_str_array args) + "\n")
+  if (env.get_env_or "READ_INPUT" "0") == "1"
+    in_p = env.get_env_or "INPUT_LOG" ""
+    if not in_p.is_empty
+      data = read_all_stdin
+      _ = fs.write_text in_p data
+  print "RAN_FIXTURE"
+  process.exit 23
+
+struct Session
+  child: pty.PtyChild
+  output: String
+
+def session_start argv:Array[String] env_pairs:Array[String] -> Result[Session, String]
+  env_bin = process.which "env"
+  if env_bin.is_empty
+    return Err "could not find env binary in PATH"
+  mut full_args: Array[String] = []
+  for ep in env_pairs
+    full_args.push ep
+  for a in argv
+    full_args.push a
+  ch = (pty.spawn_command env_bin full_args (pty.pty_size 30 120))?
+  Ok (Session { child: ch, output: "" })
+
+def tail_str s:String max_len:i64 -> String
+  if s.length <= max_len
+    return s
+  s[(s.length - max_len):s.length]
+
+impl Session
+  def send inout self text:String -> ()
+    replaced = text.replace "\n" "\r"
+    _ = self.child.write_str replaced
+
+  def send_raw inout self text:String -> ()
+    _ = self.child.write_str text
+
+  def send_byte inout self b:i64 -> ()
+    mut bs: Array[u8] = [trunc_u8 b]
+    _ = self.child.write_bytes bs
+
+  def until_any inout self needles:Array[String] timeout_s:i64 = 25 -> Result[String, String]
+    end_ms = time_unix_millis + (timeout_s * 1000)
+    mut matched = ""
+    while matched.is_empty
+      for nd in needles
+        if self.output.contains nd
+          matched = nd
+          break
+      if not matched.is_empty
+        break
+      if time_unix_millis > end_ms
+        return Err "timed out waiting for [${needles.join " | "}]: ${tail_str self.output 3500}"
+      if self.child.poll_readable 100
+        chunk = self.child.read_str 65536
+        if chunk.is_empty
+          if (self.child.try_wait).is_some
+            return Err "child exited while waiting for [${needles.join " | "}]: ${tail_str self.output 3500}"
+          process.sleep_ms 10
+        else
+          self.output = self.output + chunk
+      else
+        if (self.child.try_wait).is_some
+          drain = self.child.read_str 65536
+          if not drain.is_empty
+            self.output = self.output + drain
+            for nd in needles
+              if self.output.contains nd
+                matched = nd
+                break
+            if not matched.is_empty
+              break
+          return Err "child exited while waiting for [${needles.join " | "}]: ${tail_str self.output 3500}"
+    idx = string.index_of self.output matched
+    if idx >= 0
+      cut = idx + matched.length
+      self.output = self.output[cut:self.output.length]
+    Ok matched
+
+  def until inout self needle:String timeout_s:i64 = 25 -> Result[(), String]
+    _ = (self.until_any [needle] timeout_s)?
+    Ok ()
+
+  def close inout self -> ()
+    _ = self.child.kill 9
+    _ = self.child.wait
+    self.child.close
+
+def tcgetattr_lflag fd:i64 -> Result[i64, String]
+  mut ok = false
+  mut lflag: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_tc = ffi.dlsym h "tcgetattr"
+    if fn_tc != 0
+      buf = ffi.alloc 64
+      if buf != 0
+        ffi.memset buf 0 64
+        rc = libc.c_i32 (ffi.call2 fn_tc fd buf)
+        if rc == 0
+          lflag = ffi.read_u32 buf 12
+          ok = true
+        ffi.free buf
+  if not ok
+    return Err "tcgetattr failed on fd $fd"
+  Ok lflag
+
+def fail_clean msg:String tmp:String -> ()
+  print "[FAIL] $msg"
+  if not tmp.is_empty
+    _ = fs.remove_tree tmp
+  process.exit 1
+
+def read_json_lines path:String -> Array[json.Json]
+  raw = (fs.read_text path) ?? ""
+  mut out: Array[json.Json] = []
+  for line in (raw.split "\n")
+    t = line.trim
+    if not t.is_empty
+      out.push (json.parse t)
+  out
+
+def assert_run run:json.Json pkg:String output_name:String command:String expected_args:Array[String] -> Result[(), String]
+  items = run.items
+  if items.length < 6
+    return Err "run too short: ${run.raw}"
+  if items[0].to_str != "run" or items[1].to_str != "--impure" or items[2].to_str != "--expr"
+    return Err "unexpected run header: ${run.raw}"
+  expr = items[3].to_str
+  if not (expr.contains "\"$pkg\"")
+    return Err "expr missing package '$pkg': $expr"
+  if not (expr.contains "\"$output_name\"")
+    return Err "expr missing output '$output_name': $expr"
+  if not (expr.contains "\"$command\"")
+    return Err "expr missing command '$command': $expr"
+  if not (expr.contains "mainProgram")
+    return Err "expr missing mainProgram: $expr"
+  if items[4].to_str != "selected" or items[5].to_str != "--"
+    return Err "unexpected run separator: ${run.raw}"
+  got_len = items.length - 6
+  if got_len != expected_args.length
+    return Err "args length mismatch: got=$got_len expected=${expected_args.length} raw=${run.raw}"
+  mut i: i64 = 0
+  while i < expected_args.length
+    if items[6 + i].to_str != expected_args[i]
+      return Err "arg[$i] mismatch: got='${items[6 + i].to_str}' expected='${expected_args[i]}'"
+    i += 1
+  Ok ()
+
+def write_fixture_wrapper path:String self_exe:String mode_flag:String -> ()
+  script = "#!/bin/sh\nexec \"$self_exe\" $mode_flag \"\$@\"\n"
+  _ = fs.write_exec path script
+
+def install_handler_in_bindir bindir:String h:HandlerSpec -> ()
+  dst = "$bindir/nix-command-not-found"
+  if h.prefix_args.is_empty
+    _ = fs.symlink h.bin dst
+  else
+    extra = h.prefix_args.join " "
+    script = "#!/bin/sh\nexec \"${h.bin}\" $extra \"\$@\"\n"
+    _ = fs.write_exec dst script
+
+def handler_argv h:HandlerSpec rest:Array[String] -> Array[String]
+  mut out: Array[String] = [h.bin]
+  for a in h.prefix_args
+    out.push a
+  for r in rest
+    out.push r
+  out
+
+def array_contains_str xs:Array[String] v:String -> bool
+  for x in xs
+    if x == v
+      return true
+  false
+
+def check_shell shell:String tmp:String self_exe:String handler:HandlerSpec bensh:String -> Result[(), String]
+  work = "$tmp/$shell"
+  bindir = "$work/bin"
+  _ = fs.mkdir_p bindir
+
+  ## (Bensh's picker is linked in: no handler program on its PATH.)
+  if shell != "bensh"
+    install_handler_in_bindir bindir handler
+
+  write_fixture_wrapper "$bindir/nix-locate" self_exe "--fixture-nix-locate"
+  write_fixture_wrapper "$bindir/nix" self_exe "--fixture-nix"
+
+  old_path = env.get_env_or "PATH" "/usr/bin:/bin"
+  env_pairs: Array[String] = [
+    "PATH=$bindir:$old_path",
+    "TERM=xterm-256color",
+    "XDG_CONFIG_HOME=$work/config",
+    "XDG_STATE_HOME=$work/state",
+    "RUN_LOG=$work/runs",
+    "LOOKUP_LOG=$work/lookups",
+    "INPUT_LOG=$work/input",
+    "TESSH_DIRENV=0",
+    "PS1=READY> ",
+    "PROMPT=READY> "
+  ]
+
+  mut argv: Array[String] = []
+  if shell == "bash"
+    b = process.which "bash"
+    if b.is_empty
+      return Err "bash not found in PATH"
+    argv = [b, "--noprofile", "--norc", "-i"]
+  elif shell == "zsh"
+    z = process.which "zsh"
+    if z.is_empty
+      return Err "zsh not found in PATH"
+    argv = [z, "-dfi"]
+  else
+    argv = [bensh, "-i"]
+
+  mut s = (session_start argv env_pairs)?
+
+  if shell != "bensh"
+    hook = if shell == "bash" then "${ROOT}/nix-command-not-found/shell/bash.sh" else "${ROOT}/nix-command-not-found/shell/zsh.zsh"
+    s.send "source $hook\n"
+    if let Err(e) = s.until "READY> " 25
+      s.close
+      return Err "$shell hook init: $e"
+  else
+    ## Bensh draws its prompt after terminal probes (~6s in a bare PTY).
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh initial prompt: $e"
+
+  ## 1. Shell expansion plus exact argv preservation, including empty strings.
+  s.send "rare-cmd 'two words' '' '\$literal' '; touch NEVER' --flag; echo STATUS:\$?\n"
+  m1_res = s.until_any ["which package?", "choose package"] 25
+  if let Err(e) = m1_res
+    s.close
+    return Err "$shell test1 picker: $e"
+  is_new_ui = (m1_res.unwrap) == "which package?"
+
+  s.send_raw "z-provider"
+  filter_needle = if is_new_ui then "rare-cmd: z-provider" else "choose package › z-provider"
+  if let Err(e) = s.until filter_needle 25
+    s.close
+    return Err "$shell test1 filter: $e"
+  s.send_raw "\r"
+  if let Err(e) = s.until "STATUS:23" 25
+    s.close
+    return Err "$shell test1 status: $e"
+
+  runs1 = read_json_lines "$work/runs"
+  if runs1.is_empty
+    s.close
+    return Err "$shell test1: runs log empty"
+  if let Err(e) = assert_run runs1[runs1.length - 1] "z-provider" "out" "rare-cmd" ["two words", "", "\$literal", "; touch NEVER", "--flag"]
+    s.close
+    return Err "$shell test1 assert_run: $e"
+
+  ## 2. Last-selected is remembered / first on the next invocation, without typing a filter.
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test2 prompt: $e"
+  s.send "rare-cmd again; echo STATUS:\$?\n"
+  if not is_new_ui
+    if let Err(e) = s.until "choose package" 25
+      s.close
+      return Err "$shell test2 choose package: $e"
+    s.send_raw "\r"
+  if let Err(e) = s.until "STATUS:23" 25
+    s.close
+    return Err "$shell test2 status: $e"
+  runs2 = read_json_lines "$work/runs"
+  if let Err(e) = assert_run runs2[runs2.length - 1] "z-provider" "out" "rare-cmd" ["again"]
+    s.close
+    return Err "$shell test2 assert_run: $e"
+
+  ## 3. Ctrl-R forgets this command and returns to alphabetical order.
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test3 prompt0: $e"
+  if is_new_ui
+    s.send "export NIX_CNF_PICK=1\n"
+    if shell == "bensh"
+      if let Err(e) = s.until "Type a command" 20
+        s.close
+        return Err "bensh test3 prompt: $e"
+    else
+      if let Err(e) = s.until "READY> " 25
+        s.close
+        return Err "$shell test3 prompt: $e"
+  s.send "rare-cmd reset; echo STATUS:\$?\n"
+  picker_needle = if is_new_ui then "which package?" else "choose package"
+  if let Err(e) = s.until picker_needle 25
+    s.close
+    return Err "$shell test3 picker: $e"
+  s.send_byte 18
+  if let Err(e) = s.until picker_needle 25
+    s.close
+    return Err "$shell test3 after Ctrl-R: $e"
+  s.send_raw "\r"
+  if let Err(e) = s.until "STATUS:23" 25
+    s.close
+    return Err "$shell test3 status: $e"
+  runs3 = read_json_lines "$work/runs"
+  if let Err(e) = assert_run runs3[runs3.length - 1] "a-provider" "bin" "rare-cmd" ["reset"]
+    s.close
+    return Err "$shell test3 assert_run: $e"
+
+  ## 4. The selector reads /dev/tty while command stdin/stdout are redirected.
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test4 prompt0: $e"
+  s.send "export READ_INPUT=1\n"
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test4 prompt 1: $e"
+    s.send "cd $work\n"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test4 prompt 2: $e"
+    s.send "echo payload | rare-cmd piped > out; echo STATUS:\$?\n"
+  else
+    if let Err(e) = s.until "READY> " 25
+      s.close
+      return Err "$shell test4 prompt: $e"
+    s.send "echo payload | rare-cmd piped > $work/output; echo STATUS:\$?\n"
+  if let Err(e) = s.until picker_needle 25
+    s.close
+    return Err "$shell test4 picker: $e"
+  s.send_raw "\r"
+  if let Err(e) = s.until "STATUS:23" 25
+    s.close
+    return Err "$shell test4 status: $e"
+
+  in_txt = (fs.read_text "$work/input") ?? ""
+  if in_txt != "payload\n"
+    s.close
+    return Err "$shell test4 input mismatch: '$in_txt'"
+  out_file = if shell == "bensh" then "$work/out" else "$work/output"
+  out_txt = (fs.read_text out_file) ?? ""
+  if out_txt != "RAN_FIXTURE\n"
+    s.close
+    return Err "$shell test4 output mismatch: '$out_txt'"
+
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test4 post-run prompt: $e"
+  s.send "export READ_INPUT=0\n"
+  if shell == "bensh"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test4 cleanup prompt: $e"
+  else
+    if let Err(e) = s.until "READY> " 25
+      s.close
+      return Err "$shell test4 cleanup prompt: $e"
+
+  ## 5. Escape cancels without running nix; terminal canonical mode returns.
+  before_runs = (read_json_lines "$work/runs").length
+  s.send "rare-cmd cancel; echo STATUS:\$?\n"
+  if let Err(e) = s.until picker_needle 25
+    s.close
+    return Err "$shell test5 picker: $e"
+  s.send_byte 27
+  m5_res = s.until_any ["STATUS:130", "✘ 130"] 25
+  if let Err(e) = m5_res
+    s.close
+    return Err "$shell test5 status 130: $e"
+  after_runs = (read_json_lines "$work/runs").length
+  if after_runs != before_runs
+    s.close
+    return Err "$shell test5 cancel ran nix: before=$before_runs after=$after_runs"
+
+  ## 6. CLI reset / forget works from each shell.
+  if shell == "bensh" and (m5_res.unwrap) != "✘ 130"
+    if let Err(e) = s.until "Type a command" 20
+      s.close
+      return Err "bensh test6 prompt: $e"
+  if shell == "bensh" and is_new_ui
+    s.send "nixpick --forget rare-cmd; echo RESET:\$?\n"
+  else
+    s.send "nix-command-not-found --reset rare-cmd; echo RESET:\$?\n"
+  if let Err(e) = s.until "RESET:0" 25
+    s.close
+    return Err "$shell test6 reset: $e"
+
+  hist_raw = (fs.read_text "$work/state/nix-command-not-found/history.json") ?? ""
+  hist = json.parse hist_raw
+  if (hist.has "rare-cmd") or ((hist.g "picks").has "rare-cmd") or ((hist.g "auto").has "rare-cmd")
+    s.close
+    return Err "$shell test6 history still contains rare-cmd: $hist_raw"
+
+  lookups = read_json_lines "$work/lookups"
+  if lookups.is_empty
+    s.close
+    return Err "$shell test6 lookups log empty"
+  lk_items = lookups[0].items
+  mut lk_strs: Array[String] = []
+  for it in lk_items
+    lk_strs.push it.to_str
+  if lk_strs.is_empty or lk_strs[lk_strs.length - 1] != "/bin/rare-cmd" or (not (array_contains_str lk_strs "--whole-name")) or (not (array_contains_str lk_strs "--at-root"))
+    s.close
+    return Err "$shell test6 unexpected lookup argv: ${lookups[0].raw}"
+
+  s.close
+  print "$shell: argv, exit status, MRU, reset, pipeline, redirection, cancellation passed"
+
+  ## 7. Direct handler: Ctrl-C, empty filter and terminal restoration (ICANON | ECHO)
+  direct_argv = handler_argv handler ["--", "rare-cmd"]
+  mut direct = (session_start direct_argv env_pairs)?
+  if let Err(e) = direct.until_any ["which package?", "choose package"] 25
+    direct.close
+    return Err "$shell direct picker: $e"
+  direct.send_raw "no-such-provider"
+  if let Err(e) = direct.until "No matching packages" 25
+    direct.close
+    return Err "$shell direct empty filter: $e"
+  direct.send_byte 3
+
+  ## Drain what it still draws while waiting for exit (up to 10s)
+  end_ms = time_unix_millis + 10000
+  mut exited_ok = false
+  mut exit_code: i64 = -1
+  while time_unix_millis < end_ms
+    if let Some(st) = direct.child.try_wait
+      exited_ok = st.exited
+      exit_code = st.code
+      break
+    if direct.child.poll_readable 50
+      _ = direct.child.read_str 65536
+
+  if (not exited_ok) or exit_code != 130
+    direct.close
+    return Err "$shell direct Ctrl-C expected exit 130, got exited=$exited_ok code=$exit_code"
+
+  lflag_res = tcgetattr_lflag direct.child.master_fd
+  direct.close
+  match lflag_res
+    Err(e) -> return Err "$shell direct tcgetattr: $e"
+    Ok(lflag) ->
+      ## Linux x86_64: ICANON = 2, ECHO = 8
+      if (lflag & 2) == 0
+        return Err "$shell direct terminal ICANON not restored (lflag=$lflag)"
+      if (lflag & 8) == 0
+        return Err "$shell direct terminal ECHO not restored (lflag=$lflag)"
+
+  print "$shell: Ctrl-C, empty filter and terminal restoration passed"
+  Ok ()
+
+def sort_strings inout xs:Array[String] -> ()
+  n = xs.length
+  mut i: i64 = 1
+  while i < n
+    key = xs[i]
+    mut j = i - 1
+    while j >= 0 and xs[j] > key
+      xs[j + 1] = xs[j]
+      j -= 1
+    xs[j + 1] = key
+    i += 1
+
+def run_live tmp:String handler:HandlerSpec -> Result[(), String]
+  env1: Array[String] = [
+    "XDG_STATE_HOME=$tmp/live-state",
+    "TERM=xterm-256color"
+  ]
+  mut s = (session_start (handler_argv handler ["--", "hello", "--greeting=Live nix-index integration"]) env1)?
+  m_res = s.until_any ["which package?", "choose package"] 60
+  if let Err(e) = m_res
+    s.close
+    return Err "live hello picker: $e"
+  is_new = (m_res.unwrap) == "which package?"
+  s.send_raw "hello"
+  f_needle = if is_new then "hello: hello" else "choose package hello"
+  if let Err(e) = s.until f_needle 25
+    s.close
+    return Err "live hello filter: $e"
+
+  mut c = process.Command.new "nix-locate"
+  _ = c.args ["--minimal", "--no-group", "--type", "x", "--type", "s", "--whole-name", "--at-root", "/bin/hello"]
+  out_res = c.output
+  mut providers = ""
+  match out_res
+    Ok(o) -> providers = o.stdout
+    Err(e) ->
+      s.close
+      return Err "live nix-locate failed: $e"
+
+  mut attrs: Array[String] = []
+  for line in (providers.split "\n")
+    t = line.trim
+    if t.is_empty or (t.starts_with "(")
+      continue
+    dot = str_rfind t "."
+    if dot > 0
+      attr = t[0:dot]
+      if not (array_contains_str attrs attr)
+        attrs.push attr
+  sort_strings attrs
+
+  mut filtered: Array[String] = []
+  for p in attrs
+    if (string.to_ascii_lower p).contains "hello"
+      filtered.push p
+
+  mut target_idx: i64 = -1
+  mut fi: i64 = 0
+  while fi < filtered.length
+    if filtered[fi] == "hello"
+      target_idx = fi
+      break
+    fi += 1
+  if target_idx < 0
+    s.close
+    return Err "live: 'hello' not found in nix-locate providers"
+
+  mut step: i64 = 0
+  while step < target_idx
+    s.send_raw "\x1b[B"
+    step += 1
+  s.send_raw "\r"
+  if let Err(e) = s.until "Live nix-index integration" 120
+    s.close
+    return Err "live hello output: $e"
+  s.close
+  print "live: real nix-index lookup -> dropdown -> nix run hello with original argument passed"
+
+  ## Secondary executables: xzcat lives in nixpkgs#xz (output .bin) whose default program is xz.
+  env2: Array[String] = [
+    "XDG_STATE_HOME=$tmp/live-state2",
+    "TERM=xterm-256color"
+  ]
+  mut s2 = (session_start (handler_argv handler ["--", "xzcat", "--version"]) env2)?
+  if let Err(e) = s2.until_any ["which package?", "choose package"] 60
+    s2.close
+    return Err "live xzcat picker: $e"
+  s2.send_raw "xz\r"
+  if let Err(e) = s2.until "XZ Utils" 120
+    s2.close
+    return Err "live xzcat output: $e"
+  s2.close
+  print "live: secondary executable xzcat runs from nixpkgs#xz via mainProgram override"
+  Ok ()
+
+def main -> ()
+  args = env.args
+  if args.length >= 2
+    if args[1] == "--fixture-nix-locate"
+      mut rest: Array[String] = []
+      mut i: i64 = 2
+      while i < args.length
+        rest.push args[i]
+        i += 1
+      handle_fixture_nix_locate rest
+    elif args[1] == "--fixture-nix"
+      mut rest: Array[String] = []
+      mut i: i64 = 2
+      while i < args.length
+        rest.push args[i]
+        i += 1
+      handle_fixture_nix rest
+
+  mut do_live = false
+  for a in args
+    if a == "--live"
+      do_live = true
+
+  self_exe = match env.current_exe
+    Ok(p) -> p.raw
+    Err(e) ->
+      print "FAIL: current_exe failed: $e"
+      process.exit 1
+      ""
+
+  handler = find_handler
+  if handler.bin.is_empty
+    print "FAIL: nix-command-not-found binary not found"
+    process.exit 1
+  bensh = find_bensh
+  if bensh.is_empty
+    print "FAIL: bensh binary not found"
+    process.exit 1
+
+  tmp = match fs.mkdtemp "nix-cnf-test-"
+    Ok(d) -> d
+    Err(e) ->
+      print "FAIL: mkdtemp failed: $e"
+      process.exit 1
+      ""
+
+  mut passed: i64 = 0
+  mut total: i64 = 0
+  for shell in ["bash", "zsh", "bensh"]
+    total += 2
+    match check_shell shell tmp self_exe handler bensh
+      Ok(_) -> passed += 2
+      Err(e) -> fail_clean e tmp
+
+  if do_live
+    total += 2
+    match run_live tmp handler
+      Ok(_) -> passed += 2
+      Err(e) -> fail_clean e tmp
+
+  _ = fs.remove_tree tmp
+  print ""
+  print "ALL $passed/$total NIX-COMMAND-NOT-FOUND PTY INTEGRATION CHECKS PASSED"
