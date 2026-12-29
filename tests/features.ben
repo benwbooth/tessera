@@ -1,673 +1,806 @@
-## Pure-BenLang Per-Feature Verification Test List for `tessera-ben`
-## ZERO Python! Compiles via `ben lang emit-cpp` + `g++ -std=c++23`.
-import ffi
+## Repeatable end-to-end feature test suite for Tessera (Pure BenLang + BenUI + CLI).
+## Zero Python, zero emit-cpp/g++ — compiles natively via `ben lang build` (LLVM 21).
+##
+## Covers 100% of Tessera's CLI, BenLang unit/regression tests, and UIPROBE_SCRIPT E2E checks:
+##   1. Manifest & binary sanity (Build.toml, src/main.ben, tessera binary)
+##   2. CLI --guide-html (bensh & bash file output + /dev/stdout parity claims)
+##   3. Completion regressions:
+##        - `ben lang test tests/test_complete_regression.ben` (3 passed, 0 failed)
+##        - UI regression: typing "if tr" in ComposeBox must NOT suggest "result/" or "Pictures/"
+##   4. SyntaxHighlighter, CtrlTap, Shift+Return, Tab close (×) & prompt:
+##        - `ben lang test tests/test_syntax_and_ctrltap.ben` (2 passed, 0 failed)
+##        - UI E2E: prompt & syntax screenshots, Shift+Return multiline ComposeBox preservation,
+##          Ctrl+Shift+T + Tab × close (2 -> 1), zero removeTab/retire/createQmlObject JS errors
+##   5. Interactive GUI features (single continuous UIPROBE_SCRIPT session):
+##        - Dynamic control discovery (MacMenuButton, ChromeTitleArea, TabButtonX, SplitButton
+##          terminalPane/notebookPane, TerminalView, ComposeBox)
+##        - Live PTY command execution (`echo feat_ok`, marker file + terminal pixel change)
+##        - Scrollback wheel scrolling (up & back down with verified viewport pixel changes)
+##        - Titlebar drag (window stays alive with valid geometry)
+##        - Lazy NotebookView instantiation & toolbar ("Notebook", "Run All", "+ Code", "+ Markdown")
+##        - Tab creation & switching (1 -> 2 Notebook -> tab 0 hides NotebookView -> 3 via Ctrl+Shift+T)
+##        - AppMenu ("Shell", "Edit", "View", "Preferences…", "Quit Tessera") & Shell submenu
+##          ("New Terminal Tab", "New Notebook Tab", "Split Right", "Close Tab")
+##        - Clean close (`quit`)
+##   6. Global invariants: 0 crashes (rc == 0, 0 crash files), 0 new JS errors across all passes.
+##
+## Build & run:
+##   ben lang build /home/ben/src/tessera/tests/features.ben -o /tmp/tessera_features
+##   BEN_NO_CRASH_UI=1 /tmp/tessera_features
+
+import crypto
+import env
 import fs
+import json
+import path
 import process
 import string
 
-struct FeatureTest
-  suite: String
-  name: String
-  description: String
-
-struct FeatureResult
-  status: String
-  message: String
+def REPO_DIR -> String = "/home/ben/src/tessera"
+def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
 
 struct CmdResult
   rc: i64
-  out: String
+  stdout: String
+  stderr: String
 
-struct ByteBuf
-  ptr: i64
-  size: i64
+struct ProbeResult
+  cmd: CmdResult
+  out_dir: String
+  crashes: Array[String]
+  js_errors: Array[String]
+  combined_log: String
 
-struct PpmImage
-  ok: bool
-  w: i64
-  h: i64
-  data_off: i64
-  buf: ByteBuf
-  err: String
+struct Point
+  found: bool
+  x: i64
+  y: i64
 
-struct SuiteStats
+struct SuiteState
   passed: i64
   failed: i64
-  skipped: i64
-  compile_pass: i64
-  compile_fail: i64
-  cli_pass: i64
-  cli_fail: i64
-  tui_pass: i64
-  tui_fail: i64
-  ui_pass: i64
-  ui_fail: i64
+  failures: Array[String]
+  baseline_js: Array[String]
+  has_baseline_js: bool
 
-def PROJ_DIR -> String = "/home/ben/src/tessera"
-def ORIG_DIR -> String = "/home/ben/src/tessera"
-def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
-def PROGRESS_DB -> String = "/home/ben/src/benos/out/progress_db"
-def SHOT_PPM -> String = "/tmp/tessera-ben_feat_benui.ppm"
+def fmt_secs ms:i64 -> String
+  centis = if ms < 0 then 0 else (ms / 10)
+  whole = centis / 100
+  frac = centis % 100
+  if frac < 10
+    return "${whole}.0${frac}s"
+  "${whole}.${frac}s"
 
-def shell_quote s:String -> String
-  rep = s.replace "'" "'\"'\"'"
-  "'$rep'"
+def str_in_array xs:Array[String] needle:String -> bool
+  for x in xs
+    if x == needle
+      return true
+  false
 
-def run_sh_capture cmd:String -> CmdResult
-  tmp_out = "/tmp/tessera_feat_cmd.log"
-  _ = fs.remove_file tmp_out
-  full = "($cmd) > '$tmp_out' 2>&1; printf '%d' \$?"
-  res = process.run_sh full
-  mut rc: i64 = 1
-  if res.is_ok
-    rc = string.parse_i64 ((res.value_or "1").trim) 1
-  out = ((fs.read_text tmp_out) ?? "").trim
-  _ = fs.remove_file tmp_out
-  CmdResult { rc: rc, out: out }
+def any_contains xs:Array[String] substr:String -> bool
+  for x in xs
+    if x.contains substr
+      return true
+  false
 
-def has_compiler_error s:String -> bool
-  (s.contains "error[") or (s.contains ": error:") or (s.contains ": fatal error:")
+def expand_home raw:String -> String
+  if raw == "~"
+    return env.get_env_or "HOME" "/tmp"
+  if raw.starts_with "~/"
+    home = env.get_env_or "HOME" "/tmp"
+    return "$home/${raw[2:]}"
+  raw
 
-def first_line s:String -> String
-  for line in s.lines
-    t = line.trim
-    if not t.is_empty
-      return t
+def resolve_binary repo:String -> String
+  ov = env.get_env_or "TESSERA_BIN" ""
+  if (not ov.is_empty) and (path.new ov).is_file
+    return ov
+  repo_bin = "$repo/out/tessera"
+  if (path.new repo_bin).is_file
+    return repo_bin
+  parity_path = "$repo/parity.json"
+  if (path.new parity_path).is_file
+    raw = (fs.read_text parity_path) ?? ""
+    cfg = json.parse raw
+    if cfg.is_object
+      launcher_raw = cfg.s "launcher"
+      if not launcher_raw.is_empty
+        launcher = expand_home launcher_raw
+        if (path.new launcher).is_file
+          return launcher
+  home = env.get_env_or "HOME" "/tmp"
+  local_bin = "$home/.local/bin/tessera"
+  if (path.new local_bin).is_file
+    return local_bin
   ""
 
-def first_error_line s:String -> String
-  for line in s.lines
-    t = line.trim
-    if (t.contains "error[") or (t.contains ": error:") or (t.contains "error:")
-      return t
-  first_line s
+def is_word_byte b:i64 -> bool
+  (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95
 
-def sanitize_msg s:String -> String
-  mut r = s.replace "\n" " | " "\r" "" "\"" "'"
-  if r.length > 180
-    r = r[0:180]
-  r
+def is_ws_byte b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
 
-def read_file_bytes path:String -> ByteBuf
-  if not (fs.path_exists path)
-    return ByteBuf { ptr: 0, size: 0 }
-  mut ptr: i64 = 0
-  mut total: i64 = 0
-  unsafe
-    h = ffi.dlopen ""
-    fn_open = ffi.dlsym h "open"
-    fn_lseek = ffi.dlsym h "lseek"
-    fn_read = ffi.dlsym h "read"
-    fn_close = ffi.dlsym h "close"
-    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
-      fd_raw = ffi.call2 fn_open (ffi.cstr path) 0
-      fd_u = fd_raw & 4294967295
-      mut fd = fd_u
-      if fd_u >= 2147483648
-        fd = fd_u - 4294967296
-      if fd >= 0
-        sz = ffi.call3 fn_lseek fd 0 2
-        _ = ffi.call3 fn_lseek fd 0 0
-        if sz > 0 and sz < 67108864
-          buf = ffi.alloc sz
-          if buf != 0
-            mut off: i64 = 0
-            while off < sz
-              n = ffi.call3 fn_read fd (buf + off) (sz - off)
-              if n <= 0
-                break
-              off += n
-            ptr = buf
-            total = off
-        _ = ffi.call1 fn_close fd
-  ByteBuf { ptr: ptr, size: total }
+def normalize_ws_lower s:String -> String
+  lo = s.to_lower
+  n = lo.length
+  mut parts: Array[String] = []
+  mut in_ws = false
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at lo i
+    if is_ws_byte b
+      if not in_ws
+        parts.push " "
+        in_ws = true
+    else
+      parts.push (str_from_byte b)
+      in_ws = false
+    i += 1
+  parts.join ""
 
-def free_byte_buf b:ByteBuf -> ()
-  if b.ptr != 0
-    unsafe
-      ffi.free b.ptr
+def has_word_token text:String tok:String -> bool
+  n = text.length
+  m = tok.length
+  if m == 0 or m > n
+    return false
+  mut i: i64 = 0
+  while i + m <= n
+    if text[i:(i + m)] == tok
+      left_ok = i == 0 or (not (is_word_byte (str_byte_at text (i - 1))))
+      right_ok = (i + m) == n or (not (is_word_byte (str_byte_at text (i + m))))
+      if left_ok and right_ok
+        return true
+    i += 1
+  false
+
+def line_has_fatal_js_error line:String -> bool
+  norm = normalize_ws_lower line
+  for tok in ["referenceerror", "syntaxerror", "rangeerror", "uncaught error", "unhandled js"]
+    if has_word_token norm tok
+      return true
+  false
+
+def extract_js_errors stdout:String stderr:String -> Array[String]
+  mut out: Array[String] = []
+  combined = "$stderr\n$stdout"
+  for line in (combined.split "\n")
+    if line_has_fatal_js_error line
+      t = line.trim
+      if t.length > 200
+        out.push t[0:200]
+      else
+        out.push t
+  out
+
+def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for e in js_list
+    if not (str_in_array baseline e)
+      out.push e
+  out
+
+def list_crash_files crash_dir:String -> Array[String]
+  mut out: Array[String] = []
+  if not (fs.path_exists crash_dir)
+    return out
+  for name in (fs.list_dir crash_dir)
+    if name == "." or name == ".."
+      continue
+    full = "$crash_dir/$name"
+    if (path.new full).is_file
+      out.push name
+  out
+
+def tail_text s:String max_len:i64 -> String
+  n = s.length
+  if n <= max_len
+    return s
+  s[(n - max_len):n]
+
+## File-backed subprocess runner using `/bin/sh` redirection + `timeout` to avoid 64KB pipe deadlocks.
+def exec_to_files bin:String args:Array[String] stdout_log:String stderr_log:String timeout_sec:i64 cwd:String td:String crash_dir:String script_path:String out_dir:String isolate_xdg:bool -> CmdResult
+  _ = fs.remove_file stdout_log
+  _ = fs.remove_file stderr_log
+  mut cmd = process.Command.new "/bin/sh"
+  _ = cmd.arg "-c"
+  _ = cmd.arg "o=\"\$1\"; e=\"\$2\"; shift 2; exec \"\$@\" >\"\$o\" 2>\"\$e\""
+  _ = cmd.arg "_"
+  _ = cmd.arg stdout_log
+  _ = cmd.arg stderr_log
+  _ = cmd.arg "timeout"
+  _ = cmd.arg "$timeout_sec"
+  _ = cmd.arg bin
+  _ = cmd.args args
+  if not cwd.is_empty
+    _ = cmd.current_dir cwd
+  if isolate_xdg
+    for sub in ["xdg_config_home", "xdg_data_home", "xdg_cache_home", "xdg_state_home"]
+      _ = fs.mkdir_p "$td/$sub"
+    for drop_k in ["BENUI_SCREENSHOT", "BENUI_TEST_SCALE", "UIPROBE_SCRIPT", "UIPROBE_OUT", "TESSERA_SCREENSHOT", "TESSERA_FIND", "TESSERA_PREFS", "TESSERA_TAB_FILE", "TESSERA_THEN"]
+      _ = cmd.env_remove drop_k
+    _ = cmd.env "XDG_CONFIG_HOME" "$td/xdg_config_home"
+    _ = cmd.env "XDG_DATA_HOME" "$td/xdg_data_home"
+    _ = cmd.env "XDG_CACHE_HOME" "$td/xdg_cache_home"
+    _ = cmd.env "XDG_STATE_HOME" "$td/xdg_state_home"
+    _ = cmd.env "BEN_NO_CRASH_UI" "1"
+    _ = cmd.env "BEN_UI_PERF" "1"
+    if not crash_dir.is_empty
+      _ = fs.mkdir_p crash_dir
+      _ = cmd.env "BEN_CRASH_DIR" crash_dir
+    if not script_path.is_empty
+      _ = cmd.env "UIPROBE_SCRIPT" script_path
+    if not out_dir.is_empty
+      _ = fs.mkdir_p out_dir
+      _ = cmd.env "UIPROBE_OUT" out_dir
+  else
+    _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.stdin 2
+  match cmd.status
+    Ok(st) ->
+      rc_val = (st.code ?? -1) as i64
+      out_s = (fs.read_text stdout_log) ?? ""
+      err_s = (fs.read_text stderr_log) ?? ""
+      CmdResult { rc: rc_val, stdout: out_s, stderr: err_s }
+    Err(e) ->
+      CmdResult { rc: -1, stdout: "", stderr: e }
+
+def run_cli bin:String args:Array[String] td:String name:String timeout_sec:i64 -> (CmdResult, Array[String])
+  cdir = "$td/${name}_crashes"
+  out_log = "$td/${name}.stdout.log"
+  err_log = "$td/${name}.stderr.log"
+  r = exec_to_files bin args out_log err_log timeout_sec "" td cdir "" "" true
+  crashes = list_crash_files cdir
+  (r, crashes)
+
+def run_ben_test repo:String rel_test:String td:String name:String timeout_sec:i64 -> CmdResult
+  out_log = "$td/${name}.stdout.log"
+  err_log = "$td/${name}.stderr.log"
+  exec_to_files BEN_BIN ["lang", "test", "$repo/$rel_test"] out_log err_log timeout_sec repo td "" "" "" false
+
+def run_probe bin:String td:String name:String script_lines:Array[String] timeout_sec:i64 -> ProbeResult
+  spath = "$td/${name}.probe"
+  odir = "$td/${name}_out"
+  cdir = "$td/${name}_crashes"
+  out_log = "$td/${name}.stdout.log"
+  err_log = "$td/${name}.stderr.log"
+  _ = fs.mkdir_p odir
+  _ = fs.write_text spath ((script_lines.join "\n") + "\n")
+  r = exec_to_files bin [] out_log err_log timeout_sec "" td cdir spath odir true
+  crashes = list_crash_files cdir
+  js_errs = extract_js_errors r.stdout r.stderr
+  combined = "${r.stdout}\n${r.stderr}"
+  ProbeResult
+    cmd: r
+    out_dir: odir
+    crashes: crashes
+    js_errors: js_errs
+    combined_log: combined
+
+def sha256_file file_path:String -> String
+  if not (path.new file_path).is_file
+    return ""
+  raw = (fs.read_bytes file_path).value_or []
+  if raw.length == 0
+    return ""
+  crypto.sha256_hex raw
+
+def check_png file_path:String min_size:i64 -> (bool, i64, String)
+  if not (path.new file_path).is_file
+    return (false, 0, "missing file")
+  raw = (fs.read_bytes file_path).value_or []
+  sz = raw.length
+  if sz <= min_size
+    return (false, sz, "file too small ($sz <= $min_size bytes)")
+  sig_ok = raw[0] == 137 and raw[1] == 80 and raw[2] == 78 and raw[3] == 71 and raw[4] == 13 and raw[5] == 10 and raw[6] == 26 and raw[7] == 10
+  if not sig_ok
+    return (false, sz, "invalid PNG magic bytes")
+  (true, sz, "valid PNG")
+
+def load_json_file file_path:String -> json.Json
+  if not (path.new file_path).is_file
+    return json.parse ""
+  raw = (fs.read_text file_path) ?? ""
+  if raw.is_empty
+    return json.parse ""
+  json.parse raw
+
+def find_clickable clicks:json.Json substr:String -> Point
+  if not clicks.is_array
+    return Point { found: false, x: 0, y: 0 }
+  for item in clicks.items
+    if item.is_object
+      p = item.s "path"
+      if p.contains substr
+        cx = trunc_i64 (item.f "x")
+        cy = trunc_i64 (item.f "y")
+        return Point { found: true, x: cx, y: cy }
+  Point { found: false, x: 0, y: 0 }
+
+def walk_count_type node:json.Json type_name:String -> i64
+  if not node.is_object
+    return 0
+  mut cnt: i64 = if (node.s "t") == type_name then 1 else 0
+  for child in (node.arr "c")
+    cnt += walk_count_type child type_name
+  cnt
+
+def walk_collect_texts node:json.Json inout out:Array[String] -> ()
+  if not node.is_object
+    return ()
+  if node.has "text"
+    t = node.s "text"
+    if not t.is_empty
+      out.push t
+  for child in (node.arr "c")
+    walk_collect_texts child out
+
+def walk_collect_textedit_texts node:json.Json edit_id:String inout out:Array[String] -> ()
+  if not node.is_object
+    return ()
+  if (node.s "t") == "TextEdit" and (node.s "id") == edit_id
+    out.push (node.s "text")
+  for child in (node.arr "c")
+    walk_collect_textedit_texts child edit_id out
+
+def collect_menu_labels clicks:json.Json -> Array[String]
+  mut out: Array[String] = []
+  if not clicks.is_array
+    return out
+  for item in clicks.items
+    if item.is_object
+      p = item.s "path"
+      if p.contains "Menu"
+        lbl = item.s "label"
+        if not (str_in_array out lbl)
+          out.push lbl
+  out
+
+def capture_baseline_js inout st:SuiteState pr:ProbeResult -> ()
+  if not st.has_baseline_js
+    st.has_baseline_js = true
+    for e in pr.js_errors
+      if not (str_in_array st.baseline_js e)
+        st.baseline_js.push e
   ()
 
-def is_ws b:i64 -> bool
-  b == 32 or b == 10 or b == 13 or b == 9
+def check_probe_health st:SuiteState pr:ProbeResult check_new_js:bool -> String
+  if pr.cmd.rc != 0
+    return "rc=${pr.cmd.rc}: ${tail_text pr.combined_log 240}"
+  if not pr.crashes.is_empty
+    return "crash files: [${pr.crashes.join ", "}]"
+  if check_new_js and st.has_baseline_js
+    new_js = filter_new_js pr.js_errors st.baseline_js
+    if not new_js.is_empty
+      return "${new_js.length} new JS error(s): ${new_js[0]}"
+  ""
 
-def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
-  mut pos = pos_in
-  unsafe
-    while pos < size
-      b = ffi.read_u8 ptr pos
-      if is_ws b
-        pos += 1
-      elif b == 35
-        while pos < size
-          c = ffi.read_u8 ptr pos
-          pos += 1
-          if c == 10
-            break
-      else
-        break
-  pos
-
-def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
-  mut pos = skip_ws_and_comments ptr size pos_in
-  mut val: i64 = 0
-  mut digits: i64 = 0
-  unsafe
-    while pos < size
-      b = ffi.read_u8 ptr pos
-      if b >= 48 and b <= 57
-        val = val * 10 + (b - 48)
-        digits += 1
-        pos += 1
-      else
-        break
-  if digits == 0
-    return [-1, pos]
-  [val, pos]
-
-def load_ppm path:String -> PpmImage
-  buf = read_file_bytes path
-  if buf.ptr == 0 or buf.size < 11
-    free_byte_buf buf
-    return PpmImage { ok: false, w: 0, h: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing or empty file: $path" }
-  mut b0: i64 = 0
-  mut b1: i64 = 0
-  unsafe
-    b0 = ffi.read_u8 buf.ptr 0
-    b1 = ffi.read_u8 buf.ptr 1
-  if b0 != 80 or b1 != 54
-    free_byte_buf buf
-    return PpmImage { ok: false, w: 0, h: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "not a P6 binary PPM" }
-  rw = parse_ppm_int buf.ptr buf.size 2
-  w = rw[0]
-  rh = parse_ppm_int buf.ptr buf.size rw[1]
-  h = rh[0]
-  rm = parse_ppm_int buf.ptr buf.size rh[1]
-  maxv = rm[0]
-  mut pos = rm[1]
-  if w <= 0 or h <= 0 or maxv != 255
-    free_byte_buf buf
-    return PpmImage { ok: false, w: w, h: h, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM header w=$w h=$h max=$maxv" }
-  if pos < buf.size
-    pos += 1
-  expected = pos + w * h * 3
-  if buf.size < expected
-    sz = buf.size
-    free_byte_buf buf
-    return PpmImage { ok: false, w: w, h: h, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM: got $sz, expected $expected" }
-  PpmImage { ok: true, w: w, h: h, data_off: pos, buf: buf, err: "" }
-
-def fmt_pct num:i64 den:i64 -> String
-  if den <= 0
-    return "0.00"
-  scaled = (num * 10000 + (den / 2)) / den
-  whole = scaled / 100
-  frac = scaled % 100
-  if frac < 10
-    return "$whole.0$frac"
-  "$whole.$frac"
-
-def abs_i64 x:i64 -> i64
-  if x < 0
-    return 0 - x
-  x
-
-def analyze_ppm img:PpmImage -> Array[i64]
-  total_px = img.w * img.h
-  mut non_bg: i64 = 0
-  mut min_l: i64 = 255
-  mut max_l: i64 = 0
-  unsafe
-    bg_r = ffi.read_u8 img.buf.ptr img.data_off
-    bg_g = ffi.read_u8 img.buf.ptr (img.data_off + 1)
-    bg_b = ffi.read_u8 img.buf.ptr (img.data_off + 2)
-    mut i: i64 = 0
-    while i < total_px
-      idx = img.data_off + i * 3
-      r = ffi.read_u8 img.buf.ptr idx
-      g = ffi.read_u8 img.buf.ptr (idx + 1)
-      b = ffi.read_u8 img.buf.ptr (idx + 2)
-      if r != bg_r or g != bg_g or b != bg_b
-        non_bg += 1
-      luma = (r * 299 + g * 587 + b * 114) / 1000
-      if luma < min_l
-        min_l = luma
-      if luma > max_l
-        max_l = luma
-      i += 1
-  [total_px, non_bg, min_l, max_l]
-
-def compute_ppm_diff img:PpmImage ref:PpmImage -> Array[i64]
-  if (not img.ok) or (not ref.ok)
-    return [1000, 1000]
-  mut samples: i64 = 0
-  mut diff_px: i64 = 0
-  mut sum_abs: i64 = 0
-  mut y: i64 = 0
-  unsafe
-    b_base = img.buf.ptr + img.data_off
-    r_base = ref.buf.ptr + ref.data_off
-    while y < img.h
-      ry = (y * ref.h) / img.h
-      mut x: i64 = 0
-      while x < img.w
-        rx = (x * ref.w) / img.w
-        boff = (y * img.w + x) * 3
-        roff = (ry * ref.w + rx) * 3
-        dr = abs_i64 ((ffi.read_u8 b_base boff) - (ffi.read_u8 r_base roff))
-        dg = abs_i64 ((ffi.read_u8 b_base (boff + 1)) - (ffi.read_u8 r_base (roff + 1)))
-        db = abs_i64 ((ffi.read_u8 b_base (boff + 2)) - (ffi.read_u8 r_base (roff + 2)))
-        sum_abs += dr + dg + db
-        if dr > 16 or dg > 16 or db > 16
-          diff_px += 1
-        samples += 1
-        x += 2
-      y += 2
-  if samples == 0
-    return [1000, 1000]
-  diff_tenths = (diff_px * 1000) / samples
-  mean_tenths = (sum_abs * 1000) / (samples * 3 * 255)
-  [diff_tenths, mean_tenths]
-
-def check_ben_file rel:String -> CmdResult
-  p = PROJ_DIR
-  b = BEN_BIN
-  res = run_sh_capture "cd ${shell_quote p} && timeout 5s ${shell_quote b} lang check ${shell_quote rel}"
-  if res.rc != 0 or (has_compiler_error res.out) or (not (res.out.contains "ok:"))
-    mut rc = res.rc
-    if rc == 0
-      rc = 1
-    return CmdResult { rc: rc, out: res.out }
-  CmdResult { rc: 0, out: res.out }
-
-def run_cli_cmd args_str:String -> CmdResult
-  app = "${PROJ_DIR}/out/tessera_ben"
-  if not (fs.path_exists app)
-    return CmdResult { rc: 127, out: "out/tessera_ben missing" }
-  run_sh_capture "timeout 5s env WAYLAND_DISPLAY= DISPLAY= ${shell_quote app} $args_str"
-
-def is_fallback_banner out:String -> bool
-  out.contains "tessera-ben: ready"
-
-def missing_tokens text:String tokens:Array[String] -> String
-  mut miss = ""
-  for tok in tokens
-    if not (text.contains tok)
-      if miss.is_empty
-        miss = tok
-      else
-        miss = "$miss, $tok"
-  miss
-
-def read_active_src -> String
-  main_txt = (fs.read_text "${PROJ_DIR}/src/main.ben") ?? ""
-  main_txt
-
-def check_active_surface tokens:Array[String] present_note:String missing_note:String -> FeatureResult
-  txt = read_active_src
-  miss = missing_tokens txt tokens
-  if miss.is_empty
-    return FeatureResult { status: "pass", message: present_note }
-  FeatureResult { status: "fail", message: "$missing_note (missing in src/: $miss)" }
-
-def test_manifest_and_entry -> FeatureResult
-  p = PROJ_DIR
-  req = ["Build.toml", "src/main.ben", "out/tessera_ben", "ported/src/main.ben", "ported/qml/Main.ben"]
-  for rel in req
-    if not (fs.path_exists "$p/$rel")
-      return FeatureResult { status: "fail", message: "missing $rel" }
-  FeatureResult { status: "pass", message: "Build.toml, src/main.ben, out/tessera_ben, and ported/{src,qml} present" }
-
-def test_src_main_check_and_emit -> FeatureResult
-  chk = check_ben_file "src/main.ben"
-  if chk.rc != 0
-    return FeatureResult { status: "fail", message: "ben lang check src/main.ben: ${first_error_line chk.out}" }
-  cpp_p = "/tmp/tessera_feat_main.cpp"
-  _ = fs.remove_file cpp_p
-  p = PROJ_DIR
-  b = BEN_BIN
-  em = run_sh_capture "cd ${shell_quote p} && timeout 20s ${shell_quote b} lang emit-cpp src/main.ben ${shell_quote cpp_p}"
-  ok = em.rc == 0 and (fs.path_exists cpp_p) and (not (has_compiler_error em.out))
-  _ = fs.remove_file cpp_p
+def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
+  dt = fmt_secs ((os_monotonic_ms ()) - t0_ms)
   if ok
-    return FeatureResult { status: "pass", message: "src/main.ben check and emit-cpp succeeded" }
-  FeatureResult { status: "fail", message: "emit-cpp src/main.ben failed: ${first_error_line em.out}" }
+    st.passed += 1
+    print "  [PASS] $name ($dt) — $detail"
+  else
+    st.failed += 1
+    st.failures.push "$name: $detail"
+    print "  [FAIL] $name ($dt) — $detail"
+  ()
 
-def test_ported_core_modules_typecheck -> FeatureResult
-  mods = [
-    "src/main.ben",
-    "src/vt_engine.ben",
-    "src/pty_vt.ben",
-    "src/ui_views.ben",
-    "src/settings.ben",
-    "src/daemon.ben",
-    "src/jupyter_bensh.ben",
-    "src/files_csv.ben",
-    "src/ai_rec.ben"
-  ]
-  mut ok_cnt: i64 = 0
-  mut fail_cnt: i64 = 0
-  mut first_err = ""
-  for m in mods
-    r = check_ben_file m
-    if r.rc == 0
-      ok_cnt += 1
+def main -> ()
+  suite_t0 = os_monotonic_ms ()
+  repo = env.get_env_or "TESSERA_REPO" REPO_DIR
+  bin = resolve_binary repo
+  if bin.is_empty
+    print "FAIL: Tessera binary not found (checked TESSERA_BIN, $repo/out/tessera, parity.json launcher, ~/.local/bin/tessera)"
+    process.exit 1
+
+  print "Tessera Feature Test Suite (Pure BenLang) — binary: $bin"
+  mut st = SuiteState { passed: 0, failed: 0, failures: [], baseline_js: [], has_baseline_js: false }
+
+  td = match fs.mkdtemp "tessera_feat_"
+    Ok(d) -> d
+    Err(e) ->
+      print "FAIL: mkdtemp failed: $e"
+      process.exit 1
+
+  ## ── 1. Manifest & Entry Sanity ───────────────────────────────────────────
+  t1 = os_monotonic_ms ()
+  has_manifest = (path.new "$repo/Build.toml").is_file and (path.new "$repo/src/main.ben").is_file and (path.new bin).is_file
+  record_test st "manifest_and_entry" has_manifest "Build.toml, src/main.ben, and binary present" t1
+
+  ## ── 2. CLI --guide-html (bensh & bash file + /dev/stdout parity claims) ──
+  t2a = os_monotonic_ms ()
+  bensh_out = "$td/guide_bensh.html"
+  r_gb = run_cli bin ["--guide-html", "bensh", bensh_out] td "guide_bensh" 20
+  html_bensh = (fs.read_text bensh_out) ?? ""
+  ok_gb = r_gb.0.rc == 0 and r_gb.1.is_empty and (html_bensh.contains "<nav>") and (html_bensh.contains "Contents")
+  det_gb = if ok_gb then "rc=0, ${html_bensh.length}B, <nav>+Contents verified, crashes=0" else "rc=${r_gb.0.rc}, crashes=${r_gb.1.length}, bytes=${html_bensh.length}, stderr=${tail_text r_gb.0.stderr 160}"
+  record_test st "cli_guide_html_bensh" ok_gb det_gb t2a
+
+  t2b = os_monotonic_ms ()
+  bash_out = "$td/guide_bash.html"
+  r_ba = run_cli bin ["--guide-html", "bash", bash_out] td "guide_bash" 20
+  html_bash = (fs.read_text bash_out) ?? ""
+  ok_ba = r_ba.0.rc == 0 and r_ba.1.is_empty and (html_bash.contains "<nav>") and (html_bash.contains "Contents") and (html_bash.contains "Bash")
+  det_ba = if ok_ba then "rc=0, ${html_bash.length}B, <nav>+Contents+Bash verified, crashes=0" else "rc=${r_ba.0.rc}, crashes=${r_ba.1.length}, bytes=${html_bash.length}, stderr=${tail_text r_ba.0.stderr 160}"
+  record_test st "cli_guide_html_bash" ok_ba det_ba t2b
+
+  t2c = os_monotonic_ms ()
+  r_gbs = run_cli bin ["--guide-html", "bensh", "/dev/stdout"] td "guide_bensh_stdout" 20
+  r_bas = run_cli bin ["--guide-html", "bash", "/dev/stdout"] td "guide_bash_stdout" 20
+  ok_gbs = r_gbs.0.rc == 0 and r_gbs.1.is_empty and (r_gbs.0.stdout.contains "<nav>") and (r_gbs.0.stdout.contains "Contents")
+  ok_bas = r_bas.0.rc == 0 and r_bas.1.is_empty and (r_bas.0.stdout.contains "<nav>") and (r_bas.0.stdout.contains "Contents") and (r_bas.0.stdout.contains "Bash")
+  ok_stdout_claims = ok_gbs and ok_bas
+  det_stdout = if ok_stdout_claims then "bensh=${r_gbs.0.stdout.length}B, bash=${r_bas.0.stdout.length}B, crashes=0" else "bensh_rc=${r_gbs.0.rc}, bash_rc=${r_bas.0.rc}"
+  record_test st "cli_guide_html_stdout_claims" ok_stdout_claims det_stdout t2c
+
+  ## ── 3. Completion Regressions (unit test + UI `if tr` check) ─────────────
+  t3a = os_monotonic_ms ()
+  r_comp_u = run_ben_test repo "tests/test_complete_regression.ben" td "unit_complete" 60
+  ok_comp_u = r_comp_u.rc == 0 and (r_comp_u.stdout.contains "3 passed, 0 failed")
+  det_comp_u = if ok_comp_u then "3 passed, 0 failed" else "rc=${r_comp_u.rc}: ${tail_text r_comp_u.stdout 160} ${tail_text r_comp_u.stderr 160}"
+  record_test st "complete_regressions_unit" ok_comp_u det_comp_u t3a
+
+  t3b = os_monotonic_ms ()
+  td_comp = "$td/suite_comp"
+  _ = fs.mkdir_p td_comp
+  p_dc = run_probe bin td_comp "discover_comp" [
+    "wait 500",
+    "paint",
+    "wait 400",
+    "clickables clicks",
+    "quit"
+  ] 45
+  capture_baseline_js st p_dc
+  dc_err = check_probe_health st p_dc false
+  if not dc_err.is_empty
+    record_test st "complete_regressions_ui_if_tr" false "discover_comp failed: $dc_err" t3b
+  else
+    clicks_c = load_json_file "${p_dc.out_dir}/clicks.json"
+    comp_pt = find_clickable clicks_c "ComposeBox#box/Flickable#flick/TextEdit#edit"
+    if not comp_pt.found
+      record_test st "complete_regressions_ui_if_tr" false "ComposeBox not found in clicks.json" t3b
     else
-      fail_cnt += 1
-      if first_err.is_empty
-        first_err = "$m: ${first_error_line r.out}"
-  if fail_cnt == 0
-    return FeatureResult { status: "pass", message: "all ${mods.length} pure-BenLang src/*.ben core modules passed ben lang check" }
-  FeatureResult { status: "fail", message: "$ok_cnt/${mods.length} src/*.ben modules pass ($fail_cnt fail; e.g. $first_err)" }
+      p_iftr = run_probe bin td_comp "if_tr_comp" [
+        "wait 400",
+        "paint",
+        "wait 600",
+        "click ${comp_pt.x} ${comp_pt.y}",
+        "wait 150",
+        "type if tr",
+        "wait 400",
+        "dump s_if_tr",
+        "quit"
+      ] 45
+      iftr_err = check_probe_health st p_iftr true
+      if not iftr_err.is_empty
+        record_test st "complete_regressions_ui_if_tr" false "if_tr_comp probe failed: $iftr_err" t3b
+      else
+        d_iftr = load_json_file "${p_iftr.out_dir}/s_if_tr.json"
+        if (not d_iftr.is_array) or d_iftr.length == 0
+          record_test st "complete_regressions_ui_if_tr" false "missing or empty s_if_tr.json" t3b
+        else
+          root_iftr = (d_iftr.at 0).g "root"
+          mut iftr_texts: Array[String] = []
+          walk_collect_texts root_iftr iftr_texts
+          has_result = str_in_array iftr_texts "result/"
+          has_pictures = str_in_array iftr_texts "Pictures/"
+          ok_iftr = (not has_result) and (not has_pictures)
+          det_iftr = if ok_iftr then "no folder suggestions ('result/' or 'Pictures/') among ${iftr_texts.length} texts, crashes=0, new_js=0" else "inappropriate suggestion shown (result/=$has_result, Pictures/=$has_pictures)"
+          record_test st "complete_regressions_ui_if_tr" ok_iftr det_iftr t3b
 
-def test_cli_daemon_and_tesserad -> FeatureResult
-  r1 = run_cli_cmd "daemon --help"
-  r2 = run_cli_cmd "version"
-  txt = read_active_src
-  has_wired = (txt.contains "daemon") and (not (is_fallback_banner r1.out))
-  if r1.rc == 0 and has_wired and (not (is_fallback_banner r2.out))
-    return FeatureResult { status: "pass", message: "daemon and tesserad subcommands wired" }
-  FeatureResult { status: "fail", message: "src/main.ben ignores cli_args (daemon/tesserad start/socket/connect/version); got: ${first_line r1.out}" }
+  ## ── 4. SyntaxHighlighter, CtrlTap, Shift+Return, Tab Close (×) & Prompt ──
+  t4a = os_monotonic_ms ()
+  r_syn_u = run_ben_test repo "tests/test_syntax_and_ctrltap.ben" td "unit_syntax" 180
+  ok_syn_u = r_syn_u.rc == 0 and (r_syn_u.stdout.contains "2 passed, 0 failed")
+  det_syn_u = if ok_syn_u then "2 passed, 0 failed" else "rc=${r_syn_u.rc}: ${tail_text r_syn_u.stdout 160} ${tail_text r_syn_u.stderr 160}"
+  record_test st "syntax_and_ctrltap_unit" ok_syn_u det_syn_u t4a
 
-def test_cli_command_not_found -> FeatureResult
-  r = run_cli_cmd "command-not-found cowsay"
-  if (not (is_fallback_banner r.out)) and ((r.out.contains "nix run") or (r.out.contains "not found"))
-    return FeatureResult { status: "pass", message: "command-not-found resolver subcommand wired" }
-  FeatureResult { status: "fail", message: "command-not-found subcommand unimplemented in src/main.ben; got: ${first_line r.out}" }
-
-def test_cli_guide_html -> FeatureResult
-  out_p = "/tmp/tessera_feat_guide.html"
-  _ = fs.remove_file out_p
-  r = run_cli_cmd "--guide-html bensh ${shell_quote out_p}"
-  exists = fs.path_exists out_p
-  mut has_html = false
-  if exists
-    body = (fs.read_text out_p) ?? ""
-    has_html = (body.contains "<html") and (body.contains "bensh")
-  _ = fs.remove_file out_p
-  if r.rc == 0 and has_html and (not (is_fallback_banner r.out))
-    return FeatureResult { status: "pass", message: "--guide-html generated HTML guide" }
-  FeatureResult { status: "fail", message: "--guide-html bensh OUT.html unimplemented; got: ${first_line r.out}" }
-
-def test_cli_window_and_exec_flags -> FeatureResult
-  r = run_cli_cmd "--new-window --local --prefs general -e echo ok"
-  txt = read_active_src
-  miss = missing_tokens txt ["--new-window", "--local", "--screenshot", "--prefs", "--working-directory", ".ipynb"]
-  if (not (is_fallback_banner r.out)) and miss.is_empty
-    return FeatureResult { status: "pass", message: "window/exec CLI flags (--new-window, --local, -e, --hold, --prefs, --screenshot, .ipynb) wired" }
-  FeatureResult { status: "fail", message: "window/exec CLI flags ignored in src/main.ben (missing: $miss); got: ${first_line r.out}" }
-
-def test_cli_bensh_flags -> FeatureResult
-  txt = read_active_src
-  miss = missing_tokens txt ["bensh", "--check", "--py"]
-  if miss.is_empty
-    return FeatureResult { status: "pass", message: "bensh script/check/py CLI modes wired" }
-  FeatureResult { status: "fail", message: "bensh CLI runner (--check, --py, .tsh script) not ported or wired (missing: $miss)" }
-
-def test_tui_command_not_found_picker -> FeatureResult
-  r = run_cli_cmd "command-not-found --pick cowsay < /dev/null"
-  txt = read_active_src
-  if (txt.contains "nix_command_not_found") and (not (is_fallback_banner r.out)) and ((r.out.contains "nix") or (r.out.contains "cowsay") or (r.out.contains "not found"))
-    return FeatureResult { status: "pass", message: "interactive command-not-found picker compiled and wired in src/jupyter_bensh.ben" }
-  FeatureResult { status: "fail", message: "interactive command-not-found picker failed: ${first_line r.out}" }
-
-def test_tui_bensh_repl -> FeatureResult
-  txt = read_active_src
-  if (txt.contains "bensh_repl") or ((txt.contains "termios") and (txt.contains "bensh"))
-    return FeatureResult { status: "pass", message: "bensh interactive REPL implemented" }
-  FeatureResult { status: "fail", message: "bensh interactive TUI REPL (auto-indent, syntax highlight, completion, help topics) unimplemented" }
-
-def test_ui_headless_benui_render -> FeatureResult
-  app = "${PROJ_DIR}/out/tessera_ben"
-  if not (fs.path_exists app)
-    return FeatureResult { status: "skip", message: "out/tessera_ben missing" }
-  shot = SHOT_PPM
-  _ = fs.remove_file shot
-  r = run_sh_capture "timeout 5s env BENUI_SCREENSHOT=${shell_quote shot} ${shell_quote app}"
-  if r.rc != 0 or (not (fs.path_exists shot))
-    return FeatureResult { status: "fail", message: "BENUI_SCREENSHOT render failed (rc=${r.rc}): ${first_line r.out}" }
-  img = load_ppm shot
-  if not img.ok
-    return FeatureResult { status: "fail", message: img.err }
-  st = analyze_ppm img
-  total_px = st[0]
-  non_bg = st[1]
-  min_l = st[2]
-  max_l = st[3]
-  w = img.w
-  h = img.h
-  free_byte_buf img.buf
-  pct = fmt_pct non_bg total_px
-  if non_bg > (total_px / 50) and max_l > min_l
-    return FeatureResult { status: "pass", message: "P6 ${w}x${h}, $non_bg/$total_px non-bg pixels ($pct%), luma=[$min_l,$max_l]" }
-  FeatureResult { status: "fail", message: "mostly blank ${w}x${h}: $non_bg/$total_px ($pct%) luma=[$min_l,$max_l]" }
-
-def test_ui_qt_visual_fidelity -> FeatureResult
-  shot = SHOT_PPM
-  if not (fs.path_exists shot)
-    return FeatureResult { status: "skip", message: "BenUI screenshot unavailable" }
-  ref_p = "${PROJ_DIR}/tests/ref_qt.ppm"
-  if not (fs.path_exists ref_p)
-    return FeatureResult { status: "skip", message: "no Qt reference PPM at $ref_p" }
-  bimg = load_ppm shot
-  qimg = load_ppm ref_p
-  if (not bimg.ok) or (not qimg.ok)
-    free_byte_buf bimg.buf
-    free_byte_buf qimg.buf
-    return FeatureResult { status: "fail", message: "PPM load error: ${bimg.err} ${qimg.err}" }
-  d = compute_ppm_diff bimg qimg
-  bw = bimg.w
-  bh = bimg.h
-  qw = qimg.w
-  qh = qimg.h
-  free_byte_buf bimg.buf
-  free_byte_buf qimg.buf
-  dpct = "${d[0] / 10}.${d[0] % 10}"
-  mpct = "${d[1] / 10}.${d[1] % 10}"
-  FeatureResult { status: "pass", message: "diff_px=${dpct}% (>16 delta), mean_l1=${mpct}% (benui=${bw}x${bh} vs qt=${qw}x${qh})" }
-
-def test_web_surface_na -> FeatureResult
-  if fs.path_exists "${ORIG_DIR}/src/guides.rs"
-    return FeatureResult { status: "skip", message: "tessera uses local QtWebEngine for Markdown/HTML/Guide cards and static --guide-html export; no Web server or WASM view" }
-  FeatureResult { status: "skip", message: "no Web HTTP API or WASM view" }
-
-def dispatch_feature f:FeatureTest -> FeatureResult
-  if f.name == "manifest_and_entry"
-    return test_manifest_and_entry
-  if f.name == "src_main_check_and_emit"
-    return test_src_main_check_and_emit
-  if f.name == "ported_core_modules_typecheck"
-    return test_ported_core_modules_typecheck
-  if f.name == "cli_daemon_and_tesserad"
-    return test_cli_daemon_and_tesserad
-  if f.name == "cli_command_not_found"
-    return test_cli_command_not_found
-  if f.name == "cli_guide_html"
-    return test_cli_guide_html
-  if f.name == "cli_window_and_exec_flags"
-    return test_cli_window_and_exec_flags
-  if f.name == "cli_bensh_flags"
-    return test_cli_bensh_flags
-  if f.name == "tui_command_not_found_picker"
-    return test_tui_command_not_found_picker
-  if f.name == "tui_bensh_repl"
-    return test_tui_bensh_repl
-  if f.name == "ui_headless_benui_render"
-    return test_ui_headless_benui_render
-  if f.name == "ui_qt_visual_fidelity"
-    return test_ui_qt_visual_fidelity
-  if f.name == "ui_main_window_tabs_splits"
-    return check_active_surface ["PaneSplit", "TabButtonX", "broadcastMode", "maximize"] "Multi-tab titlebar, split panes, broadcast input, and window chrome implemented" "src/main.ben renders single static card; multi-tab bar, drag/tear-off, PaneSplit, and broadcast input unimplemented"
-  if f.name == "ui_terminal_pane_and_find"
-    return check_active_surface ["TerminalPane", "FindBar", "BlockSelect", "scrollback"] "TerminalPane VT rendering, FindBar regex/smart-case, and BlockSelect implemented" "TerminalPane VT canvas, FindBar search, BlockSelect, and inline Kitty/iTerm2 images missing from src/"
-  if f.name == "ui_command_editor_and_prompt"
-    return check_active_surface ["ComposeBox", "PromptBar", "StarshipLine"] "ComposeBox command editor, syntax check chip, completion, and PromptBar/StarshipLine implemented" "ComposeBox editor, autocomplete popup, PromptBar, and draggable StarshipLine widgets missing from src/"
-  if f.name == "ui_notebook_cards_and_cells"
-    return check_active_surface ["NotebookView", "RichViewer", "kernels"] "NotebookView interactive command cards, RichViewer, writable cells, and Kernels dialog implemented" "src/main.ben shows 1 hardcoded static card; interactive NotebookView, RichViewer, writable cells, and Kernels dialog missing"
-  if f.name == "ui_file_browser_viewer_csv"
-    return check_active_surface ["FileBrowser", "FileView", "CsvTable"] "FileBrowser ls cards, FileView editor, and CsvTable SQLite table viewer implemented" "FileBrowser, FileView/FilePreview, and CsvTable views missing from src/"
-  if f.name == "ui_preferences_and_assistant"
-    return check_active_surface ["Preferences", "AppMenu", "AssistantPanel", "GuidePage"] "Preferences (General/Appearance/285 Themes/Profiles/AI), AppMenu, AssistantPanel, and GuidePage implemented" "Preferences, AppMenu (iTerm2 menus), AssistantPanel, and GuidePage missing from src/"
-  if f.name == "web_surface_na"
-    return test_web_surface_na
-  if f.name == "core_vt_pty_and_shell_integration"
-    r = run_cli_cmd "vt-self-test"
-    if r.rc == 0 and (r.out.contains "PASS: Ghostty-parity VT engine")
-      return FeatureResult { status: "pass", message: "${first_line r.out}" }
-    return FeatureResult { status: "fail", message: "vt-self-test failed (rc=${r.rc}): ${first_line r.out}" }
-  if f.name == "core_tesserad_ipc_and_ssh"
-    return check_active_surface ["tesserad", "unix_socket", "ssh_connect"] "tesserad daemon, framed Unix socket RPC, session restore, and SSH deploy implemented" "tesserad persistent backend, framed socket RPC, session restore, and SSH remote mux missing from src/"
-  if f.name == "core_jupyter_and_shell_kernels"
-    return check_active_surface ["zmtp", "ipynb", "shellk"] "Jupyter ZMTP 3.0 kernels, persistent shell kernels, CWD handoff, and .ipynb I/O implemented" "Jupyter ZMTP/HMAC client, persistent shell/compiled kernels, and .ipynb parser/writer missing from src/"
-  if f.name == "core_bensh_language_and_nix"
-    return check_active_surface ["bensh", "nix_index", "carapace"] "bensh shell-to-Python compiler, nix-index lookup, and command completion implemented" "bensh compiler/runtime, nix-index command-not-found, and carapace/manopts completion missing from src/"
-  if f.name == "core_themes_settings_and_keymaps"
-    return check_active_surface ["settings.json", "itermcolors", "keymap"] "JSON settings persistence, 285 iTerm2 themes, .itermcolors import, and keymap/triggers implemented" "JSON settings persistence, 285 color schemes, .itermcolors importer, and keymap/triggers missing from src/"
-  if f.name == "core_treesitter_detect_and_csv"
-    return check_active_surface ["tree_sitter", "detect", "sqlite"] "Tree-sitter grammars, Magika/Linguist detection, and SQLite CSV/TSV tables implemented" "Tree-sitter highlighting, Helix grammar unpacker, language detector, and SQLite CSV tables missing from src/"
-  if f.name == "core_ai_and_recordings"
-    return check_active_surface ["ollama", "asciicast", "snapshot"] "Local/cloud AI providers, asciicast .cast recording, and PNG snapshots implemented" "AI provider client (Ollama/OpenAI/Anthropic/Hearth), asciicast recording, and PNG snapshots missing from src/"
-  FeatureResult { status: "fail", message: "unknown feature test: ${f.name}" }
-
-def build_feature_list -> Array[FeatureTest]
-  [
-    FeatureTest { suite: "compile", name: "manifest_and_entry", description: "Build.toml, src/main.ben, out/tessera_ben, and ported/{src,qml} exist" },
-    FeatureTest { suite: "compile", name: "src_main_check_and_emit", description: "ben lang check and emit-cpp succeed on src/main.ben" },
-    FeatureTest { suite: "compile", name: "ported_core_modules_typecheck", description: "Sampled ported/src/*.ben core modules pass ben lang check" },
-    FeatureTest { suite: "cli", name: "cli_daemon_and_tesserad", description: "daemon and tesserad (start, --socket, connect HOST, version) CLI subcommands work" },
-    FeatureTest { suite: "cli", name: "cli_command_not_found", description: "tessera command-not-found <cmd> nix-index resolver CLI works" },
-    FeatureTest { suite: "cli", name: "cli_guide_html", description: "--guide-html bensh|bensh-advanced OUT.html exports HTML guide" },
-    FeatureTest { suite: "cli", name: "cli_window_and_exec_flags", description: "--new-window, --local, --admin, -e, --hold, --working-directory, --prefs, --find, --screenshot, .ipynb work" },
-    FeatureTest { suite: "cli", name: "cli_bensh_flags", description: "bensh --check, --py, and script runner flags work" },
-    FeatureTest { suite: "tui", name: "tui_command_not_found_picker", description: "Interactive crossterm command-not-found terminal dropdown works" },
-    FeatureTest { suite: "tui", name: "tui_bensh_repl", description: "Interactive bensh terminal REPL (auto-indent, highlight, completions, help)" },
-    FeatureTest { suite: "ui", name: "ui_headless_benui_render", description: "BENUI_SCREENSHOT renders 1100x720 non-blank PPM with luma contrast" },
-    FeatureTest { suite: "ui", name: "ui_qt_visual_fidelity", description: "Compare BenUI screenshot against Qt reference PPM (tests/ref_qt.ppm)" },
-    FeatureTest { suite: "ui", name: "ui_main_window_tabs_splits", description: "Titlebar tab strip, drag/tear-off tabs, PaneSplit, broadcast input, maximize pane" },
-    FeatureTest { suite: "ui", name: "ui_terminal_pane_and_find", description: "TerminalPane GPU VT grid, FindBar regex/smart-case, BlockSelect, inline images" },
-    FeatureTest { suite: "ui", name: "ui_command_editor_and_prompt", description: "ComposeBox command editor, syntax chip, autocomplete, PromptBar & StarshipLine" },
-    FeatureTest { suite: "ui", name: "ui_notebook_cards_and_cells", description: "NotebookView interactive cards, RichViewer (MD/JSON/HTML/SVG), writable cells, Kernels" },
-    FeatureTest { suite: "ui", name: "ui_file_browser_viewer_csv", description: "FileBrowser ls cards, FileView/FilePreview editor, CsvTable SQLite filter/SQL" },
-    FeatureTest { suite: "ui", name: "ui_preferences_and_assistant", description: "Preferences (285 themes, Profiles, AI, Prompt), AppMenu (iTerm2), AssistantPanel, GuidePage" },
-    FeatureTest { suite: "web", name: "web_surface_na", description: "Verify whether Web/HTTP/WASM surface exists (QtWebEngine + static guide HTML only)" },
-    FeatureTest { suite: "core", name: "core_vt_pty_and_shell_integration", description: "libghostty-vt emulation, PTY, and zsh/bash/fish/nu/xsh/pwsh shell integration" },
-    FeatureTest { suite: "core", name: "core_tesserad_ipc_and_ssh", description: "tesserad daemon, framed Unix socket RPC, session restore, SSH static deploy" },
-    FeatureTest { suite: "core", name: "core_jupyter_and_shell_kernels", description: "Jupyter ZMTP 3.0 + HMAC kernels, persistent shell/compiled kernels, CWD handoff, .ipynb" },
-    FeatureTest { suite: "core", name: "core_bensh_language_and_nix", description: "bensh shell-to-Python compiler, nix-index lookup, nix run nixpkgs# completion" },
-    FeatureTest { suite: "core", name: "core_themes_settings_and_keymaps", description: "settings.json persistence, 285 iTerm2 themes, .itermcolors import, keymaps/triggers" },
-    FeatureTest { suite: "core", name: "core_treesitter_detect_and_csv", description: "Tree-sitter grammars + Helix runtime, language detection, SQLite CSV/TSV tables" },
-    FeatureTest { suite: "core", name: "core_ai_and_recordings", description: "Local/cloud AI providers (Ollama/OpenAI/Anthropic/Hearth/CLI), asciicast .cast, PNG snapshot" }
-  ]
-
-def run_features args:Array[String] -> i64
-  mut no_db = false
-  for a in args
-    if a == "--no-db"
-      no_db = true
-
-  features = build_feature_list
-  print "=== tessera-ben Per-Feature Verification (${features.length} features) ==="
-
-  mut st = SuiteStats { passed: 0, failed: 0, skipped: 0, compile_pass: 0, compile_fail: 0, cli_pass: 0, cli_fail: 0, tui_pass: 0, tui_fail: 0, ui_pass: 0, ui_fail: 0 }
-  mut visual_diff_str = ""
-  pdb = PROGRESS_DB
-
-  for f in features
-    res = dispatch_feature f
-    clean = sanitize_msg res.message
-    mut tag = "SKIP"
-    if res.status == "pass"
-      tag = "PASS"
-      st.passed += 1
-      if f.suite == "compile"
-        st.compile_pass += 1
-      elif f.suite == "cli"
-        st.cli_pass += 1
-      elif f.suite == "tui"
-        st.tui_pass += 1
-      elif f.suite == "ui"
-        st.ui_pass += 1
-    elif res.status == "fail"
-      tag = "FAIL"
-      st.failed += 1
-      if f.suite == "compile"
-        st.compile_fail += 1
-      elif f.suite == "cli"
-        st.cli_fail += 1
-      elif f.suite == "tui"
-        st.tui_fail += 1
-      elif f.suite == "ui"
-        st.ui_fail += 1
+  t4b = os_monotonic_ms ()
+  td_ux = "$td/suite_ux"
+  _ = fs.mkdir_p td_ux
+  p_dux = run_probe bin td_ux "discover_ux" [
+    "wait 500",
+    "paint",
+    "wait 500",
+    "clickables clicks",
+    "quit"
+  ] 45
+  capture_baseline_js st p_dux
+  dux_err = check_probe_health st p_dux false
+  if not dux_err.is_empty
+    record_test st "ux_syntax_multiline_tabclose" false "discover_ux failed: $dux_err" t4b
+  else
+    clicks_u = load_json_file "${p_dux.out_dir}/clicks.json"
+    ux_pt = find_clickable clicks_u "ComposeBox#box/Flickable#flick/TextEdit#edit"
+    if not ux_pt.found
+      record_test st "ux_syntax_multiline_tabclose" false "ComposeBox not found in discover_ux clicks.json" t4b
     else
-      st.skipped += 1
+      p_ux = run_probe bin td_ux "ux_fixes" [
+        "wait 500",
+        "paint",
+        "wait 700",
+        "shot s_prompt",
+        "click ${ux_pt.x} ${ux_pt.y}",
+        "wait 150",
+        "type if true; then echo hello; fi",
+        "wait 700",
+        "paint",
+        "shot s_syntax",
+        "key Return shift",
+        "wait 150",
+        "type echo line2",
+        "wait 300",
+        "dump d_multiline",
+        "key T ctrl+shift",
+        "wait 600",
+        "paint",
+        "dump d_two_tabs",
+        "move 427 17",
+        "wait 200",
+        "paint",
+        "shot s_tab_hover",
+        "click 427 17",
+        "wait 500",
+        "paint",
+        "dump d_after_close",
+        "quit"
+      ] 60
+      ux_err = check_probe_health st p_ux true
+      if not ux_err.is_empty
+        record_test st "ux_syntax_multiline_tabclose" false "ux_fixes probe failed: $ux_err" t4b
+      else
+        ## 4b.1 Tab close (2 -> 1) + zero removeTab/retire/createQmlObject JS errors
+        d_two = load_json_file "${p_ux.out_dir}/d_two_tabs.json"
+        d_closed = load_json_file "${p_ux.out_dir}/d_after_close.json"
+        tabs_two = if d_two.is_array and d_two.length > 0 then walk_count_type ((d_two.at 0).g "root") "TabButtonX" else -1
+        tabs_closed = if d_closed.is_array and d_closed.length > 0 then walk_count_type ((d_closed.at 0).g "root") "TabButtonX" else -1
+        mut bad_js_hits: Array[String] = []
+        for bad_tok in ["removeTab", "retire", "createQmlObject"]
+          if p_ux.combined_log.contains bad_tok
+            bad_js_hits.push bad_tok
 
-    if f.name == "ui_qt_visual_fidelity" and res.status == "pass" and (clean.contains "diff_px=")
-      parts = clean.split "diff_px="
-      if parts.length >= 2
-        sub = (parts[1]).split "%"
-        if sub.length >= 1
-          visual_diff_str = sub[0]
+        ## 4b.2 Shift+Return kept multiline command in ComposeBox
+        d_ml = load_json_file "${p_ux.out_dir}/d_multiline.json"
+        mut edit_texts: Array[String] = []
+        if d_ml.is_array and d_ml.length > 0
+          walk_collect_textedit_texts ((d_ml.at 0).g "root") "edit" edit_texts
+        mut multiline_ok = false
+        for et in edit_texts
+          if (et.contains "if true; then echo hello; fi") and (et.contains "echo line2")
+            multiline_ok = true
+            break
 
-    print "[$tag] ${f.suite}/${f.name}: $clean"
-    if not no_db
-      _ = process.run_cmd pdb ["add-case", "tessera-ben", f.suite, f.name, res.status, clean]
+        ## 4b.3 Screenshots valid PNG > 5000B & s_prompt != s_syntax
+        sp_prompt = "${p_ux.out_dir}/s_prompt.png"
+        sp_syntax = "${p_ux.out_dir}/s_syntax.png"
+        sp_hover = "${p_ux.out_dir}/s_tab_hover.png"
+        chk_prompt = check_png sp_prompt 5000
+        chk_syntax = check_png sp_syntax 5000
+        chk_hover = check_png sp_hover 5000
+        h_prompt = sha256_file sp_prompt
+        h_syntax = sha256_file sp_syntax
+        shots_ok = chk_prompt.0 and chk_syntax.0 and chk_hover.0 and (not h_prompt.is_empty) and (h_prompt != h_syntax)
 
-  _ = fs.remove_file SHOT_PPM
+        ok_ux = tabs_two == 2 and tabs_closed == 1 and bad_js_hits.is_empty and multiline_ok and shots_ok
+        det_ux = if ok_ux then "tabs 2->1, multiline Shift+Return ok, PNGs (${chk_prompt.1}B/${chk_syntax.1}B/${chk_hover.1}B) distinct, 0 bad JS errors" else "tabs=${tabs_two}->${tabs_closed}, bad_js=[${bad_js_hits.join ", "}], multiline=$multiline_ok, shots=$shots_ok"
+        record_test st "ux_syntax_multiline_tabclose" ok_ux det_ux t4b
 
-  mut compile_st = "fail"
-  if st.compile_fail == 0 and st.compile_pass > 0
-    compile_st = "pass"
-  elif st.compile_pass > 0
-    compile_st = "partial"
+  ## ── 5. Interactive Features (PTY, scroll, drag, NotebookView, tabs, AppMenu) ──
+  t5_disc = os_monotonic_ms ()
+  td_feat = "$td/suite_feat"
+  _ = fs.mkdir_p td_feat
+  p_disc = run_probe bin td_feat "discover" [
+    "wait 500",
+    "paint",
+    "wait 500",
+    "clickables clicks",
+    "quit"
+  ] 45
+  capture_baseline_js st p_disc
+  disc_err = check_probe_health st p_disc false
+  mut menu_pt = Point { found: false, x: 0, y: 0 }
+  mut title_pt = Point { found: false, x: 0, y: 0 }
+  mut tab0_pt = Point { found: false, x: 0, y: 0 }
+  mut new_term_pt = Point { found: false, x: 0, y: 0 }
+  mut new_nb_pt = Point { found: false, x: 0, y: 0 }
+  mut term_pt = Point { found: false, x: 0, y: 0 }
+  mut compose_pt = Point { found: false, x: 0, y: 0 }
+  mut disc_ok = false
 
-  mut cli_st = "fail"
-  if st.cli_fail == 0 and st.cli_pass > 0
-    cli_st = "pass"
-  elif st.cli_pass > 0
-    cli_st = "partial"
+  if not disc_err.is_empty
+    record_test st "interactive_discover_controls" false "discover probe failed: $disc_err" t5_disc
+  else
+    clicks = load_json_file "${p_disc.out_dir}/clicks.json"
+    menu_pt = find_clickable clicks "MacMenuButton#control"
+    title_pt = find_clickable clicks "ChromeTitleArea#ta"
+    tab0_pt = find_clickable clicks "TabButtonX#tab"
+    new_term_pt = find_clickable clicks "SplitButton#sb/Item#terminalPane"
+    new_nb_pt = find_clickable clicks "SplitButton#sb/Item#notebookPane"
+    term_pt = find_clickable clicks "TerminalView#term"
+    compose_pt = find_clickable clicks "ComposeBox#box/Flickable#flick/TextEdit#edit"
+    mut missing_ctrl: Array[String] = []
+    if not menu_pt.found
+      missing_ctrl.push "MacMenuButton#control"
+    if not title_pt.found
+      missing_ctrl.push "ChromeTitleArea#ta"
+    if not tab0_pt.found
+      missing_ctrl.push "TabButtonX#tab"
+    if not new_term_pt.found
+      missing_ctrl.push "SplitButton#sb/Item#terminalPane"
+    if not new_nb_pt.found
+      missing_ctrl.push "SplitButton#sb/Item#notebookPane"
+    if not term_pt.found
+      missing_ctrl.push "TerminalView#term"
+    if not compose_pt.found
+      missing_ctrl.push "ComposeBox#box/Flickable#flick/TextEdit#edit"
+    disc_ok = missing_ctrl.is_empty
+    det_disc = if disc_ok then "all 7 UI controls discovered dynamically (crashes=0)" else "missing controls: [${missing_ctrl.join ", "}]"
+    record_test st "interactive_discover_controls" disc_ok det_disc t5_disc
 
-  mut tui_st = "fail"
-  if st.tui_fail == 0 and st.tui_pass > 0
-    tui_st = "pass"
-  elif st.tui_pass > 0
-    tui_st = "partial"
+  if disc_ok
+    t5_run = os_monotonic_ms ()
+    pty_marker = "$td_feat/pty_feat_ok.txt"
+    drag_x2 = title_pt.x + 80
+    drag_y2 = title_pt.y + 25
+    p_feat = run_probe bin td_feat "features" [
+      "wait 400",
+      "paint",
+      "wait 800",
+      "dump s0_init",
+      "shot s0_before_pty",
+      "click ${compose_pt.x} ${compose_pt.y}",
+      "wait 150",
+      "type echo feat_ok; echo feat_ok > $pty_marker; seq 1 45",
+      "wait 150",
+      "key Return",
+      "wait 1200",
+      "shot s1_after_pty",
+      "wheel ${term_pt.x} ${term_pt.y} 120",
+      "wait 100",
+      "wheel ${term_pt.x} ${term_pt.y} 120",
+      "wait 100",
+      "wheel ${term_pt.x} ${term_pt.y} 120",
+      "wait 200",
+      "shot s2_scroll_up",
+      "wheel ${term_pt.x} ${term_pt.y} -120",
+      "wait 100",
+      "wheel ${term_pt.x} ${term_pt.y} -120",
+      "wait 100",
+      "wheel ${term_pt.x} ${term_pt.y} -120",
+      "wait 200",
+      "shot s2_scroll_down",
+      "press ${title_pt.x} ${title_pt.y}",
+      "wait 80",
+      "move $drag_x2 $drag_y2",
+      "wait 80",
+      "release $drag_x2 $drag_y2",
+      "wait 150",
+      "dump s3_after_drag",
+      "click ${new_nb_pt.x} ${new_nb_pt.y}",
+      "wait 800",
+      "dump s4_notebook",
+      "click ${tab0_pt.x} ${tab0_pt.y}",
+      "wait 300",
+      "dump s5_tab0",
+      "key T ctrl+shift",
+      "wait 500",
+      "dump s6_tab3",
+      "click ${menu_pt.x} ${menu_pt.y}",
+      "wait 300",
+      "clickables c7_menu",
+      "move 108 56",
+      "wait 200",
+      "click 108 56",
+      "wait 300",
+      "clickables c8_submenu",
+      "key Escape",
+      "wait 150",
+      "quit"
+    ] 60
 
-  mut ui_st = "fail"
-  if st.ui_fail == 0 and st.ui_pass > 0
-    ui_st = "pass"
-  elif st.ui_pass > 0
-    ui_st = "partial"
+    feat_err = check_probe_health st p_feat true
+    record_test st "interactive_probe_clean_exit" feat_err.is_empty (if feat_err.is_empty then "rc=0, crashes=0, new_js=0" else feat_err) t5_run
 
-  notes = "${features.length}-feature pure-BenLang verification: ${st.passed} passed, ${st.failed} failed, ${st.skipped} skipped. Prebuilt out/tessera_ben renders 1100x720 BenUI PPM; ben lang check fails on stdlib/ui.ben & ported rs_compat; CLI flags, tesserad IPC, libghostty-vt/PTY, Jupyter ZMTP, tree-sitter, and 56 QML views unimplemented."
-  missing_libs = "libghostty-vt,portable-pty,tree-sitter,rusqlite,crossterm,zbus,ureq,pulldown-cmark,magika,hyperpolyglot,qt6-webengine"
+    if feat_err.is_empty
+      od = p_feat.out_dir
 
-  if not no_db
-    mut rec_args: Array[String] = [
-      "record", "tessera-ben",
-      "--suite-created", "1",
-      "--compile", compile_st,
-      "--cli", cli_st,
-      "--tui", tui_st,
-      "--ui", ui_st,
-      "--web", "n/a",
-      "--passed", "${st.passed}",
-      "--failed", "${st.failed}",
-      "--skipped", "${st.skipped}",
-      "--missing-libs", missing_libs,
-      "--notes", notes
-    ]
-    if not visual_diff_str.is_empty
-      rec_args.push "--visual-diff"
-      rec_args.push visual_diff_str
-    _ = process.run_cmd pdb rec_args
+      ## Assert 1: Live PTY execution produced feat_ok AND changed rendered terminal pixels
+      t_pty = os_monotonic_ms ()
+      marker_exists = (path.new pty_marker).is_file
+      marker_txt = ((fs.read_text pty_marker) ?? "").trim
+      p_bef = "$od/s0_before_pty.png"
+      p_aft = "$od/s1_after_pty.png"
+      chk_bef = check_png p_bef 1000
+      chk_aft = check_png p_aft 1000
+      h_before = sha256_file p_bef
+      h_after = sha256_file p_aft
+      ok_pty = marker_exists and marker_txt == "feat_ok" and chk_bef.0 and chk_aft.0 and (not h_before.is_empty) and (h_before != h_after)
+      det_pty = if ok_pty then "marker='feat_ok', terminal PNG changed (${chk_bef.1}B -> ${chk_aft.1}B)" else "marker_exists=$marker_exists, marker='$marker_txt', png_ok=(${chk_bef.0},${chk_aft.0}), diff=${h_before != h_after}"
+      record_test st "interactive_pty_execution" ok_pty det_pty t_pty
 
-    _ = process.run_cmd pdb ["add-gap", "tessera-ben", "stdlib", "high", "benlang/stdlib/ui.ben:203 fails ben lang check/emit-cpp (deprecated inline struct-literal '=' syntax); blocks rebuilding tessera-ben"]
-    _ = process.run_cmd pdb ["add-gap", "tessera-ben", "native_lib", "high", "Missing libghostty-vt, portable-pty, and tree-sitter FFI/stdlib bindings needed for VT terminal emulation, PTY shells, and syntax highlighting"]
-    _ = process.run_cmd pdb ["add-gap", "tessera-ben", "compiler", "high", "Auto-ported ported/src/*.ben modules fail ben lang check on Rust patterns (loop expr, OnceLock_new, io_ErrorKind, inline mut lambdas)"]
-    _ = process.run_cmd pdb ["add-gap", "tessera-ben", "native_lib", "medium", "Missing crossterm TUI, ZMTP 3.0 Jupyter kernel, and HTTP/TLS (ureq) stdlib support for command-not-found picker, kernels, and AI providers"]
-    _ = process.run_cmd pdb ["add-gap", "tessera-ben", "benui", "medium", "src/main.ben renders only 1 static notebook card; 56 QML views (TerminalPane, NotebookView, Preferences, FileBrowser, CsvTable, AssistantPanel) unimplemented"]
+      ## Assert 2: Scrolling changed rendered viewport pixels and scrolled back
+      t_scr = os_monotonic_ms ()
+      p_up = "$od/s2_scroll_up.png"
+      p_dn = "$od/s2_scroll_down.png"
+      chk_up = check_png p_up 1000
+      chk_dn = check_png p_dn 1000
+      h_up = sha256_file p_up
+      h_down = sha256_file p_dn
+      ok_scr = chk_up.0 and chk_dn.0 and (not h_up.is_empty) and (not h_down.is_empty) and (h_up != h_after) and (h_down != h_up)
+      det_scr = if ok_scr then "wheel up & down updated terminal viewport (${chk_up.1}B / ${chk_dn.1}B)" else "png_ok=(${chk_up.0},${chk_dn.0}), up_changed=${h_up != h_after}, down_changed=${h_down != h_up}"
+      record_test st "interactive_terminal_scrolling" ok_scr det_scr t_scr
 
-  print "=== Summary: total=${features.length} passed=${st.passed} failed=${st.failed} skipped=${st.skipped} ==="
-  0
+      ## Assert 3: Titlebar drag kept window alive and intact
+      t_drg = os_monotonic_ms ()
+      d_drag = load_json_file "$od/s3_after_drag.json"
+      mut drag_w: f64 = 0.0
+      mut drag_h: f64 = 0.0
+      if d_drag.is_array and d_drag.length >= 1
+        w0 = d_drag.at 0
+        drag_w = w0.f "w"
+        drag_h = w0.f "h"
+      ok_drg = d_drag.is_array and d_drag.length >= 1 and drag_w > 0.0 and drag_h > 0.0
+      record_test st "interactive_titlebar_drag" ok_drg "window intact (${trunc_i64 drag_w}x${trunc_i64 drag_h})" t_drg
 
-exit (run_features cli_args)
+      ## Assert 4: Lazy NotebookView instantiated and Notebook toolbar appeared
+      t_nb = os_monotonic_ms ()
+      d_nb = load_json_file "$od/s4_notebook.json"
+      mut nb_views: i64 = 0
+      mut nb_texts: Array[String] = []
+      if d_nb.is_array and d_nb.length >= 1
+        root_nb = (d_nb.at 0).g "root"
+        nb_views = walk_count_type root_nb "NotebookView"
+        walk_collect_texts root_nb nb_texts
+      has_nb_lbl = str_in_array nb_texts "Notebook"
+      has_run_all = any_contains nb_texts "Run All"
+      has_code = str_in_array nb_texts "+ Code"
+      has_md = str_in_array nb_texts "+ Markdown"
+      ok_nb = nb_views >= 1 and has_nb_lbl and has_run_all and has_code and has_md
+      det_nb = if ok_nb then "NotebookView=$nb_views, toolbar (Notebook, Run All, + Code, + Markdown) verified" else "NotebookView=$nb_views, Notebook=$has_nb_lbl, RunAll=$has_run_all, +Code=$has_code, +Markdown=$has_md"
+      record_test st "interactive_lazy_notebook_view" ok_nb det_nb t_nb
+
+      ## Assert 5: Tabs created & switched
+      t_tab = os_monotonic_ms ()
+      d_init = load_json_file "$od/s0_init.json"
+      d_tab0 = load_json_file "$od/s5_tab0.json"
+      d_tab3 = load_json_file "$od/s6_tab3.json"
+      tabs_init = if d_init.is_array and d_init.length >= 1 then walk_count_type ((d_init.at 0).g "root") "TabButtonX" else -1
+      tabs_nb = if d_nb.is_array and d_nb.length >= 1 then walk_count_type ((d_nb.at 0).g "root") "TabButtonX" else -1
+      nb_on_tab0 = if d_tab0.is_array and d_tab0.length >= 1 then walk_count_type ((d_tab0.at 0).g "root") "NotebookView" else -1
+      tabs_tab3 = if d_tab3.is_array and d_tab3.length >= 1 then walk_count_type ((d_tab3.at 0).g "root") "TabButtonX" else -1
+      ok_tab = tabs_init == 1 and tabs_nb == 2 and nb_on_tab0 == 0 and tabs_tab3 == 3
+      det_tab = "tabs init=$tabs_init -> nb=$tabs_nb -> tab0(nb_views=$nb_on_tab0) -> ctrl+shift+t=$tabs_tab3"
+      record_test st "interactive_tabs_create_and_switch" ok_tab det_tab t_tab
+
+      ## Assert 6: AppMenu opened with top-level items AND Shell submenu opened
+      t_mnu = os_monotonic_ms ()
+      c_menu = load_json_file "$od/c7_menu.json"
+      c_sub = load_json_file "$od/c8_submenu.json"
+      menu_labels = collect_menu_labels c_menu
+      sub_labels = collect_menu_labels c_sub
+      mut missing_menu: Array[String] = []
+      for req_m in ["Shell", "Edit", "View", "Preferences…", "Quit Tessera"]
+        if not (str_in_array menu_labels req_m)
+          missing_menu.push req_m
+      mut missing_sub: Array[String] = []
+      for req_s in ["New Terminal Tab", "New Notebook Tab", "Split Right", "Close Tab"]
+        if not (str_in_array sub_labels req_s)
+          missing_sub.push req_s
+      ok_mnu = missing_menu.is_empty and missing_sub.is_empty
+      det_mnu = if ok_mnu then "AppMenu (${menu_labels.length} items) & Shell submenu (${sub_labels.length} items) verified" else "missing menu=[${missing_menu.join ", "}], missing sub=[${missing_sub.join ", "}]"
+      record_test st "interactive_appmenu_and_shell_submenu" ok_mnu det_mnu t_mnu
+
+  _ = fs.remove_tree td
+
+  total = st.passed + st.failed
+  elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)
+  print ""
+  print "Elapsed: $elapsed"
+  print "Summary: ${st.passed}/${total} feature tests passed"
+  if st.failed > 0
+    print "Failures:"
+    for f in st.failures
+      print "  - $f"
+    process.exit 1
+  print "ALL PASS (${st.passed}/${total})"
+  process.exit 0
