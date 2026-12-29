@@ -1043,10 +1043,6 @@ impl Session
 
   pub def key_event inout self qt_key:i32 qt_mods:u32 text:String release:bool native_vk:u32 native_scan:u32 -> bool
     mut printable = (not text.is_empty) and ((_ben_utf8_chars text).all (fn (c:String) = not c.is_control))
-    if printable and (not release) and ((qt_mods & (keymap.QT_CTRL | keymap.QT_ALT | keymap.QT_META)) == 0)
-      self.scroll_to_bottom
-      self.write_input text.bytes
-      return true
     _le118 = keymap.key qt_key qt_mods
     if _le118.is_none
       if printable and (not release)

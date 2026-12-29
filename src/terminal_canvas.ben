@@ -320,6 +320,12 @@ pub struct TermView
   mut scroll_len: i64
   mut scroll_remainder: f64
   mut selecting: bool
+  mut swallow_release: i64
+  mut rich_kind: String
+  mut last_duration: i64
+  mut pending_cells: Array[(i64, bool)]
+  mut command_finished: bool
+  mut aliases_changed: bool
 
 impl TermView
   pub def new id:String attach_id:String="" cwd:String="" command:String="" host:String="" theme_json:String="" -> TermView
@@ -388,6 +394,12 @@ impl TermView
       scroll_len: 0
       scroll_remainder: 0.0
       selecting: false
+      swallow_release: 0
+      rich_kind: ""
+      last_duration: 0
+      pending_cells: []
+      command_finished: false
+      aliases_changed: false
     tv.update_metrics
     tv
 
@@ -531,8 +543,15 @@ impl TermView
           self.force_full = true
         elif typ == "aliases"
           self.aliases_json = (ev.get "map").to_json
+          self.aliases_changed = true
+        elif typ == "cell"
+          self.pending_cells.push ((ev.get "id").to_i64, ((ev.get "done").as_bool) ?? false)
+        elif typ == "rich"
+          self.rich_kind = (ev.get "kind").to_str
         elif typ == "command"
           self.last_status = (ev.get "status").to_i64
+          self.last_duration = (ev.get "ms").to_i64
+          self.command_finished = true
         elif typ == "prompt"
           st = (ev.get "state").to_str
           at = st != "C"

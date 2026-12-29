@@ -1,0 +1,441 @@
+## Regression tests for:
+## 1. LShift & RShift press/release in TerminalView (distinct side, Kitty protocol encoding, release dispatch).
+## 2. RShift tap in ComposeBox deterministically expanding ComposeBox height/y & shrinking termHome on the very first frame (10x repeated, zero mouse movement).
+## 3. Array.rev heap-safety in history.all_json / history.merge & Notebook mode end-to-end stability (zero crashes, zero ListView.itemAt / TapHandler.acceptedModifiers errors).
+
+import env
+import fs
+import ghostty_vt
+import history
+import json
+import keymap
+import process
+import sync
+import ui_canvas
+import ui_controls_basic
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
+
+def _bytes_to_str bs:Array[u8] -> String
+  mut s = ""
+  for b in bs
+    s += str_from_byte (trunc_i64 b)
+  s
+
+static mut G_EX_LOG: Array[String] = []
+
+def _mock_term_key_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
+  rel_s = if is_release then "rel" else "prs"
+  G_EX_LOG.push "${rel_s}:${key}:${mods}:${scan}:${vkey}:${text}"
+  true
+
+test "terminal_lshift_rshift_press_release_and_kitty_encoding"
+  ## 1. keymap.modifier_key distinguishes Shift_L (0xffe1 / scan 50) vs Shift_R (0xffe2 / scan 62) on press & release
+  kl_p = keymap.modifier_key ghostty_vt.Key.ShiftLeft (keymap.mods keymap.QT_SHIFT) false 0xffe1 50
+  assert (kl_p.0 == ghostty_vt.Key.ShiftLeft)
+  assert (kl_p.1.contains ghostty_vt.Mods.SHIFT)
+  assert (not (kl_p.1.contains ghostty_vt.Mods.SHIFT_SIDE))
+
+  kl_r = keymap.modifier_key ghostty_vt.Key.ShiftLeft (keymap.mods 0) true 0xffe1 50
+  assert (kl_r.0 == ghostty_vt.Key.ShiftLeft)
+  assert (not (kl_r.1.contains ghostty_vt.Mods.SHIFT))
+
+  kr_p = keymap.modifier_key ghostty_vt.Key.ShiftLeft (keymap.mods keymap.QT_SHIFT) false 0xffe2 62
+  assert (kr_p.0 == ghostty_vt.Key.ShiftRight)
+  assert (kr_p.1.contains ghostty_vt.Mods.SHIFT)
+  assert (kr_p.1.contains ghostty_vt.Mods.SHIFT_SIDE)
+
+  kr_r = keymap.modifier_key ghostty_vt.Key.ShiftLeft (keymap.mods 0) true 0xffe2 62
+  assert (kr_r.0 == ghostty_vt.Key.ShiftRight)
+  assert (not (kr_r.1.contains ghostty_vt.Mods.SHIFT))
+
+  ## 2. libghostty-vt Kitty keyboard protocol (REPORT_ALL | REPORT_EVENTS) emits distinct LShift & RShift press/release CSI sequences
+  mut term = (ghostty_vt.Terminal.new (ghostty_vt.TerminalOptions { cols: 80, rows: 24, max_scrollback: 100 })).unwrap
+  ## Enable Kitty keyboard flags = 31 (disambiguate | report_events | report_alternates | report_all | report_text)
+  term.vt_write "\x1b[>31u".bytes
+  mut enc = (ghostty_vt.KeyEncoder.new ()).unwrap
+  mut ev = (ghostty_vt.KeyEvent.new ()).unwrap
+  _ = enc.set_options_from_terminal term
+
+  mut out_lp: Array[u8] = []
+  _ = (((ev.set_action ghostty_vt.KeyAction.Press).set_key kl_p.0).set_mods kl_p.1).set_utf8 None
+  _ = enc.encode_to_vec ev out_lp
+  s_lp = _bytes_to_str out_lp
+  assert (s_lp.contains "57441")
+
+  mut out_lr: Array[u8] = []
+  _ = (((ev.set_action ghostty_vt.KeyAction.Release).set_key kl_r.0).set_mods kl_r.1).set_utf8 None
+  _ = enc.encode_to_vec ev out_lr
+  s_lr = _bytes_to_str out_lr
+  assert (s_lr.contains "57441")
+  assert (s_lr.contains ":3")
+
+  mut out_rp: Array[u8] = []
+  _ = (((ev.set_action ghostty_vt.KeyAction.Press).set_key kr_p.0).set_mods kr_p.1).set_utf8 None
+  _ = enc.encode_to_vec ev out_rp
+  s_rp = _bytes_to_str out_rp
+  assert (s_rp.contains "57447")
+
+  mut out_rr: Array[u8] = []
+  _ = (((ev.set_action ghostty_vt.KeyAction.Release).set_key kr_r.0).set_mods kr_r.1).set_utf8 None
+  _ = enc.encode_to_vec ev out_rr
+  s_rr = _bytes_to_str out_rr
+  assert (s_rr.contains "57447")
+  assert (s_rr.contains ":3")
+
+  ## 3. ui_scene.dispatch_key_ex & dispatch_key_release_ex deliver scan, vkey, and is_release to custom item handler
+  ui_controls_basic.init ()
+  ui_core.register_type "MockTermView" "Item" true []
+  ui_scene.register_key_handler_ex "MockTermView" _mock_term_key_ex
+  G_EX_LOG = []
+  w = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  ci = ui_core.peek_ref w "contentItem"
+  mt = ui_core.create "MockTermView" (ui_core.root_ctx ()) ci
+  ui_items.set_focus mt
+  ui_scene.dispatch_key_ex w 16777248 33554432 "" 50 65505
+  ui_scene.dispatch_key_release_ex w 16777248 0 "" 50 65505
+  ui_scene.dispatch_key_ex w 16777248 33554432 "" 62 65506
+  ui_scene.dispatch_key_release_ex w 16777248 0 "" 62 65506
+  assert_eq G_EX_LOG.length 4
+  assert_eq G_EX_LOG[0] "prs:16777248:33554432:50:65505:"
+  assert_eq G_EX_LOG[1] "rel:16777248:0:50:65505:"
+  assert_eq G_EX_LOG[2] "prs:16777248:33554432:62:65506:"
+  assert_eq G_EX_LOG[3] "rel:16777248:0:62:65506:"
+
+static mut G_EXP_EDIT: i64 = -1
+static mut G_EXP_SHIFT_SIDE: i64 = 0
+
+def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
+  if args.length == 0
+    return ui_js.undef ()
+  ev = args[0]
+  k = ui_js.to_i64 (ui_js.get ev "key")
+  if k == 16777248
+    n = ui_js.to_i64 (ui_js.get ev "nativeScanCode")
+    v = ui_js.to_i64 (ui_js.get ev "nativeVirtualKey")
+    if n == 62 or n == 54 or v == 65506
+      G_EXP_SHIFT_SIDE = 2
+    elif n == 50 or n == 42 or v == 65505
+      G_EXP_SHIFT_SIDE = 1
+    else
+      G_EXP_SHIFT_SIDE = 0
+  else
+    G_EXP_SHIFT_SIDE = 0
+  ui_js.undef ()
+
+def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
+  if args.length == 0
+    return ui_js.undef ()
+  ev = args[0]
+  k = ui_js.to_i64 (ui_js.get ev "key")
+  if k == 16777248 and G_EXP_SHIFT_SIDE == 2
+    G_EXP_SHIFT_SIDE = 0
+    _ = ui_js.set ev "accepted" (ui_js.bool true)
+    if G_EXP_EDIT >= 0 and ui_core.alive G_EXP_EDIT
+      cur = ui_core.peek_str G_EXP_EDIT "text"
+      ui_core.set_value G_EXP_EDIT "text" (ui_js.str (cur + "\n"))
+  elif k == 16777248
+    G_EXP_SHIFT_SIDE = 0
+  ui_js.undef ()
+
+def _bind_edit_h ed_c:i64 fl_c:i64 -> ui_js.Val
+  ch = ui_core.read_num ed_c "contentHeight"
+  fh = ui_core.read_num fl_c "height"
+  ui_js.num (if ch > fh then ch else fh)
+
+def _bind_box_ih ed_c:i64 -> ui_js.Val
+  ch = ui_core.read_num ed_c "contentHeight"
+  base = if ch > 18.0 then ch else 18.0
+  capped = if base < 180.0 then base else 180.0
+  ui_js.num (capped + 40.0)
+
+test "composebox_rshift_expands_deterministically_10x_first_frame"
+  ui_controls_basic.init ()
+  w = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  ui_core.set_value w "visible" (ui_js.bool true)
+  ui_core.set_value w "width" (ui_js.num 800.0)
+  ui_core.set_value w "height" (ui_js.num 600.0)
+  ci = ui_core.peek_ref w "contentItem"
+
+  ## Mirror TerminalPane + ComposeBox exact anchor/binding structure:
+  ## termHome: top=parent.top, bottom=box.top
+  ## box: bottom=parent.bottom, height: implicitHeight, implicitHeight: min(max(edit.contentHeight, 18), 180) + 40
+  ## edit (TextEdit): EXPLICIT width & height: max(contentHeight, flick.height)
+  term_home = ui_core.child "Item" (ui_core.root_ctx ()) ci
+  box = ui_core.child "Rectangle" (ui_core.root_ctx ()) ci
+  flick = ui_core.child "Flickable" (ui_core.root_ctx ()) box
+  edit = ui_core.child "TextEdit" (ui_core.root_ctx ()) flick
+  G_EXP_EDIT = edit
+  G_EXP_SHIFT_SIDE = 0
+
+  ## Anchors on box (bottom-docked)
+  ci_r = ui_js.ref ci
+  box_r = ui_js.ref box
+  ui_core.set_sub box "anchors" "left" (ui_js.get ci_r "left")
+  ui_core.set_sub box "anchors" "right" (ui_js.get ci_r "right")
+  ui_core.set_sub box "anchors" "bottom" (ui_js.get ci_r "bottom")
+
+  ## Anchors on termHome (fills above box)
+  ui_core.set_sub term_home "anchors" "top" (ui_js.get ci_r "top")
+  ui_core.set_sub term_home "anchors" "left" (ui_js.get ci_r "left")
+  ui_core.set_sub term_home "anchors" "right" (ui_js.get ci_r "right")
+  ui_core.set_sub term_home "anchors" "bottom" (ui_js.get box_r "top")
+
+  ## Anchors on flick
+  ui_core.set_sub flick "anchors" "left" (ui_js.get box_r "left")
+  ui_core.set_sub flick "anchors" "right" (ui_js.get box_r "right")
+  ui_core.set_sub flick "anchors" "bottom" (ui_js.get box_r "bottom")
+  ui_core.set_sub flick "anchors" "top" (ui_js.get box_r "top")
+  ui_core.set_sub flick "anchors" "topMargin" (ui_js.num 31.0)
+  ui_core.set_sub flick "anchors" "bottomMargin" (ui_js.num 9.0)
+
+  ## Explicit width & height on TextEdit (exact trigger of the old bug!)
+  ui_items.mark_explicit_w edit
+  ui_items.mark_explicit_h edit
+  fl_c = flick
+  ed_c = edit
+  box_c = box
+  ui_core.bind edit "width" (fn () -> ui_js.Val = ui_core.read fl_c "width")
+  ui_core.bind edit "height" (fn () -> ui_js.Val = _bind_edit_h ed_c fl_c)
+  ui_core.bind box "implicitHeight" (fn () -> ui_js.Val = _bind_box_ih ed_c)
+  ui_core.bind box "height" (fn () -> ui_js.Val = ui_core.read box_c "implicitHeight")
+
+  ## Attach Keys.onPressed / Keys.onReleased for RShift tap
+  ka = ui_core.attached edit "Keys"
+  _ = ui_core.connect ka "pressed" _exp_on_key_pressed false
+  _ = ui_core.connect ka "released" _exp_on_key_released false
+
+  cid = ui_canvas.canvas_new 800 600
+  ui_items.set_focus edit
+  ui_scene.paint_window w cid
+
+  mut prev_h = ui_core.peek_num box "height"
+  mut prev_y = ui_core.peek_num box "y"
+  mut prev_th_h = ui_core.peek_num term_home "height"
+  assert (prev_h > 40.0)
+  assert (prev_y + prev_h >= 599.0 and prev_y + prev_h <= 601.0)
+  assert (prev_th_h >= prev_y - 1.0 and prev_th_h <= prev_y + 1.0)
+
+  ## 10x repeated RShift taps with ZERO mouse movement; verify expansion on the VERY FIRST paint_window frame!
+  mut step: i64 = 1
+  while step <= 10
+    ui_scene.dispatch_key_ex w 16777248 33554432 "" 62 65506
+    ui_scene.dispatch_key_release_ex w 16777248 0 "" 62 65506
+    ## Single paint_window frame — must converge immediately!
+    ui_scene.paint_window w cid
+    cur_lines = ui_core.peek_num edit "lineCount"
+    cur_h = ui_core.peek_num box "height"
+    cur_y = ui_core.peek_num box "y"
+    cur_th_h = ui_core.peek_num term_home "height"
+    assert (cur_lines == ((step + 1) as f64))
+    if step <= 8
+      assert (cur_h > prev_h)
+      assert (cur_y < prev_y)
+      assert (cur_th_h < prev_th_h)
+    assert (cur_y + cur_h >= 599.0 and cur_y + cur_h <= 601.0)
+    assert (cur_th_h >= cur_y - 1.0 and cur_th_h <= cur_y + 1.0)
+    prev_h = cur_h
+    prev_y = cur_y
+    prev_th_h = cur_th_h
+    step += 1
+
+  ## Clear text -> must collapse back immediately on the very first frame!
+  ui_core.set_value edit "text" (ui_js.str "")
+  ui_scene.paint_window w cid
+  h_back = ui_core.peek_num box "height"
+  y_back = ui_core.peek_num box "y"
+  assert (h_back < prev_h)
+  assert (y_back > prev_y)
+  assert (y_back + h_back >= 599.0 and y_back + h_back <= 601.0)
+  ui_canvas.canvas_free cid
+
+test "history_merge_rev_no_double_free"
+  ## Repeatedly call history.merge and history.all_json (exercises Array.rev on Entry tuples)
+  mut i: i64 = 0
+  while i < 5
+    a = [
+      history.Entry { cmd: "echo alpha_$i", t: 100, cwd: "/tmp", lang: "bash" },
+      history.Entry { cmd: "git status", t: 300, cwd: "/home", lang: "" }
+    ]
+    b = [
+      history.Entry { cmd: "ls -la", t: 200, cwd: "/tmp", lang: "bash" },
+      history.Entry { cmd: "echo alpha_$i", t: 400, cwd: "/tmp", lang: "bash" }
+    ]
+    m = history.merge [a, b]
+    assert_eq m.length 3
+    assert_eq m[2].cmd "echo alpha_$i"
+    s1 = history.all_json 200
+    assert (s1.starts_with "[")
+    i += 1
+
+def _find_node_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  c = j.get "c"
+  for child in c.items
+    r = _find_node_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _find_node_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  c = j.get "c"
+  for child in c.items
+    r = _find_node_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+test "e2e_rshift_compose_expand_terminal_shift_and_notebook_mode"
+  bin = "/home/ben/src/tessera/out/tessera"
+  td = "/tmp/tessera_test_shift_expand_e2e"
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p cfg_dir
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+
+  ## Pass 1: discover ComposeBox, TerminalView, and SplitButton#notebookPane
+  disc_script = "$td/disc.txt"
+  _ = fs.write disc_script "wait 1200\ndump 01_init\nquit\n"
+  mut cmd1 = process.Command.new bin
+  _ = cmd1.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd1.env "XDG_DATA_HOME" data_dir
+  _ = cmd1.env "XDG_STATE_HOME" state_dir
+  _ = cmd1.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd1.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd1.env "UIPROBE_SCRIPT" disc_script
+  _ = cmd1.env "UIPROBE_OUT" out_dir
+  r1 = cmd1.output
+  assert r1.is_ok
+  o1 = r1.unwrap
+  assert o1.status.success
+
+  raw1 = (fs.read_to_string "$out_dir/01_init.json").unwrap
+  j1 = (json.try_parse raw1).unwrap
+  root1 = j1.items[0].get "root"
+  box1 = (_find_node_by_type root1 "ComposeBox").unwrap
+  term1 = (_find_node_by_type root1 "TerminalView").unwrap
+  nb_btn1 = (_find_node_by_id root1 "notebookPane").unwrap
+  edit1 = (_find_node_by_id box1 "edit").unwrap
+
+  ed_x = trunc_i64 ((edit1.get "x").to_f64 + 40.0)
+  ed_y = trunc_i64 ((edit1.get "y").to_f64 + 6.0)
+  tm_x = trunc_i64 ((term1.get "x").to_f64 + 120.0)
+  tm_y = trunc_i64 ((term1.get "y").to_f64 + 120.0)
+  nb_x = trunc_i64 ((nb_btn1.get "x").to_f64 + ((nb_btn1.get "w").to_f64 / 2.0))
+  nb_y = trunc_i64 ((nb_btn1.get "y").to_f64 + ((nb_btn1.get "h").to_f64 / 2.0))
+
+  ## Pass 2: Full E2E for ComposeBox RShift expand (ZERO mouse movement!), TerminalView LShift/RShift, and Notebook mode
+  e2e_script = "$td/e2e.txt"
+  lines_e2e = [
+    "wait 1200",
+    "click $ed_x $ed_y",
+    "wait 150",
+    "type line1",
+    "wait 150",
+    "dump 01_compose_before",
+    "shot 01_compose_before",
+    "keytap Shift_R",
+    "wait 150",
+    "type line2",
+    "wait 100",
+    "dump 02_compose_after_1",
+    "keytap Shift_R",
+    "wait 150",
+    "type line3",
+    "wait 100",
+    "keytap Shift_R",
+    "wait 150",
+    "type line4",
+    "wait 150",
+    "dump 03_compose_after_3",
+    "shot 03_compose_after_3",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "keytap Shift_L",
+    "wait 80",
+    "keytap Shift_R",
+    "wait 80",
+    "type echo SHIFT_TERM_OK",
+    "wait 100",
+    "key Return",
+    "wait 600",
+    "shot 04_term_after_shift",
+    "click $nb_x $nb_y",
+    "wait 1000",
+    "dump 05_notebook_open",
+    "shot 05_notebook_open",
+    "click 320 50",
+    "wait 500",
+    "type echo NOTEBOOK_OK",
+    "wait 200",
+    "key Return",
+    "wait 900",
+    "dump 06_notebook_cell",
+    "shot 06_notebook_cell",
+    "quit"
+  ]
+  _ = fs.write e2e_script ((lines_e2e.join "\n") + "\n")
+  mut cmd2 = process.Command.new bin
+  _ = cmd2.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd2.env "XDG_DATA_HOME" data_dir
+  _ = cmd2.env "XDG_STATE_HOME" state_dir
+  _ = cmd2.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd2.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd2.env "UIPROBE_SCRIPT" e2e_script
+  _ = cmd2.env "UIPROBE_OUT" out_dir
+  r2 = cmd2.output
+  assert r2.is_ok
+  o2 = r2.unwrap
+  assert o2.status.success
+  assert (not (o2.stderr.contains "Property 'itemAt' of object ListView"))
+  assert (not (o2.stderr.contains "acceptedModifiers"))
+
+  ## Verify ComposeBox actually expanded on RShift #1 and RShift #3 (and moved UP while TerminalView shrank!)
+  j_b = (json.try_parse ((fs.read_to_string "$out_dir/01_compose_before.json").unwrap)).unwrap
+  j_1 = (json.try_parse ((fs.read_to_string "$out_dir/02_compose_after_1.json").unwrap)).unwrap
+  j_3 = (json.try_parse ((fs.read_to_string "$out_dir/03_compose_after_3.json").unwrap)).unwrap
+  box_b = (_find_node_by_type (j_b.items[0].get "root") "ComposeBox").unwrap
+  box_1 = (_find_node_by_type (j_1.items[0].get "root") "ComposeBox").unwrap
+  box_3 = (_find_node_by_type (j_3.items[0].get "root") "ComposeBox").unwrap
+  hb = (box_b.get "h").to_f64
+  h1 = (box_1.get "h").to_f64
+  h3 = (box_3.get "h").to_f64
+  yb = (box_b.get "y").to_f64
+  y1 = (box_1.get "y").to_f64
+  y3 = (box_3.get "y").to_f64
+  assert (h1 > hb + 8.0)
+  assert (h3 > h1 + 16.0)
+  assert (y1 < yb - 8.0)
+  assert (y3 < y1 - 16.0)
+
+  ## Verify Flickable contentY stays clamped to 0 (line1 and '>' prompt remain visible!)
+  flick_1 = (_find_node_by_id box_1 "flick").unwrap
+  flick_3 = (_find_node_by_id box_3 "flick").unwrap
+  cy1 = (flick_1.get "contentY").to_f64
+  cy3 = (flick_3.get "contentY").to_f64
+  assert (cy1 <= 0.5)
+  assert (cy3 <= 0.5)
+
+  ## Verify NotebookView opened cleanly and handled + Code cell creation/execution without crash
+  j_nb = (json.try_parse ((fs.read_to_string "$out_dir/05_notebook_open.json").unwrap)).unwrap
+  nb_v = _find_node_by_type (j_nb.items[0].get "root") "NotebookView"
+  assert nb_v.is_some
+  j_cell = (json.try_parse ((fs.read_to_string "$out_dir/06_notebook_cell.json").unwrap)).unwrap
+  nb_v2 = _find_node_by_type (j_cell.items[0].get "root") "NotebookView"
+  assert nb_v2.is_some
+
+  ## Verify zero crash reports generated
+  crashes = (fs.read_dir crash_dir) ?? []
+  assert_eq crashes.length 0

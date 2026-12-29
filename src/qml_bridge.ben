@@ -1510,7 +1510,7 @@ def _rgb_to_hex c:u32 -> String
   b = (trunc_i64 c) & 255
   "#" + (ui_js.hex2 r) + (ui_js.hex2 g) + (ui_js.hex2 b)
 
-def _sync_tv_props item:i64 tv:TermView -> ()
+def _sync_tv_props item:i64 inout tv:TermView -> ()
   if not (ui_core.alive item)
     return
   if (ui_core.peek_str item "sessionId") != tv.session_id
@@ -1529,8 +1529,23 @@ def _sync_tv_props item:i64 tv:TermView -> ()
     ui_core.write_raw item "exited" (ui_js.bool tv.exited)
   if (ui_js.to_i64 (ui_core.peek item "lastStatus")) != tv.last_status
     ui_core.write_raw item "lastStatus" (ui_js.num (tv.last_status as f64))
+  if (ui_js.to_i64 (ui_core.peek item "lastDuration")) != tv.last_duration
+    ui_core.write_raw item "lastDuration" (ui_js.num (tv.last_duration as f64))
+  if (ui_core.peek_str item "richKind") != tv.rich_kind
+    ui_core.write_raw item "richKind" (ui_js.str tv.rich_kind)
   if (ui_core.peek_str item "aliases") != tv.aliases_json
     ui_core.write_raw item "aliases" (ui_js.str tv.aliases_json)
+  if tv.aliases_changed
+    tv.aliases_changed = false
+    ui_core.emit item "aliasesChanged" []
+  if tv.command_finished
+    tv.command_finished = false
+    ui_core.emit item "commandFinished" []
+  if tv.pending_cells.length > 0
+    cells_ev = tv.pending_cells
+    tv.pending_cells = []
+    for ce in cells_ev
+      ui_core.emit item "cellsChanged" [ui_js.num (ce.0 as f64), ui_js.bool ce.1]
   if (ui_js.to_i64 (ui_core.peek item "columns")) != tv.cols
     ui_core.write_raw item "columns" (ui_js.num (tv.cols as f64))
   if (ui_js.to_i64 (ui_core.peek item "rows")) != tv.rows
@@ -1598,9 +1613,9 @@ def _init_terminal_view item:i64 -> ()
     return
   home = env.get "HOME" ?? "/tmp"
   mut tv = TermView.new "tv_${item}" "" home "" "" ""
+  _sync_tv_props item tv
   G_TERM_ITEMS.push item
   G_TERM_VIEWS.push tv
-  _sync_tv_props item tv
 
 def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
   mut tv = G_TERM_VIEWS[idx]
@@ -1666,17 +1681,52 @@ def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   if (ui_core.peek_num item "cellHeight") != ch_p
     ui_core.write_raw item "cellHeight" (ui_js.num ch_p)
 
-def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
+def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
   idx = _tv_index item
   if idx < 0
     return false
   sidx = G_TERM_VIEWS[idx].session_idx
   if sidx < 0 or sidx >= terminal_canvas.SESSIONS.length
     return false
-  ok = terminal_canvas.SESSIONS[sidx].key_event (trunc_i32 key) (trunc_u32 mods) text false 0 0
+  if G_TERM_VIEWS[idx].exited
+    return false
+  if is_release
+    if G_TERM_VIEWS[idx].swallow_release != 0 and key == G_TERM_VIEWS[idx].swallow_release
+      G_TERM_VIEWS[idx].swallow_release = 0
+      return true
+    _ = terminal_canvas.SESSIONS[sidx].key_event (trunc_i32 key) (trunc_u32 mods) text true (trunc_u32 vkey) (trunc_u32 scan)
+    G_TERM_VIEWS[idx].dirty = true
+    ui_core.mark_dirty
+    return true
+  if mods == 33554432 and terminal_canvas.SESSIONS[sidx].scrolls_locally 0x02000000
+    page = if G_TERM_VIEWS[idx].rows > 2 then G_TERM_VIEWS[idx].rows - 1 else 1
+    mut handled_scroll = true
+    if key == 16777238
+      terminal_canvas.SESSIONS[sidx].scroll_lines (trunc_i32 (0 - page))
+    elif key == 16777239
+      terminal_canvas.SESSIONS[sidx].scroll_lines (trunc_i32 page)
+    elif key == 16777232
+      terminal_canvas.SESSIONS[sidx].scroll_to_row 0
+    elif key == 16777233
+      terminal_canvas.SESSIONS[sidx].scroll_to_bottom
+    else
+      handled_scroll = false
+    if handled_scroll
+      G_TERM_VIEWS[idx].swallow_release = key
+      G_TERM_VIEWS[idx].dirty = true
+      ui_core.mark_dirty
+      return true
+  ok = terminal_canvas.SESSIONS[sidx].key_event (trunc_i32 key) (trunc_u32 mods) text false (trunc_u32 vkey) (trunc_u32 scan)
+  if ok and G_TERM_VIEWS[idx].has_selection and ((mods & (67108864 | 268435456)) == 0) and key < 16777248
+    terminal_canvas.SESSIONS[sidx].clear_selection
+    G_TERM_VIEWS[idx].has_selection = false
+    ui_core.write_raw item "hasSelection" (ui_js.bool false)
   G_TERM_VIEWS[idx].dirty = true
   ui_core.mark_dirty
   ok
+
+def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
+  key_terminal_view_ex item key mods text false 0 0
 
 def wheel_terminal_view item:i64 _lx:f64 _ly:f64 dy:f64 -> bool
   idx = _tv_index item
@@ -1752,8 +1802,10 @@ def tv_killSession r:ui_js.HostReq -> ui_js.Val
     sidx = G_TERM_VIEWS[idx].session_idx
     if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
       terminal_canvas.SESSIONS[sidx].kill
-    G_TERM_VIEWS[idx].exited = true
-    _sync_tv_props r.h G_TERM_VIEWS[idx]
+    mut tv = G_TERM_VIEWS[idx]
+    tv.exited = true
+    _sync_tv_props r.h tv
+    G_TERM_VIEWS[idx] = tv
   ui_js.Val.Undef
 
 def tv_reportsAllKeys r:ui_js.HostReq -> ui_js.Val
@@ -1844,7 +1896,7 @@ def tv_showMessage r:ui_js.HostReq -> ui_js.Val
   ui_js.Val.Undef
 
 def tv_receiveKey r:ui_js.HostReq -> ui_js.Val
-  _ = key_terminal_view r.h (_arg_i64 r 0) (_arg_i64 r 1) (_arg_str r 2)
+  _ = key_terminal_view_ex r.h (_arg_i64 r 0) (_arg_i64 r 1) (_arg_str r 2) (_arg_bool r 3) (_arg_i64 r 4) (_arg_i64 r 5)
   ui_js.Val.Undef
 
 def tv_receiveText r:ui_js.HostReq -> ui_js.Val
@@ -2438,6 +2490,7 @@ pub def register_tessera -> ()
   ui_core.native_method "TerminalView" "cellOutput" tv_cellOutput
   ui_scene.register_painter "TerminalView" paint_terminal_view
   ui_scene.register_key_handler "TerminalView" key_terminal_view
+  ui_scene.register_key_handler_ex "TerminalView" key_terminal_view_ex
   ui_scene.register_wheel_handler "TerminalView" wheel_terminal_view
 
   # 3. SyntaxHighlighter
