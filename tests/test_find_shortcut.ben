@@ -1,0 +1,46 @@
+import fs
+import process
+import ui_controls_basic
+import ui_core
+import ui_items
+import ui_js
+
+static mut G_FOCUS_EVENTS: i64 = 0
+
+def _on_focus_changed _c:ui_js.Call -> ui_js.Val
+  G_FOCUS_EVENTS += 1
+  ui_js.Val.Undef
+
+test "property_changed_signal_connect_fires_on_focus"
+  ui_controls_basic.init ()
+  G_FOCUS_EVENTS = 0
+  it = ui_core.create "Item" (ui_core.root_ctx ()) -1
+  sig = ui_js.get (ui_js.Val.Ref it) "activeFocusChanged"
+  assert (ui_js.is_obj sig)
+  _ = ui_js.call_method sig "connect" [ui_js.fun "cb" _on_focus_changed]
+  ui_items.set_focus it
+  assert (G_FOCUS_EVENTS == 1)
+  ui_items.set_focus -1
+  assert (G_FOCUS_EVENTS == 2)
+
+test "ctrl_shift_f_opens_and_escape_dismisses_findbar"
+  td = "/tmp/tessera_reg_find"
+  _ = fs.mkdir_p "$td/cfg"
+  _ = fs.mkdir_p "$td/data"
+  _ = fs.mkdir_p "$td/state"
+  probe = "$td/probe.txt"
+  _ = fs.write probe "wait 1500\ndump 01_init\nkey f Ctrl+Shift\nwait 400\ndump 02_find\nkey Escape\nwait 400\ndump 03_esc\nquit\n"
+  r = process.run_sh "BEN_NO_CRASH_UI=1 XDG_CONFIG_HOME=$td/cfg XDG_DATA_HOME=$td/data XDG_STATE_HOME=$td/state UIPROBE_SCRIPT=$probe UIPROBE_OUT=$td /home/ben/.local/bin/tessera >/dev/null 2>&1"
+  assert r.is_ok
+  d1 = match fs.read_to_string "$td/01_init.json"
+    Ok s -> s
+    Err _ -> ""
+  d2 = match fs.read_to_string "$td/02_find.json"
+    Ok s -> s
+    Err _ -> ""
+  d3 = match fs.read_to_string "$td/03_esc.json"
+    Ok s -> s
+    Err _ -> ""
+  assert (not (d1.contains "\"FindBar\""))
+  assert (d2.contains "\"FindBar\"")
+  assert (not (d3.contains "\"FindBar\""))

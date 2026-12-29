@@ -22,23 +22,20 @@ def on_path name:String -> bool
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
 def age p:Path -> Option[i64]
-  ((fs.metadata p).ok?).modified.ok.and_then (fn (m) = (Ok (datetime.now_utc.timestamp_millis - m)).ok)
+  ((fs.metadata p).ok?).modified.ok.and_then (fn (m) = (Ok (datetime.now_utc.timestamp_millis - (m * 1000))).ok)
 
 static mut WORKING: sync.AtomicBool = sync.AtomicBool.new false
+static mut _LAST_ENSURE_MS: i64 = 0
+static mut _INDEX_MODIFIED: i64 = -1
+static mut _INDEX_CACHE: Array[(String, Array[String])] = []
 ## Make sure the database and the index are there and fresh (in the background).
 pub def ensure -> ()
-  mut LAST: Mutex[Option[i64]] = Mutex.new None
-  _mtx1 = LAST
-  mut l = _mtx1.raw_lock
-  mut _held2 = true
-  defer
-    if _held2
-      _mtx1.raw_store l
-      _mtx1.unlock
-  if l.is_some_and (fn (t) = ((os_monotonic_ms ()) - t) < (3600 * 1000))
-    return ()
-  l = Some (os_monotonic_ms ())
-  if ((not true) or (not true)) or (WORKING.swap true 0)
+  now = os_monotonic_ms ()
+  unsafe
+    if _LAST_ENSURE_MS > 0 and (now - _LAST_ENSURE_MS) < (3600 * 1000)
+      return ()
+    _LAST_ENSURE_MS = now
+  if WORKING.swap true 0
     return ()
   _sp11 = fn ()
     mut db = db_dir.join "files"
@@ -146,29 +143,24 @@ def build_index idx:Path -> ()
   if (fs.write_text tmp lines).is_ok
     fs.rename tmp idx
 
-## The index, read once (and again when it's remade): (command, packages), sorted.
-def index -> Array[(String, Array[String])]
-  mut CACHE: Option[Mutex[(Option[i64], Array[(String, Array[String])])]] = None
-  mut cell = CACHE ?? (Mutex.new (None, ()))
-  mut modified = ((fs.metadata index_file).and_then (fn (m) = m.modified)).ok
-  _mtx23 = cell
-  mut c = _mtx23.raw_lock
-  mut _held24 = true
-  defer
-    if _held24
-      _mtx23.raw_store c
-      _mtx23.unlock
-  if c.0 != modified
+## Refresh the cached index if the TSV file changed on disk.
+def refresh_index -> ()
+  modified = ((fs.metadata index_file).and_then (fn (m) = m.modified)).ok ?? -1
+  unsafe
+    if _INDEX_MODIFIED == modified
+      return ()
+  mut v: Array[(String, Array[String])] = []
+  if modified >= 0
     mut text = (fs.read_text index_file) ?? ""
-    _call28 = (str_lines text).filter_map fn (l:String)
-      _so25 = l
-      _dlm26 = "\t"
-      _soi27 = str_index_of _so25 _dlm26
-      mut (n, a) = (if _soi27 >= 0 then Some (_so25[0:_soi27], _so25[(_soi27 + _dlm26.length):]) else None)?
-      Some ("$n", (a.split " ").map (fn (_s) = "$_s"))
-    mut v: Array[(String, Array[String])] = _call28
-    c = (modified, v)
-  c.1
+    for l in str_lines text
+      _soi27 = str_index_of l "\t"
+      if _soi27 >= 0
+        n = l[0:_soi27]
+        a = l[(_soi27 + 1):]
+        v.push ("$n", (a.split " ").map (fn (_s) = "$_s"))
+  unsafe
+    _INDEX_MODIFIED = modified
+    _INDEX_CACHE = v
 
 ## How to run `cmd` from `attr`.
 pub def run_line cmd:String attr:String -> String
@@ -184,16 +176,32 @@ pub def lookup prefix:String limit:i64 -> Array[(String, String)]
   ensure
   if prefix.length < 2
     return []
-  mut idx = index
-  mut at = idx.partition_point (fn (_cp0) = _cp0.0 < prefix)
-  mut out = []
-  for _for29 in idx[at:].take_while (fn (_cp0) = _cp0.0.starts_with prefix)
-    mut n = _for29.0
-    mut attrs = _for29.1
-    for a in attrs.take (if (n == prefix) == true then 8 else 3)
-      out.push (n, a)
-    if out.length >= limit
-      break
+  refresh_index
+  mut out: Array[(String, String)] = []
+  unsafe
+    n_len = _INDEX_CACHE.length
+    mut lo: i64 = 0
+    mut hi: i64 = n_len
+    while lo < hi
+      mid = lo + ((hi - lo) / 2)
+      if _INDEX_CACHE[mid].0 < prefix
+        lo = mid + 1
+      else
+        hi = mid
+    mut idx_i = lo
+    while idx_i < n_len
+      n = _INDEX_CACHE[idx_i].0
+      if not (n.starts_with prefix)
+        break
+      cap = if n == prefix then 8 else 3
+      attrs = _INDEX_CACHE[idx_i].1
+      mut ai: i64 = 0
+      while ai < attrs.length and ai < cap
+        out.push (n, attrs[ai])
+        ai += 1
+      if out.length >= limit
+        break
+      idx_i += 1
   out.sort_by_key (fn (_cp0) = (_cp0.0 != prefix, _cp0.0.length))
   out.truncate limit
   out

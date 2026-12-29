@@ -1535,10 +1535,11 @@ def _sync_tv_props item:i64 tv:TermView -> ()
     ui_core.write_raw item "columns" (ui_js.num (tv.cols as f64))
   if (ui_js.to_i64 (ui_core.peek item "rows")) != tv.rows
     ui_core.write_raw item "rows" (ui_js.num (tv.rows as f64))
-  if (ui_core.peek_num item "cellWidth") != (tv.cw as f64)
-    ui_core.write_raw item "cellWidth" (ui_js.num (tv.cw as f64))
-  if (ui_core.peek_num item "cellHeight") != (tv.ch as f64)
-    ui_core.write_raw item "cellHeight" (ui_js.num (tv.ch as f64))
+  if (ui_core.peek_num item "cellWidth") > 0.0
+    if (ui_core.peek_num item "cellWidth") != (tv.cw as f64)
+      ui_core.write_raw item "cellWidth" (ui_js.num (tv.cw as f64))
+    if (ui_core.peek_num item "cellHeight") != (tv.ch as f64)
+      ui_core.write_raw item "cellHeight" (ui_js.num (tv.ch as f64))
   if (ui_core.peek_num item "padding") != (tv.pad as f64)
     ui_core.write_raw item "padding" (ui_js.num (tv.pad as f64))
   if (ui_core.peek_bool item "hasSelection") != tv.has_selection
@@ -1655,6 +1656,12 @@ def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   ix = _round_i64 sx
   iy = _round_i64 sy
   G_TERM_VIEWS[idx].paint_into cid ix iy iw ih
+  cw_p = G_TERM_VIEWS[idx].cw as f64
+  ch_p = G_TERM_VIEWS[idx].ch as f64
+  if (ui_core.peek_num item "cellWidth") != cw_p
+    ui_core.write_raw item "cellWidth" (ui_js.num cw_p)
+  if (ui_core.peek_num item "cellHeight") != ch_p
+    ui_core.write_raw item "cellHeight" (ui_js.num ch_p)
 
 def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
   idx = _tv_index item
@@ -2319,8 +2326,8 @@ pub def register_tessera -> ()
     ui_core.prop "exited" "bool" (ui_js.bool false),
     ui_core.prop "columns" "int" (ui_js.num 80.0),
     ui_core.prop "rows" "int" (ui_js.num 24.0),
-    ui_core.prop "cellWidth" "real" (ui_js.num 8.0),
-    ui_core.prop "cellHeight" "real" (ui_js.num 16.0),
+    ui_core.prop "cellWidth" "real" (ui_js.num 0.0),
+    ui_core.prop "cellHeight" "real" (ui_js.num 0.0),
     ui_core.prop "padding" "real" (ui_js.num 6.0),
     ui_core.prop "background" "color" (ui_js.color "#1d1f21"),
     ui_core.prop "hasSelection" "bool" (ui_js.bool false),
