@@ -1062,7 +1062,7 @@ impl Session
     mut (k, mods) = keymap.modifier_key k (keymap.mods qt_mods) release native_vk native_scan
     mut consumed = ghostty_vt.Mods.empty
     if printable and (mods.contains ghostty_vt.Mods.SHIFT)
-      consumed = (consumed | ghostty_vt.Mods.SHIFT)
+      consumed.insert ghostty_vt.Mods.SHIFT
     (((((self.key_ev.set_action (if (release) == true then ghostty_vt.KeyAction.Release else ghostty_vt.KeyAction.Press)).set_key k).set_mods mods).set_consumed_mods consumed).set_unshifted_codepoint ucp).set_utf8 (if (printable and (not release)) == true then (Some text) else None)
     mut out = []
     mut alt_esc = self.opts.alt_mode != "normal"
@@ -1577,6 +1577,22 @@ impl Session
           ()
         spawn _sp202
         write_blocking stream T_KILL []
+
+  pub def detach inout self -> ()
+    self.exited = true
+    match self.backend
+      Backend.Daemon(stream, reader, bid, bh) ->
+        mut s = stream
+        if s.fd >= 0
+          s.close ()
+        self.backend = Backend.Daemon (UnixStream { fd: -1 }) reader bid bh
+    if self.wake.0.fd >= 0
+      mut w0 = self.wake.0
+      w0.close ()
+    if self.wake.1.fd >= 0
+      mut w1 = self.wake.1
+      w1.close ()
+    self.wake = (UnixStream { fd: -1 }, UnixStream { fd: -1 })
 
   ## Start or update a search. Returns the number of matches, or -1 when
   ## the regex is invalid. The current match is the newest one on or above

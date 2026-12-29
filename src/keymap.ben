@@ -11,13 +11,13 @@ pub const QT_KEYPAD: u32 = 0x20000000
 pub def mods qt:u32 -> Mods
   mut m = Mods.empty
   if (qt & QT_SHIFT) != 0
-    m = (m | Mods.SHIFT)
+    m.insert Mods.SHIFT
   if (qt & QT_CTRL) != 0
-    m = (m | Mods.CTRL)
+    m.insert Mods.CTRL
   if (qt & QT_ALT) != 0
-    m = (m | Mods.ALT)
+    m.insert Mods.ALT
   if (qt & QT_META) != 0
-    m = (m | Mods.SUPER)
+    m.insert Mods.SUPER
   m
 
 ## A modifier key's side and modifier bits. Qt reports Shift, Ctrl, Alt and
@@ -41,7 +41,7 @@ pub def modifier_key k:Key mods_in:Mods release:bool vk:u32 scan:u32 -> (Key, Mo
   mut (left, right, bit, side) = _mv0
   mut is_right = ((k == right) or ((vk == 0xffe2) or (vk == 0xffe4) or (vk == 0xffe8) or (vk == 0xffea) or (vk == 0xffec) or (vk == 0xfe03))) or ((vk < 0xfe00) and ((scan == 62) or (scan == 105) or (scan == 108) or (scan == 134) or (scan == 0x36) or (scan == 0x11d) or (scan == 0x138) or (scan == 0x15c)))
   if (release and true)
-    mods.remove (bit | side)
+    mods.remove (bit.bitor side)
   else
     mods.insert bit
     mods.set side is_right

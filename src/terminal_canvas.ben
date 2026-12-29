@@ -471,6 +471,7 @@ impl TermView
   pub def dispose inout self -> ()
     if self.session_idx >= 0 and self.session_idx < SESSIONS.length
       SESSIONS[self.session_idx].kill
+      SESSIONS[self.session_idx].detach
       self.session_idx = -1
     if self.canvas_id != 0
       ui.canvas_free self.canvas_id
@@ -478,6 +479,15 @@ impl TermView
     self.opened = false
     self.force_full = true
     self.dirty = true
+
+  pub def detach inout self -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      SESSIONS[self.session_idx].detach
+      self.session_idx = -1
+    if self.canvas_id != 0
+      ui.canvas_free self.canvas_id
+      self.canvas_id = 0
+    self.opened = false
 
   pub def open inout self w:i64 h:i64 -> bool
     self.resize_viewport w h

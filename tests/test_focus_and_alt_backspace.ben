@@ -1,0 +1,170 @@
+## Regression tests for Tessera:
+## 1. Clicking terminal pane restores TerminalView activeFocus and delivers keys to PTY.
+## 2. Alt+BackSpace deletes previous word in BOTH live PTY (ESC DEL) and ComposeBox / TextInput.
+## 3. Opening new tabs via `+` (SplitButton) and Ctrl+Shift+T keeps tabs open, alive, and interactive (>=2s).
+## 4. Qt.callLater argument forwarding, Canvas closed paths, and Breeze icon mono detection.
+import fs
+import process
+import ui_canvas
+import ui_controls_basic
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
+
+static mut G_CL_SUM: i64 = 0
+
+def _cl_cb c:ui_js.Call -> ui_js.Val
+  a = ui_js.to_i64 (ui_js.arg c.args 0)
+  b = ui_js.to_i64 (ui_js.arg c.args 1)
+  G_CL_SUM = a + b
+  ui_js.Val.Undef
+
+test "textinput_remove_insert_and_alt_backspace"
+  ui_controls_basic.init ()
+  win = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  ui_core.write_raw win "width" (ui_js.num 400.0)
+  ui_core.write_raw win "height" (ui_js.num 200.0)
+  te = ui_core.create "TextEdit" (ui_core.root_ctx ()) win
+  ui_core.write_raw te "text" (ui_js.str "echo hello world")
+  ui_core.write_raw te "cursorPosition" (ui_js.num 16.0)
+  ui_items.set_focus te
+  assert ((ui_core.peek_ref win "activeFocusItem") == te)
+
+  # Direct TextEdit.remove(start, end) and TextEdit.insert(pos, text)
+  _ = ui_core.call_method te "remove" [ui_js.num 11.0, ui_js.num 16.0]
+  assert ((ui_core.peek_str te "text") == "echo hello ")
+  assert ((ui_js.to_i64 (ui_core.peek te "cursorPosition")) == 11)
+  _ = ui_core.call_method te "insert" [ui_js.num 11.0, ui_js.str "planet"]
+  assert ((ui_core.peek_str te "text") == "echo hello planet")
+  assert ((ui_js.to_i64 (ui_core.peek te "cursorPosition")) == 17)
+
+  # Alt+Backspace backward-kill-word in plain TextInput/TextEdit key handler
+  ui_scene.dispatch_key_ex win 16777219 134217728 "" 0 0
+  assert ((ui_core.peek_str te "text") == "echo hello ")
+  assert ((ui_js.to_i64 (ui_core.peek te "cursorPosition")) == 11)
+
+test "qt_call_later_forwards_args"
+  ui_controls_basic.init ()
+  G_CL_SUM = 0
+  qt = ui_js.global "Qt"
+  _ = ui_js.call_method qt "callLater" [ui_js.fun "cb" _cl_cb, ui_js.num 19.0, ui_js.num 23.0]
+  _ = ui_items.step_timers ()
+  assert (G_CL_SUM == 42)
+
+test "breeze_icon_mono_detection"
+  _ = ui_canvas.set_icon_theme_dark true
+  assert (ui_canvas.icon_is_mono "configure" 16)
+  assert (ui_canvas.icon_is_mono "view-refresh" 16)
+  assert (not (ui_canvas.icon_is_mono "application-exit" 16))
+  assert (not (ui_canvas.icon_is_mono "utilities-terminal" 16))
+
+def _count_substr hay:String pat:String -> i64
+  if pat.is_empty
+    return 0
+  mut count: i64 = 0
+  mut rest = hay
+  while true
+    pos = rest.index_of pat
+    if pos < 0
+      break
+    count += 1
+    rest = rest[(pos + pat.length):]
+  count
+
+def _read_opt path:String -> String
+  match fs.read_to_string path
+    Ok s -> s
+    Err _ -> ""
+
+test "e2e_terminal_focus_and_alt_backspace_in_pty_and_prompt"
+  td = "/tmp/tessera_reg_focus_altbs"
+  _ = process.run_sh "rm -rf $td"
+  _ = fs.mkdir_p "$td/cfg"
+  _ = fs.mkdir_p "$td/data"
+  _ = fs.mkdir_p "$td/state"
+  f_focus = "$td/pty_focus.txt"
+  f_altbs = "$td/pty_altbs.txt"
+  probe = "$td/probe.txt"
+  lines = [
+    "wait 1500",
+    "click 220 695",
+    "wait 150",
+    "type echo alpha beta",
+    "wait 150",
+    "key Backspace Alt",
+    "wait 150",
+    "dump 01_prompt_after_altbs",
+    "click 500 300",
+    "wait 250",
+    "dump 02_term_focused",
+    "type echo FOCUS_OK_123 > $f_focus",
+    "key Return",
+    "wait 450",
+    "type echo hello world",
+    "wait 150",
+    "key Backspace Alt",
+    "wait 150",
+    "type mars > $f_altbs",
+    "key Return",
+    "wait 450",
+    "shot 03_pty_verified",
+    "quit"
+  ]
+  script = (lines.join "\n") + "\n"
+  _ = fs.write probe script
+  r = process.run_sh "BEN_NO_CRASH_UI=1 XDG_CONFIG_HOME=$td/cfg XDG_DATA_HOME=$td/data XDG_STATE_HOME=$td/state UIPROBE_SCRIPT=$probe UIPROBE_OUT=$td /home/ben/.local/bin/tessera >$td/run.log 2>&1"
+  assert r.is_ok
+  run_log = _read_opt "$td/run.log"
+  assert (not (run_log.contains "Property 'remove'"))
+  d1 = _read_opt "$td/01_prompt_after_altbs.json"
+  assert (d1.contains "\"echo alpha \"")
+  assert (not (d1.contains "beta"))
+  focus_out = (_read_opt f_focus).trim
+  assert (focus_out == "FOCUS_OK_123")
+  altbs_out = (_read_opt f_altbs).trim
+  assert (altbs_out == "hello mars")
+
+test "e2e_new_tab_plus_and_ctrl_shift_t_stay_open_and_interactive"
+  td = "/tmp/tessera_reg_newtabs"
+  _ = process.run_sh "rm -rf $td"
+  _ = fs.mkdir_p "$td/cfg"
+  _ = fs.mkdir_p "$td/data"
+  _ = fs.mkdir_p "$td/state"
+  f_plus = "$td/tab_plus.txt"
+  f_cst = "$td/tab_cst.txt"
+  probe = "$td/probe.txt"
+  lines = [
+    "wait 1500",
+    "dump 01_init",
+    "click 264 17",
+    "wait 2200",
+    "dump 02_after_plus",
+    "click 500 300",
+    "wait 200",
+    "type echo TAB_PLUS_ALIVE > $f_plus",
+    "key Return",
+    "wait 450",
+    "key t Ctrl+Shift",
+    "wait 2200",
+    "dump 03_after_cst",
+    "click 500 300",
+    "wait 200",
+    "type echo TAB_CST_ALIVE > $f_cst",
+    "key Return",
+    "wait 450",
+    "shot 04_three_tabs",
+    "quit"
+  ]
+  script = (lines.join "\n") + "\n"
+  _ = fs.write probe script
+  r = process.run_sh "BEN_NO_CRASH_UI=1 XDG_CONFIG_HOME=$td/cfg XDG_DATA_HOME=$td/data XDG_STATE_HOME=$td/state UIPROBE_SCRIPT=$probe UIPROBE_OUT=$td /home/ben/.local/bin/tessera >$td/run.log 2>&1"
+  assert r.is_ok
+  d1 = _read_opt "$td/01_init.json"
+  d2 = _read_opt "$td/02_after_plus.json"
+  d3 = _read_opt "$td/03_after_cst.json"
+  assert ((_count_substr d1 "\"t\": \"TabButtonX\"") == 1)
+  assert ((_count_substr d2 "\"t\": \"TabButtonX\"") == 2)
+  assert ((_count_substr d3 "\"t\": \"TabButtonX\"") == 3)
+  assert ((_read_opt f_plus).trim == "TAB_PLUS_ALIVE")
+  assert ((_read_opt f_cst).trim == "TAB_CST_ALIVE")

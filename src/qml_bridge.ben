@@ -1632,6 +1632,9 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
         tv.pump_startup 10
       _ = tv.sync_frame
       _sync_tv_props item tv
+    else
+      _sync_tv_props item tv
+      ui_core.emit item "openFailed" [ui_js.str "failed to open terminal session"]
   elif metrics_dirty or iw != tv.canvas_w or ih != tv.canvas_h
     tv.resize_viewport iw ih
     _ = tv.sync_frame
@@ -2038,8 +2041,8 @@ def fc_clear r:ui_js.HostReq -> ui_js.Val
   ui_core.emit r.h "changed" []
   ui_js.Val.Undef
 
-def it_setDark _r:ui_js.HostReq -> ui_js.Val = ui_js.bool true
-def it_mono _r:ui_js.HostReq -> ui_js.Val = ui_js.bool true
+def it_setDark r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.set_icon_theme_dark (_arg_bool r 0))
+def it_mono r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.icon_is_mono (_arg_str r 0) 22)
 
 ## ── Periodic pump (PTY output + Controller async signals) ───────────────────
 
@@ -2098,7 +2101,20 @@ pub def pump -> ()
           _ = tv.sync_frame
           _sync_tv_props item tv
           any_dirty = true
-      G_TERM_VIEWS[i] = tv
+        G_TERM_VIEWS[i] = tv
+      elif ui_core.peek_bool item "ready"
+        iw = _round_i64 (ui_core.peek_num item "width")
+        ih = _round_i64 (ui_core.peek_num item "height")
+        if iw > 0 and ih > 0
+          _ensure_tv_open i item iw ih
+          any_dirty = true
+      else
+        G_TERM_VIEWS[i] = tv
+    else
+      mut tv = G_TERM_VIEWS[i]
+      if tv.opened or tv.session_idx >= 0 or tv.canvas_id != 0
+        tv.detach
+        G_TERM_VIEWS[i] = tv
     i += 1
   if any_dirty
     ui_core.mark_dirty
