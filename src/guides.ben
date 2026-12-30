@@ -723,7 +723,7 @@ def set_progress key:String what:String -> ()
 
 ## The drawn page is kept too (`LANG.body.html`, marked with the drawing's
 ## version), so a guide opens at once the second time.
-const RENDER_VERSION: String = "<!-- tessera-guide-render 4 -->"
+const RENDER_VERSION: String = "<!-- tessera-guide-render 5 -->"
 ## Marks the kept Markdown: a guide converted by an older Tessera is
 ## fetched and converted again.
 const CONVERT_VERSION: String = "<!-- tessera-guide-convert 7 -->"

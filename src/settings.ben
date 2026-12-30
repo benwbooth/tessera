@@ -546,7 +546,9 @@ pub def save_last_layout json:String -> ()
   if let Some(_ifb19) = Some (p.parent)
     mut d = _ifb19
     fs.mkdir_p d
-  fs.write_text p json
+  mut tmp = p.with_extension "json.tmp"
+  if (fs.write_text tmp json).is_ok
+    fs.rename tmp p
 
 ## The main window's size and position, kept apart from the layout so it's
 ## remembered with session restore off too, and saved as it changes (a

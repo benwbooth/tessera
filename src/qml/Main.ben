@@ -1843,7 +1843,8 @@ def _q_hdl_101 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   for _q_t180 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "allPanes" [])
     ui_js.obj_put _q_env "p" _q_t180
     _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "p") "closingWithWindow" (ui_js.bool true))
-  _ = (_q_env_call _q_ctx _q_scope _q_env "saveGeometryNow" [])
+  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "startupDone")
+    _ = (_q_env_call _q_ctx _q_scope _q_env "saveGeometryNow" [])
   for _q_t181 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "allPanes" [])
     ui_js.obj_put _q_env "p" _q_t181
     mut _q_t182 = (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "p") "docPath") (ui_js.str ""))
@@ -1861,10 +1862,15 @@ def _q_hdl_101 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (_q_env_set _q_ctx _q_scope _q_env "closedStack" (ui_js.arr []))
   mut _q_t185 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "settings") "restore_sessions")
   if ui_js.truthy _q_t185
-    _q_t185 = (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 0.0))
-  if ui_js.truthy _q_t185
-    _ = (_q_env_call _q_ctx _q_scope _q_env "saveLayoutNow" [])
-    _ = (_q_env_call _q_ctx _q_scope _q_env "saveSnapshots" [])
+    if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "startupDone")
+      if ui_js.truthy (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 0.0))
+        _ = (_q_env_call _q_ctx _q_scope _q_env "saveLayoutNow" [])
+        _ = (_q_env_call _q_ctx _q_scope _q_env "saveSnapshots" [])
+      else
+        _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "controller") "saveLastLayout" [(ui_js.str "")])
+        for _q_t186 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "allPanes" [])
+          ui_js.obj_put _q_env "p" _q_t186
+          _ = (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "p") "view") "killSession" [])
   else
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "controller") "saveLastLayout" [(ui_js.str "")])
     for _q_t186 in ui_js.for_of_values (_q_env_call _q_ctx _q_scope _q_env "allPanes" [])
@@ -2285,7 +2291,21 @@ def _q_hdl_117 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "layout" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "alive" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "recreate" (ui_js.arg _q_args 2)
-  for _q_t239 in ui_js.for_of_values (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "layout") "tabs")
+  _raw_tabs = ui_js.for_of_values (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "layout") "tabs")
+  _max_restore_tabs: i64 = 24
+  mut _restore_tabs: Array[ui_js.Val] = []
+  if _raw_tabs.length <= _max_restore_tabs
+    _restore_tabs = _raw_tabs
+  else
+    _cur_idx = ui_js.to_i64 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "layout") "current")
+    _keep_prefix = if _cur_idx >= _max_restore_tabs and _cur_idx < _raw_tabs.length then _max_restore_tabs - 1 else _max_restore_tabs
+    mut _ti: i64 = 0
+    while _ti < _keep_prefix and _ti < _raw_tabs.length
+      _restore_tabs.push _raw_tabs[_ti]
+      _ti += 1
+    if _cur_idx >= _max_restore_tabs and _cur_idx < _raw_tabs.length
+      _restore_tabs.push _raw_tabs[_cur_idx]
+  for _q_t239 in _restore_tabs
     ui_js.obj_put _q_env "tl" _q_t239
     _q_t240 = ui_js.new_obj ()
     ui_js.obj_put _q_t240 "layout" (_q_env_get _q_ctx _q_scope _q_env "tl")
@@ -2319,6 +2339,8 @@ def _q_hdl_119 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 def _q_hdl_120 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   mut _q_t242 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "settings") "restore_sessions")
+  if ui_js.truthy _q_t242
+    _q_t242 = (_q_env_get _q_ctx _q_scope _q_env "startupDone")
   if ui_js.truthy _q_t242
     _q_t242 = (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 0.0))
   if ui_js.truthy _q_t242
@@ -7308,12 +7330,16 @@ def _q_fn_511 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
       if not (ui_js.truthy _q_t692)
         _q_t692 = (ui_js.num 0.0)
       _ = (_q_env_call _q_ctx _q_scope _q_env "focusTab" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [_q_t692, (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 1.0))])])
+  mut _orphan_attached: i64 = 0
   for _q_t693 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "ids")
+    if _orphan_attached >= 12
+      break
     ui_js.obj_put _q_env "id" _q_t693
     if ui_js.truthy (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "alive") (_q_env_get _q_ctx _q_scope _q_env "id"))
       _q_t694 = ui_js.new_obj ()
       ui_js.obj_put _q_t694 "attachId" (_q_env_get _q_ctx _q_scope _q_env "id")
       _ = (_q_env_call _q_ctx _q_scope _q_env "newTab" [(ui_js.Val.Obj _q_t694)])
+      _orphan_attached += 1
   _ = (_q_env_call _q_ctx _q_scope _q_env "startupRest" [(ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 0.0))])
   ui_js.Val.Undef
 

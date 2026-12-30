@@ -169,9 +169,94 @@ def _is_alnum_ch s:String -> bool
   b = str_byte_at s 0
   (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or (b >= 128)
 
+def _is_ascii_alpha b:i64 -> bool
+  (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+
+def _is_md_escapable b:i64 -> bool
+  (b >= 33 and b <= 47) or (b >= 58 and b <= 64) or (b >= 91 and b <= 96) or (b >= 123 and b <= 126)
+
+def _unescape_md_punct s:String -> String
+  if not (s.contains "\\")
+    return s
+  mut out = ""
+  n = s.length
+  mut i: i64 = 0
+  mut seg: i64 = 0
+  while i < n
+    if (str_byte_at s i) == 92 and (i + 1) < n
+      nb = str_byte_at s (i + 1)
+      if _is_md_escapable nb
+        if i > seg
+          out += s[seg:i]
+        out += s[(i + 1):(i + 2)]
+        i += 2
+        seg = i
+        continue
+    i += 1
+  if seg < n
+    out += s[seg:n]
+  out
+
+def _find_html_tag_end s:String start:i64 -> i64
+  n = s.length
+  if start + 1 >= n
+    return -1
+  nb = str_byte_at s (start + 1)
+  if not ((_is_ascii_alpha nb) or nb == 47 or nb == 33)
+    return -1
+  if nb == 33 and start + 3 < n and s[start:(start + 4)] == "<!--"
+    rest_idx = str_index_of s[(start + 4):] "-->"
+    if rest_idx >= 0
+      return start + 4 + rest_idx + 3
+    return -1
+  mut j = start + 2
+  mut quote: i64 = 0
+  while j < n
+    c = str_byte_at s j
+    if quote != 0
+      if c == quote
+        quote = 0
+    elif c == 34 or c == 39
+      quote = c
+    elif c == 62
+      return j + 1
+    j += 1
+  -1
+
+def _strip_html_tags s:String -> String
+  if not (s.contains "<")
+    return s
+  mut out = ""
+  n = s.length
+  mut i: i64 = 0
+  mut seg: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    if b == 92 and (i + 1) < n and (_is_md_escapable (str_byte_at s (i + 1)))
+      i += 2
+      continue
+    if b == 60
+      end_j = _find_html_tag_end s i
+      if end_j > i
+        if i > seg
+          out += s[seg:i]
+        i = end_j
+        seg = i
+        continue
+    i += 1
+  if seg < n
+    out += s[seg:n]
+  out
+
 ## Raw HTML without what could run: scripts, frames, objects, event
 ## handlers and javascript: links.
 def safe_html h:String -> String
+  if h.starts_with "<!--" and h.ends_with "-->"
+    return h
+  low = h.to_ascii_lower
+  maybe_unsafe = (low.contains "script") or (low.contains "style") or (low.contains "iframe") or (low.contains "object") or (low.contains "embed") or (low.contains "frame") or (low.contains "link") or (low.contains "meta") or (low.contains "base") or (low.contains "form") or (low.contains " on") or (low.contains "\ton") or (low.contains "\non") or (low.contains "javascript:")
+  if not maybe_unsafe
+    return h
   mut bodies = (regex.Regex.new "(?is)<script\\b.*?</script\\s*>|<style\\b.*?</style\\s*>").unwrap
   mut tags = (regex.Regex.new "(?i)</?(script|iframe|object|embed|frame|frameset|style|link|meta|base|form)\\b[^>]*>").unwrap
   mut attrs = (regex.Regex.new "(?i)\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)").unwrap
@@ -180,6 +265,38 @@ def safe_html h:String -> String
   cur = tags.replace_all cur ""
   cur = attrs.replace_all cur ""
   js.replace_all cur "\$1=\$2#"
+
+def _push_text_or_html inout events:Array[Event] raw:String -> ()
+  if not (raw.contains "<")
+    events.push (Event.Text (_unescape_md_punct raw))
+    return ()
+  mut s = raw
+  low = s.to_ascii_lower
+  if (low.contains "<script") or (low.contains "<style")
+    mut bodies = (regex.Regex.new "(?is)<script\\b.*?</script\\s*>|<style\\b.*?</style\\s*>").unwrap
+    s = bodies.replace_all s ""
+  n = s.length
+  mut i: i64 = 0
+  mut seg: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    if b == 92 and (i + 1) < n and (_is_md_escapable (str_byte_at s (i + 1)))
+      i += 2
+      continue
+    if b == 60
+      end_j = _find_html_tag_end s i
+      if end_j > i
+        if i > seg
+          events.push (Event.Text (_unescape_md_punct s[seg:i]))
+        tag_clean = safe_html s[i:end_j]
+        if not tag_clean.is_empty
+          events.push (Event.InlineHtml tag_clean)
+        i = end_j
+        seg = i
+        continue
+    i += 1
+  if seg < n
+    events.push (Event.Text (_unescape_md_punct s[seg:n]))
 
 ## GitHub's heading ids: lower case, spaces as dashes, punctuation gone.
 def slug t:String -> String
@@ -218,7 +335,8 @@ pub def manual_html md:String default_code:String -> String
           _ -> ()
       Event.Text(t) ->
         if let Some(c) = cur
-          cur = Some (c.0, "${c.1}$t")
+          clean_h = _unescape_md_punct (_strip_html_tags t)
+          cur = Some (c.0, "${c.1}$clean_h")
       Event.Code(t) ->
         if let Some(c) = cur
           cur = Some (c.0, "${c.1}$t")
@@ -226,7 +344,7 @@ pub def manual_html md:String default_code:String -> String
         match te
           TagEnd.Heading(_) ->
             if let Some(c) = cur
-              heads.push c
+              heads.push (c.0, c.1.trim)
             cur = None
           _ -> ()
       _ -> ()
@@ -336,9 +454,9 @@ pub def manual_html md:String default_code:String -> String
         if let Some(c) = code
           handled = true
           code = Some (c.0, "${c.1}$t")
-        elif t.contains "<"
+        else
           handled = true
-          events.push (Event.InlineHtml (safe_html t))
+          _push_text_or_html events t
       Event.Html(hv) ->
         handled = true
         events.push (Event.Html (safe_html hv))
@@ -379,6 +497,25 @@ def test_page_shape -> ()
 
 test "page_shape"
   test_page_shape
+
+@test
+def test_heading_anchors_stripped_and_md_unescaped -> ()
+  mut md = "# <a id=\"Bash-Features-1\"></a>Bash Features\n\n## <a id=\"Introduction-1\"></a>1 Introduction\n\n### <a id=\"What-is-Bash_003f-1\"></a>1.1 What is Bash?\n\nOperators: ‘\\&\\&’, ‘\\&’, ‘\\<’, ‘\\>’, ‘\\#’, ‘\\\\’, `\\&`.\n\n## <a id=\"Definitions-1\"></a>2 Definitions\n\n```bash\necho '\\&\\&'\n```\n"
+  mut m = manual_html md "bash"
+  mut nav = ((m.split "<nav>").nth 1).and_then (fn (s:String) = (s.split "</nav>").first) ?? ""
+  assert (not (nav.contains "&lt;a"))
+  assert (not (nav.contains "<a id="))
+  assert (nav.contains "<a class='part' href='#1-introduction'>1 Introduction</a>")
+  assert (nav.contains "<a href='#11-what-is-bash'>1.1 What is Bash?</a>")
+  assert (nav.contains "<a class='part' href='#2-definitions'>2 Definitions</a>")
+  assert (m.contains "<h2 id='1-introduction'><a id=\"Introduction-1\"></a>1 Introduction</h2>")
+  assert (m.contains "‘&amp;&amp;’, ‘&amp;’, ‘&lt;’, ‘&gt;’, ‘#’, ‘\\’, <code>\\&amp;</code>.")
+  assert (not (m.contains "‘\\&amp;\\&amp;’"))
+  assert (not (m.contains "‘\\<’"))
+  assert (m.contains "\\&amp;\\&amp;")
+
+test "heading_anchors_stripped_and_md_unescaped"
+  test_heading_anchors_stripped_and_md_unescaped
 
 ## A short piece of Markdown (a guide's part in the completion help) as
 ## HTML for Qt's rich text: code blocks highlighted, each piece a

@@ -456,6 +456,25 @@ def _q_bind_52 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
   (ui_js.ge (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "page") "width") (ui_js.num 900.0))
 
+def _q_bind_52_spacer _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root ()
+  (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "page") "width") (ui_js.num 900.0))
+
+def _q_bind_sub_tip_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root ()
+  mut _q_st = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "subHover") "hovered")
+  if ui_js.truthy _q_st
+    _q_st = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "subText") "truncated")
+  _q_st
+
+def _q_bind_sub_tip_txt _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root ()
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "subText") "text")
+
+def _q_bind_find_pw _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root ()
+  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 220.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 140.0), (ui_js.mul (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "page") "width") (ui_js.num 0.25))])])
+
 def _q_bind_53 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
   mut _q_t34 = ui_js.Val.Undef
@@ -740,6 +759,9 @@ def build_GuidePage _q_req:ui_core.BuildReq -> i64
   _q_o4 = ui_core.child "RowLayout" _q_ctx _q_o3
   _q_o5 = ui_core.child "Text" _q_ctx _q_o4
   _q_o6 = ui_core.child "Text" _q_ctx _q_o4
+  ui_core.set_id _q_ctx "subText" _q_o6
+  _q_o6_h = ui_core.child "HoverHandler" _q_ctx _q_o6
+  ui_core.set_id _q_ctx "subHover" _q_o6_h
   _q_o7 = ui_core.child "Item" _q_ctx _q_o4
   _q_o8 = ui_core.child "Repeater" _q_ctx _q_o4
   _q_o10 = ui_js.raw_ref (ui_core.component "Chip" _q_ctx _q_comp_15)
@@ -815,9 +837,18 @@ def build_GuidePage _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o6 "color" (fn () -> ui_js.Val = _q_bind_50 _q_ctx _q_o6)
   ui_core.set_sub _q_o6 "font" "pixelSize" (ui_js.num 12.0)
   ui_core.bind _q_o6 "renderType" (fn () -> ui_js.Val = _q_bind_51 _q_ctx _q_o6)
+  ui_core.bind _q_o6 "elide" (fn () -> ui_js.Val = _q_bind_47 _q_ctx _q_o6)
   ui_core.bind _q_o6 "visible" (fn () -> ui_js.Val = _q_bind_52 _q_ctx _q_o6)
+  _q_t26_sub = ui_core.attached _q_o6 "Layout"
+  ui_core.set_value _q_t26_sub "fillWidth" (ui_js.bool true)
+  ui_core.set_value _q_t26_sub "minimumWidth" (ui_js.num 0.0)
+  _q_t26_tip = ui_core.attached _q_o6 "ToolTip"
+  ui_core.bind _q_t26_tip "visible" (fn () -> ui_js.Val = _q_bind_sub_tip_vis _q_ctx _q_o6)
+  ui_core.bind _q_t26_tip "text" (fn () -> ui_js.Val = _q_bind_sub_tip_txt _q_ctx _q_o6)
+  ui_core.set_value _q_t26_tip "delay" (ui_js.num 400.0)
   _q_t33 = ui_core.attached _q_o7 "Layout"
   ui_core.set_value _q_t33 "fillWidth" (ui_js.bool true)
+  ui_core.bind _q_o7 "visible" (fn () -> ui_js.Val = _q_bind_52_spacer _q_ctx _q_o7)
   ui_core.bind _q_o8 "model" (fn () -> ui_js.Val = _q_bind_53 _q_ctx _q_o8)
   ui_core.set_value _q_o8 "delegate" (ui_js.ref _q_o10)
   ui_core.bind _q_o11 "visible" (fn () -> ui_js.Val = _q_bind_54 _q_ctx _q_o11)
@@ -830,7 +861,7 @@ def build_GuidePage _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o12 "tip" (ui_js.str "Look for the words in every kept guide, not just this one (Ctrl+Enter in the find box)")
   ui_core.on _q_o12 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_59 _q_ctx _q_o12 _q_args)
   _q_t37 = ui_core.attached _q_o13 "Layout"
-  ui_core.set_value _q_t37 "preferredWidth" (ui_js.num 240.0)
+  ui_core.bind _q_t37 "preferredWidth" (fn () -> ui_js.Val = _q_bind_find_pw _q_ctx _q_o13)
   ui_core.set_value _q_o13 "placeholderText" (ui_js.str "Find in the guide (Enter: next)")
   ui_core.bind _q_o13 "color" (fn () -> ui_js.Val = _q_bind_60 _q_ctx _q_o13)
   ui_core.set_sub _q_o13 "font" "pixelSize" (ui_js.num 12.0)

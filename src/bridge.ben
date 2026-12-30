@@ -3,6 +3,7 @@ import string
 import json
 import fs
 import env
+import ffi
 import path
 import libc
 import sync
@@ -251,8 +252,98 @@ pub def tessera_exec -> i32
 pub def tessera_set_icon path:String -> ()
   _TESSERA_ICON_PATH = path
 
+static mut _MONO_FAMILIES_JSON: String = ""
+
+def _find_fontconfig_lib -> i64
+  unsafe
+    # Only check if libfontconfig is already loaded in the process (0ms, never triggers /nix/store dlopen scan)
+    self_h = ffi.dlopen ""
+    if self_h != 0 and (ffi.dlsym self_h "FcFontList") != 0
+      return self_h
+  0
+
 pub def tessera_monospace_families -> String
-  "monospace\nJetBrains Mono\nDejaVu Sans Mono"
+  if not _MONO_FAMILIES_JSON.is_empty
+    return _MONO_FAMILIES_JSON
+  mut families: Array[String] = []
+  mut seen: Dict[String, bool] = Dict {}
+  unsafe
+    fc = _find_fontconfig_lib ()
+    if fc != 0
+      fn_init = ffi.dlsym fc "FcInit"
+      fn_pat_create = ffi.dlsym fc "FcPatternCreate"
+      fn_pat_destroy = ffi.dlsym fc "FcPatternDestroy"
+      fn_os_create = ffi.dlsym fc "FcObjectSetCreate"
+      fn_os_add = ffi.dlsym fc "FcObjectSetAdd"
+      fn_os_destroy = ffi.dlsym fc "FcObjectSetDestroy"
+      fn_font_list = ffi.dlsym fc "FcFontList"
+      fn_fs_destroy = ffi.dlsym fc "FcFontSetDestroy"
+      fn_get_str = ffi.dlsym fc "FcPatternGetString"
+      fn_get_int = ffi.dlsym fc "FcPatternGetInteger"
+      if fn_init != 0
+        _ = ffi.call0 fn_init
+      if fn_pat_create != 0 and fn_os_create != 0 and fn_os_add != 0 and fn_font_list != 0 and fn_get_str != 0 and fn_get_int != 0
+        pat = ffi.call0 fn_pat_create
+        os = ffi.call0 fn_os_create
+        fam_c = ffi.cstr "family"
+        sp_c = ffi.cstr "spacing"
+        if pat != 0 and os != 0
+          _ = ffi.call2 fn_os_add os fam_c
+          _ = ffi.call2 fn_os_add os sp_c
+          fset = ffi.call3 fn_font_list 0 pat os
+          if fset != 0
+            nfont = ffi.read_i32 fset 0
+            fonts_ptr = ffi.read_ptr fset 8
+            str_box = ffi.alloc 8
+            int_box = ffi.alloc 8
+            mut i: i64 = 0
+            while i < nfont
+              fpat = ffi.read_ptr fonts_ptr (i * 8)
+              if fpat != 0
+                ffi.write_i32 int_box 0 0
+                rc_sp = ffi.call4 fn_get_int fpat sp_c 0 int_box
+                if (ffi.sext_i32 rc_sp) == 0
+                  sp = ffi.read_i32 int_box 0
+                  if sp >= 100
+                    ffi.write_i64 str_box 0 0
+                    rc_f = ffi.call4 fn_get_str fpat fam_c 0 str_box
+                    if (ffi.sext_i32 rc_f) == 0
+                      fptr = ffi.read_ptr str_box 0
+                      if fptr != 0
+                        name = ffi.read_cstr fptr
+                        if not name.is_empty and not (name.starts_with ".") and not (seen.contains name)
+                          seen[name] = true
+                          families.push name
+              i += 1
+            ffi.free str_box
+            ffi.free int_box
+            if fn_fs_destroy != 0
+              _ = ffi.call1 fn_fs_destroy fset
+        ffi.free fam_c
+        ffi.free sp_c
+        if os != 0 and fn_os_destroy != 0
+          _ = ffi.call1 fn_os_destroy os
+        if pat != 0 and fn_pat_destroy != 0
+          _ = ffi.call1 fn_pat_destroy pat
+  # Fallback to fc-list if libfontconfig.so.1 wasn't found in known store/system paths
+  if families.is_empty
+    mut fc_cmd = process.Command.new "fc-list"
+    fc_cmd.args [":spacing=100", "--format=%{family[0]}\n"]
+    if let Ok(out) = fc_cmd.output
+      for raw_line in str_lines out.stdout
+        name = raw_line.trim
+        if not name.is_empty and not (name.starts_with ".") and not (seen.contains name)
+          seen[name] = true
+          families.push name
+  if families.is_empty
+    _MONO_FAMILIES_JSON = "[\"monospace\",\"JetBrains Mono\",\"DejaVu Sans Mono\"]"
+  else
+    families.sort
+    mut jarr: Array[json.Json] = []
+    for f in families
+      jarr.push (json.from_str f)
+    _MONO_FAMILIES_JSON = json.stringify (json.from_array jarr)
+  _MONO_FAMILIES_JSON
 
 static mut _CTRL_MTX: Mutex[i64] = Mutex.new 0
 static mut _CTRL_REV: i32 = 0
@@ -523,7 +614,10 @@ impl Controller
 
   pub def session_info self reply:String id:String -> ()
     mut id = id
-    self.answer_on reply None (fn () = (Ok (((client.proc_info id) ?? "").to_json)) ?? "")
+    self.answer_on reply None fn ()
+      match client.proc_info id
+        Ok(info) -> (info.to_json).ok ?? ""
+        Err(_) -> ""
 
   pub def list_dir self reply:String path:String all:bool -> ()
     mut path = path
@@ -781,9 +875,9 @@ impl Controller
   pub def notebook_read self reply:String host:String session:String -> ()
     mut (host, session) = (host, session)
     self.answer reply true fn ()
-      mut r = client.rpc_read host "notebook.read" (Dict { "session": session })
-      _ts50 = if (r.is_some) == true then r.unwrap else ((fn (e) = Dict { "error": e }) ())
-      "$_ts50"
+      match client.rpc_read host "notebook.read" (Dict { "session": session })
+        Ok(v) -> "$v"
+        Err(e) -> json.stringify (json.from_entries [("error", json.from_str e)])
 
   pub def notebook_write self host:String session:String text:String -> ()
     mut (host, session, text) = (host, session, text)
@@ -1904,8 +1998,12 @@ impl Controller
   pub def restorable_sessions self reply:String host:String -> ()
     mut host = host
     self.answer_on reply None fn ()
-      mut ids: Array[String] = (((client.list_sessions host) ?? "").filter (fn (s) = not s.attached)).map (fn (s) = s.id)
-      (Ok ("[" + ((ids).map json.quote).string.join "," + "]")).unwrap
+      mut sessions: Array[client.SessionInfo] = (client.list_sessions host).ok ?? []
+      mut out: Array[json.Json] = []
+      for s in sessions
+        if not s.attached
+          out.push (json.from_str s.id)
+      json.stringify (json.from_array out)
 
   pub def screenshot_path self -> String
     (env.var "TESSERA_SCREENSHOT") ?? ""

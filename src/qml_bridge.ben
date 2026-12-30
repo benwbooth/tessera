@@ -1569,7 +1569,7 @@ def _sync_tv_props item:i64 inout tv:TermView -> ()
     ui_core.emit item "scrollChanged" []
   bg_hex = _rgb_to_hex tv.bg_rgb
   if (ui_core.peek_str item "background") != bg_hex
-    ui_core.write_raw item "background" (ui_js.color bg_hex)
+    ui_core.write_raw item "background" (ui_js.color (ui_js.parse_color bg_hex))
 
 def _apply_item_settings_to_tv item:i64 inout tv:TermView -> bool
   ff = ui_core.peek_str item "fontFamily"
@@ -2485,7 +2485,7 @@ pub def register_tessera -> ()
     ui_core.prop "cellWidth" "real" (ui_js.num 0.0),
     ui_core.prop "cellHeight" "real" (ui_js.num 0.0),
     ui_core.prop "padding" "real" (ui_js.num 6.0),
-    ui_core.prop "background" "color" (ui_js.color "#1d1f21"),
+    ui_core.prop "background" "color" (ui_js.color (ui_js.parse_color "#1d1f21")),
     ui_core.prop "hasSelection" "bool" (ui_js.bool false),
     ui_core.prop "themeJson" "string" (ui_js.str ""),
     ui_core.prop "cursorShape" "int" (ui_js.num 0.0),
@@ -2515,7 +2515,7 @@ pub def register_tessera -> ()
     ui_core.prop "editorBeside" "bool" (ui_js.bool false),
     ui_core.prop "recording" "bool" (ui_js.bool false),
     ui_core.prop "showMarks" "bool" (ui_js.bool true),
-    ui_core.prop "markColor" "color" (ui_js.color "#62a8f0"),
+    ui_core.prop "markColor" "color" (ui_js.color (ui_js.parse_color "#62a8f0")),
     ui_core.prop "ctrlClickOpens" "bool" (ui_js.bool true),
     ui_core.prop "preloadFile" "string" (ui_js.str ""),
     ui_core.prop "keyMappingsJson" "string" (ui_js.str ""),
@@ -2532,8 +2532,19 @@ pub def register_tessera -> ()
   ui_core.type_signal "TerminalView" "commandFinished" []
   ui_core.type_signal "TerminalView" "promptChanged" []
   ui_core.type_signal "TerminalView" "bellRung" []
+  ui_core.type_signal "TerminalView" "bell" []
   ui_core.type_signal "TerminalView" "activity" []
   ui_core.type_signal "TerminalView" "scrollChanged" []
+  ui_core.type_signal "TerminalView" "takenOver" []
+  ui_core.type_signal "TerminalView" "copied" ["text"]
+  ui_core.type_signal "TerminalView" "keyAction" ["name"]
+  ui_core.type_signal "TerminalView" "sessionEvent" ["ev"]
+  ui_core.type_signal "TerminalView" "openFailed" ["message"]
+  ui_core.type_signal "TerminalView" "fontChanged" []
+  ui_core.type_signal "TerminalView" "gridChanged" []
+  ui_core.type_signal "TerminalView" "metricsChanged" []
+  ui_core.type_signal "TerminalView" "optionsChanged" []
+  ui_core.type_signal "TerminalView" "selectionChanged" []
   ui_core.native_method "TerminalView" "copy" tv_copy
   ui_core.native_method "TerminalView" "paste" tv_paste
   ui_core.native_method "TerminalView" "sendText" tv_sendText

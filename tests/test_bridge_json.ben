@@ -1,0 +1,82 @@
+import bridge
+import json
+import launchers
+import qml_bridge
+import ui_controls_basic
+import ui_core
+import ui_js
+from bridge import Controller, ControllerRust
+
+def _assert_valid_json label:String s:String -> json.Json
+  r = json.try_parse s
+  if r.is_err
+    eprint "INVALID JSON for $label: $s"
+  assert r.is_ok
+  r.unwrap
+
+test "monospace_families_returns_valid_sorted_deduped_json"
+  t0 = os_monotonic_ms ()
+  s1 = bridge.tessera_monospace_families ()
+  dt1 = (os_monotonic_ms ()) - t0
+  v1 = _assert_valid_json "monospace_families" s1
+  arr = v1.as_array ?? []
+  assert (arr.length > 0)
+  mut seen: Dict[String, bool] = Dict {}
+  mut prev = ""
+  for item in arr
+    fam_opt = item.as_str
+    assert fam_opt.is_some
+    fam = fam_opt.unwrap
+    assert (not fam.is_empty)
+    assert (not (fam.starts_with "."))
+    assert (not (seen.contains fam))
+    seen[fam] = true
+    if not prev.is_empty
+      assert (prev <= fam)
+    prev = fam
+  # Must also parse cleanly via QML's JS engine (ui_js.json_parse)
+  js_v = ui_js.json_parse s1
+  assert (ui_js.is_arr js_v)
+  # Second call is cached and identical
+  t1 = os_monotonic_ms ()
+  s2 = bridge.tessera_monospace_families ()
+  dt2 = (os_monotonic_ms ()) - t1
+  assert (s1 == s2)
+  assert (dt2 <= 5)
+  print "monospace_families: count=${arr.length} first_ms=$dt1 cached_ms=$dt2"
+
+test "controller_sync_methods_return_valid_json"
+  mut c = Controller.from_rust ControllerRust.default
+  _ = _assert_valid_json "settings" c.settings
+  _ = _assert_valid_json "profile(Default)" (c.profile "Default")
+  _ = _assert_valid_json "arrangements" c.arrangements
+  _ = _assert_valid_json "themes" c.themes
+  _ = _assert_valid_json "theme(Default Dark)" (c.theme "Default Dark")
+  _ = _assert_valid_json "monospace_families" c.monospace_families
+  _ = _assert_valid_json "ai_presets" c.ai_presets
+  _ = _assert_valid_json "prompt_presets" c.prompt_presets
+  _ = _assert_valid_json "prompt_modules" (c.prompt_modules "")
+  _ = _assert_valid_json "prompt_star_modules" c.prompt_star_modules
+  _ = _assert_valid_json "prompt_format_modules" c.prompt_format_modules
+  _ = _assert_valid_json "syntax_languages" c.syntax_languages
+  _ = _assert_valid_json "syntax(bash)" (c.syntax "bash" "echo hi")
+  _ = _assert_valid_json "runnable_languages" c.runnable_languages
+  _ = _assert_valid_json "guide_list" c.guide_list
+  _ = _assert_valid_json "guide_choices(python)" (c.guide_choices "python")
+  _ = _assert_valid_json "launchers" c.launchers
+
+test "qml_bridge_terminal_view_colors_and_signals"
+  ui_controls_basic.init ()
+  qml_bridge.register_tessera ()
+  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  assert (tv >= 0)
+  bg = ui_core.peek tv "background"
+  mc = ui_core.peek tv "markColor"
+  assert (ui_js.is_color bg)
+  assert (ui_js.is_color mc)
+  assert ((ui_js.to_str bg) == "#000000")
+  assert ((ui_js.to_str mc) == "#62a8f0")
+  # Verify signals connected by Main.qml at startup are all registered
+  for sig_name in ["takenOver", "bell", "copied", "keyAction", "sessionEvent", "openFailed"]
+    sig = ui_js.get (ui_js.Val.Ref tv) sig_name
+    assert (ui_js.is_obj sig)

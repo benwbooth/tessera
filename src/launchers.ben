@@ -44,60 +44,66 @@ def shells -> Array[Shell]
     out.push (Shell { name: name, path: p })
   out
 
+def _split_ssh_kv line:String -> (String, String)
+  n = line.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at line i
+    if b == 32 or b == 9 or b == 61
+      mut j = i + 1
+      while j < n
+        bj = str_byte_at line j
+        if bj == 32 or bj == 9 or bj == 61
+          j += 1
+        else
+          break
+      return (line[0:i].to_lower, line[j:n].trim)
+    i += 1
+  (line.to_lower, "")
+
 ## Host aliases from ~/.ssh/config (and files it Includes), without patterns.
 def ssh_hosts -> Array[String]
-  mut home = ((env.get "HOME").map (fn (_p) = Path _p)) ?? ""
-  mut hosts = []
-  mut seen = Set {}
+  mut home = Path ((env.get "HOME") ?? "")
+  mut hosts: Array[String] = []
+  mut seen: Dict[String, bool] = Dict {}
   read_ssh_config (home.join ".ssh/config") home hosts seen 0
   hosts
 
-def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Set[Path] depth:u32 -> ()
-  if (depth > 4) or (not (seen.insert file.to_path_buf))
+def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Dict[String, bool] depth:u32 -> ()
+  file_key = "${file.display}"
+  if (depth > 4) or (seen.contains file_key)
     return ()
+  seen[file_key] = true
   _le1 = fs.read_text file
   if _le1.is_err
     return ()
   mut text = (_le1.unwrap)
-  for line in str_lines text
-    mut line = line.trim
-    mut parts = line.splitn 2 (fn (c:String) = c.is_whitespace or (c == "="))
-    mut key = (parts.next ?? "").to_lower
-    mut rest = (parts.next ?? "").trim
+  for raw_line in str_lines text
+    mut line = raw_line.trim
+    if line.is_empty or (line.starts_with "#")
+      continue
+    (key, rest) = _split_ssh_kv line
     match key
       "host" ->
         for h in rest.split_whitespace
-          if (not (h.contains ["*", "?", "!"])) and (not (hosts.any (fn (x:String) = x == h)))
+          if (not (h.contains "*")) and (not (h.contains "?")) and (not (h.contains "!")) and (not (hosts.any (fn (x:String) = x == h)))
             hosts.push "$h"
       "include" ->
         for pat in rest.split_whitespace
-          _ifv5 = do
-            _sp2 = pat
-            _pfx3 = "~/"
-            _ifl4 = if (_sp2.starts_with _pfx3) == true then Some _sp2[_pfx3.length:] else None
-            if (_ifl4.is_some)
-              mut r = (_ifl4.unwrap)
-              home.join r
-            elif pat.starts_with "/"
-              Path pat
-            else
-              (home.join ".ssh").join pat
-          mut p = _ifv5
-          mut name = (p.file_name.map (fn (n) = n)) ?? ""
-          _ss6 = name
-          _sfx7 = "*"
-          _ifl8 = (if (_ss6.ends_with _sfx7) == true then Some _ss6[0:(_ss6.length - _sfx7.length)] else None, Some (p.parent))
-          if ((_ifl8.0.is_some) and (_ifl8.1.is_some))
-            mut prefix = (_ifl8.0.unwrap)
-            mut dir = (_ifl8.1.unwrap)
-            if let Ok(_ifb9) = fs.read_dir dir
-              mut rd = _ifb9
-              _call10 = (rd.flatten.map (fn (e) = e.path)).filter fn (f)
-                f.file_name.is_some_and (fn (n) = n.starts_with prefix)
-              mut files: Array[Path] = _call10
+          mut p = if pat.starts_with "~/" then home.join pat[2:] else (if pat.starts_with "/" then Path pat else (home.join ".ssh").join pat)
+          mut name = p.file_name ?? ""
+          if name.ends_with "*"
+            prefix = name[0:(name.length - 1)]
+            dir = p.parent
+            if dir.is_dir
+              mut names = fs.list_dir "${dir.display}"
+              mut files: Array[String] = []
+              for fn_name in names
+                if fn_name.starts_with prefix
+                  files.push fn_name
               files.sort
-              for f in files
-                read_ssh_config f home hosts seen (depth + 1)
+              for fn_name in files
+                read_ssh_config (dir.join fn_name) home hosts seen (depth + 1)
           else
             read_ssh_config p home hosts seen (depth + 1)
       _ ->
@@ -109,8 +115,8 @@ def test_ssh_config_hosts -> ()
   (fs.mkdir_p (dir.join ".ssh/conf.d")).unwrap
   (fs.write_text (dir.join ".ssh/config") "Include conf.d/*\nHost web db\n  User x\nHost *.internal\nHost=box\n").unwrap
   (fs.write_text (dir.join ".ssh/conf.d/a") "Host nas\n").unwrap
-  mut hosts = []
-  mut seen = Set {}
+  mut hosts: Array[String] = []
+  mut seen: Dict[String, bool] = Dict {}
   read_ssh_config (dir.join ".ssh/config") dir hosts seen 0
   assert_eq hosts ["nas", "web", "db", "box"]
   fs.remove_dir_all dir
