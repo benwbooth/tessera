@@ -270,7 +270,9 @@ struct DSession
   ## Scrollback lines its emulator keeps (for a resumed one after an upgrade).
   lines: u32
   ## Its notebook cells, kept as the output goes by (attached or not).
-  rec: Mutex[Recorder]
+  ## Stored in G_REC_POOL indexed by rec_id so Mutex[i64] never shallow-copies Recorder's Array[Cell].
+  rec_id: i64
+  rec_mu: Mutex[i64]
   ## A notebook card's command moved to the background (jobs.rs): this
   ## PTY, its shell and the command went with it; the pane got a new shell.
   job: Mutex[Option[JobLink]]
@@ -350,6 +352,17 @@ static mut IN_PROCESS: AtomicBool = AtomicBool.new false
 static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new (_empty_opt_reg ())
 static mut ID_SEQ: AtomicUsize = AtomicUsize.new 0
 static mut GEN: AtomicUsize = AtomicUsize.new 1
+static mut G_REC_POOL_MU: Mutex[i64] = Mutex.new 0
+static mut G_REC_POOL: Array[Recorder] = []
+
+def _alloc_rec rec:Recorder -> i64
+  _ = G_REC_POOL_MU.raw_lock
+  mut id: i64 = 0
+  unsafe
+    id = G_REC_POOL.length
+    G_REC_POOL.push rec
+  G_REC_POOL_MU.unlock
+  id
 
 def _identity -> String
   mut g = IDENTITY.raw_lock
@@ -453,10 +466,10 @@ pub def adopt_cells id:String r_from:String -> ()
     reg_mtx.raw_store rg
     reg_mtx.unlock
   if let Some(s) = s_opt
-    mut r = s.rec.raw_lock
-    r.adopt r_from
-    s.rec.raw_store r
-    s.rec.unlock
+    _ = s.rec_mu.raw_lock
+    unsafe
+      G_REC_POOL[s.rec_id].adopt r_from
+    s.rec_mu.unlock
   else
     mut rec = Recorder.new id 0
     rec.adopt r_from
@@ -686,8 +699,10 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
   mut (cl_opt, cl_gen) = match sp.client
     Some((cl, gg)) -> (Some cl, gg)
     None -> (None, 0)
+  mut rec_id = _alloc_rec rec
   s = DSession
-    rec: Mutex.new rec
+    rec_id: rec_id
+    rec_mu: Mutex.new 0
     job: Mutex.new (_empty_opt_job ())
     hidden: AtomicBool.new false
     id: id
@@ -759,20 +774,22 @@ def pump_output s:DSession read_fd:i64 registry:Registry -> ()
     _ = eg.send (Emu.Output buf)
     s.emu.raw_store eg
     s.emu.unlock
-    mut rg_rec = s.rec.raw_lock
-    mut starts = rg_rec.feed buf
-    s.rec.raw_store rg_rec
-    s.rec.unlock
+    _ = s.rec_mu.raw_lock
+    mut starts: Array[(i64, u64)] = []
+    unsafe
+      starts = G_REC_POOL[s.rec_id].feed buf
+    s.rec_mu.unlock
     mut sh = s.shared.raw_lock
     mut jg = s.job.raw_lock
     mut link = jg
     s.job.raw_store jg
     s.job.unlock
     if let Some(l) = link
-      mut rg_rec2 = s.rec.raw_lock
-      mut cs_opt = rg_rec2.cell_state l.tid
-      s.rec.raw_store rg_rec2
-      s.rec.unlock
+      _ = s.rec_mu.raw_lock
+      mut cs_opt: Option[(bool, bool, i64)] = None
+      unsafe
+        cs_opt = G_REC_POOL[s.rec_id].cell_state l.tid
+      s.rec_mu.unlock
       mut ended: Option[i64] = None
       if let Some(cs) = cs_opt
         if cs.1
@@ -911,10 +928,11 @@ def job_ended s:DSession l:JobLink status:i64 registry:Registry -> ()
   s.job.unlock
   if not had
     return ()
-  mut rg = s.rec.raw_lock
-  mut c_opt = rg.cell_text l.tid
-  s.rec.raw_store rg
-  s.rec.unlock
+  _ = s.rec_mu.raw_lock
+  mut c_opt: Option[(String, bool)] = None
+  unsafe
+    c_opt = G_REC_POOL[s.rec_id].cell_text l.tid
+  s.rec_mu.unlock
   mut text = match c_opt
     Some(c) -> c.0
     None -> ""
@@ -986,10 +1004,11 @@ pub def split pane:String job:u64 -> Result[json.Json, String]
   mut pg = (foreground_pgid o) ?? 0
   if (pg == 0) or ((Some pg) == o.shell_pid)
     return Err "nothing is running in the pane"
-  mut orc = o.rec.raw_lock
-  mut ri_opt = orc.running_info ()
-  o.rec.raw_store orc
-  o.rec.unlock
+  _ = o.rec_mu.raw_lock
+  mut ri_opt: Option[(u64, String, String, String)] = None
+  unsafe
+    ri_opt = G_REC_POOL[o.rec_id].running_info ()
+  o.rec_mu.unlock
   if ri_opt.is_none
     return Err "the pane's shell didn't say what it runs (no shell integration?)"
   mut (tid, command, cwd, exec) = ri_opt.unwrap
@@ -1031,11 +1050,13 @@ pub def split pane:String job:u64 -> Result[json.Json, String]
   mut (cols, rows) = sz_g
   o.size.raw_store sz_g
   o.size.unlock
-  mut rec2 = o.rec.raw_lock
-  mut rec_session = rec2.session
-  mut next_cell = rec2.next_id
-  o.rec.raw_store rec2
-  o.rec.unlock
+  _ = o.rec_mu.raw_lock
+  mut rec_session = ""
+  mut next_cell: u64 = 0
+  unsafe
+    rec_session = G_REC_POOL[o.rec_id].session
+    next_cell = G_REC_POOL[o.rec_id].next_id
+  o.rec_mu.unlock
   mut c = Create { cols: cols, rows: rows, cwd: dir, command: "", term: term, input: "", scrollback: o.lines }
   mut sp = Spawn { key: Some pane, env: filtered_env, client: taken_client, rec_session: Some rec_session, next_cell: next_cell }
   if let Err(e) = spawn_session c registry sp
@@ -1076,10 +1097,11 @@ pub def foreground job:u64 -> Result[(), String]
   mut pg = foreground_pgid n
   if pg.is_some and (pg != n.shell_pid)
     return Err "the pane is running something: wait for it, or move it to the background too"
-  mut orc = o.rec.raw_lock
-  mut cs_opt = orc.cell_state l.tid
-  o.rec.raw_store orc
-  o.rec.unlock
+  _ = o.rec_mu.raw_lock
+  mut cs_opt: Option[(bool, bool, i64)] = None
+  unsafe
+    cs_opt = G_REC_POOL[o.rec_id].cell_state l.tid
+  o.rec_mu.unlock
   mut screen = match cs_opt
     Some(cs) -> cs.0
     None -> false
@@ -1170,10 +1192,11 @@ pub def job_fg job:u64 -> bool
 pub def job_text job:u64 -> Option[(String, bool, bool)]
   mut registry = (_get_registry ())?
   mut (o, l) = (find_job registry job)?
-  mut orc = o.rec.raw_lock
-  mut c_opt = orc.cell_text l.tid
-  o.rec.raw_store orc
-  o.rec.unlock
+  _ = o.rec_mu.raw_lock
+  mut c_opt: Option[(String, bool)] = None
+  unsafe
+    c_opt = G_REC_POOL[o.rec_id].cell_text l.tid
+  o.rec_mu.unlock
   mut c = c_opt?
   Some (c.0, c.1, l.fg)
 
@@ -1579,10 +1602,11 @@ pub def exec_new_build registry:Registry exe:String -> String
     mut (cols, rows) = sz_g
     s.size.raw_store sz_g
     s.size.unlock
-    mut rg_rec = s.rec.raw_lock
-    mut running = rg_rec.running_cell ()
-    s.rec.raw_store rg_rec
-    s.rec.unlock
+    _ = s.rec_mu.raw_lock
+    mut running: Option[u64] = None
+    unsafe
+      running = G_REC_POOL[s.rec_id].running_cell ()
+    s.rec_mu.unlock
     states.push (SessionState { running: running, id: key, fd: fd, pid: s.shell_pid, created: s.created, cols: cols, rows: rows, lines: s.lines, snapshot: "${snap_path.display}", client_fd: client_fd })
   mut listener_fd = LISTENER_FD.load 0
   _set_cloexec listener_fd false

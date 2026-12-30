@@ -1559,9 +1559,14 @@ def _sync_tv_props item:i64 inout tv:TermView -> ()
     ui_core.write_raw item "padding" (ui_js.num (tv.pad as f64))
   if (ui_core.peek_bool item "hasSelection") != tv.has_selection
     ui_core.write_raw item "hasSelection" (ui_js.bool tv.has_selection)
+  prev_st = ui_js.to_i64 (ui_core.peek item "scrollTotal")
+  prev_so = ui_js.to_i64 (ui_core.peek item "scrollOffset")
+  prev_sl = ui_js.to_i64 (ui_core.peek item "scrollLength")
   ui_core.write_raw item "scrollTotal" (ui_js.num (tv.scroll_total as f64))
   ui_core.write_raw item "scrollOffset" (ui_js.num (tv.scroll_offset as f64))
   ui_core.write_raw item "scrollLength" (ui_js.num (tv.scroll_len as f64))
+  if prev_st != tv.scroll_total or prev_so != tv.scroll_offset or prev_sl != tv.scroll_len
+    ui_core.emit item "scrollChanged" []
   bg_hex = _rgb_to_hex tv.bg_rgb
   if (ui_core.peek_str item "background") != bg_hex
     ui_core.write_raw item "background" (ui_js.color bg_hex)
@@ -1616,6 +1621,11 @@ def _init_terminal_view item:i64 -> ()
   _sync_tv_props item tv
   G_TERM_ITEMS.push item
   G_TERM_VIEWS.push tv
+  wh = ui_core.child "WheelHandler" (ui_core.root_ctx ()) item
+  ui_core.set_value wh "target" (ui_js.Val.Null)
+  ui_core.set_value wh "orientation" (ui_js.num 2.0)
+  ui_core.set_value wh "acceptedModifiers" (ui_js.num 0.0)
+  ui_core.on wh "wheel" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _on_tv_wheel item _q_args)
 
 def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
   mut tv = G_TERM_VIEWS[idx]
@@ -1728,16 +1738,54 @@ def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool s
 def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
   key_terminal_view_ex item key mods text false 0 0
 
+def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
+  idx = _tv_index item
+  if idx < 0
+    return ui_js.Val.Undef
+  ev = ui_js.arg args 0
+  ang_y = ui_js.to_num (ui_js.get (ui_js.get ev "angleDelta") "y")
+  pix_y = ui_js.to_num (ui_js.get (ui_js.get ev "pixelDelta") "y")
+  phase = ui_js.to_i64 (ui_js.get ev "phase")
+  is_end = (ui_js.truthy (ui_js.get ev "isEndEvent")) or phase == 3
+  dev = ui_js.get ev "device"
+  is_dev_tp = (ui_js.truthy dev) and (ui_js.to_i64 (ui_js.get dev "type")) == 2
+  is_tp = is_dev_tp or pix_y != 0.0
+  mut tv = G_TERM_VIEWS[idx]
+  now_ms = os_monotonic_ms ()
+  if is_tp
+    px = if pix_y != 0.0 then pix_y else ang_y / 8.0
+    _ = tv.on_wheel_pixels px is_end (phase != 4) now_ms
+  else
+    steps = (if ang_y != 0.0 then ang_y else pix_y * 8.0) / 120.0
+    _ = tv.on_wheel_notch steps
+  if tv.dirty
+    _ = tv.sync_frame
+    _sync_tv_props item tv
+    ui_core.mark_dirty
+  if tv.scroll_total > tv.scroll_len
+    ui_core.emit item "scrollChanged" []
+  G_TERM_VIEWS[idx] = tv
+  if tv.is_scroll_gliding
+    ensure_frame_anim_running ()
+  _ = ui_js.set ev "accepted" (ui_js.bool true)
+  ui_js.Val.Undef
+
 def wheel_terminal_view item:i64 _lx:f64 _ly:f64 dy:f64 -> bool
   idx = _tv_index item
   if idx < 0
     return false
   mut tv = G_TERM_VIEWS[idx]
-  lines = if dy > 0.0 then 1 else (if dy < 0.0 then -1 else 0)
-  if lines != 0
-    tv.on_wheel lines
+  if dy != 0.0
+    _ = tv.on_wheel_notch (dy / 120.0)
+    if tv.dirty
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+      ui_core.mark_dirty
+    if tv.scroll_total > tv.scroll_len
+      ui_core.emit item "scrollChanged" []
     G_TERM_VIEWS[idx] = tv
-    ui_core.mark_dirty
+    if tv.is_scroll_gliding
+      ensure_frame_anim_running ()
   true
 
 
@@ -2100,6 +2148,44 @@ def it_mono r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.icon_is_mono (_
 
 static mut G_PENDING_SIGS: Array[(String, String, String, String)] = []
 static mut G_PENDING_SIG_HEAD: i64 = 0
+static mut G_FRAME_ANIM: i64 = -1
+static mut G_LAST_ACTIVE_MS: i64 = 0
+
+pub def set_frame_anim fa:i64 -> ()
+  G_FRAME_ANIM = fa
+
+pub def ensure_frame_anim_running -> ()
+  if G_FRAME_ANIM >= 0 and ui_core.alive G_FRAME_ANIM
+    if not (ui_core.peek_bool G_FRAME_ANIM "running")
+      ui_core.write_raw G_FRAME_ANIM "running" (ui_js.bool true)
+      ui_core.write_raw G_FRAME_ANIM "paused" (ui_js.bool false)
+
+pub def step_frame dt_s:f64 -> bool
+  now_ms = os_monotonic_ms ()
+  mut any_gliding = false
+  mut any_dirty = false
+  mut i: i64 = 0
+  while i < G_TERM_ITEMS.length
+    item = G_TERM_ITEMS[i]
+    if ui_core.alive item
+      mut tv = G_TERM_VIEWS[i]
+      if tv.opened and tv.is_scroll_gliding
+        still = tv.step_scroll_glide dt_s now_ms
+        if tv.dirty
+          _ = tv.sync_frame
+          _sync_tv_props item tv
+          any_dirty = true
+        if still
+          any_gliding = true
+        G_TERM_VIEWS[i] = tv
+    i += 1
+  if any_dirty
+    ui_core.mark_dirty
+  pump ()
+  mut keep_running = any_gliding or G_PENDING_SIGS.length > 0 or (G_CTRL_TAP_PENDING_WIN >= 0)
+  if not keep_running and G_LAST_ACTIVE_MS > 0 and (now_ms - G_LAST_ACTIVE_MS) < 250
+    keep_running = true
+  keep_running
 
 pub def pump -> ()
   _perf = not ((env.get "BEN_UI_PERF" ?? "").is_empty)
@@ -2169,6 +2255,8 @@ pub def pump -> ()
         G_TERM_VIEWS[i] = tv
     i += 1
   if any_dirty
+    G_LAST_ACTIVE_MS = os_monotonic_ms ()
+    ensure_frame_anim_running ()
     ui_core.mark_dirty
   if _perf
     dt_p = (os_monotonic_ms ()) - tp0
@@ -2491,7 +2579,6 @@ pub def register_tessera -> ()
   ui_scene.register_painter "TerminalView" paint_terminal_view
   ui_scene.register_key_handler "TerminalView" key_terminal_view
   ui_scene.register_key_handler_ex "TerminalView" key_terminal_view_ex
-  ui_scene.register_wheel_handler "TerminalView" wheel_terminal_view
 
   # 3. SyntaxHighlighter
   ui_core.register_type "SyntaxHighlighter" "QtObject" false [

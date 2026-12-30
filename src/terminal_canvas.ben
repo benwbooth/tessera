@@ -3,6 +3,7 @@
 ## and exposes a `ui.CustomSurface` plus keyboard/mouse/wheel/resize dispatch.
 import ffi
 import json
+import math
 import string
 import time
 import libc
@@ -319,6 +320,15 @@ pub struct TermView
   mut scroll_offset: i64
   mut scroll_len: i64
   mut scroll_remainder: f64
+  mut scroll_vel: f64
+  mut scroll_wheel_anim: bool
+  mut scroll_wheel_target: f64
+  mut scroll_wheel_dur: f64
+  mut scroll_wheel_el: f64
+  mut scroll_wheel_prev_p: f64
+  mut scroll_pad_last_ms: i64
+  mut scroll_pad_vel: f64
+  mut scroll_pad_active: bool
   mut selecting: bool
   mut swallow_release: i64
   mut rich_kind: String
@@ -393,6 +403,15 @@ impl TermView
       scroll_offset: 0
       scroll_len: 0
       scroll_remainder: 0.0
+      scroll_vel: 0.0
+      scroll_wheel_anim: false
+      scroll_wheel_target: 0.0
+      scroll_wheel_dur: 0.14
+      scroll_wheel_el: 0.0
+      scroll_wheel_prev_p: 0.0
+      scroll_pad_last_ms: 0
+      scroll_pad_vel: 0.0
+      scroll_pad_active: false
       selecting: false
       swallow_release: 0
       rich_kind: ""
@@ -877,6 +896,139 @@ impl TermView
     if changed
       self.dirty = true
     changed
+
+  def _scroll_content_scale self -> f64
+    max_s = math.max_f64 1.0 ((self.scroll_total - self.scroll_len) as f64)
+    math.max_f64 0.75 (math.min_f64 1.8 (math.sqrt (max_s / 120.0)))
+
+  pub def stop_scroll_glide inout self -> ()
+    self.scroll_vel = 0.0
+    self.scroll_wheel_anim = false
+    self.scroll_wheel_target = 0.0
+    self.scroll_wheel_el = 0.0
+    self.scroll_wheel_prev_p = 0.0
+    self.scroll_pad_active = false
+    self.scroll_pad_vel = 0.0
+    self.scroll_pad_last_ms = 0
+
+  pub def is_scroll_gliding self -> bool
+    self.scroll_wheel_anim or (math.abs self.scroll_vel) >= 0.5 or self.scroll_pad_active
+
+  pub def scroll_frac inout self delta_lines:f64 -> bool
+    if self.session_idx < 0 or self.session_idx >= SESSIONS.length
+      return false
+    self.scroll_remainder += delta_lines
+    whole = trunc_i64 self.scroll_remainder
+    if whole == 0
+      return false
+    self.scroll_remainder -= (whole as f64)
+    SESSIONS[self.session_idx].scroll_lines (trunc_i32 whole)
+    self.dirty = true
+    true
+
+  pub def on_wheel_notch inout self notches:f64 -> bool
+    if self.session_idx < 0 or self.session_idx >= SESSIONS.length
+      return false
+    clamped = math.max_f64 (-5.0) (math.min_f64 5.0 notches)
+    if clamped == 0.0
+      return false
+    self.scroll_pad_active = false
+    self.scroll_pad_vel = 0.0
+    self.scroll_pad_last_ms = 0
+    if not (SESSIONS[self.session_idx].scrolls_locally 0)
+      self.stop_scroll_glide
+      mut step_n = trunc_i64 (math_round (-clamped * 3.0))
+      if step_n == 0
+        step_n = if clamped > 0.0 then -1 else 1
+      SESSIONS[self.session_idx].scroll_lines (trunc_i32 step_n)
+      self.dirty = true
+      return true
+    sc = self._scroll_content_scale
+    delta_lines = -clamped * (3.0 * sc)
+    rem = if self.scroll_wheel_anim then self.scroll_wheel_target * (1.0 - self.scroll_wheel_prev_p) else 0.0
+    same_dir = rem * delta_lines > 0.0
+    self.scroll_wheel_target = if same_dir then rem + delta_lines else delta_lines
+    if not same_dir
+      self.scroll_remainder = 0.0
+      self.scroll_vel = 0.0
+    dist = math.abs self.scroll_wheel_target
+    self.scroll_wheel_dur = math.max_f64 0.10 (math.min_f64 0.18 (0.16 - dist * 0.002))
+    self.scroll_wheel_el = 0.0
+    self.scroll_wheel_prev_p = 0.0
+    self.scroll_wheel_anim = true
+    true
+
+  pub def on_wheel_pixels inout self px_y:f64 is_end:bool synthesize:bool now_ms:i64 -> bool
+    if self.session_idx < 0 or self.session_idx >= SESSIONS.length
+      return false
+    self.scroll_wheel_anim = false
+    self.scroll_vel = 0.0
+    cell_h = math.max_f64 8.0 (self.ch as f64)
+    mut scrolled = false
+    if px_y != 0.0
+      delta_lines = -px_y / cell_h
+      scrolled = self.scroll_frac delta_lines
+      if synthesize and (SESSIONS[self.session_idx].scrolls_locally 0)
+        dt_s = if self.scroll_pad_last_ms > 0 then ((now_ms - self.scroll_pad_last_ms) as f64) / 1000.0 else 0.0
+        mut next_v = if dt_s >= 0.004 and dt_s <= 0.08 then (if self.scroll_pad_vel == 0.0 then delta_lines / dt_s else self.scroll_pad_vel * 0.65 + (delta_lines / dt_s) * 0.35) else delta_lines * 18.0
+        if next_v * delta_lines < 0.0
+          next_v = 0.0
+        sc = self._scroll_content_scale
+        max_v = 260.0 * sc
+        self.scroll_pad_vel = math.max_f64 (-max_v) (math.min_f64 max_v next_v)
+        self.scroll_pad_last_ms = now_ms
+        self.scroll_pad_active = true
+    if is_end
+      self.scroll_pad_active = false
+      pv = self.scroll_pad_vel
+      self.scroll_pad_vel = 0.0
+      self.scroll_pad_last_ms = 0
+      if (math.abs pv) >= 2.0 and (SESSIONS[self.session_idx].scrolls_locally 0)
+        self.scroll_vel = pv
+    scrolled
+
+  pub def step_scroll_glide inout self dt_s:f64 now_ms:i64 -> bool
+    if self.session_idx < 0 or self.session_idx >= SESSIONS.length
+      self.stop_scroll_glide
+      return false
+    dt = math.max_f64 0.001 (math.min_f64 0.05 dt_s)
+    if self.scroll_pad_active and self.scroll_pad_last_ms > 0 and (now_ms - self.scroll_pad_last_ms) >= 45
+      self.scroll_pad_active = false
+      pv = self.scroll_pad_vel
+      self.scroll_pad_vel = 0.0
+      self.scroll_pad_last_ms = 0
+      if (math.abs pv) >= 2.0 and (SESSIONS[self.session_idx].scrolls_locally 0)
+        self.scroll_vel = pv
+    if self.scroll_wheel_anim
+      dur = math.max_f64 0.01 self.scroll_wheel_dur
+      self.scroll_wheel_el += dt
+      t = math.min_f64 1.0 (self.scroll_wheel_el / dur)
+      u = 1.0 - t
+      p = 1.0 - u * u * u
+      step_lines = (p - self.scroll_wheel_prev_p) * self.scroll_wheel_target
+      self.scroll_wheel_prev_p = p
+      _ = self.scroll_frac step_lines
+      if t >= 1.0
+        self.scroll_wheel_anim = false
+        self.scroll_wheel_target = 0.0
+      return self.scroll_wheel_anim
+    if (math.abs self.scroll_vel) >= 0.5
+      max_off = if self.scroll_total > self.scroll_len then self.scroll_total - self.scroll_len else 0
+      at_top = self.scroll_vel < 0.0 and self.scroll_offset <= 0
+      at_bot = self.scroll_vel > 0.0 and self.scroll_offset >= max_off
+      if at_top or at_bot
+        self.stop_scroll_glide
+        return false
+      _ = self.scroll_frac (self.scroll_vel * dt)
+      sc = self._scroll_content_scale
+      eff_decel = 48.0 / sc
+      spd = math.max_f64 0.0 ((math.abs self.scroll_vel) - eff_decel * dt)
+      self.scroll_vel = if self.scroll_vel >= 0.0 then spd else -spd
+      if spd < 0.5
+        self.stop_scroll_glide
+        return false
+      return true
+    self.scroll_pad_active
 
   pub def on_wheel inout self dy:i64 -> ()
     if self.session_idx >= 0 and self.session_idx < SESSIONS.length

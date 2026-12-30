@@ -8,6 +8,19 @@ import ui_core
 import ui_js
 import ui_scene
 
+static mut G_FRAME_ANIM: i64 = -1
+
+def _on_frame_tick _a:Array[ui_js.Val] -> ui_js.Val
+  dt_s = if G_FRAME_ANIM >= 0 and ui_core.alive G_FRAME_ANIM then ui_core.peek_num G_FRAME_ANIM "frameTime" else 0.016
+  keep = qml_bridge.step_frame dt_s
+  if not keep and G_FRAME_ANIM >= 0 and ui_core.alive G_FRAME_ANIM
+    ui_core.write_raw G_FRAME_ANIM "running" (ui_js.bool false)
+  ui_js.Val.Undef
+
+def _on_idle_pump _a:Array[ui_js.Val] -> ui_js.Val
+  qml_bridge.pump ()
+  ui_js.Val.Undef
+
 pub def run_app _session:String -> i32
   ui_controls_basic.init ()
   qml_bridge.register_tessera ()
@@ -18,14 +31,17 @@ pub def run_app _session:String -> i32
     if ui_core.peek_bool win "showAtStart"
       ui_core.write_raw win "visible" (ui_js.bool true)
 
+  frame_anim = ui_core.create "FrameAnimation" (ui_core.root_ctx ()) win
+  G_FRAME_ANIM = frame_anim
+  qml_bridge.set_frame_anim frame_anim
+  _ = ui_core.connect frame_anim "triggered" _on_frame_tick false
+  ui_core.write_raw frame_anim "running" (ui_js.bool true)
+
   pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
-  ui_core.write_raw pump_timer "interval" (ui_js.num 16.0)
+  ui_core.write_raw pump_timer "interval" (ui_js.num 50.0)
   ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
   ui_core.write_raw pump_timer "running" (ui_js.bool true)
-  _ = ui_core.connect pump_timer "triggered" (fn (_a:Array[ui_js.Val]) -> ui_js.Val
-    qml_bridge.pump ()
-    ui_js.Val.Undef
-  ) false
+  _ = ui_core.connect pump_timer "triggered" _on_idle_pump false
   qml_bridge.pump ()
 
   ui_scene.run win

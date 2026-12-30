@@ -196,10 +196,11 @@ pub def all -> Array[Entry]
 ## place after the timed entry before it), then each command once, at its
 ## latest position.
 pub def merge lists:Array[Array[Entry]] -> Array[Entry]
-  mut all: Array[(u64, i64, Entry)] = []
-  mut seq = 0
+  mut entries: Array[Entry] = []
+  mut order: Array[(u64, i64, i64)] = []
+  mut seq: i64 = 0
   for list in lists
-    mut last_t = 0
+    mut last_t: u64 = 0
     for _e in list
       mut e = _e
       if e.t == 0
@@ -207,23 +208,33 @@ pub def merge lists:Array[Array[Entry]] -> Array[Entry]
       else
         last_t = e.t
       mut t = e.t
-      all.push (t, seq, e)
+      idx = entries.length
+      entries.push e
+      order.push (t, seq, idx)
       seq += 1
-  all.sort_by fn (a, b)
+  order.sort_by fn (a, b)
     _ord40 = if (a.0 < b.0) == true then -1 else (if (a.0 > b.0) == true then 1 else 0)
     if (_ord40 != 0) == true then _ord40 else (if (a.1 < b.1) == true then -1 else (if (a.1 > b.1) == true then 1 else 0))
   mut seen = Set {}
   mut out: Array[Entry] = []
-  for _for41 in all.rev
-    mut e = _for41.2
+  mut oi = order.length - 1
+  while oi >= 0
+    e = entries[order[oi].2]
+    oi -= 1
     mut key = e.cmd.trim
     if key.is_empty or (not (seen.insert key))
       continue
-    out.push e
+    out.push (Entry { cmd: e.cmd, t: e.t, cwd: e.cwd, lang: e.lang })
   out.reverse
   mut n = out.length
   if n > 50000
-    out.drain 0..(n - 50000)
+    mut trimmed: Array[Entry] = []
+    mut ti = n - 50000
+    while ti < n
+      te = out[ti]
+      trimmed.push (Entry { cmd: te.cmd, t: te.t, cwd: te.cwd, lang: te.lang })
+      ti += 1
+    return trimmed
   out
 
 ## For the history dropdown: matches for `query`, newest first, as

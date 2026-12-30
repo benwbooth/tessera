@@ -1192,6 +1192,7 @@ def build_RichViewer _q_req:ui_core.BuildReq -> i64
   _q_o19 = ui_core.child "ScrollBar" _q_ctx _q_o18
   _q_o20 = ui_core.child "ScrollBar" _q_ctx _q_o18
   _q_o21 = ui_core.child "MomentumWheel" _q_ctx _q_o18
+  _q_o21h = ui_core.child "MomentumWheel" _q_ctx _q_o18
   _q_o22 = ui_core.child "Column" _q_ctx _q_o18
   ui_core.set_id _q_ctx "tableCol" _q_o22
   _q_o23 = ui_core.child "Row" _q_ctx _q_o22
@@ -1291,6 +1292,8 @@ def build_RichViewer _q_req:ui_core.BuildReq -> i64
   _q_t94 = ui_core.attached _q_o18 "ScrollBar"
   ui_core.set_value _q_t94 "horizontal" (ui_js.ref _q_o20)
   ui_core.bind _q_o21 "flick" (fn () -> ui_js.Val = _q_bind_103 _q_ctx _q_o21)
+  ui_core.set_value _q_o21h "horizontal" (ui_js.bool true)
+  ui_core.bind _q_o21h "flick" (fn () -> ui_js.Val = _q_bind_103 _q_ctx _q_o21h)
   ui_core.set_value _q_o22 "x" (ui_js.num 8.0)
   ui_core.set_value _q_o22 "y" (ui_js.num 8.0)
   ui_core.bind _q_o24 "model" (fn () -> ui_js.Val = _q_bind_104 _q_ctx _q_o24)
