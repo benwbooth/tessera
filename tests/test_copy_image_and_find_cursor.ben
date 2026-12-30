@@ -1,0 +1,61 @@
+## Unit tests for TerminalView.copyImageFile and TerminalView.findCursor.
+import env
+import fs
+import qml_bridge
+import terminal_canvas
+import ui
+import ui_controls_basic
+import ui_core
+import ui_js
+
+test "copy_image_file_validates_image_and_handles_file_uri"
+  ui_controls_basic.init ()
+  qml_bridge.register_tessera ()
+  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  assert (tv >= 0)
+
+  ## Non-existent file -> false
+  r_missing = ui_core.call_method tv "copyImageFile" [ui_js.str "/tmp/tessera_does_not_exist_999.png"]
+  assert (not (ui_js.truthy r_missing))
+
+  ## Non-image text file -> false (mirrors QImage::isNull())
+  txt_path = "/tmp/tessera_test_not_image.txt"
+  _ = fs.write_text txt_path "hello not an image"
+  r_txt = ui_core.call_method tv "copyImageFile" [ui_js.str txt_path]
+  assert (not (ui_js.truthy r_txt))
+  _ = fs.remove_file txt_path
+
+  ## Valid minimal PNG header via file:// URI with percent-encoded space -> true
+  png_path = "/tmp/tessera test img.png"
+  mut png_bytes: Array[u8] = []
+  for b in [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
+    png_bytes.push (trunc_u8 b)
+  _ = fs.write_bytes png_path png_bytes
+  ## Clear WAYLAND_DISPLAY so test exercises deterministic clipboard fallback without spawning compositor wl-copy
+  old_wl = (env.get "WAYLAND_DISPLAY") ?? ""
+  env.set_env "WAYLAND_DISPLAY" ""
+  r_png = ui_core.call_method tv "copyImageFile" [ui_js.str "file:///tmp/tessera%20test%20img.png"]
+  if not old_wl.is_empty
+    env.set_env "WAYLAND_DISPLAY" old_wl
+  assert (ui_js.truthy r_png)
+  assert_eq (qml_bridge.last_copied_image ()) png_path
+  assert_eq (ui.clipboard_get ()) "file://$png_path"
+  _ = fs.remove_file png_path
+
+test "find_cursor_activates_900ms_highlight_and_expires_in_step_frame"
+  ui_controls_basic.init ()
+  qml_bridge.register_tessera ()
+  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  assert (tv >= 0)
+  assert_eq (qml_bridge.find_cursor_until_for tv) 0
+
+  before_ms = os_monotonic_ms ()
+  _ = ui_core.call_method tv "findCursor" []
+  until_ms = qml_bridge.find_cursor_until_for tv
+  assert (until_ms >= before_ms + 850)
+  assert (until_ms <= before_ms + 2000)
+
+  ## step_frame keeps running while highlight is active
+  still = qml_bridge.step_frame 0.016
+  assert still
+  assert ((qml_bridge.find_cursor_until_for tv) == until_ms)

@@ -287,6 +287,7 @@ pub struct TermView
   mut cursor_visible: bool
   mut cursor_x: i64
   mut cursor_y: i64
+  mut find_cursor_until: i64
   mut cursor_text: String
   mut cursor_wide: bool
   mut bold_font: bool
@@ -370,6 +371,7 @@ impl TermView
       cursor_visible: true
       cursor_x: 0
       cursor_y: 0
+      find_cursor_until: 0
       cursor_text: ""
       cursor_wide: false
       bold_font: true
@@ -798,6 +800,42 @@ impl TermView
                 k += 1
               ui_canvas.blit_custom_surface cid ptr (trunc_i64 px.width) (trunc_i64 px.height) (x0 + (trunc_i64 im.x)) (oy + self.pad + (trunc_i64 im.y)) (trunc_i64 im.width) (trunc_i64 im.height) true 0 255
               ffi.free ptr
+    ## Pass 5: find-cursor highlight overlay (900ms beacon around cursor cell)
+    if self.find_cursor_until > 0
+      now_ms = os_monotonic_ms ()
+      if now_ms < self.find_cursor_until and self.cursor_x >= 0 and self.cursor_y >= 0
+        cx0 = x0 + (self.cursor_x * self.cw)
+        cy0 = oy + self.pad + (self.cursor_y * self.ch)
+        cw_cur = (if self.cursor_wide then 2 else 1) * self.cw
+        mut rx = cx0 - 30
+        mut ry = cy0 - 30
+        mut rw = cw_cur + 60
+        mut rh = self.ch + 60
+        if rx < ox
+          rw = rw - (ox - rx)
+          rx = ox
+        if ry < oy
+          rh = rh - (oy - ry)
+          ry = oy
+        if rx + rw > ox + vw
+          rw = (ox + vw) - rx
+        if ry + rh > oy + vh
+          rh = (oy + vh) - ry
+        if rw > 0 and rh > 0
+          cr = _rgb_r self.cursor_rgb
+          cg = _rgb_g self.cursor_rgb
+          cb = _rgb_b self.cursor_rgb
+          ui.ui_fill_rect cid rx ry rw rh 4 cr cg cb 70
+
+  pub def trigger_find_cursor inout self now_ms:i64 -> ()
+    if self.session_idx >= 0 and self.session_idx < SESSIONS.length
+      if (self.scroll_offset + self.scroll_len) < self.scroll_total
+        SESSIONS[self.session_idx].scroll_to_bottom
+    self.find_cursor_until = now_ms + 900
+    self.dirty = true
+
+  pub def is_finding_cursor self now_ms:i64 -> bool
+    self.find_cursor_until > 0 and now_ms < self.find_cursor_until
 
   pub def sync_frame inout self -> bool
     sidx = self.session_idx

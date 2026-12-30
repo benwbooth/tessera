@@ -1,7 +1,9 @@
 ## Native QML bridge for Tessera: Controller, TerminalView, SyntaxHighlighter, FileClip, IconTheme.
 import bridge
 import env
+import fs
 import math
+import process
 import session
 import settings
 import terminal_canvas
@@ -22,6 +24,7 @@ static mut G_TERM_ITEMS: Array[i64] = []
 static mut G_TERM_VIEWS: Array[TermView] = []
 static mut G_CLIP_FILES: Array[String] = []
 static mut G_CLIP_CUT: bool = false
+static mut G_LAST_COPIED_IMAGE: String = ""
 static mut G_SH_DOCS: Map[i64, i64] = {}
 static mut G_CTRL_TAP_ARMED: bool = false
 static mut G_CTRL_TAP_RIGHT: bool = false
@@ -2111,8 +2114,99 @@ def tv_stopRecording r:ui_js.HostReq -> ui_js.Val
       return ui_js.str res
   ui_js.str ""
 
-def tv_noop _r:ui_js.HostReq -> ui_js.Val = ui_js.Val.Undef
-def tv_false _r:ui_js.HostReq -> ui_js.Val = ui_js.bool false
+def _percent_decode_path s:String -> String
+  mut out = ""
+  mut i: i64 = 0
+  n = s.length
+  while i < n
+    b = str_byte_at s i
+    if b == 37 and i + 2 < n
+      h1 = str_byte_at s (i + 1)
+      h2 = str_byte_at s (i + 2)
+      mut v1: i64 = -1
+      mut v2: i64 = -1
+      if h1 >= 48 and h1 <= 57
+        v1 = h1 - 48
+      elif h1 >= 65 and h1 <= 70
+        v1 = h1 - 55
+      elif h1 >= 97 and h1 <= 102
+        v1 = h1 - 87
+      if h2 >= 48 and h2 <= 57
+        v2 = h2 - 48
+      elif h2 >= 65 and h2 <= 70
+        v2 = h2 - 55
+      elif h2 >= 97 and h2 <= 102
+        v2 = h2 - 87
+      if v1 >= 0 and v2 >= 0
+        out += str_from_byte ((v1 * 16) + v2)
+        i += 3
+        continue
+    out += str_from_byte b
+    i += 1
+  out
+
+def _b_at bs:Array[u8] idx:i64 -> i64
+  trunc_i64 bs[idx]
+
+def _detect_image_mime bs:Array[u8] -> String
+  if bs.length >= 8 and (_b_at bs 0) == 137 and (_b_at bs 1) == 80 and (_b_at bs 2) == 78 and (_b_at bs 3) == 71 and (_b_at bs 4) == 13 and (_b_at bs 5) == 10 and (_b_at bs 6) == 26 and (_b_at bs 7) == 10
+    return "image/png"
+  if bs.length >= 3 and (_b_at bs 0) == 255 and (_b_at bs 1) == 216 and (_b_at bs 2) == 255
+    return "image/jpeg"
+  if bs.length >= 6 and (_b_at bs 0) == 71 and (_b_at bs 1) == 73 and (_b_at bs 2) == 70 and (_b_at bs 3) == 56
+    return "image/gif"
+  if bs.length >= 12 and (_b_at bs 0) == 82 and (_b_at bs 1) == 73 and (_b_at bs 2) == 70 and (_b_at bs 3) == 70 and (_b_at bs 8) == 87 and (_b_at bs 9) == 69 and (_b_at bs 10) == 66 and (_b_at bs 11) == 80
+    return "image/webp"
+  if bs.length >= 2 and (_b_at bs 0) == 66 and (_b_at bs 1) == 77
+    return "image/bmp"
+  if bs.length >= 2 and (_b_at bs 0) == 80 and ((_b_at bs 1) == 54 or (_b_at bs 1) == 51)
+    return "image/x-portable-pixmap"
+  ""
+
+pub def copy_image_file_path raw_path:String -> bool
+  mut p = raw_path.trim
+  if p.is_empty
+    return false
+  if p.starts_with "file://"
+    p = _percent_decode_path p[7:]
+  if not (fs.path_exists p)
+    return false
+  bs = match fs.read_bytes p
+    Ok b -> b
+    Err _ -> []
+  if bs.is_empty
+    return false
+  mime = _detect_image_mime bs
+  if mime.is_empty
+    return false
+  G_LAST_COPIED_IMAGE = p
+  wl_disp = (env.get "WAYLAND_DISPLAY") ?? ""
+  if not wl_disp.is_empty
+    _ = process.spawn_detached "sh" ["-c", "wl-copy --type \"$1\" < \"$2\" >/dev/null 2>&1", "_", mime, p]
+    return true
+  _ = ui.clipboard_set "file://$p"
+  true
+
+pub def last_copied_image -> String = G_LAST_COPIED_IMAGE
+
+def tv_copyImageFile r:ui_js.HostReq -> ui_js.Val
+  ui_js.bool (copy_image_file_path (_arg_str r 0))
+
+def tv_findCursor r:ui_js.HostReq -> ui_js.Val
+  idx = _tv_index r.h
+  if idx >= 0
+    mut tv = G_TERM_VIEWS[idx]
+    tv.trigger_find_cursor (os_monotonic_ms ())
+    G_TERM_VIEWS[idx] = tv
+    ensure_frame_anim_running ()
+    ui_core.mark_dirty
+  ui_js.Val.Undef
+
+pub def find_cursor_until_for item:i64 -> i64
+  idx = _tv_index item
+  if idx >= 0
+    return G_TERM_VIEWS[idx].find_cursor_until
+  0
 
 ## ── FileClip & IconTheme ────────────────────────────────────────────────────
 
@@ -2169,6 +2263,7 @@ pub def step_frame dt_s:f64 -> bool
     item = G_TERM_ITEMS[i]
     if ui_core.alive item
       mut tv = G_TERM_VIEWS[i]
+      mut changed = false
       if tv.opened and tv.is_scroll_gliding
         still = tv.step_scroll_glide dt_s now_ms
         if tv.dirty
@@ -2177,6 +2272,16 @@ pub def step_frame dt_s:f64 -> bool
           any_dirty = true
         if still
           any_gliding = true
+        changed = true
+      if tv.find_cursor_until > 0
+        if now_ms < tv.find_cursor_until
+          any_gliding = true
+        else
+          tv.find_cursor_until = 0
+          tv.dirty = true
+          any_dirty = true
+          changed = true
+      if changed
         G_TERM_VIEWS[i] = tv
     i += 1
   if any_dirty
@@ -2570,8 +2675,8 @@ pub def register_tessera -> ()
   ui_core.native_method "TerminalView" "cursorRow" tv_cursorRow
   ui_core.native_method "TerminalView" "startRecording" tv_startRecording
   ui_core.native_method "TerminalView" "stopRecording" tv_stopRecording
-  ui_core.native_method "TerminalView" "copyImageFile" tv_false
-  ui_core.native_method "TerminalView" "findCursor" tv_noop
+  ui_core.native_method "TerminalView" "copyImageFile" tv_copyImageFile
+  ui_core.native_method "TerminalView" "findCursor" tv_findCursor
   ui_core.native_method "TerminalView" "receiveKey" tv_receiveKey
   ui_core.native_method "TerminalView" "receiveText" tv_receiveText
   ui_core.native_method "TerminalView" "find" tv_find
