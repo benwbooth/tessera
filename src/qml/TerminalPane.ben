@@ -1707,6 +1707,30 @@ def _q_fn_185 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "notebook") "forceActiveFocus" [])
   ui_js.Val.Undef
 
+def _q_fn_184_focus _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_new _q_penv
+  mut _q_f1 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "editorOn")
+  if ui_js.truthy _q_f1
+    _q_f1 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "preferEditor")
+  mut _q_f0 = _q_f1
+  if not (ui_js.truthy _q_f0)
+    mut _q_f5 = (_q_env_get _q_ctx _q_scope _q_env "notebook")
+    if ui_js.truthy _q_f5
+      _q_f5 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "notebook") "visible")
+    mut _q_f4 = _q_f5
+    if ui_js.truthy _q_f4
+      _q_f4 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "editorShown")
+    mut _q_f3 = _q_f4
+    if ui_js.truthy _q_f3
+      _q_f3 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "notebook") "cellCount") (ui_js.num 0.0))
+    mut _q_f2 = _q_f3
+    if ui_js.truthy _q_f2
+      _q_f2 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "runningLong"))
+    _q_f0 = _q_f2
+  if ui_js.truthy _q_f0
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "compose") "focusEditor" [])
+  ui_js.Val.Undef
+
 def _q_hdl_184 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   mut _q_t202 = (_q_env_get _q_ctx _q_scope _q_env "activeFocus")
@@ -1734,7 +1758,7 @@ def _q_hdl_184 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _q_t203 = _q_t205
     _q_t201 = _q_t203
   if ui_js.truthy _q_t201
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Qt") "callLater" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "compose") "focusEditor")])
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Qt") "callLater" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_184_focus _q_ctx _q_scope _q_env _q_call.args))])
   else
     mut _q_t212 = (_q_env_get _q_ctx _q_scope _q_env "activeFocus")
     if ui_js.truthy _q_t212
@@ -1838,6 +1862,8 @@ def _q_bind_200 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
       mut _q_t220 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "bensh"))
       if not (ui_js.truthy _q_t220)
         _q_t220 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "tessh"))
+      if not (ui_js.truthy _q_t220)
+        _q_t220 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "ben"))
       mut _q_t221 = ui_js.Val.Undef
       if ui_js.truthy _q_t220
         _q_t221 = (ui_js.str "bensh")
@@ -2004,7 +2030,7 @@ def _q_fn_223 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
 def _q_fn_226 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "l" (ui_js.arg _q_args 0)
-  (ui_js.ge (ui_js.call_method (ui_js.arr [(ui_js.str "bensh"), (ui_js.str "tessh"), (ui_js.str "fish"), (ui_js.str "nu"), (ui_js.str "powershell"), (ui_js.str "elvish"), (ui_js.str "xonsh")]) "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "l")]) (ui_js.num 0.0))
+  (ui_js.ge (ui_js.call_method (ui_js.arr [(ui_js.str "bensh"), (ui_js.str "tessh"), (ui_js.str "ben"), (ui_js.str "fish"), (ui_js.str "nu"), (ui_js.str "powershell"), (ui_js.str "elvish"), (ui_js.str "xonsh")]) "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "l")]) (ui_js.num 0.0))
 
 def _q_fn_227 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
@@ -2013,11 +2039,15 @@ def _q_fn_227 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
     mut _q_t247 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "L") (ui_js.str "bensh"))
     if not (ui_js.truthy _q_t247)
       _q_t247 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "L") (ui_js.str "tessh"))
+    if not (ui_js.truthy _q_t247)
+      _q_t247 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "L") (ui_js.str "ben"))
     mut _q_t246 = _q_t247
     if ui_js.truthy _q_t246
       mut _q_t248 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "bensh"))
       if not (ui_js.truthy _q_t248)
         _q_t248 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "tessh"))
+      if not (ui_js.truthy _q_t248)
+        _q_t248 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "shellName") (ui_js.str "ben"))
       _q_t246 = _q_t248
     _q_t245 = _q_t246
   ui_js.obj_put _q_env "sameShell" _q_t245
@@ -2027,6 +2057,26 @@ def _q_fn_227 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
   if ui_js.truthy _q_t249
     _ = (_q_env_call _q_ctx _q_scope _q_env "plain" [])
     return ui_js.Val.Undef
+  mut _q_nb_sh = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inTerm"))
+  if ui_js.truthy _q_nb_sh
+    _q_nb_sh = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "pane") "replLang") (ui_js.str ""))
+  if ui_js.truthy _q_nb_sh
+    _q_nb_sh = (_q_env_get _q_ctx _q_scope _q_env "notebook")
+  if ui_js.truthy _q_nb_sh
+    _q_nb_sh = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "notebook") "shellKernel")
+  if ui_js.truthy _q_nb_sh
+    mut _q_nb_use = (_q_env_get _q_ctx _q_scope _q_env "sameShell")
+    if not (ui_js.truthy _q_nb_use)
+      mut _q_nb_ov = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "compose") "langOverride") (ui_js.str ""))
+      if ui_js.truthy _q_nb_ov
+        mut _q_nb_def = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "L") (ui_js.str ""))
+        if not (ui_js.truthy _q_nb_def)
+          _q_nb_def = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "L") (ui_js.str "bash"))
+        _q_nb_ov = _q_nb_def
+      _q_nb_use = _q_nb_ov
+    if ui_js.truthy _q_nb_use
+      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "notebook") "submit" [(_q_env_get _q_ctx _q_scope _q_env "t")])
+      return ui_js.Val.Undef
   mut _q_t251 = (_q_env_get _q_ctx _q_scope _q_env "inTerm")
   if ui_js.truthy _q_t251
     _q_t251 = (_q_env_call _q_ctx _q_scope _q_env "shellLang" [(_q_env_get _q_ctx _q_scope _q_env "L")])

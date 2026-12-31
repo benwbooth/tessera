@@ -825,13 +825,14 @@ impl Session
           Some(e) ->
             mut e = e
             buf.extend_from_slice rest[:e]
-            mut b64 = self.command_buf.take.unwrap
-            self.pending_command = decode_b64_text b64
+            self.command_buf = None
+            self.pending_command = decode_b64_text buf
             off += e
             rest = rest[e:]
           None ->
             if buf.length < (1 << 20)
               buf.extend_from_slice rest
+              self.command_buf = Some buf
             else
               self.command_buf = None
             return ()
@@ -862,7 +863,8 @@ impl Session
           Some(i) ->
             mut i = i
             buf.extend_from_slice rest[:i]
-            mut raw = self.cmd_out.take.unwrap
+            self.cmd_out = None
+            mut raw = buf
             self.cells.output rest[:i]
             _blk91 = do
               mut after = rest[i + END.length:]
@@ -885,9 +887,14 @@ impl Session
             mut image = self.cell_image.take
             if let Some(_ifb92) = self.cells.finish status kind
               mut id = _ifb92
-              if let Some(_ifb93) = self.cells.list.find (fn (c) = c.id == id)
-                mut c = _ifb93
-                c.image = image
+              mut li: i64 = 0
+              while li < self.cells.list.length
+                if self.cells.list[li].id == id
+                  mut c = self.cells.list[li]
+                  c.image = image
+                  self.cells.list[li] = c
+                  break
+                li += 1
               self.events.push (Dict { "type": "cell", "id": id, "done": true })
             off += i + END.length
             rest = rest[i + END.length:]
@@ -901,6 +908,7 @@ impl Session
             mut room = if (_ss95 > _ss96) == true then (_ss95 - _ss96) else 0
             _mn97 = rest.length
             buf.extend_from_slice rest[:if (_mn97 < room) == true then _mn97 else room]
+            self.cmd_out = Some buf
             return ()
       _ca98 = _find_bytes rest CMD
       _ca99 = _find_bytes rest START
@@ -943,6 +951,9 @@ impl Session
 
   ## Notebook cells: their facts (JSON list).
   pub def cells self -> String
+    self.cells.summary
+
+  pub def cells_json self -> String
     self.cells.summary
 
   ## A cell's output: "html" (colors kept, tailed for display), "text",
@@ -1017,6 +1028,7 @@ impl Session
 
   pub def take_events inout self -> String
     mut ev = self.events
+    self.events = []
     _opt111 = Ok (ev.to_json)
     _opt111 ?? "[]"
 

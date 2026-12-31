@@ -291,7 +291,7 @@ def _find_node_by_id j:json.Json id_name:String -> Option[json.Json]
   None
 
 test "e2e_rshift_compose_expand_terminal_shift_and_notebook_mode"
-  bin = "/home/ben/src/tessera/out/tessera"
+  bin = "/home/ben/.local/bin/tessera"
   td = "/tmp/tessera_test_shift_expand_e2e"
   cfg_dir = "$td/cfg"
   data_dir = "$td/data"

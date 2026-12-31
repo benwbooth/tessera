@@ -39,7 +39,7 @@ pub def shell_name pid:u32 -> String
   comm
 
 pub def is_shell name:String -> bool
-  (name == "bash") or (name == "zsh") or (name == "fish") or (name == "nu") or (name == "xonsh") or (name == "pwsh") or (name == "sh") or (name == "dash") or (name == "ksh") or (name == "mksh") or (name == "tcsh") or (name == "csh") or (name == "elvish") or (name == "bensh") or (name == "tessh")
+  (name == "bash") or (name == "zsh") or (name == "fish") or (name == "nu") or (name == "xonsh") or (name == "pwsh") or (name == "sh") or (name == "dash") or (name == "ksh") or (name == "mksh") or (name == "tcsh") or (name == "csh") or (name == "elvish") or (name == "bensh") or (name == "tessh") or (name == "ben")
 
 def parent pid:u32 -> u32
   mut stat = (fs.read_text "/proc/$pid/stat") ?? ""

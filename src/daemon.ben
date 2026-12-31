@@ -1475,7 +1475,7 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
   if reattach
     if let Some(pg) = foreground_pgid session
       mut pn = procinfo.name pg
-      if (pn == "bensh") or (pn == "tessh")
+      if (pn == "bensh") or (pn == "tessh") or (pn == "ben")
         signal_group pg (libc.SIGWINCH)
   attached_loop registry key stream my_gen
   Ok ()

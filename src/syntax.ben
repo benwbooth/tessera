@@ -583,18 +583,25 @@ struct Lang
 ## The languages the editor knows: (name, label).
 pub const LANGUAGES: Array[(String, String)] = [("bash", "Shell (bash/zsh/sh)"), ("python", "Python"), ("javascript", "JavaScript"), ("typescript", "TypeScript"), ("rust", "Rust"), ("go", "Go"), ("c", "C"), ("cpp", "C++"), ("java", "Java"), ("ruby", "Ruby"), ("lua", "Lua"), ("sql", "SQL"), ("json", "JSON"), ("yaml", "YAML"), ("toml", "TOML"), ("html", "HTML"), ("css", "CSS"), ("markdown", "Markdown"), ("bensh", "bensh"), ("tessh", "bensh")]
 
+pub def canonical_lang name:String -> String
+  if name == "ben" or name == "tessh"
+    "bensh"
+  else
+    name
+
 def make name:String -> Option[Lang]
+  canon = canonical_lang name
   mut language = Language { ptr: 0 }
   mut query_src = ""
-  if name == "bensh" or name == "tessh"
+  if canon == "bensh"
     language = Language.from_raw (tree_sitter_tessh ())
     query_src = _bensh_query_src ()
   else
-    l_opt = if (is_builtin name) then grammars.ensure_and_load name else grammars.load name
+    l_opt = if (is_builtin canon) then grammars.ensure_and_load canon else grammars.load canon
     if l_opt.is_none
       return None
     language = l_opt.unwrap
-    query_src = grammars.highlights name
+    query_src = grammars.highlights canon
   mut q_opt = salvaged_query language query_src
   if q_opt.is_none
     if let Ok(eq) = Query.new language ""
@@ -678,7 +685,8 @@ def top_level_form src:String at:i64 -> Option[(i64, i64)]
   forms.first
 
 def lang name:String -> Option[Lang]
-  resolved = if (is_builtin name) or (grammars.is_known name) then name else "bash"
+  canon = canonical_lang name
+  resolved = if (is_builtin canon) or (grammars.is_known canon) then canon else "bash"
   unsafe
     mut idx: i64 = 0
     while idx < _LANG_CACHE_NAMES.length
@@ -716,7 +724,7 @@ pub def language_for program:String -> String
     "rust"
   elif (p == "gore") or (p == "yaegi")
     "go"
-  elif (p == "bensh") or (p == "tessh")
+  elif (p == "bensh") or (p == "tessh") or (p == "ben")
     "bensh"
   elif p == "cling"
     "cpp"
@@ -819,7 +827,8 @@ pub def detect_language text:String -> String
     ""
 
 pub def is_builtin name:String -> bool
-  LANGUAGES.any (fn (pair:(String, String)) = pair.0 == name)
+  canon = canonical_lang name
+  LANGUAGES.any (fn (pair:(String, String)) = pair.0 == canon)
 
 ## The languages for the editor's menu (JSON [[name, label]]).
 pub def languages_json -> String
@@ -992,7 +1001,7 @@ def capture_spans_within lang_name:String l:Lang root:Node text:String deadline:
       if e > s
         cname = if c.index < names.length then names[c.index] else ""
         out.push (s, e, kind_of cname)
-  if (lang_name == "bensh") or (lang_name == "tessh")
+  if (canonical_lang lang_name) == "bensh"
     out = split_bensh_strings text out
   Some out
 
@@ -1016,6 +1025,9 @@ def fence_language info:String -> Option[String]
     "console" -> "bash"
     "shellsession" -> "bash"
     "bash" -> "bash"
+    "ben" -> "bensh"
+    "bensh" -> "bensh"
+    "tessh" -> "bensh"
     "js" -> "javascript"
     "mjs" -> "javascript"
     "cjs" -> "javascript"
@@ -1392,6 +1404,10 @@ def test_languages -> ()
   assert_eq (detect_language "{\"a\": 1}") "json"
   for pair in LANGUAGES
     assert (lang pair.0).is_some
+  assert (is_builtin "ben")
+  assert_eq (language_for "ben") "bensh"
+  assert (lang "ben").is_some
+  assert ((highlight_html "ben" "print \"hi \$name\"").contains "t-variable")
 
 test "languages"
   test_languages

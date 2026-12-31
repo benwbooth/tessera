@@ -1694,6 +1694,171 @@ def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   if (ui_core.peek_num item "cellHeight") != ch_p
     ui_core.write_raw item "cellHeight" (ui_js.num ch_p)
 
+def _ui_btn_to_term btn:i64 -> u8
+  if btn == 1
+    return 1
+  if btn == 2
+    return 2
+  if btn == 4
+    return 3
+  0
+
+def _open_url_external url:String -> ()
+  if url.is_empty
+    return
+  mut cmd = process.Command.new "xdg-open"
+  _ = cmd.arg url
+  _ = cmd.stdin 2
+  _ = cmd.stdout 2
+  _ = cmd.stderr 2
+  _ = cmd.spawn
+
+def _tv_sync_selection item:i64 inout tv:TermView sidx:i64 copy_now:bool -> ()
+  sel = terminal_canvas.SESSIONS[sidx].selected_text
+  had_sel = tv.has_selection
+  tv.has_selection = not sel.is_empty
+  if copy_now and (not sel.is_empty) and (ui_core.peek_bool item "copyOnSelect")
+    _ = ui.clipboard_set sel
+    ui_core.emit item "copied" [ui_js.str sel]
+  if tv.has_selection != had_sel
+    ui_core.write_raw item "hasSelection" (ui_js.bool tv.has_selection)
+    ui_core.emit item "selectionChanged" []
+
+## Pointer handler for TerminalView.
+## ui_scene signature: (item, kind, lx, ly, btn) -> bool
+## kind: 0 = press, 1 = drag move, 2 = release, 3 = dblclick, 4 = unpressed hover move
+## btn: 1 = left, 2 = right, 4 = middle, 0 = none
+def pointer_terminal_view item:i64 kind:i64 lx:f64 ly:f64 btn:i64 -> bool
+  idx = _tv_index item
+  if idx < 0
+    return false
+  mut tv = G_TERM_VIEWS[idx]
+  sidx = tv.session_idx
+  if sidx < 0 or sidx >= terminal_canvas.SESSIONS.length
+    return false
+  if tv.canvas_w <= 0 or tv.canvas_h <= 0
+    iw = _round_i64 (ui_core.fast_w item)
+    ih = _round_i64 (ui_core.fast_h item)
+    if iw > 0 and ih > 0
+      tv.canvas_w = iw
+      tv.canvas_h = ih
+  cw_i = if tv.cw > 0 then tv.cw else 8
+  ch_i = if tv.ch > 0 then tv.ch else 16
+  pad_i = if tv.pad >= 0 then tv.pad else 0
+  cw_u = trunc_u32 cw_i
+  ch_u = trunc_u32 ch_i
+  pad_u = trunc_u32 pad_i
+  w_u = trunc_u32 (if tv.canvas_w > 0 then tv.canvas_w else 1)
+  h_u = trunc_u32 (if tv.canvas_h > 0 then tv.canvas_h else 1)
+  qt_mods: u32 = trunc_u32 (ui_scene.current_modifiers ())
+  tbtn = _ui_btn_to_term btn
+  app_wants = terminal_canvas.SESSIONS[sidx].wants_mouse qt_mods
+  if kind == 0
+    if ui_core.peek_bool item "editorBeside"
+      ui_core.emit item "terminalClicked" []
+    if btn == 1 and ((qt_mods & 0x04000000) != 0) and (ui_core.peek_bool item "ctrlClickOpens")
+      link = terminal_canvas.SESSIONS[sidx].link_at (trunc_f32 lx) (trunc_f32 ly) cw_u ch_u pad_u
+      if link.starts_with "ssh://"
+        ui_core.emit item "remoteLinkActivated" [ui_js.str link]
+        G_TERM_VIEWS[idx] = tv
+        return true
+      elif not link.is_empty
+        _open_url_external link
+        G_TERM_VIEWS[idx] = tv
+        return true
+    if btn == 2
+      mut row_f = (ly - (pad_i as f64)) / (ch_i as f64)
+      if row_f < 0.0
+        row_f = 0.0
+      right_is_apps = app_wants and (terminal_canvas.SESSIONS[sidx].app_owns_click (trunc_u32 (trunc_i64 row_f)))
+      if not right_is_apps
+        if ui_core.peek_bool item "rightClickPastes"
+          txt = ui.clipboard_get
+          if not txt.is_empty
+            tv.paste txt
+            G_TERM_VIEWS[idx] = tv
+            ui_core.mark_dirty
+        else
+          ui_core.emit item "contextMenuRequested" [ui_js.num lx, ui_js.num ly]
+          G_TERM_VIEWS[idx] = tv
+        return true
+    if btn == 4 and (not app_wants)
+      if ui_core.peek_bool item "middleClickPastes"
+        txt = ui.clipboard_get
+        if not txt.is_empty
+          tv.paste txt
+          G_TERM_VIEWS[idx] = tv
+          ui_core.mark_dirty
+      else
+        G_TERM_VIEWS[idx] = tv
+      return true
+    tv.selecting = (btn == 1)
+    changed = terminal_canvas.SESSIONS[sidx].mouse_event 0 tbtn (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    if changed
+      _tv_sync_selection item tv sidx false
+      tv.dirty = true
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+      ui_core.mark_dirty
+    elif app_wants
+      tv.dirty = true
+      ui_core.mark_dirty
+    G_TERM_VIEWS[idx] = tv
+    return true
+  elif kind == 3
+    ## Real double-clicks already sent press #2 via kind==0 (setting tv.selecting=true),
+    ## which libghostty-vt Gesture detects via timestamp/distance. Only synthesize press+release
+    ## when kind==3 arrives without an active press (e.g. synthetic dblclick dispatch).
+    if tv.selecting
+      G_TERM_VIEWS[idx] = tv
+      return true
+    changed1 = terminal_canvas.SESSIONS[sidx].mouse_event 0 1 (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    changed2 = terminal_canvas.SESSIONS[sidx].mouse_event 1 1 (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    _tv_sync_selection item tv sidx true
+    if changed1 or changed2
+      tv.dirty = true
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+      ui_core.mark_dirty
+    G_TERM_VIEWS[idx] = tv
+    return true
+  elif kind == 1
+    changed = terminal_canvas.SESSIONS[sidx].mouse_event 2 0 (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    if changed
+      _tv_sync_selection item tv sidx false
+      tv.dirty = true
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+      ui_core.mark_dirty
+    G_TERM_VIEWS[idx] = tv
+    return true
+  elif kind == 2
+    changed = terminal_canvas.SESSIONS[sidx].mouse_event 1 tbtn (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    if btn == 1 and tv.selecting
+      tv.selecting = false
+      _tv_sync_selection item tv sidx true
+    if changed
+      tv.dirty = true
+      _ = tv.sync_frame
+      _sync_tv_props item tv
+      ui_core.mark_dirty
+    elif app_wants
+      tv.dirty = true
+      ui_core.mark_dirty
+    G_TERM_VIEWS[idx] = tv
+    return true
+  elif kind == 4
+    if app_wants
+      changed = terminal_canvas.SESSIONS[sidx].mouse_event 2 0 (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+      if changed
+        tv.dirty = true
+        _ = tv.sync_frame
+        _sync_tv_props item tv
+        ui_core.mark_dirty
+      G_TERM_VIEWS[idx] = tv
+    return false
+  false
+
 def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
   idx = _tv_index item
   if idx < 0
@@ -2058,7 +2223,7 @@ def tv_cells r:ui_js.HostReq -> ui_js.Val
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
     if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
-      return ui_js.str terminal_canvas.SESSIONS[sidx].cells
+      return ui_js.str terminal_canvas.SESSIONS[sidx].cells_json
   ui_js.str "[]"
 
 def tv_cellOutput r:ui_js.HostReq -> ui_js.Val
@@ -2693,6 +2858,7 @@ pub def register_tessera -> ()
   ui_core.native_method "TerminalView" "cells" tv_cells
   ui_core.native_method "TerminalView" "cellOutput" tv_cellOutput
   ui_scene.register_painter "TerminalView" paint_terminal_view
+  ui_scene.register_pointer_handler "TerminalView" pointer_terminal_view
   ui_scene.register_key_handler "TerminalView" key_terminal_view
   ui_scene.register_key_handler_ex "TerminalView" key_terminal_view_ex
 
@@ -2722,3 +2888,11 @@ pub def register_tessera -> ()
   ui_core.register_type "IconTheme" "QtObject" false []
   ui_core.native_method "IconTheme" "setDark" it_setDark
   ui_core.native_method "IconTheme" "mono" it_mono
+
+  # 6. Supplemental QtQuick enums used by FileBrowser (missing in ui_items)
+  ui_core.type_enum "Text" "ProportionalHeight" (ui_js.num 0.0)
+  ui_core.type_enum "Text" "FixedHeight" (ui_js.num 1.0)
+  ui_core.type_enum "TapHandler" "DragThreshold" (ui_js.num 0.0)
+  ui_core.type_enum "TapHandler" "WithinBounds" (ui_js.num 1.0)
+  ui_core.type_enum "TapHandler" "ReleaseWithinBounds" (ui_js.num 2.0)
+  ui_core.type_enum "TapHandler" "DragWithinBounds" (ui_js.num 3.0)

@@ -2652,13 +2652,14 @@ pub def lua_cpath version:String existing:Option[String] -> Result[String, Strin
   _fmt363 = existing ?? ""
   Ok "$path;$_fmt363;;"
 
+static mut G_LOOK_AT_N: sync.AtomicUsize = sync.AtomicUsize.new 0
+
 ## Ask a shell's kernel for its exported environment and folder (queued
 ## after whatever it's running); the returned closure waits for the answer.
 def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String], String)]]
   mut dir = env_dir
   fs.mkdir_p dir
-  mut N: sync.AtomicUsize = sync.AtomicUsize.new 0
-  mut n = N.fetch_add 1 0
+  mut n = G_LOOK_AT_N.fetch_add 1 0
   mut (envf, pwdf) = (dir.join "kernel-${process.id}-$n-$what.env", dir.join "kernel-${process.id}-$n-$what.pwd")
   mut (e, w) = ("$envf", "$pwdf")
   _mv369 = do

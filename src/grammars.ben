@@ -433,6 +433,8 @@ pub def ensure name:String -> Result[bool, String]
   r
 
 def ensure_files name:String -> Result[bool, String]
+  if name == "ben" or name == "bensh" or name == "tessh"
+    return Ok false
   if (grammar_file name).is_some and (queries_here (query_name name) 0)
     return Ok false
   if not (is_known name)

@@ -337,7 +337,7 @@ def when now:u64 t:u64 cwd:String -> String
 ## Whether a history entry's language is a shell's (any shell's line can be
 ## suggested in any shell's editor; ""/unknown counts as one).
 pub def is_shell_lang l:String -> bool
-  (l == "") or (l == "bash") or (l == "sh") or (l == "zsh") or (l == "fish") or (l == "bensh") or (l == "tessh") or (l == "nu") or (l == "nushell") or (l == "powershell") or (l == "pwsh") or (l == "elvish") or (l == "xonsh") or (l == "dash") or (l == "ksh") or (l == "shell")
+  (l == "") or (l == "bash") or (l == "sh") or (l == "zsh") or (l == "fish") or (l == "bensh") or (l == "tessh") or (l == "ben") or (l == "nu") or (l == "nushell") or (l == "powershell") or (l == "pwsh") or (l == "elvish") or (l == "xonsh") or (l == "dash") or (l == "ksh") or (l == "shell")
 
 ## {command: language} for the last `limit` entries written in something
 ## other than a shell (Python's `if True:`): a shell's suggestions leave them

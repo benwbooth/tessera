@@ -922,6 +922,8 @@ impl TermView
       qt_mods = qt_mods | 0x04000000
     if (mods & 8) != 0
       qt_mods = qt_mods | 0x08000000
+    if (mods & 64) != 0
+      qt_mods = qt_mods | 0x10000000
     changed = SESSIONS[sidx].mouse_event action button (trunc_f32 lx) (trunc_f32 ly) qt_mods (trunc_u32 self.canvas_w) (trunc_u32 self.canvas_h) (trunc_u32 self.cw) (trunc_u32 self.ch) (trunc_u32 self.pad)
     if action == 0 and button == 1
       self.selecting = true

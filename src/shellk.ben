@@ -33,11 +33,10 @@ def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> (
   mut cur = _proc_env ()
   for k in cur.keys
     if not (env_map.contains_key k)
-      _ = cmd.env_remove k
-  mut pairs: Array[(String, String)] = []
+      cmd.rm_envs.push k
   for k in env_map.keys
-    pairs.push (k, (env_map.get k) ?? "")
-  _ = cmd.envs pairs
+    cmd.env_keys.push k
+    cmd.env_vals.push ((env_map.get k) ?? "")
 
 def _str_of_bytes bs:Array[u8] -> String
   libc.bytes_to_string bs
@@ -129,15 +128,16 @@ def known shell:String -> Option[(String, String, String)]
       "nu" -> ("nu", "nushell", "nushell")
       "elvish" -> ("elvish", "elvish", "elvish")
       "tcsh" -> ("tcsh", "tcsh", "tcsh")
+      "ben" -> ("ben", "ben", "ben")
       _ -> return None
   Some _mv0
 
 def stateless shell:String -> bool
-  (shell == "nu") or (shell == "elvish") or (shell == "tcsh")
+  (shell == "nu") or (shell == "elvish") or (shell == "tcsh") or (shell == "ben")
 
 ## The kernels it offers (for the notebook's list): "tessera-sh-<shell>".
 pub def specs -> Array[json.Json]
-  _call1 = ["bash", "zsh", "fish", "nu", "xonsh", "pwsh", "sh", "dash", "ksh", "mksh", "elvish", "tcsh"].filter_map fn (s)
+  _call1 = ["ben", "bash", "zsh", "fish", "nu", "xonsh", "pwsh", "sh", "dash", "ksh", "mksh", "elvish", "tcsh"].filter_map fn (s)
     (known s).map (fn (_cp0) = json.from_entries [("name", json.from_str "tessera-sh-$s"), ("display", json.from_str _cp0.2), ("language", json.from_str s)])
   _call1
 
@@ -426,28 +426,44 @@ impl Kernel
     _m67 = self.shell
     match _m67
       "fish" ->
-        _ = cmd.args ["--no-config", "-c", script]
+        cmd.cmd_args.push "--no-config"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       "xonsh" ->
-        _ = cmd.args ["--no-rc", "-c", script]
+        cmd.cmd_args.push "--no-rc"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       "pwsh" ->
-        _ = cmd.args ["-NoProfile", "-NonInteractive", "-NoLogo", "-Command", script]
+        cmd.cmd_args.push "-NoProfile"
+        cmd.cmd_args.push "-NonInteractive"
+        cmd.cmd_args.push "-NoLogo"
+        cmd.cmd_args.push "-Command"
+        cmd.cmd_args.push script
       "zsh" ->
-        _ = cmd.args ["-f", "-c", script]
+        cmd.cmd_args.push "-f"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       "bash" ->
-        _ = cmd.args ["--noprofile", "--norc", "-c", script]
+        cmd.cmd_args.push "--noprofile"
+        cmd.cmd_args.push "--norc"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       _ ->
-        _ = cmd.args ["-c", script]
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
     mut (env_map, _) = self.state.get
     _apply_clean_env cmd env_map
-    _ = cmd.env "HISTFILE" "/dev/null"
-    _ = cmd.env "TERM" "xterm-256color"
-    _ = cmd.env_remove "NO_COLOR"
+    cmd.env_keys.push "HISTFILE"
+    cmd.env_vals.push "/dev/null"
+    cmd.env_keys.push "TERM"
+    cmd.env_vals.push "xterm-256color"
+    cmd.rm_envs.push "NO_COLOR"
     if (Path cwd).is_dir
-      _ = cmd.current_dir cwd
-    _ = cmd.stdin 2
-    _ = cmd.stdout 1
-    _ = cmd.stderr 1
-    _ = cmd.process_group 0
+      cmd.cwd = cwd
+    cmd.stdin_cfg = 2
+    cmd.stdout_cfg = 1
+    cmd.stderr_cfg = 1
+    cmd.pgrp = Some 0
     mut child = (cmd.spawn.map_err (fn (e) = "Couldn't start ${self.prog}: $e"))?
     mut out_p = child.stdout
     child.stdout = None
@@ -651,20 +667,39 @@ impl Kernel
               _fmt107 = s.replace "'" "''"
               "'$_fmt107'"
             "var __tessera_status = 0\ntry {\n$code\n} catch err { set __tessera_status = 1; echo \$err >&2 }\ne:env -0 > $_ca106\ne:printf '%s' \$pwd > $_ca108\ne:printf '\\033]7777;tessera-done;%s\\007' \$__tessera_status"
+          "ben" ->
+            _ = fs.remove_file "$d/env"
+            _ = fs.remove_file "$d/pwd"
+            mut trimmed = code.trim
+            while trimmed.ends_with ";"
+              trimmed = trimmed[0:(trimmed.length - 1)].trim
+            if (not trimmed.is_empty) and (not (trimmed.contains "\n")) and (not (trimmed.contains "#")) and (not (trimmed.ends_with "&"))
+              _fmt_be = q "$d/env"
+              _fmt_bp = q "$d/pwd"
+              "$trimmed && env -0 > $_fmt_be && printf '%s' \"\$PWD\" > $_fmt_bp && printf '\\033]7777;tessera-done;0\\007' || printf '\\033]7777;tessera-done;1\\007'"
+            else
+              code
           _ -> code
       mut script = _mv109
       mut cmd = process.Command.new k.prog
       if k.shell == "nu"
-        _ = cmd.args ["--no-config-file", "-c", script]
+        cmd.cmd_args.push "--no-config-file"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       elif k.shell == "tcsh"
-        _ = cmd.args ["-f", "-c", script]
+        cmd.cmd_args.push "-f"
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       else
-        _ = cmd.args ["-c", script]
+        cmd.cmd_args.push "-c"
+        cmd.cmd_args.push script
       _apply_clean_env cmd env_map
-      _ = cmd.env "TERM" "xterm-256color"
+      cmd.env_keys.push "TERM"
+      cmd.env_vals.push "xterm-256color"
       if (Path cwd).is_dir
-        _ = cmd.current_dir cwd
-      mut out = (cmd.stdin 2).output
+        cmd.cwd = cwd
+      cmd.stdin_cfg = 2
+      mut out = cmd.output
       match out
         Ok(o) ->
           mut stdout_bs = _bytes_of_str o.stdout

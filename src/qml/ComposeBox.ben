@@ -89,6 +89,9 @@ def _q_hdl_3 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_t6 = ui_js.new_obj ()
   ui_js.obj_put _q_t6 "fish" (ui_js.str "fish")
   ui_js.obj_put _q_t6 "nu" (ui_js.str "nu")
+  ui_js.obj_put _q_t6 "ben" (ui_js.str "bensh")
+  ui_js.obj_put _q_t6 "bensh" (ui_js.str "bensh")
+  ui_js.obj_put _q_t6 "tessh" (ui_js.str "bensh")
   mut _q_t5 = (ui_js.get_idx (ui_js.Val.Obj _q_t6) (_q_env_get _q_ctx _q_scope _q_env "s"))
   if not (ui_js.truthy _q_t5)
     _q_t5 = (ui_js.str "bash")
@@ -4594,7 +4597,8 @@ def _q_fn_284 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
   ui_js.obj_put _q_env "prev" (ui_js.num 0.0)
   for _q_t535 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "lines")
     ui_js.obj_put _q_env "l" _q_t535
-    ui_js.obj_put _q_env "ws" (ui_js.get_idx (ui_js.call_method (ui_js.new_regexp "^[ \\t]*" "") "exec" [(_q_env_get _q_ctx _q_scope _q_env "l")]) (ui_js.num 0.0))
+    _q_t535_m = ui_js.call_method (ui_js.new_regexp "^[ \\t]*" "") "exec" [(_q_env_get _q_ctx _q_scope _q_env "l")]
+    ui_js.obj_put _q_env "ws" (if ui_js.truthy _q_t535_m then (ui_js.get_idx _q_t535_m (ui_js.num 0.0)) else (ui_js.str ""))
     if ui_js.truthy (ui_js.ge (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ws") "indexOf" [(ui_js.str "\t")]) (ui_js.num 0.0))
       _q_t536 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "tabs"))
       _q_t537 = ui_js.add _q_t536 (ui_js.num 1.0)

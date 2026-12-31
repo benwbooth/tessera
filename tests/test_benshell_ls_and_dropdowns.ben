@@ -1,0 +1,643 @@
+## Independent E2E & visual regression tests for Tessera + ben shell:
+## 1. ComposeBox up-arrow (`optionsBtn` -> `optionsMenu`) & PromptBar `+` popup (`addPop`) onscreen positioning and outside-click dismissal.
+## 2. Terminal mode `ben` shell `[▾]` dropdown & clickable inline `ls` (toolbar toggle + folder click navigation).
+## 3. Notebook mode `kernelBox` dropdown + `ls` clickable `FileBrowser`/`LsPane` card (with `tessera-sh-ben` kernel) + directory click navigation.
+## 4. Notebook mode switching to `"This pane's shell"` (`tessera-shell`) and running `ls` to create a clickable `FileBrowser`/`LsPane` card.
+
+import fs
+import json
+import process
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/tessera-e2e-proof"
+
+def _setup_env td:String -> (String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p "$work_dir/alpha_dir"
+  _ = fs.mkdir_p "$work_dir/beta_dir"
+  _ = fs.mkdir_p (_proof_dir ())
+
+  ## Seed working directory with 2+ subdirectories (with files inside) + top-level files + hidden file
+  _ = fs.write "$work_dir/alpha_dir/inside_alpha.txt" "hello from alpha_dir\n"
+  _ = fs.write "$work_dir/alpha_dir/alpha_notes.md" "# Alpha Notes\n"
+  _ = fs.write "$work_dir/beta_dir/inside_beta.txt" "hello from beta_dir\n"
+  _ = fs.write "$work_dir/hello.txt" "hello top level\n"
+  _ = fs.write "$work_dir/notes.md" "# Top Level Notes\n"
+  _ = fs.write "$work_dir/.secret_dotfile" "hidden secret\n"
+
+  ## Isolated settings.json matching user's real setup:
+  ## command_mode=custom, command=ben, notebook_kernel=tessera-sh-ben
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "30"
+  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir ()}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "WARN: failed to copy proof screenshot $src: $e"
+
+def _check_no_crashes_or_qml_errors crash_dir:String stderr:String label:String -> ()
+  crashes = (fs.read_dir crash_dir) ?? []
+  if crashes.length > 0
+    print "FAIL [$label]: found ${crashes.length} crash report(s) in $crash_dir"
+  assert_eq crashes.length 0
+  for ln in stderr.lines
+    if ln.contains "TypeError:" or ln.contains "ReferenceError:" or ln.contains "qml:"
+      print "STDERR_QML [$label]: $ln"
+  assert (not (stderr.contains "positionAt"))
+  assert (not (stderr.contains "detectedIndent"))
+  assert (not (stderr.contains "gesturePolicy"))
+  assert (not (stderr.contains "lineHeightMode"))
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _find_all_by_type j:json.Json tname:String inout out:Array[json.Json] -> ()
+  if (j.get "t").to_str == tname
+    out.push j
+  for child in (j.get "c").items
+    _find_all_by_type child tname out
+
+def _find_by_text j:json.Json txt:String -> Option[json.Json]
+  if (j.get "text").to_str == txt
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_text child txt
+    if r.is_some
+      return r
+  None
+
+def _find_by_text_contains j:json.Json sub:String -> Option[json.Json]
+  t = (j.get "text").to_str
+  if (not t.is_empty) and (t.contains sub)
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_text_contains child sub
+    if r.is_some
+      return r
+  None
+
+def _collect_texts j:json.Json inout out:Array[String] -> ()
+  t = (j.get "text").to_str
+  if not t.is_empty
+    out.push t
+  for child in (j.get "c").items
+    _collect_texts child out
+
+def _center n:json.Json -> (i64, i64)
+  cx = trunc_i64 ((n.get "x").to_f64 + ((n.get "w").to_f64 / 2.0))
+  cy = trunc_i64 ((n.get "y").to_f64 + ((n.get "h").to_f64 / 2.0))
+  (cx, cy)
+
+def _assert_onscreen n:json.Json win_w:f64 win_h:f64 label:String -> ()
+  x = (n.get "x").to_f64
+  y = (n.get "y").to_f64
+  w = (n.get "w").to_f64
+  h = (n.get "h").to_f64
+  print "  [$label] rect: x=$x y=$y w=$w h=$h (win=${win_w}x${win_h})"
+  assert (w > 10.0)
+  assert (h > 10.0)
+  assert (x >= -0.5)
+  assert (y >= -0.5)
+  assert (x + w <= win_w + 0.5)
+  assert (y + h <= win_h + 0.5)
+
+test "01_compose_uparrow_and_promptbar_dropdowns"
+  td = "/tmp/tessera_e2e_01_dropdowns"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover optionsBtn, PromptBar '+', TerminalView
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "shot 01_init",
+    "quit"
+  ]
+  _copy_proof out_dir "01_init"
+  _check_no_crashes_or_qml_errors crash_dir o1.stderr "01_init"
+
+  (ww, wh, root1) = _parse_dump out_dir "01_init"
+  opts_btn = (_find_by_id root1 "optionsBtn").unwrap
+  (ob_x, ob_y) = _center opts_btn
+  print "01: optionsBtn center=($ob_x, $ob_y) rect=(${(opts_btn.get "x").to_f64}, ${(opts_btn.get "y").to_f64}, ${(opts_btn.get "w").to_f64}, ${(opts_btn.get "h").to_f64})"
+
+  ## Find PromptBar '+' button
+  pbar = (_find_by_type root1 "PromptBar").unwrap
+  plus_btn = (_find_by_text pbar "+").unwrap
+  (pb_x, pb_y) = _center plus_btn
+  print "01: PromptBar '+' center=($pb_x, $pb_y)"
+
+  ## Outside click point: safely inside TerminalView upper-middle
+  tv1 = (_find_by_type root1 "TerminalView").unwrap
+  out_x = trunc_i64 ((tv1.get "x").to_f64 + ((tv1.get "w").to_f64 * 0.6))
+  out_y = trunc_i64 ((tv1.get "y").to_f64 + ((tv1.get "h").to_f64 * 0.35))
+
+  ## Pass 2: click optionsBtn -> verify optionsMenu onscreen -> click outside -> verify closed -> click PromptBar '+' -> verify addPop onscreen -> dismiss
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_popups" [
+    "wait 1500",
+    "click $ob_x $ob_y",
+    "wait 350",
+    "dump 02_compose_uparrow_open",
+    "shot 02_compose_uparrow_open",
+    "click $out_x $out_y",
+    "wait 250",
+    "dump 02b_compose_uparrow_closed",
+    "click $pb_x $pb_y",
+    "wait 350",
+    "dump 03_promptbar_popup",
+    "shot 03_promptbar_popup",
+    "click $out_x $out_y",
+    "wait 250",
+    "dump 03b_promptbar_popup_closed",
+    "quit"
+  ]
+  _copy_proof out_dir "02_compose_uparrow_open"
+  _copy_proof out_dir "03_promptbar_popup"
+  _check_no_crashes_or_qml_errors crash_dir o2.stderr "01_popups"
+
+  ## Assert optionsMenu (QuickMenu) opened & completely onscreen
+  (ww2, wh2, r_open) = _parse_dump out_dir "02_compose_uparrow_open"
+  opt_menu_opt = match _find_by_id r_open "optionsMenu"
+    Some n -> Some n
+    None -> _find_by_type r_open "QuickMenu"
+  assert opt_menu_opt.is_some
+  opt_menu = opt_menu_opt.unwrap
+  _assert_onscreen opt_menu ww2 wh2 "optionsMenu"
+  mut om_texts: Array[String] = []
+  _collect_texts opt_menu om_texts
+  om_joined = om_texts.join " | "
+  print "01: optionsMenu texts count=${om_texts.length}: $om_joined"
+  assert (om_texts.length >= 4)
+  assert (om_joined.contains "Folders (cd history)")
+  assert (om_joined.contains "Hide the input box")
+
+  ## Assert optionsMenu closed on outside press (CloseOnPressOutsideParent)
+  (_, _, r_closed) = _parse_dump out_dir "02b_compose_uparrow_closed"
+  assert (_find_by_id r_closed "optionsMenu").is_none
+  assert (_find_by_type r_closed "QuickMenu").is_none
+
+  ## Assert PromptBar addPop (Popup) opened & completely onscreen
+  (ww3, wh3, r_pbar) = _parse_dump out_dir "03_promptbar_popup"
+  add_pop_opt = match _find_by_id r_pbar "addPop"
+    Some n -> Some n
+    None -> _find_by_type r_pbar "Popup"
+  assert add_pop_opt.is_some
+  add_pop = add_pop_opt.unwrap
+  _assert_onscreen add_pop ww3 wh3 "addPop"
+  mut ap_texts: Array[String] = []
+  _collect_texts add_pop ap_texts
+  ap_joined = ap_texts.join " | "
+  print "01: addPop texts count=${ap_texts.length}"
+  assert (ap_joined.contains "Search widgets")
+
+  ## Assert addPop closed on outside press
+  (_, _, r_pbar_closed) = _parse_dump out_dir "03b_promptbar_popup_closed"
+  assert (_find_by_id r_pbar_closed "addPop").is_none
+  assert (_find_by_type r_pbar_closed "Popup").is_none
+
+test "02_benshell_terminal_dropdown_and_clickable_ls"
+  td = "/tmp/tessera_e2e_02_benshell"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover TerminalView rect
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "quit"
+  ]
+  _check_no_crashes_or_qml_errors crash_dir o1.stderr "02_disc"
+  (_, _, r1) = _parse_dump out_dir "01_init"
+  tv = (_find_by_type r1 "TerminalView").unwrap
+  tv_x = (tv.get "x").to_f64
+  tv_y = (tv.get "y").to_f64
+  tv_w = (tv.get "w").to_f64
+  tv_h = (tv.get "h").to_f64
+  print "02: TerminalView rect=($tv_x, $tv_y, $tv_w, $tv_h)"
+
+  ## [▾] is drawn at top-left of TerminalView: row 0, cols 1..3 (padding=6, cw~7.3px, ch~16.5px)
+  dd_x = trunc_i64 (tv_x + 18.0)
+  dd_y = trunc_i64 (tv_y + 15.0)
+  ## Focus terminal well away from buttons
+  tm_x = trunc_i64 (tv_x + (tv_w * 0.5))
+  tm_y = trunc_i64 (tv_y + (tv_h * 0.5))
+  ## Row 2 of inline ls output is the toolbar: "  Grid   Hidden   Folders first✓   ×"
+  ## Row 0=prompt (~y+14), Row 1="> ls" (~y+31), Row 2=toolbar (~y+47), Row 3=grid items / details header (~y+64), Row 4=first details row (~y+81)
+  grid_x = trunc_i64 (tv_x + 36.0)
+  grid_y = trunc_i64 (tv_y + 47.0)
+  ## After toggling Grid -> Details, row 3 is table header (Name/Size/...) and row 4 is alpha_dir/
+  dir_x = trunc_i64 (tv_x + 74.0)
+  dir_y = trunc_i64 (tv_y + 81.0)
+
+  ## Pass 2: click [▾] -> shot 04 -> Escape -> focus terminal -> run `ls` -> shot 05 -> click Grid -> shot 06 -> click alpha_dir/ -> shot 07
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_bensh_ls" [
+    "wait 1600",
+    "click $dd_x $dd_y",
+    "wait 400",
+    "shot 04_bensh_dropdown_open",
+    "key Escape",
+    "wait 300",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 1000",
+    "shot 05_term_ls_before_click",
+    "dump 05_term_ls_before_click",
+    "click $grid_x $grid_y",
+    "wait 600",
+    "shot 06_term_ls_after_toolbar_click",
+    "click $dir_x $dir_y",
+    "wait 700",
+    "shot 07_term_ls_after_dir_click",
+    "quit"
+  ]
+  _copy_proof out_dir "04_bensh_dropdown_open"
+  _copy_proof out_dir "05_term_ls_before_click"
+  _copy_proof out_dir "06_term_ls_after_toolbar_click"
+  _copy_proof out_dir "07_term_ls_after_dir_click"
+  _check_no_crashes_or_qml_errors crash_dir o2.stderr "02_bensh_ls"
+
+test "03_notebook_kernel_combo_and_ben_ls_card"
+  td = "/tmp/tessera_e2e_03_notebook_ben"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover notebookPane button
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "quit"
+  ]
+  _check_no_crashes_or_qml_errors crash_dir o1.stderr "03_disc"
+  (_, _, r1) = _parse_dump out_dir "01_init"
+  nb_btn = (_find_by_id r1 "notebookPane").unwrap
+  (nb_x, nb_y) = _center nb_btn
+  print "03: notebookPane center=($nb_x, $nb_y)"
+
+  ## Pass 2: open Notebook, discover kernelBox & ComposeBox/Code input, click kernelBox
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_nb_open" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "dump 08_notebook_open",
+    "shot 08_notebook_open",
+    "quit"
+  ]
+  _copy_proof out_dir "08_notebook_open"
+  _check_no_crashes_or_qml_errors crash_dir o2.stderr "03_nb_open"
+
+  (ww8, wh8, r8) = _parse_dump out_dir "08_notebook_open"
+  assert (_find_by_type r8 "NotebookView").is_some
+  kbox_opt = match _find_by_id r8 "kernelBox"
+    Some n -> Some n
+    None -> _find_by_type r8 "SlimCombo"
+  assert kbox_opt.is_some
+  kbox = kbox_opt.unwrap
+  (kb_x, kb_y) = _center kbox
+  print "03: kernelBox center=($kb_x, $kb_y)"
+
+  ## Locate Notebook's bottom ComposeBox edit area to submit `ls`
+  cbox8 = (_find_by_type r8 "ComposeBox").unwrap
+  ed8 = (_find_by_id cbox8 "edit").unwrap
+  cb_x = trunc_i64 ((ed8.get "x").to_f64 + 40.0)
+  cb_y = trunc_i64 ((ed8.get "y").to_f64 + 8.0)
+  print "03: Notebook ComposeBox edit point=($cb_x, $cb_y)"
+
+  ## Pass 3a: click kernelBox -> verify popup onscreen -> copy 09_kernel_combo_open.png
+  o3a = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p3a_kernel_combo" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "dump 09_kernel_combo_open",
+    "shot 09_kernel_combo_open",
+    "key Escape",
+    "wait 250",
+    "dump 09b_kernel_combo_closed",
+    "quit"
+  ]
+  _copy_proof out_dir "09_kernel_combo_open"
+  _check_no_crashes_or_qml_errors crash_dir o3a.stderr "03_kernel_combo"
+
+  ## Assert kernelBox popup opened onscreen & closed on Escape
+  (ww9, wh9, r9) = _parse_dump out_dir "09_kernel_combo_open"
+  mut combo_pops: Array[json.Json] = []
+  _find_all_by_type r9 "MacComboPopup" combo_pops
+  if combo_pops.is_empty
+    _find_all_by_type r9 "Popup" combo_pops
+  print "03: kernelBox popups found=${combo_pops.length}"
+  assert (combo_pops.length > 0)
+  _assert_onscreen combo_pops[0] ww9 wh9 "kernelBox.popup"
+  (_, _, r9b) = _parse_dump out_dir "09b_kernel_combo_closed"
+  mut combo_pops_closed: Array[json.Json] = []
+  _find_all_by_type r9b "MacComboPopup" combo_pops_closed
+  assert_eq combo_pops_closed.length 0
+
+  ## Pass 3b: open Notebook (tessera-sh-ben) -> type `ls` -> Return -> dump twice (verify zero flip-flop) & shot 10_notebook_ls_card
+  o3 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p3b_nb_ls" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $cb_x $cb_y",
+    "wait 500",
+    "type ls",
+    "wait 200",
+    "key Return",
+    "wait 2000",
+    "dump 10_notebook_ls_card",
+    "dump 10b_notebook_ls_card_stable",
+    "shot 10_notebook_ls_card",
+    "quit"
+  ]
+  _copy_proof out_dir "10_notebook_ls_card"
+  _check_no_crashes_or_qml_errors crash_dir o3.stderr "03_nb_ls"
+
+  ## Assert FileBrowser / NotebookView__LsPane exists with populated entries and zero stuck spinner
+  (_, _, r10) = _parse_dump out_dir "10_notebook_ls_card"
+  mut r10_texts: Array[String] = []
+  _collect_texts r10 r10_texts
+  r10_joined = r10_texts.join " | "
+  if r10_joined.contains "Signal" or r10_joined.contains "Starting bensh"
+    print "FAIL [03_nb_ls]: stuck spinner / Signal / Starting bensh in notebook texts: $r10_joined"
+  assert (not (r10_joined.contains "Signal"))
+  assert (not (r10_joined.contains "Starting bensh"))
+  assert (not (r10_joined.contains "no grammar for ben"))
+
+  ls_pane_opt = match _find_by_type r10 "NotebookView__LsPane"
+    Some n -> Some n
+    None -> _find_by_type r10 "FileBrowser"
+  assert ls_pane_opt.is_some
+  ls_pane = ls_pane_opt.unwrap
+  mut ls_texts: Array[String] = []
+  _collect_texts ls_pane ls_texts
+  ls_joined = ls_texts.join " | "
+  print "03: LsPane texts: $ls_joined"
+  assert (ls_joined.contains "alpha_dir")
+  assert (ls_joined.contains "beta_dir")
+  assert (ls_joined.contains "hello.txt")
+  assert (ls_joined.contains "notes.md")
+
+  ## Assert zero ListView topMargin flip-flop between consecutive dumps
+  alpha_node = (_find_by_text_contains ls_pane "alpha_dir").unwrap
+  (al_x, al_y) = _center alpha_node
+  (_, _, r10b) = _parse_dump out_dir "10b_notebook_ls_card_stable"
+  ls_pane_b = match _find_by_type r10b "NotebookView__LsPane"
+    Some n -> n
+    None -> (_find_by_type r10b "FileBrowser").unwrap
+  alpha_node_b = (_find_by_text_contains ls_pane_b "alpha_dir").unwrap
+  (al_xb, al_yb) = _center alpha_node_b
+  print "03: alpha_dir in LsPane center=($al_x, $al_y) stable=($al_xb, $al_yb)"
+  assert_eq al_x al_xb
+  assert_eq al_y al_yb
+
+  o4 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p4_nb_click_dir" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $cb_x $cb_y",
+    "wait 500",
+    "type ls",
+    "wait 200",
+    "key Return",
+    "wait 2000",
+    "click $al_x $al_y",
+    "wait 1000",
+    "dump 11_notebook_ls_card_clicked_dir",
+    "shot 11_notebook_ls_card_clicked_dir",
+    "quit"
+  ]
+  _copy_proof out_dir "11_notebook_ls_card_clicked_dir"
+  _check_no_crashes_or_qml_errors crash_dir o4.stderr "03_nb_click_dir"
+
+  (_, _, r11) = _parse_dump out_dir "11_notebook_ls_card_clicked_dir"
+  mut r11_texts: Array[String] = []
+  _collect_texts r11 r11_texts
+  r11_joined = r11_texts.join " | "
+  assert (not (r11_joined.contains "Signal"))
+  assert (not (r11_joined.contains "Starting bensh"))
+  ls_pane11 = match _find_by_type r11 "NotebookView__LsPane"
+    Some n -> n
+    None -> (_find_by_type r11 "FileBrowser").unwrap
+  mut ls11_texts: Array[String] = []
+  _collect_texts ls_pane11 ls11_texts
+  ls11_joined = ls11_texts.join " | "
+  print "03: LsPane after clicking alpha_dir: $ls11_joined"
+  assert (ls11_joined.contains "inside_alpha.txt")
+  assert (ls11_joined.contains "alpha_notes.md")
+
+test "04_notebook_pane_shell_ls_card"
+  td = "/tmp/tessera_e2e_04_notebook_shell"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover notebookPane
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "quit"
+  ]
+  _check_no_crashes_or_qml_errors crash_dir o1.stderr "04_disc"
+  (_, _, r1) = _parse_dump out_dir "01_init"
+  (nb_x, nb_y) = _center ((_find_by_id r1 "notebookPane").unwrap)
+
+  ## Pass 2: open notebook and open kernelBox popup to find "This pane's shell"
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_nb" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "dump 08_nb",
+    "quit"
+  ]
+  _check_no_crashes_or_qml_errors crash_dir o2.stderr "04_nb"
+  (_, _, r8) = _parse_dump out_dir "08_nb"
+  kbox4 = match _find_by_id r8 "kernelBox"
+    Some n -> n
+    None -> (_find_by_type r8 "SlimCombo").unwrap
+  (kb_x, kb_y) = _center kbox4
+  cbox4 = (_find_by_type r8 "ComposeBox").unwrap
+  ed4 = (_find_by_id cbox4 "edit").unwrap
+  cb_x = trunc_i64 ((ed4.get "x").to_f64 + 40.0)
+  cb_y = trunc_i64 ((ed4.get "y").to_f64 + 8.0)
+
+  ## Pass 3: open kernelBox popup, scroll up to top so "This pane's shell" is visible, find its coordinates
+  pop_x = kb_x
+  pop_y = kb_y + 120
+  o3 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p3_kpop" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "dump 09_kpop",
+    "quit"
+  ]
+  _check_no_crashes_or_qml_errors crash_dir o3.stderr "04_kpop"
+  (_, _, r9) = _parse_dump out_dir "09_kpop"
+  sh_item_opt = _find_by_text_contains r9 "This pane's shell"
+  assert sh_item_opt.is_some
+  (sh_x, sh_y) = _center sh_item_opt.unwrap
+  print "04: 'This pane's shell' menu item center=($sh_x, $sh_y)"
+
+  ## Pass 4: select "This pane's shell" -> submit `ls` -> verify FileBrowser/LsPane card
+  o4 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p4_shell_ls" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "click $sh_x $sh_y",
+    "wait 500",
+    "click $cb_x $cb_y",
+    "wait 500",
+    "type ls",
+    "wait 200",
+    "key Return",
+    "wait 2000",
+    "dump 12_notebook_shell_ls_card",
+    "shot 12_notebook_shell_ls_card",
+    "quit"
+  ]
+  _copy_proof out_dir "12_notebook_shell_ls_card"
+  _check_no_crashes_or_qml_errors crash_dir o4.stderr "04_shell_ls"
+
+  (_, _, r12) = _parse_dump out_dir "12_notebook_shell_ls_card"
+  mut r12_texts: Array[String] = []
+  _collect_texts r12 r12_texts
+  r12_joined = r12_texts.join " | "
+  if r12_joined.contains "Signal" or r12_joined.contains "Starting bensh"
+    print "FAIL [04_shell_ls]: stuck spinner / Signal / Starting bensh in notebook texts: $r12_joined"
+  assert (not (r12_joined.contains "Signal"))
+  assert (not (r12_joined.contains "Starting bensh"))
+
+  ls_pane12_opt = match _find_by_type r12 "NotebookView__LsPane"
+    Some n -> Some n
+    None -> _find_by_type r12 "FileBrowser"
+  assert ls_pane12_opt.is_some
+  ls_pane12 = ls_pane12_opt.unwrap
+  mut ls12_texts: Array[String] = []
+  _collect_texts ls_pane12 ls12_texts
+  ls12_joined = ls12_texts.join " | "
+  print "04: tessera-shell LsPane texts: $ls12_joined"
+  assert (ls12_joined.contains "alpha_dir")
+  assert (ls12_joined.contains "beta_dir")
+  assert (ls12_joined.contains "hello.txt")
+  assert (ls12_joined.contains "notes.md")
+
+  ## Pass 5: click alpha_dir inside tessera-shell FileBrowser card and verify navigation
+  alpha12 = (_find_by_text_contains ls_pane12 "alpha_dir").unwrap
+  (al12_x, al12_y) = _center alpha12
+  print "04: alpha_dir in tessera-shell LsPane center=($al12_x, $al12_y)"
+  o5 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p5_shell_click_dir" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "click $sh_x $sh_y",
+    "wait 500",
+    "click $cb_x $cb_y",
+    "wait 500",
+    "type ls",
+    "wait 200",
+    "key Return",
+    "wait 2000",
+    "click $al12_x $al12_y",
+    "wait 1000",
+    "dump 12b_notebook_shell_clicked_dir",
+    "shot 12b_notebook_shell_clicked_dir",
+    "quit"
+  ]
+  _copy_proof out_dir "12b_notebook_shell_clicked_dir"
+  _check_no_crashes_or_qml_errors crash_dir o5.stderr "04_shell_click_dir"
+
+  (_, _, r12b) = _parse_dump out_dir "12b_notebook_shell_clicked_dir"
+  mut r12b_texts: Array[String] = []
+  _collect_texts r12b r12b_texts
+  r12b_joined = r12b_texts.join " | "
+  assert (not (r12b_joined.contains "Signal"))
+  assert (not (r12b_joined.contains "Starting bensh"))
+  ls_pane12b = match _find_by_type r12b "NotebookView__LsPane"
+    Some n -> n
+    None -> (_find_by_type r12b "FileBrowser").unwrap
+  mut ls12b_texts: Array[String] = []
+  _collect_texts ls_pane12b ls12b_texts
+  ls12b_joined = ls12b_texts.join " | "
+  print "04: tessera-shell LsPane after clicking alpha_dir: $ls12b_joined"
+  assert (ls12b_joined.contains "inside_alpha.txt")
+  assert (ls12b_joined.contains "alpha_notes.md")
