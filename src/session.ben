@@ -375,7 +375,11 @@ pub def session_open attach_id:String cwd:String cols:u16 rows:u16 cell_w:u32 ce
             use_attach = ""
         Err(_) -> use_attach = ""
     if use_attach.is_empty
-      cr_json = ((Create { cols: cols, rows: rows, cwd: cwd, command: command, term: term_name, input: startup_input, scrollback: scrollback }).to_json)?
+      mut use_cwd = cwd
+      if host.is_empty and (use_cwd.is_empty or (not (Path use_cwd).is_dir))
+        mut home_dir = env.get "HOME" ?? "/"
+        use_cwd = if (not home_dir.is_empty) and (Path home_dir).is_dir then home_dir else "/"
+      cr_json = ((Create { cols: cols, rows: rows, cwd: use_cwd, command: command, term: term_name, input: startup_input, scrollback: scrollback }).to_json)?
       (write_json_raw stream T_CREATE cr_json)?
     else
       at_json = ((Attach { id: use_attach, cols: cols, rows: rows }).to_json)?
@@ -1087,8 +1091,8 @@ impl Session
 
   pub def paste inout self text:String -> ()
     mut bracketed = self.opts.bracketed_paste and ((self.term.mode Mode.BRACKETED_PASTE) ?? false)
-    mut data = ((text.replace "\r\n" "\r").replace "\n" "\r").into_bytes
-    mut out = [0; data.length + 16]
+    mut data: Array[u8] = ((text.replace "\r\n" "\r").replace "\n" "\r").bytes
+    mut out: Array[u8] = []
     mut n = (ghostty_vt.paste_encode data bracketed out) ?? 0
     out.truncate n
     self.scroll_to_bottom

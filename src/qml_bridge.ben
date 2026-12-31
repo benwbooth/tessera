@@ -3,6 +3,7 @@ import bridge
 import env
 import fs
 import math
+import path
 import process
 import session
 import settings
@@ -14,6 +15,7 @@ import ui_items
 import ui_js
 import ui_scene
 from bridge import Controller, ControllerRust
+from path import Path
 from terminal_canvas import TermView
 
 static mut G_REGISTERED: bool = false
@@ -1652,6 +1654,10 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
     si = ui_core.peek_str item "startupInput"
     if not si.is_empty and si != "undefined"
       tv.startup_input = si
+    if tv.host.is_empty and (tv.cwd.is_empty or (not (Path tv.cwd).is_dir))
+      home = env.get "HOME" ?? "/"
+      tv.cwd = if (not home.is_empty) and (Path home).is_dir then home else "/"
+      tv.pwd = tv.cwd
     if tv.open iw ih
       is_headless_shot = (env.get "BENUI_SCREENSHOT").is_some or (env.get "TESSERA_SCREENSHOT").is_some or (env.get "UIPROBE_SCRIPT").is_some
       if is_headless_shot
@@ -1667,6 +1673,8 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
     tv.resize_viewport iw ih
     _ = tv.sync_frame
     _sync_tv_props item tv
+    G_LAST_ACTIVE_MS = os_monotonic_ms ()
+    ensure_frame_anim_running ()
   elif tv.dirty
     _ = tv.sync_frame
     _sync_tv_props item tv
@@ -1872,6 +1880,18 @@ def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool s
     if G_TERM_VIEWS[idx].swallow_release != 0 and key == G_TERM_VIEWS[idx].swallow_release
       G_TERM_VIEWS[idx].swallow_release = 0
       return true
+    if G_TERM_VIEWS[idx].opened and terminal_canvas.SESSIONS[sidx].has_input
+      mut tv = G_TERM_VIEWS[idx]
+      if tv.poll
+        _ = tv.sync_frame
+        G_TERM_VIEWS[idx] = tv
+        _sync_tv_props item tv
+        G_LAST_ACTIVE_MS = os_monotonic_ms ()
+        ensure_frame_anim_running ()
+      G_TERM_VIEWS[idx] = tv
+      if tv.exited
+        ui_core.mark_dirty
+        return false
     _ = terminal_canvas.SESSIONS[sidx].key_event (trunc_i32 key) (trunc_u32 mods) text true (trunc_u32 vkey) (trunc_u32 scan)
     G_TERM_VIEWS[idx].dirty = true
     ui_core.mark_dirty
@@ -2505,6 +2525,13 @@ pub def pump -> ()
     if ui_core.alive item
       mut tv = G_TERM_VIEWS[i]
       if tv.opened
+        iw = _round_i64 (ui_core.peek_num item "width")
+        ih = _round_i64 (ui_core.peek_num item "height")
+        if iw > 0 and ih > 0 and (iw != tv.canvas_w or ih != tv.canvas_h)
+          tv.resize_viewport iw ih
+          _ = tv.sync_frame
+          _sync_tv_props item tv
+          any_dirty = true
         if tv.poll
           _ = tv.sync_frame
           _sync_tv_props item tv

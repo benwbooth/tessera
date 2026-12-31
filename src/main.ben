@@ -225,6 +225,9 @@ def main -> ()
     _tmp14 = fn ()
       (env.current_dir.map (fn (d) = d)) ?? ""
     mut cwd = exec_dir ?? ((env.current_dir.map (fn (d) = d)) ?? "")
+    if cwd.is_empty or (not (Path cwd).is_dir)
+      mut home_dir = env.get "HOME" ?? "/"
+      cwd = if (not home_dir.is_empty) and (Path home_dir).is_dir then home_dir else "/"
     mut e: Exec = if (exec_argv.is_empty) == true then (Exec { cmd: "", cwd: cwd, hold: true, token: gui_link.launch_token }) else (Exec.new exec_argv cwd hold)
     if (env.get "TESSERA_NO_RESTORE").is_none and (gui_link.send e)
       return ()

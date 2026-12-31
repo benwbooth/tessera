@@ -141,6 +141,10 @@ def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(St
   slave_fd = pair.slave_fd
   _ = libc.set_nonblocking master_fd false
   argc = args.length + 1
+  mut eff_cwd = cwd
+  if eff_cwd.is_empty or (not (Path eff_cwd).is_dir)
+    mut home_dir = env.get "HOME" ?? "/"
+    eff_cwd = if (not home_dir.is_empty) and (Path home_dir).is_dir then home_dir else "/"
   mut pid: i64 = -1
   unsafe
     h = ffi.dlopen ""
@@ -154,8 +158,8 @@ def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(St
     argv_buf = ffi.alloc ((argc + 1) * 8)
     prog_cs = ffi.cstr prog
     mut cwd_cs: i64 = 0
-    if not cwd.is_empty
-      cwd_cs = ffi.cstr cwd
+    if not eff_cwd.is_empty
+      cwd_cs = ffi.cstr eff_cwd
     ffi.write_i64 argv_buf 0 prog_cs
     mut ai: i64 = 0
     while ai < args.length
@@ -652,12 +656,14 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
     mut shell = (client.login_shell ()).or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
     prog = shell
     args = ["-l", "-c", c.command]
-  mut cwd = if (not c.cwd.is_empty) and (Path c.cwd).is_dir then c.cwd else ((env.var "HOME").ok ?? "/")
+  mut fallback_home = (env.var "HOME").ok ?? "/"
+  if fallback_home.is_empty or (not (Path fallback_home).is_dir)
+    fallback_home = "/"
+  mut cwd = if (not c.cwd.is_empty) and (Path c.cwd).is_dir then c.cwd else fallback_home
   mut envs: Array[(String, String)] = []
   for ep in sp.env
     envs.push ep
-  if not sp.env.is_empty
-    envs.push ("PWD", cwd)
+  envs.push ("PWD", cwd)
   envs.push ("TERM", if c.term.is_empty then "xterm-256color" else c.term)
   envs.push ("COLORTERM", "truecolor")
   envs.push ("TERM_PROGRAM", "Tessera")
