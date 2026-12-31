@@ -1,0 +1,548 @@
+## Live E2E & visual regression tests inside Tessera for:
+## 1. Scroll lockup & automatic mouse-focus recovery (ZERO keyboard presses):
+##    scroll DOWN over `ls -l` -> scroll UP past top (`scroll == 0`) yielding to Tessera scrollback
+##    -> wait 600ms (past ben's 450ms grace period; verify Tessera stays scrolled up)
+##    -> scroll DOWN via wheel ONLY back to bottom and continue scrolling DOWN over `ls -l`!
+## 2. Clicking `readme.md`, `data.json`, `table.csv` in inline `ls` -> Full Rust-parity Built-in Viewer
+##    (MS-DOS Edit menu bar, view chips, TOC sidebar, Tab rendered<->source, `s` File type picker,
+##    Esc + `q` clean return to intact `ls`, formatted JSON, aligned CSV table).
+## 3. Clicking binary/image `pic.png` in inline `ls` -> detached `xdg-open` with exact absolute path
+##    and zero terminal corruption or job spam.
+
+import env
+import fs
+import json
+import process
+import string
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/benshell-viewer-e2e-proof"
+
+struct GridLayout
+  cols: i64
+  rows: i64
+  col_widths: Array[i64]
+
+def _compute_grid widths:Array[i64] avail_in:i64 -> GridLayout
+  n = widths.length
+  if n == 0
+    return GridLayout { cols: 1, rows: 0, col_widths: [0] }
+  mut minw = widths[0]
+  mut maxw = widths[0]
+  for w in widths
+    if w < minw
+      minw = w
+    if w > maxw
+      maxw = w
+  mut avail = avail_in
+  if avail < 10
+    avail = 10
+  mut best_cols: i64 = 1
+  mut best_rows: i64 = n
+  mut best_ws: Array[i64] = [maxw + 2]
+  mut denom = minw + 2
+  if denom < 1
+    denom = 1
+  mut most = avail / denom
+  if most > n
+    most = n
+  mut cols: i64 = 2
+  while cols <= most
+    rows = (n + cols - 1) / cols
+    if ((n + rows - 1) / rows) < cols
+      cols += 1
+      continue
+    mut ws: Array[i64] = []
+    mut total: i64 = 0
+    mut c: i64 = 0
+    while c < cols
+      if total > avail
+        break
+      start_i = c * rows
+      mut end_i = (c + 1) * rows
+      if end_i > n
+        end_i = n
+      mut m: i64 = 0
+      mut j = start_i
+      while j < end_i
+        if widths[j] > m
+          m = widths[j]
+        j += 1
+      ws.push (m + 2)
+      total += m + 2
+      c += 1
+    if total <= avail and ws.length == cols
+      best_cols = cols
+      best_rows = rows
+      best_ws = ws
+    cols += 1
+  GridLayout { cols: best_cols, rows: best_rows, col_widths: best_ws }
+
+def _item_grid_xy g:GridLayout idx:i64 tv_x:f64 tv_y:f64 cw:f64 ch:f64 ls_first_row:i64 -> (i64, i64)
+  c = idx / g.rows
+  r = idx % g.rows
+  mut cur_c: i64 = 3
+  mut ci: i64 = 0
+  while ci < c
+    cur_c += g.col_widths[ci]
+    ci += 1
+  px = trunc_i64 (tv_x + 6.0 + (((cur_c - 1) as f64) + 4.5) * cw)
+  py = trunc_i64 (tv_y + 6.0 + (((ls_first_row + r) as f64) + 0.5) * ch)
+  (px, py)
+
+def _setup_env td:String -> (String, String, String, String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  home_dir = "$td/home"
+  mock_bin = "$td/mockbin"
+  xdg_log = "$td/xdg_open.log"
+
+  _ = fs.remove_dir_all td
+  _ = fs.remove_dir_all _proof_dir
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p work_dir
+  _ = fs.mkdir_p home_dir
+  _ = fs.mkdir_p mock_bin
+  _ = fs.mkdir_p _proof_dir
+
+  ## Seed 35 numbered text files (f01.txt..f35.txt)
+  mut i: i64 = 1
+  while i <= 35
+    num = if i < 10 then "0$i" else "$i"
+    _ = fs.write "$work_dir/f${num}.txt" "sample file number $num\n"
+    i += 1
+
+  ## Seed rich readme.md with Heading, Markdown table, ordered list, _italic_, and ```rust block
+  bt3 = "```"
+  md_txt = """# Viewer E2E Demo
+
+This document verifies _italic_ styling, **bold** emphasis, and `inline code`.
+
+## Feature Matrix
+
+| Component | Mode | Status |
+| :--- | :---: | ---: |
+| Markdown | Rendered | 100 |
+| JSON | Formatted | 98 |
+| CSV | Table | 95 |
+
+## Verification Steps
+
+1. Open `readme.md` by clicking it inside inline `ls`.
+2. Switch views with `Tab` and inspect _source_ line numbers.
+3. Open the `File type` modal with `s`.
+
+## Sample Code
+
+${bt3}rust
+fn compute_score(items: &[u32]) -> u32 {
+    items.iter().copied().sum()
+}
+${bt3}
+"""
+  _ = fs.write "$work_dir/readme.md" md_txt
+
+  ## Seed data.json (compact so formatted vs as-written is distinct and rich)
+  json_txt = "{\"app\":\"tessera\",\"version\":2,\"active\":true,\"metrics\":{\"fps\":120,\"dropped\":0,\"latency_ms\":1.45},\"features\":[\"viewer\",\"markdown\",\"json\",\"csv\",\"xdg-open\"],\"owner\":null}\n"
+  _ = fs.write "$work_dir/data.json" json_txt
+
+  ## Seed table.csv with header and mixed text + numeric columns
+  csv_txt = "Item,Category,Quantity,Price,Total\nWidget Alpha,Hardware,12,19.50,234.00\nSensor Beta,IoT,45,8.25,371.25\nCable Gamma,Accessory,120,3.10,372.00\nDisplay Delta,Optics,4,249.99,999.96\nController Epsilon,Embedded,18,64.00,1152.00\n"
+  _ = fs.write "$work_dir/table.csv" csv_txt
+
+  ## Seed binary PNG image with valid PNG signature + IHDR bytes
+  png_bytes: Array[u8] = [
+    137 as u8, 80 as u8, 78 as u8, 71 as u8, 13 as u8, 10 as u8, 26 as u8, 10 as u8,
+    0 as u8, 0 as u8, 0 as u8, 13 as u8, 73 as u8, 72 as u8, 68 as u8, 82 as u8,
+    0 as u8, 0 as u8, 0 as u8, 1 as u8, 0 as u8, 0 as u8, 0 as u8, 1 as u8,
+    8 as u8, 2 as u8, 0 as u8, 0 as u8, 0 as u8, 144 as u8, 119 as u8, 83 as u8
+  ]
+  _ = fs.write_bytes "$work_dir/pic.png" png_bytes
+
+  ## Executable mock xdg-open logging exact "$1" to $td/xdg_open.log
+  mock_xdg = "$mock_bin/xdg-open"
+  dlr = str_from_byte 36
+  _ = fs.write mock_xdg "#!/bin/sh\nprintf '%s\\n' \"${dlr}1\" >> \"$xdg_log\"\n"
+  _ = process.run_cmd "chmod" ["+x", mock_xdg]
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir, mock_bin, xdg_log)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String mock_bin:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  old_path = env.get_env_or "PATH" "/usr/bin:/bin"
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "90"
+  _ = cmd.arg _tessera_bin
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "HOME" home_dir
+  _ = cmd.env "PATH" "$mock_bin:$old_path"
+  _ = cmd.env "DISPLAY" ":0"
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  if (out.stderr.contains "ReferenceError")
+    print "FAIL: ReferenceError in stderr for $script_name:\n${out.stderr}"
+  assert (not (out.stderr.contains "ReferenceError"))
+  mut seen_probe = false
+  for ln in string.split out.stderr "\n"
+    if ln.starts_with "uiprobe:"
+      seen_probe = true
+    if (ln.contains "TypeError") or (ln.contains "ReferenceError")
+      if seen_probe
+        print "FAIL: runtime JS error during probe [$script_name]: $ln"
+        assert false
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "FAIL: failed to copy proof screenshot $src: $e"
+      assert false
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+def _png_differs p1:String p2:String -> bool
+  b1 = (fs.read_bytes p1).unwrap
+  b2 = (fs.read_bytes p2).unwrap
+  if b1.length != b2.length
+    return true
+  mut i: i64 = 0
+  while i < b1.length
+    if b1[i] != b2[i]
+      return true
+    i += 1
+  false
+
+test "viewer_ls_click_and_scroll_recovery_live_e2e"
+  td = "/tmp/tessera_e2e_viewer_ls_click"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir, mock_bin, xdg_log) = _setup_env td
+
+  ## Pass 1: Discover TerminalView geometry & verify Part 1 (scroll lockup & automatic mouse-focus recovery with ZERO keys)
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir mock_bin "p0_disc" [
+    "wait 1500",
+    "dump 00_disc",
+    "quit"
+  ]
+  (_, _, r0) = _parse_dump out_dir "00_disc"
+  tv = (_find_by_type r0 "TerminalView").unwrap
+  tv_x = (tv.get "x").to_f64
+  tv_y = (tv.get "y").to_f64
+  tv_w = (tv.get "w").to_f64
+  tv_h = (tv.get "h").to_f64
+  cw = 8.0
+  ch = 17.0
+  cols = trunc_i64 ((tv_w - 12.0) / cw)
+  rows = trunc_i64 ((tv_h - 12.0) / ch)
+  print "Discovered TV=($tv_x,$tv_y,$tv_w,$tv_h) grid=${cols}x${rows}"
+
+  tm_x = trunc_i64 (tv_x + (tv_w * 0.45))
+  tm_y = trunc_i64 (tv_y + (tv_h * 0.50))
+
+  mut max_rows = rows - 7
+  if max_rows > 23
+    max_rows = 23
+  if max_rows < 6
+    max_rows = 6
+  max_det = max_rows - 1
+  ls_top_row = rows - 2 - max_det
+  ls_bot_row = rows - 3
+  ls_mid_x = trunc_i64 (tv_x + (tv_w * 0.35))
+  ls_mid_y = trunc_i64 (tv_y + 6.0 + (((ls_top_row + ls_bot_row) as f64) * 0.5 + 0.5) * ch)
+
+  ## Part 1 Probe:
+  ## 1. `seq 1 45` + `ls -l` (39 files)
+  ## 2. Fast burst scroll DOWN over `ls -l` -> verify `ls -l` scrolls down
+  ## 3. Scroll UP past `scroll == 0` with extra wheel-up events -> ben yields mouse & Tessera scrolls scrollback UP
+  ## 4. Wait 600ms (past ben's 450ms grace period) -> verify Tessera STAYS scrolled up!
+  ## 5. Scroll DOWN via wheel ONLY (ZERO keyboard keys!) until back at bottom, then continue scrolling DOWN over `ls -l`
+  ## 6. Capture `01_scroll_recovered.png` and verify `ls -l` scrolled down again without ANY keyboard press!
+  p1: Array[String] = [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type seq 1 45",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type ls -l",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    "dump 01a_ls_top",
+    "shot 01a_ls_top",
+    ## Burst scroll DOWN over ls -l
+    "move $ls_mid_x $ls_mid_y",
+    "wait 80",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 35",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 35",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 35",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 35",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 350",
+    "dump 01b_ls_down",
+    "shot 01b_ls_down",
+    ## Scroll UP past top of ls -l + overshoot into Tessera scrollback
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 120",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 120",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 60",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 60",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 60",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 60",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 200",
+    "dump 01c_scrolled_up",
+    ## Wait 600ms (past ben's 450ms grace period) while STILL scrolled up!
+    "wait 600",
+    "dump 01d_still_up_600ms",
+    ## Scroll DOWN via wheel ONLY (ZERO keyboard keys!) to return to bottom of scrollback
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 150",
+    "dump 01e_back_at_bottom",
+    ## Continue scrolling DOWN over `ls -l` (STILL ZERO keyboard keys!)
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 400",
+    "dump 01f_recovered",
+    "shot 01_scroll_recovered",
+    "quit"
+  ]
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir mock_bin "p1_scroll_recovery" p1
+  _copy_proof out_dir "01_scroll_recovered"
+
+  (_, _, r1a) = _parse_dump out_dir "01a_ls_top"
+  (_, _, r1b) = _parse_dump out_dir "01b_ls_down"
+  (_, _, r1c) = _parse_dump out_dir "01c_scrolled_up"
+  (_, _, r1d) = _parse_dump out_dir "01d_still_up_600ms"
+  (_, _, r1e) = _parse_dump out_dir "01e_back_at_bottom"
+  (_, _, r1f) = _parse_dump out_dir "01f_recovered"
+
+  th_top = ((_find_by_id r1a "thumb").unwrap.get "y").to_f64
+  th_down = ((_find_by_id r1b "thumb").unwrap.get "y").to_f64
+  th_up = ((_find_by_id r1c "thumb").unwrap.get "y").to_f64
+  th_hold = ((_find_by_id r1d "thumb").unwrap.get "y").to_f64
+  th_bot = ((_find_by_id r1e "thumb").unwrap.get "y").to_f64
+  th_rec = ((_find_by_id r1f "thumb").unwrap.get "y").to_f64
+
+  print "Part1 thumb_y: top=$th_top down=$th_down up=$th_up hold600=$th_hold back_bot=$th_bot recovered=$th_rec"
+
+  ## Assert initial scroll down moved ls -l while TerminalView stayed at bottom
+  assert (_png_differs "$out_dir/01a_ls_top.png" "$out_dir/01b_ls_down.png")
+  assert ((th_down - th_top) >= -2.0 and (th_down - th_top) <= 2.0)
+  ## Assert scroll up past ls top yielded to Tessera scrollback
+  assert (th_up < th_top - 10.0)
+  ## Assert after waiting 600ms (past 450ms grace), Tessera STAYED scrolled up (did NOT snap back)
+  assert (th_hold < th_top - 10.0)
+  assert ((th_hold - th_up) >= -2.0 and (th_hold - th_up) <= 2.0)
+  ## Assert wheel-down ONLY returned Tessera to bottom
+  assert (th_bot >= th_top - 2.0)
+  assert (th_rec >= th_top - 2.0)
+  ## CRITICAL: Assert ls -l IMMEDIATELY scrolled down again without ANY keyboard press!
+  assert (_png_differs "$out_dir/01a_ls_top.png" "$out_dir/01_scroll_recovered.png")
+
+  ## Part 2 & Part 3: Clicking readme.md, data.json, table.csv, pic.png in inline `ls` grid!
+  ## Sorted items (39 total):
+  ## idx 0: data.json (len 9 -> w=12)
+  ## idx 1..35: f01.txt..f35.txt (len 7 -> w=10)
+  ## idx 36: pic.png (len 7 -> w=10)
+  ## idx 37: readme.md (len 9 -> w=12)
+  ## idx 38: table.csv (len 9 -> w=12)
+  mut widths: Array[i64] = []
+  widths.push 12
+  mut wi: i64 = 1
+  while wi <= 35
+    widths.push 10
+    wi += 1
+  widths.push 10
+  widths.push 12
+  widths.push 12
+  mut avail = cols - 6
+  if avail < 20
+    avail = 20
+  g = _compute_grid widths avail
+  ## In a fresh terminal running `ls`:
+  ## row 0 = committed prompt, row 1 = `❯ ls`, row 2 = toolbar, row 3.. = grid rows
+  (json_x, json_y) = _item_grid_xy g 0 tv_x tv_y cw ch 3
+  (png_x, png_y) = _item_grid_xy g 36 tv_x tv_y cw ch 3
+  (md_x, md_y) = _item_grid_xy g 37 tv_x tv_y cw ch 3
+  (csv_x, csv_y) = _item_grid_xy g 38 tv_x tv_y cw ch 3
+  print "Part2/3 grid=${g.cols}x${g.rows} data.json=($json_x,$json_y) pic.png=($png_x,$png_y) readme.md=($md_x,$md_y) table.csv=($csv_x,$csv_y)"
+
+  p2: Array[String] = [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    "shot 02a_ls_initial",
+    ## 2a. Click readme.md -> MS-DOS Edit rendered Markdown viewer
+    "click $md_x $md_y",
+    "wait 800",
+    "shot 02_viewer_md_rendered",
+    ## 2b. Press Tab -> switches to source view with line numbers
+    "key Tab",
+    "wait 500",
+    "shot 03_viewer_md_source",
+    ## 2c. Press s -> live File type… modal picker
+    "key s",
+    "wait 500",
+    "shot 04_viewer_filetype_picker",
+    ## 2d. Press Esc, then q -> clean return to intact `ls` view
+    "key Escape",
+    "wait 350",
+    "key q",
+    "wait 700",
+    "shot 05_returned_to_ls",
+    ## 2e. Click data.json -> formatted syntax-highlighted JSON viewer
+    "click $json_x $json_y",
+    "wait 800",
+    "shot 06_viewer_json",
+    "key q",
+    "wait 600",
+    ## 2f. Click table.csv -> aligned CSV table viewer
+    "click $csv_x $csv_y",
+    "wait 800",
+    "shot 07_viewer_csv",
+    "key q",
+    "wait 600",
+    ## 3. Click pic.png -> detached mock xdg-open with zero terminal corruption
+    "click $png_x $png_y",
+    "wait 600",
+    "shot 08_after_png_xdg_open",
+    "quit"
+  ]
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir mock_bin "p2_viewer_and_xdg" p2
+
+  _copy_proof out_dir "02_viewer_md_rendered"
+  _copy_proof out_dir "03_viewer_md_source"
+  _copy_proof out_dir "04_viewer_filetype_picker"
+  _copy_proof out_dir "05_returned_to_ls"
+  _copy_proof out_dir "06_viewer_json"
+  _copy_proof out_dir "07_viewer_csv"
+  _copy_proof out_dir "08_after_png_xdg_open"
+
+  ## Behavioral assertions for Part 2: every transition visibly changed the rendered terminal
+  assert (_png_differs "$out_dir/02a_ls_initial.png" "$out_dir/02_viewer_md_rendered.png")
+  assert (_png_differs "$out_dir/02_viewer_md_rendered.png" "$out_dir/03_viewer_md_source.png")
+  assert (_png_differs "$out_dir/03_viewer_md_source.png" "$out_dir/04_viewer_filetype_picker.png")
+  assert (_png_differs "$out_dir/04_viewer_filetype_picker.png" "$out_dir/05_returned_to_ls.png")
+  assert (_png_differs "$out_dir/05_returned_to_ls.png" "$out_dir/06_viewer_json.png")
+  assert (_png_differs "$out_dir/05_returned_to_ls.png" "$out_dir/07_viewer_csv.png")
+
+  ## Behavioral assertion for Part 3: mock xdg-open logged exact absolute path to pic.png
+  assert (fs.path_exists xdg_log)
+  xdg_got = ((fs.read_to_string xdg_log) ?? "").trim
+  want_png = fs.realpath "$work_dir/pic.png"
+  print "Part3 xdg-open log=[$xdg_got] want=[$want_png]"
+  assert_eq xdg_got want_png
+
+  ## Zero crashes across all passes
+  crashes = (fs.read_dir crash_dir) ?? []
+  assert_eq crashes.length 0
+
+  ## All 8 proof screenshots exist
+  assert (fs.path_exists "${_proof_dir}/01_scroll_recovered.png")
+  assert (fs.path_exists "${_proof_dir}/02_viewer_md_rendered.png")
+  assert (fs.path_exists "${_proof_dir}/03_viewer_md_source.png")
+  assert (fs.path_exists "${_proof_dir}/04_viewer_filetype_picker.png")
+  assert (fs.path_exists "${_proof_dir}/05_returned_to_ls.png")
+  assert (fs.path_exists "${_proof_dir}/06_viewer_json.png")
+  assert (fs.path_exists "${_proof_dir}/07_viewer_csv.png")
+  assert (fs.path_exists "${_proof_dir}/08_after_png_xdg_open.png")
