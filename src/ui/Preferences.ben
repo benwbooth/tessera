@@ -5884,7 +5884,7 @@ def build_Preferences _q_req:ui_core.BuildReq -> i64
   _q_t256 = ui_core.attached _q_o195 "Layout"
   ui_core.set_value _q_t256 "fillWidth" (ui_js.bool true)
   ui_core.set_value _q_o196 "label" (ui_js.str "Show tab bar even when there is only one tab")
-  ui_core.set_value _q_o196 "hint" (ui_js.str "It holds the ☰ menu. Hidden, the menu is still in the right-click menu and Ctrl+,.")
+  ui_core.set_value _q_o196 "hint" (ui_js.str "It holds the ⋮ menu. Hidden, the menu is still in the right-click menu and Ctrl+,.")
   ui_core.bind _q_o196 "checked" (fn () -> ui_js.Val = _q_bind_488 _q_ctx _q_o196)
   ui_core.on _q_o196 "toggled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_489 _q_ctx _q_o196 _q_args)
   ui_core.set_value _q_o197 "label" (ui_js.str "Show tab numbers")
