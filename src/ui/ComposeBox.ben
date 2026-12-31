@@ -7726,7 +7726,9 @@ def _q_bind_654 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "hist")
     _q_t877 = (ui_js.num 8.0)
   else
-    _q_t877 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 8.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "flick") "x") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "anchorRect") "x")) (ui_js.num 28.0)), (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "width") (_q_env_get _q_ctx _q_scope _q_env "width")) (ui_js.num 8.0))])])
+    _ar = _q_env_get _q_ctx _q_scope _q_env "anchorRect"
+    _arx = if ui_js.truthy _ar then (ui_js.get _ar "x") else (ui_js.num 0.0)
+    _q_t877 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 8.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "flick") "x") _arx) (ui_js.num 28.0)), (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "width") (_q_env_get _q_ctx _q_scope _q_env "width")) (ui_js.num 8.0))])])
   _q_t877
 
 def _q_bind_655 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
@@ -8269,7 +8271,9 @@ def _q_bind_733 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 
 def _q_bind_734 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
-  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 8.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "flick") "x") (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "hoverAt") "x")) (ui_js.num 20.0)), (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "width") (_q_env_get _q_ctx _q_scope _q_env "width")) (ui_js.num 8.0))])])
+  _ha = ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "hoverAt"
+  _hax = if ui_js.truthy _ha then (ui_js.get _ha "x") else (ui_js.num 0.0)
+  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 8.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "flick") "x") _hax) (ui_js.num 20.0)), (ui_js.sub (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "box") "width") (_q_env_get _q_ctx _q_scope _q_env "width")) (ui_js.num 8.0))])])
 
 def _q_bind_735 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root

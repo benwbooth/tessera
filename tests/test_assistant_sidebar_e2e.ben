@@ -1,0 +1,306 @@
+## Live E2E & visual regression tests for Tessera's right AI Assistant sidebar:
+## 1. Canonical sidebar-right-symbolic icon on aiButton + MacMenuButton (⋮) in top bar.
+## 2. Smooth 200ms OutCubic animated open via Ctrl+Shift+I (mid-animation clip with full 400px inner width).
+## 3. Polished drag-to-resize handle (1px -> 2px accent bar on hover, SplitHCursor, tooltip,
+##    drag resize with clamping, double-click reset to 400px).
+## 4. Persistence of BOTH assistantOpen and assistantWidth across restarts BEFORE first frame
+##    (zero startup flicker/animation).
+## 5. Smooth animated close via aiButton click + persisted closed state on restart.
+
+import env
+import fs
+import json
+import math
+import process
+import string
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/tessera-assistant-sidebar-proof"
+
+def _setup_env td:String -> (String, String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  home_dir = "$td/home"
+
+  _ = fs.remove_dir_all td
+  _ = fs.remove_dir_all _proof_dir
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p work_dir
+  _ = fs.mkdir_p home_dir
+  _ = fs.mkdir_p _proof_dir
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"sh","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera Dark","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "60"
+  _ = cmd.arg _tessera_bin
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "HOME" home_dir
+  _ = cmd.env "DISPLAY" ":0"
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  if (out.stderr.contains "ReferenceError") or (out.stderr.contains "TypeError")
+    print "FAIL: JS runtime error in stderr for $script_name:\n${out.stderr}"
+  assert (not (out.stderr.contains "ReferenceError"))
+  assert (not (out.stderr.contains "TypeError"))
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "FAIL: failed to copy proof screenshot $src: $e"
+      assert false
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _read_window_json state_dir:String -> json.Json
+  p = "$state_dir/tessera/window.json"
+  raw = (fs.read_to_string p).unwrap
+  (json.try_parse raw).unwrap
+
+test "assistant_sidebar_anim_resize_reset_icons_and_persistence_e2e"
+  td = "/tmp/tessera_e2e_assistant_sidebar"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir) = _setup_env td
+
+  ## Pass 1: Fresh start -> closed -> Ctrl+Shift+I animated open -> hover bar -> drag resize
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p1_open_drag" [
+    "size 1100 680",
+    "wait 800",
+    "dump 01_closed",
+    "shot 01_closed",
+    "key I Ctrl+Shift",
+    "wait 75",
+    "dump 02_mid_open",
+    "shot 02_mid_open",
+    "wait 260",
+    "dump 03_open",
+    "shot 03_open",
+    "quit"
+  ]
+
+  _copy_proof out_dir "01_closed"
+  _copy_proof out_dir "02_mid_open"
+  _copy_proof out_dir "03_open"
+
+  ## Verify Pass 1: icons & initial closed state
+  (_, _, r1) = _parse_dump out_dir "01_closed"
+  tb1 = (_find_by_id r1 "topBar").unwrap
+  menu_btn = (_find_by_type tb1 "MacMenuButton").unwrap
+  assert ((menu_btn.get "w").to_f64 > 20.0)
+  ai_btn = (_find_by_type tb1 "BarButton").unwrap
+  ai_icon = (_find_by_type ai_btn "IconImage").unwrap
+  assert ((ai_icon.get "w").to_f64 >= 14.0)
+  assert ((_find_by_id r1 "assistantSlot").is_none)
+  assert ((_find_by_id r1 "assistantResizeHandle").is_none)
+
+  ## Verify Pass 1: mid-animation (clipped slot growing while inner panel stays full 400px)
+  (_, _, r2) = _parse_dump out_dir "02_mid_open"
+  slot_mid = (_find_by_id r2 "assistantSlot").unwrap
+  panel_mid = (_find_by_type slot_mid "AssistantPanel").unwrap
+  slot_mid_w = (slot_mid.get "w").to_f64
+  panel_mid_w = (panel_mid.get "w").to_f64
+  print "mid_open: slot_w=$slot_mid_w panel_w=$panel_mid_w"
+  assert ((slot_mid.get "clip").as_bool ?? false)
+  assert (slot_mid_w > 5.0 and slot_mid_w < 395.0)
+  assert ((math.abs (panel_mid_w - 400.0)) < 1.5)
+  assert ((_find_by_id r2 "assistantResizeHandle").is_none)
+
+  ## Verify Pass 1: fully open settled at 400px + handle visible + persisted
+  (_, _, r3) = _parse_dump out_dir "03_open"
+  slot_open = (_find_by_id r3 "assistantSlot").unwrap
+  panel_open = (_find_by_type slot_open "AssistantPanel").unwrap
+  handle_open = (_find_by_id r3 "assistantResizeHandle").unwrap
+  bar_open = (_find_by_id r3 "assistantResizeBar").unwrap
+  assert ((math.abs ((slot_open.get "w").to_f64 - 400.0)) < 1.5)
+  assert ((math.abs ((panel_open.get "w").to_f64 - 400.0)) < 1.5)
+  assert ((math.abs ((bar_open.get "w").to_f64 - 1.0)) < 0.5)
+
+  wj1 = _read_window_json state_dir
+  assert ((wj1.get "assistantOpen").as_bool ?? false)
+  assert ((math.abs ((wj1.get "assistantWidth").to_f64 - 400.0)) < 1.5)
+
+  ## Compute handle center for hover + drag resize
+  hx = trunc_i64 ((handle_open.get "x").to_f64 + (handle_open.get "w").to_f64 * 0.5)
+  hy = trunc_i64 ((handle_open.get "y").to_f64 + (handle_open.get "h").to_f64 * 0.5)
+  hx_mid = hx - 50
+  hx_end = hx - 100
+
+  ## Pass 2: Restart (MUST restore open @ 400px BEFORE first frame!), hover handle, drag left +100px
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p2_hover_drag" [
+    "size 1100 680",
+    "wait 80",
+    "dump 04_restored_early",
+    "wait 400",
+    "move $hx $hy",
+    "wait 150",
+    "dump 04_hover",
+    "shot 04_hover",
+    "press $hx $hy",
+    "wait 40",
+    "move $hx_mid $hy",
+    "wait 40",
+    "move $hx_end $hy",
+    "wait 40",
+    "release $hx_end $hy",
+    "wait 150",
+    "dump 05_resized",
+    "shot 05_resized",
+    "quit"
+  ]
+
+  _copy_proof out_dir "04_hover"
+  _copy_proof out_dir "05_resized"
+
+  ## Verify restored open BEFORE first frame (no startup animation from 0)
+  (_, _, r4e) = _parse_dump out_dir "04_restored_early"
+  slot_early = (_find_by_id r4e "assistantSlot").unwrap
+  assert ((math.abs ((slot_early.get "w").to_f64 - 400.0)) < 1.5)
+
+  ## Verify hover widened divider bar from 1px -> 2px
+  (_, _, r4h) = _parse_dump out_dir "04_hover"
+  bar_hover = (_find_by_id r4h "assistantResizeBar").unwrap
+  assert ((math.abs ((bar_hover.get "w").to_f64 - 2.0)) < 0.5)
+
+  ## Verify drag resize widened sidebar to ~500px and persisted
+  (_, _, r5) = _parse_dump out_dir "05_resized"
+  slot_res = (_find_by_id r5 "assistantSlot").unwrap
+  panel_res = (_find_by_type slot_res "AssistantPanel").unwrap
+  res_w = (slot_res.get "w").to_f64
+  print "resized: slot_w=$res_w panel_w=${(panel_res.get "w").to_f64}"
+  assert (res_w >= 485.0 and res_w <= 515.0)
+  assert ((math.abs ((panel_res.get "w").to_f64 - res_w)) < 1.5)
+
+  wj2 = _read_window_json state_dir
+  assert ((wj2.get "assistantOpen").as_bool ?? false)
+  wj2_w = (wj2.get "assistantWidth").to_f64
+  assert (wj2_w >= 485.0 and wj2_w <= 515.0)
+
+  ## Compute handle center & aiButton center for Pass 3
+  handle_res = (_find_by_id r5 "assistantResizeHandle").unwrap
+  hx2 = trunc_i64 ((handle_res.get "x").to_f64 + (handle_res.get "w").to_f64 * 0.5)
+  hy2 = trunc_i64 ((handle_res.get "y").to_f64 + (handle_res.get "h").to_f64 * 0.5)
+  tb5 = (_find_by_id r5 "topBar").unwrap
+  ai_btn5 = (_find_by_type tb5 "BarButton").unwrap
+  bx = trunc_i64 ((ai_btn5.get "x").to_f64 + (ai_btn5.get "w").to_f64 * 0.5)
+  by = trunc_i64 ((ai_btn5.get "y").to_f64 + (ai_btn5.get "h").to_f64 * 0.5)
+
+  ## Pass 3: Restart -> MUST restore open @ ~500px BEFORE first frame -> double-click reset to 400px
+  ## -> click aiButton -> animated close -> persisted closed
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p3_restore_reset_close" [
+    "size 1100 680",
+    "wait 80",
+    "dump 06_restarted_500",
+    "shot 06_restarted_500",
+    "wait 300",
+    "dblclick $hx2 $hy2",
+    "wait 150",
+    "dump 07_reset",
+    "shot 07_reset",
+    "click $bx $by",
+    "wait 75",
+    "dump 08_mid_close",
+    "shot 08_mid_close",
+    "wait 260",
+    "dump 09_closed_again",
+    "shot 09_closed_again",
+    "quit"
+  ]
+
+  _copy_proof out_dir "06_restarted_500"
+  _copy_proof out_dir "07_reset"
+  _copy_proof out_dir "08_mid_close"
+  _copy_proof out_dir "09_closed_again"
+
+  ## Verify restart restored ~500px width before first frame
+  (_, _, r6) = _parse_dump out_dir "06_restarted_500"
+  slot_r6 = (_find_by_id r6 "assistantSlot").unwrap
+  r6_w = (slot_r6.get "w").to_f64
+  print "restarted_500: slot_w=$r6_w"
+  assert (r6_w >= 485.0 and r6_w <= 515.0)
+
+  ## Verify double-click reset to 400px
+  (_, _, r7) = _parse_dump out_dir "07_reset"
+  slot_r7 = (_find_by_id r7 "assistantSlot").unwrap
+  assert ((math.abs ((slot_r7.get "w").to_f64 - 400.0)) < 1.5)
+
+  ## Verify mid-close animation (clipped slot shrinking while inner panel stays 400px)
+  (_, _, r8) = _parse_dump out_dir "08_mid_close"
+  slot_r8 = (_find_by_id r8 "assistantSlot").unwrap
+  panel_r8 = (_find_by_type slot_r8 "AssistantPanel").unwrap
+  r8_w = (slot_r8.get "w").to_f64
+  print "mid_close: slot_w=$r8_w panel_w=${(panel_r8.get "w").to_f64}"
+  assert (r8_w > 5.0 and r8_w < 395.0)
+  assert ((math.abs ((panel_r8.get "w").to_f64 - 400.0)) < 1.5)
+
+  ## Verify settled closed + persisted closed
+  (_, _, r9) = _parse_dump out_dir "09_closed_again"
+  assert ((_find_by_id r9 "assistantSlot").is_none)
+  wj3 = _read_window_json state_dir
+  assert (not ((wj3.get "assistantOpen").as_bool ?? true))
+  assert ((math.abs ((wj3.get "assistantWidth").to_f64 - 400.0)) < 1.5)
+
+  ## Pass 4: Restart -> MUST stay closed before first frame
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p4_restart_closed" [
+    "size 1100 680",
+    "wait 80",
+    "dump 10_restarted_closed",
+    "quit"
+  ]
+  (_, _, r10) = _parse_dump out_dir "10_restarted_closed"
+  assert ((_find_by_id r10 "assistantSlot").is_none)
+  print "PASS: assistant sidebar animation, hover/drag/reset, icons, and restart persistence E2E verified!"

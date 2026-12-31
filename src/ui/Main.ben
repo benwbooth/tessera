@@ -47,7 +47,10 @@ def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_a
 
 def _q_hdl_0 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
+  _ = (_q_env_set _q_ctx _q_scope _q_env "_assistantAnimReady" (ui_js.bool true))
+  _ = (_q_env_set _q_ctx _q_scope _q_env "assistantDragging" (ui_js.bool false))
   _ = (_q_env_set _q_ctx _q_scope _q_env "assistantOpen" (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "assistantOpen")))
+  _ = (_q_env_call _q_ctx _q_scope _q_env "saveGeometryNow" [])
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "assistantOpen")
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Qt") "callLater" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "assistant") "focusInput")])
   else
@@ -2363,6 +2366,8 @@ def _q_hdl_121 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_t243 "x" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "x")
   ui_js.obj_put _q_t243 "y" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "y")
   ui_js.obj_put _q_t243 "maximized" (_q_env_get _q_ctx _q_scope _q_env "max")
+  ui_js.obj_put _q_t243 "assistantOpen" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantOpen")
+  ui_js.obj_put _q_t243 "assistantWidth" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth")])
   ui_js.obj_put _q_env "g" (ui_js.Val.Obj _q_t243)
   mut _q_t244 = (_q_env_get _q_ctx _q_scope _q_env "max")
   if not (ui_js.truthy _q_t244)
@@ -2392,9 +2397,15 @@ def _q_hdl_121 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       ui_js.obj_put _q_t250 "x" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "old") "x")
       ui_js.obj_put _q_t250 "y" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "old") "y")
       ui_js.obj_put _q_t250 "maximized" (_q_env_get _q_ctx _q_scope _q_env "max")
+      ui_js.obj_put _q_t250 "assistantOpen" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantOpen")
+      ui_js.obj_put _q_t250 "assistantWidth" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth")])
       _ = (_q_env_set _q_ctx _q_scope _q_env "g" (ui_js.Val.Obj _q_t250))
     else
       if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "visibility") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Window") "FullScreen"))
+        _q_t250_fs = ui_js.new_obj
+        ui_js.obj_put _q_t250_fs "assistantOpen" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantOpen")
+        ui_js.obj_put _q_t250_fs "assistantWidth" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth")])
+        _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "controller") "saveWindowGeometry" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "JSON") "stringify" [(ui_js.Val.Obj _q_t250_fs)])])
         return ui_js.Val.Undef
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "controller") "saveWindowGeometry" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "JSON") "stringify" [(_q_env_get _q_ctx _q_scope _q_env "g")])])
   ui_js.Val.Undef
@@ -5866,7 +5877,7 @@ def _q_comp_333 _q_req:ui_core.BuildReq -> i64
   _q_o267 = ui_core.child "Rectangle" _q_ctx _q_o253
   ui_core.set_id _q_ctx "overflowButton" _q_o267
   ui_core.declare_method _q_o267 "openMenu" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_369 _q_ctx _q_o267 _q_call.args)
-  _q_o268 = ui_core.child "Text" _q_ctx _q_o267
+  _q_o268 = ui_core.child "IconImage" _q_ctx _q_o267
   _q_o269 = ui_core.child "HoverHandler" _q_ctx _q_o267
   ui_core.set_id _q_ctx "ovHover" _q_o269
   _q_o270 = ui_core.child "TapHandler" _q_ctx _q_o267
@@ -5942,12 +5953,12 @@ def _q_comp_333 _q_req:ui_core.BuildReq -> i64
   _q_t455 = ui_core.attached _q_o267 "ToolTip"
   ui_core.bind _q_t455 "text" (fn () -> ui_js.Val = _q_bind_409 _q_ctx _q_o267)
   ui_core.bind_sub _q_o268 "anchors" "centerIn" (fn () -> ui_js.Val = _q_bind_410 _q_ctx _q_o268)
-  ui_core.set_sub _q_o268 "anchors" "verticalCenterOffset" (ui_js.num 0.001)
-  ui_core.set_value _q_o268 "text" (ui_js.str "⌄")
+  ui_items.mark_explicit_w _q_o268
+  ui_core.set_value _q_o268 "width" (ui_js.num 12.0)
+  ui_items.mark_explicit_h _q_o268
+  ui_core.set_value _q_o268 "height" (ui_js.num 12.0)
+  ui_core.set_value _q_o268 "name" (ui_js.str "go-down-symbolic")
   ui_core.bind _q_o268 "color" (fn () -> ui_js.Val = _q_bind_411 _q_ctx _q_o268)
-  ui_core.set_sub _q_o268 "font" "pixelSize" (ui_js.num 14.0)
-  ui_core.set_sub _q_o268 "font" "bold" (ui_js.bool true)
-  ui_core.bind _q_o268 "renderType" (fn () -> ui_js.Val = _q_bind_412 _q_ctx _q_o268)
   ui_core.bind _q_o269 "cursorShape" (fn () -> ui_js.Val = _q_bind_413 _q_ctx _q_o269)
   ui_core.on _q_o270 "tapped" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_414 _q_ctx _q_o270 _q_args)
   ui_core.bind _q_o272 "model" (fn () -> ui_js.Val = _q_bind_415 _q_ctx _q_o272)
@@ -6643,7 +6654,7 @@ def _q_bind_465 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   ui_js.obj_put _q_t570 "checked" (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "visibility") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Window") "FullScreen"))
   _q_t571 = ui_js.new_obj
   ui_js.obj_put _q_t571 "id" (ui_js.str "assistant")
-  ui_js.obj_put _q_t571 "icon" (ui_js.str "help-hint")
+  ui_js.obj_put _q_t571 "icon" (ui_js.str "sidebar-right-symbolic")
   ui_js.obj_put _q_t571 "text" (ui_js.str "Show Assistant")
   ui_js.obj_put _q_t571 "shortcut" (ui_js.str "Ctrl+Shift+I")
   ui_js.obj_put _q_t571 "checkable" (ui_js.bool true)
@@ -7343,8 +7354,14 @@ def _q_fn_511 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_
   _ = (_q_env_call _q_ctx _q_scope _q_env "startupRest" [(ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tabs") "length") (ui_js.num 0.0))])
   ui_js.Val.Undef
 
+def _q_fn_asst_ready _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_new _q_penv
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "_assistantAnimReady" (ui_js.bool true))
+  ui_js.Val.Undef
+
 def _q_hdl_502 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
+  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Qt") "callLater" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_asst_ready _q_ctx _q_scope _q_env _q_call.args))])
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Async") "call" [(_q_env_get _q_ctx _q_scope _q_env "controller"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_503 _q_ctx _q_scope _q_env _q_call.args)), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_504 _q_ctx _q_scope _q_env _q_call.args))])
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Async") "call" [(_q_env_get _q_ctx _q_scope _q_env "controller"), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_506 _q_ctx _q_scope _q_env _q_call.args)), (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_507 _q_ctx _q_scope _q_env _q_call.args))])
   ui_js.obj_put _q_env "torn" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "controller") "initialTab" [])
@@ -9842,9 +9859,83 @@ def _q_bind_897 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (_q_env_get _q_ctx _q_scope _q_env "win")
 
+def _q_bind_asst_reveal _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "assistantOpen") then (ui_js.num 1.0) else (ui_js.num 0.0)
+
+def _q_bind_asst_bh_en _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_t = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "_assistantAnimReady")
+  if ui_js.truthy _q_t
+    _q_t = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging"))
+  _q_t
+
+def _q_bind_asst_slot_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantReveal") (ui_js.num 0.005))
+
+def _q_bind_asst_slot_w _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.mul (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantReveal"))])
+
+def _q_bind_asst_panel_h _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parent") "height")
+
 def _q_bind_898 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
-  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantOpen")
+  mut _q_t = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantOpen")
+  if ui_js.truthy _q_t
+    _q_t = (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantReveal") (ui_js.num 0.95))
+  _q_t
+
+def _q_bind_asst_handle_x _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "mainRow") "x") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "assistantSlot") "x")) (ui_js.num 4.0))
+
+def _q_bind_asst_handle_y _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "mainRow") "y")
+
+def _q_bind_asst_handle_h _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "mainRow") "height")
+
+def _q_bind_asst_bar_hc _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "parent") "horizontalCenter")
+
+def _q_bind_asst_bar_w _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "assistantResizeMouse") "containsMouse")
+  if not (ui_js.truthy _q_hot)
+    _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging")
+  if ui_js.truthy _q_hot then (ui_js.num 2.0) else (ui_js.num 1.0)
+
+def _q_bind_asst_bar_col _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "assistantResizeMouse") "containsMouse")
+  if not (ui_js.truthy _q_hot)
+    _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging")
+  if ui_js.truthy _q_hot then (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "accent") else (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "divider")
+
+def _q_bind_asst_bar_op _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "assistantResizeMouse") "containsMouse")
+  if not (ui_js.truthy _q_hot)
+    _q_hot = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging")
+  if ui_js.truthy _q_hot then (ui_js.num 0.95) else (ui_js.num 0.7)
+
+def _q_bind_asst_left_btn _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "LeftButton")
+
+def _q_bind_asst_tip_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_t = (_q_env_get _q_ctx _q_scope _q_env "containsMouse")
+  if ui_js.truthy _q_t
+    _q_t = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging"))
+  _q_t
 
 def _q_bind_899 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
@@ -9857,16 +9948,75 @@ def _q_bind_900 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
 def _q_hdl_901 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   ui_js.obj_put _q_env "m" (ui_js.arg _q_args 0)
-  _ = (_q_env_set _q_ctx _q_scope _q_env "startX" (ui_js.get (_q_env_call _q_ctx _q_scope _q_env "mapToItem" [ui_js.Val.Null, (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "x"), (ui_js.num 0.0)]) "x"))
+  lb = ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "LeftButton"
+  is_left = (ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "button") lb)) or (ui_js.truthy (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "buttons") lb))
+  if not is_left
+    return ui_js.Val.Undef
+  pt = _q_env_call _q_ctx _q_scope _q_env "mapToItem" [ui_js.Val.Null, (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "x"), (ui_js.num 0.0)]
+  if not (ui_js.truthy pt)
+    return ui_js.Val.Undef
+  px = ui_js.get pt "x"
+  if not (ui_js.truthy (ui_js.ge px (ui_js.num 0.0)))
+    return ui_js.Val.Undef
+  _ = (_q_env_set _q_ctx _q_scope _q_env "startX" px)
   _ = (_q_env_set _q_ctx _q_scope _q_env "startW" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth"))
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging" (ui_js.bool true))
   ui_js.Val.Undef
 
 def _q_hdl_902 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   ui_js.obj_put _q_env "m" (ui_js.arg _q_args 0)
-  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "pressed")
-    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 280.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.mul (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "width") (ui_js.num 0.7)), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "startW") (ui_js.sub (ui_js.get (_q_env_call _q_ctx _q_scope _q_env "mapToItem" [ui_js.Val.Null, (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "x"), (ui_js.num 0.0)]) "x") (_q_env_get _q_ctx _q_scope _q_env "startX")))])]))
+  lb = ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "LeftButton"
+  mut _q_ok = (ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "pressed")) and (ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging"))
+  if _q_ok
+    _q_ok = ui_js.truthy (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "buttons") lb)
+  if _q_ok
+    pt = _q_env_call _q_ctx _q_scope _q_env "mapToItem" [ui_js.Val.Null, (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "m") "x"), (ui_js.num 0.0)]
+    if ui_js.truthy pt
+      px = ui_js.get pt "x"
+      if ui_js.truthy (ui_js.ge px (ui_js.num 0.0))
+        max_w = ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 280.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.mul (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "width") (ui_js.num 0.7))])]
+        raw_w = ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "startW") (ui_js.sub px (_q_env_get _q_ctx _q_scope _q_env "startX"))
+        clamped = ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "round" [(ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 280.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [max_w, raw_w])])]
+        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth" clamped)
   ui_js.Val.Undef
+
+def _q_hdl_asst_released _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_root
+  if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging")
+    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging" (ui_js.bool false))
+    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "win") "saveGeometryNow" [])
+  ui_js.Val.Undef
+
+def _q_hdl_asst_canceled _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_root
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging" (ui_js.bool false))
+  ui_js.Val.Undef
+
+def _q_hdl_asst_dblclick _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_root
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantDragging" (ui_js.bool false))
+  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "win") "assistantWidth" (ui_js.num 400.0))
+  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "win") "saveGeometryNow" [])
+  ui_js.Val.Undef
+
+def _load_saved_assistant _q_ctx:i64 _q_scope:i64 -> (bool, f64)
+  _q_env = _q_env_root
+  ctrl = _q_env_get _q_ctx _q_scope _q_env "controller"
+  if not (ui_js.truthy (ui_js.call_method ctrl "restoreAllowed" []))
+    return (false, 400.0)
+  raw_v = ui_js.call_method ctrl "windowGeometry" []
+  raw_s = ui_js.to_str raw_v
+  if raw_s.is_empty
+    return (false, 400.0)
+  parsed = ui_js.json_parse raw_s
+  if not (ui_js.truthy parsed)
+    return (false, 400.0)
+  is_open = ui_js.truthy (ui_js.get parsed "assistantOpen")
+  w_v = ui_js.get parsed "assistantWidth"
+  w_num = ui_js.to_num w_v
+  init_w = if (ui_js.strict_eq (ui_js.typeof w_v) (ui_js.str "number")) and w_num >= 280.0 and w_num <= 2400.0 then w_num else 400.0
+  (is_open, init_w)
 
 def _q_bind_903 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
@@ -10044,6 +10194,9 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   _ = ui_core.declare _q_o0 "fontSize" "real" (ui_js.num 0.0)
   _ = ui_core.declare _q_o0 "assistantOpen" "bool" (ui_js.bool false)
   _ = ui_core.declare _q_o0 "assistantWidth" "real" (ui_js.num 0.0)
+  _ = ui_core.declare _q_o0 "assistantDragging" "bool" (ui_js.bool false)
+  _ = ui_core.declare _q_o0 "_assistantAnimReady" "bool" (ui_js.bool false)
+  _ = ui_core.declare _q_o0 "assistantReveal" "real" (ui_js.num 0.0)
   _ = ui_core.declare _q_o0 "commandHistory" "var" (ui_js.Val.Undef)
   _ = ui_core.declare _q_o0 "historyLangs" "var" (ui_js.Val.Undef)
   _ = ui_core.declare _q_o0 "zoomBase" "real" (ui_js.num 0.0)
@@ -10238,7 +10391,7 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   _q_o54 = ui_core.child "Text" _q_ctx _q_o53
   _q_o55 = ui_core.child "Repeater" _q_ctx _q_o53
   _q_o57 = ui_js.raw_ref (ui_core.component "Chip" _q_ctx _q_comp_291)
-  _q_o58 = ui_core.child "Chip" _q_ctx _q_o53
+  _q_o58 = ui_core.child "BarButton" _q_ctx _q_o53
   _q_o59 = ui_core.child "Timer" _q_ctx _q_o0
   _q_o60 = ui_core.child "Timer" _q_ctx _q_o0
   _q_o61 = ui_core.child "Timer" _q_ctx _q_o0
@@ -10497,14 +10650,23 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   _q_o292 = ui_core.child "WindowControls" _q_ctx _q_o280
   ui_core.set_id _q_ctx "controls" _q_o292
   _q_o293 = ui_core.child "RowLayout" _q_ctx _q_o279
+  ui_core.set_id _q_ctx "mainRow" _q_o293
   _q_o294 = ui_core.child "Item" _q_ctx _q_o293
   ui_core.set_id _q_ctx "stack" _q_o294
-  _q_o295 = ui_core.child "Item" _q_ctx _q_o293
+  _q_o307 = ui_core.child "Item" _q_ctx _q_o293
+  ui_core.set_id _q_ctx "assistantSlot" _q_o307
+  _q_o297 = ui_core.child "AssistantPanel" _q_ctx _q_o307
+  ui_core.set_id _q_ctx "assistant" _q_o297
+  _q_o295 = ui_core.child "Item" _q_ctx _q_t366
+  ui_core.set_id _q_ctx "assistantResizeHandle" _q_o295
+  _q_o310 = ui_core.child "Rectangle" _q_ctx _q_o295
+  ui_core.set_id _q_ctx "assistantResizeBar" _q_o310
   _q_o296 = ui_core.child "MouseArea" _q_ctx _q_o295
+  ui_core.set_id _q_ctx "assistantResizeMouse" _q_o296
   _ = ui_core.declare _q_o296 "startX" "real" (ui_js.num 0.0)
   _ = ui_core.declare _q_o296 "startW" "real" (ui_js.num 0.0)
-  _q_o297 = ui_core.child "AssistantPanel" _q_ctx _q_o293
-  ui_core.set_id _q_ctx "assistant" _q_o297
+  _q_o308 = ui_core.child "Behavior" _q_ctx _q_o0
+  _q_o309 = ui_core.child "NumberAnimation" _q_ctx _q_o308
   _q_o298 = ui_core.child "Rectangle" _q_ctx _q_o279
   _q_o299 = ui_core.child "Loader" _q_ctx _q_o298
   _q_o300 = ui_core.child "ChromeResizeEdges" _q_ctx _q_t366
@@ -10528,8 +10690,18 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o0 "currentTab" (ui_js.num 0.0)
   ui_core.set_value _q_o0 "activeView" (ui_js.Val.Null)
   ui_core.set_value _q_o0 "fontSize" (ui_js.num 0.0)
-  ui_core.set_value _q_o0 "assistantOpen" (ui_js.bool false)
-  ui_core.set_value _q_o0 "assistantWidth" (ui_js.num 400.0)
+  (_init_asst_open, _init_asst_w) = _load_saved_assistant _q_ctx _q_o0
+  ui_core.set_value _q_o0 "assistantOpen" (ui_js.bool _init_asst_open)
+  ui_core.set_value _q_o0 "assistantWidth" (ui_js.num _init_asst_w)
+  ui_core.set_value _q_o0 "assistantDragging" (ui_js.bool false)
+  ui_core.set_value _q_o0 "_assistantAnimReady" (ui_js.bool false)
+  ui_core.bind _q_o0 "assistantReveal" (fn () -> ui_js.Val = _q_bind_asst_reveal _q_ctx _q_o0)
+  ui_core.bind _q_o308 "enabled" (fn () -> ui_js.Val = _q_bind_asst_bh_en _q_ctx _q_o308)
+  ui_core.set_value _q_o309 "duration" (ui_js.num 200.0)
+  ui_core.set_sub _q_o309 "easing" "type" (ui_js.num 5.0)
+  ui_core.set_value _q_o308 "animation" (ui_js.ref _q_o309)
+  ui_core.set_value _q_o309 "target" (ui_js.ref _q_o0)
+  ui_core.set_value _q_o309 "property" (ui_js.str "assistantReveal")
   ui_core.bind _q_o0 "commandHistory" (fn () -> ui_js.Val = _q_bind_439 _q_ctx _q_o0)
   ui_core.bind _q_o0 "historyLangs" (fn () -> ui_js.Val = _q_bind_440 _q_ctx _q_o0)
   ui_core.set_value _q_o0 "zoomBase" (ui_js.num 11.0)
@@ -10678,8 +10850,10 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o54 "renderType" (fn () -> ui_js.Val = _q_bind_560 _q_ctx _q_o54)
   ui_core.bind _q_o55 "model" (fn () -> ui_js.Val = _q_bind_561 _q_ctx _q_o55)
   ui_core.set_value _q_o55 "delegate" (ui_js.ref _q_o57)
-  ui_core.bind _q_o58 "base" (fn () -> ui_js.Val = _q_bind_562 _q_ctx _q_o58)
-  ui_core.set_value _q_o58 "label" (ui_js.str "×")
+  ui_core.set_value _q_o58 "icon" (ui_js.str "close")
+  ui_core.set_value _q_o58 "tip" (ui_js.str "Dismiss")
+  ui_core.set_value _q_o58 "implicitWidth" (ui_js.num 22.0)
+  ui_core.set_value _q_o58 "implicitHeight" (ui_js.num 22.0)
   ui_core.bind_sub _q_o58 "anchors" "verticalCenter" (fn () -> ui_js.Val = _q_bind_563 _q_ctx _q_o58)
   ui_core.on _q_o58 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_564 _q_ctx _q_o58 _q_args)
   ui_core.set_value _q_o59 "interval" (ui_js.num 120000.0)
@@ -11197,8 +11371,8 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.bind_sub _q_o285 "anchors" "right" (fn () -> ui_js.Val = _q_bind_865 _q_ctx _q_o285)
   ui_core.set_sub _q_o285 "anchors" "rightMargin" (ui_js.num 8.0)
   ui_core.bind_sub _q_o285 "anchors" "verticalCenter" (fn () -> ui_js.Val = _q_bind_866 _q_ctx _q_o285)
-  ui_core.set_value _q_o285 "icon" (ui_js.str "spark")
-  ui_core.set_value _q_o285 "tip" (ui_js.str "Assistant (Ctrl+Shift+I)")
+  ui_core.set_value _q_o285 "icon" (ui_js.str "sidebar-right-symbolic")
+  ui_core.set_value _q_o285 "tip" (ui_js.str "Toggle AI Assistant (Ctrl+Shift+I)")
   ui_core.bind _q_o285 "open" (fn () -> ui_js.Val = _q_bind_867 _q_ctx _q_o285)
   ui_core.on _q_o285 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_868 _q_ctx _q_o285 _q_args)
   ui_core.bind _q_o286 "visible" (fn () -> ui_js.Val = _q_bind_869 _q_ctx _q_o286)
@@ -11257,26 +11431,55 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_t838 "fillWidth" (ui_js.bool true)
   _q_t839 = ui_core.attached _q_o294 "Layout"
   ui_core.set_value _q_t839 "fillHeight" (ui_js.bool true)
-  ui_core.bind _q_o295 "visible" (fn () -> ui_js.Val = _q_bind_898 _q_ctx _q_o295)
-  _q_t840 = ui_core.attached _q_o295 "Layout"
-  ui_core.set_value _q_t840 "fillHeight" (ui_js.bool true)
-  _q_t841 = ui_core.attached _q_o295 "Layout"
-  ui_core.set_value _q_t841 "preferredWidth" (ui_js.num 4.0)
-  ui_core.set_value _q_o296 "startX" (ui_js.num 0.0)
-  ui_core.set_value _q_o296 "startW" (ui_js.num 0.0)
-  ui_core.bind_sub _q_o296 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_899 _q_ctx _q_o296)
-  ui_core.bind _q_o296 "cursorShape" (fn () -> ui_js.Val = _q_bind_900 _q_ctx _q_o296)
-  ui_core.on _q_o296 "pressed" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_901 _q_ctx _q_o296 _q_args)
-  ui_core.on _q_o296 "positionChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_902 _q_ctx _q_o296 _q_args)
-  ui_core.bind _q_o297 "visible" (fn () -> ui_js.Val = _q_bind_903 _q_ctx _q_o297)
-  _q_t842 = ui_core.attached _q_o297 "Layout"
+  ui_core.bind _q_o307 "visible" (fn () -> ui_js.Val = _q_bind_asst_slot_vis _q_ctx _q_o307)
+  ui_core.set_value _q_o307 "clip" (ui_js.bool true)
+  _q_t842 = ui_core.attached _q_o307 "Layout"
   ui_core.set_value _q_t842 "fillHeight" (ui_js.bool true)
-  _q_t843 = ui_core.attached _q_o297 "Layout"
-  ui_core.bind _q_t843 "preferredWidth" (fn () -> ui_js.Val = _q_bind_904 _q_ctx _q_o297)
+  _q_t843 = ui_core.attached _q_o307 "Layout"
+  ui_core.bind _q_t843 "preferredWidth" (fn () -> ui_js.Val = _q_bind_asst_slot_w _q_ctx _q_o307)
+  ui_core.set_value _q_t843 "minimumWidth" (ui_js.num 0.0)
+  ui_core.set_value _q_o297 "visible" (ui_js.bool true)
+  ui_core.set_value _q_o297 "x" (ui_js.num 0.0)
+  ui_core.set_value _q_o297 "y" (ui_js.num 0.0)
+  ui_items.mark_explicit_w _q_o297
+  ui_core.bind _q_o297 "width" (fn () -> ui_js.Val = _q_bind_904 _q_ctx _q_o297)
+  ui_items.mark_explicit_h _q_o297
+  ui_core.bind _q_o297 "height" (fn () -> ui_js.Val = _q_bind_asst_panel_h _q_ctx _q_o297)
   ui_core.bind _q_o297 "controller" (fn () -> ui_js.Val = _q_bind_905 _q_ctx _q_o297)
   ui_core.bind _q_o297 "pane" (fn () -> ui_js.Val = _q_bind_906 _q_ctx _q_o297)
   ui_core.on _q_o297 "closeRequested" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_907 _q_ctx _q_o297 _q_args)
   ui_core.on _q_o297 "confirmRequested" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_908 _q_ctx _q_o297 _q_args)
+  ui_core.bind _q_o295 "visible" (fn () -> ui_js.Val = _q_bind_898 _q_ctx _q_o295)
+  ui_core.set_value _q_o295 "z" (ui_js.num 20.0)
+  ui_core.bind _q_o295 "x" (fn () -> ui_js.Val = _q_bind_asst_handle_x _q_ctx _q_o295)
+  ui_core.bind _q_o295 "y" (fn () -> ui_js.Val = _q_bind_asst_handle_y _q_ctx _q_o295)
+  ui_items.mark_explicit_w _q_o295
+  ui_core.set_value _q_o295 "width" (ui_js.num 8.0)
+  ui_items.mark_explicit_h _q_o295
+  ui_core.bind _q_o295 "height" (fn () -> ui_js.Val = _q_bind_asst_handle_h _q_ctx _q_o295)
+  ui_core.bind_sub _q_o310 "anchors" "horizontalCenter" (fn () -> ui_js.Val = _q_bind_asst_bar_hc _q_ctx _q_o310)
+  ui_core.set_value _q_o310 "y" (ui_js.num 0.0)
+  ui_items.mark_explicit_w _q_o310
+  ui_core.bind _q_o310 "width" (fn () -> ui_js.Val = _q_bind_asst_bar_w _q_ctx _q_o310)
+  ui_items.mark_explicit_h _q_o310
+  ui_core.bind _q_o310 "height" (fn () -> ui_js.Val = _q_bind_asst_panel_h _q_ctx _q_o310)
+  ui_core.bind _q_o310 "color" (fn () -> ui_js.Val = _q_bind_asst_bar_col _q_ctx _q_o310)
+  ui_core.bind _q_o310 "opacity" (fn () -> ui_js.Val = _q_bind_asst_bar_op _q_ctx _q_o310)
+  ui_core.set_value _q_o296 "startX" (ui_js.num 0.0)
+  ui_core.set_value _q_o296 "startW" (ui_js.num 0.0)
+  ui_core.bind_sub _q_o296 "anchors" "fill" (fn () -> ui_js.Val = _q_bind_899 _q_ctx _q_o296)
+  ui_core.set_value _q_o296 "hoverEnabled" (ui_js.bool true)
+  ui_core.bind _q_o296 "acceptedButtons" (fn () -> ui_js.Val = _q_bind_asst_left_btn _q_ctx _q_o296)
+  ui_core.bind _q_o296 "cursorShape" (fn () -> ui_js.Val = _q_bind_900 _q_ctx _q_o296)
+  _q_t_asst_tt = ui_core.attached _q_o296 "ToolTip"
+  ui_core.bind _q_t_asst_tt "visible" (fn () -> ui_js.Val = _q_bind_asst_tip_vis _q_ctx _q_o296)
+  ui_core.set_value _q_t_asst_tt "text" (ui_js.str "Drag to resize · double-click to reset")
+  ui_core.set_value _q_t_asst_tt "delay" (ui_js.num 500.0)
+  ui_core.on _q_o296 "pressed" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_901 _q_ctx _q_o296 _q_args)
+  ui_core.on _q_o296 "positionChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_902 _q_ctx _q_o296 _q_args)
+  ui_core.on _q_o296 "released" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_asst_released _q_ctx _q_o296 _q_args)
+  ui_core.on _q_o296 "canceled" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_asst_canceled _q_ctx _q_o296 _q_args)
+  ui_core.on _q_o296 "doubleClicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_asst_dblclick _q_ctx _q_o296 _q_args)
   _q_t844 = ui_core.attached _q_o298 "Layout"
   ui_core.set_value _q_t844 "row" (ui_js.num 2.0)
   _q_t845 = ui_core.attached _q_o298 "Layout"

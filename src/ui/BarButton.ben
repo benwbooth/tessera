@@ -66,10 +66,27 @@ def _q_bind_2 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   mut _q_t4 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "hover") "hovered")
   if ui_js.truthy _q_t4
     _q_t4 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "tip") (ui_js.str ""))
-  mut _q_t3 = _q_t4
-  if ui_js.truthy _q_t3
-    _q_t3 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "open"))
-  _q_t3
+  _q_t4
+
+def _q_bind_is_canvas _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  ic = _q_env_get _q_ctx _q_scope _q_env "icon"
+  ui_js.bool ((ui_js.strict_eq ic (ui_js.str "plus")) or (ui_js.strict_eq ic (ui_js.str "chevron")) or (ui_js.strict_eq ic (ui_js.str "close")) or (ui_js.strict_eq ic (ui_js.str "spark")) or (ui_js.strict_eq ic (ui_js.str "trash")) or (ui_js.strict_eq ic (ui_js.str "menu")))
+
+def _q_bind_cv_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "_isCanvasIcon")
+
+def _q_bind_sym_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  mut _q_t = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "_isCanvasIcon"))
+  if ui_js.truthy _q_t
+    _q_t = (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "icon") (ui_js.str ""))
+  _q_t
+
+def _q_bind_sym_name _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+  _q_env = _q_env_root
+  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "icon")
 
 def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
@@ -233,6 +250,7 @@ def build_BarButton _q_req:ui_core.BuildReq -> i64
   _ = ui_core.declare _q_o0 "open" "bool" (ui_js.bool false)
   _ = ui_core.declare_readonly _q_o0 "hot" "bool" (ui_js.bool false)
   _ = ui_core.declare_readonly _q_o0 "ink" "color" (ui_js.color 0)
+  _ = ui_core.declare_readonly _q_o0 "_isCanvasIcon" "bool" (ui_js.bool true)
   ui_core.declare_signal _q_o0 "clicked" []
   _q_o1 = ui_core.child "Rectangle" _q_ctx _q_o0
   _q_o2 = ui_core.child "Behavior" _q_ctx _q_o1
@@ -241,6 +259,7 @@ def build_BarButton _q_req:ui_core.BuildReq -> i64
   ui_core.set_id _q_ctx "cv" _q_o4
   _ = ui_core.declare _q_o4 "ink" "color" (ui_js.color 0)
   _q_o5 = ui_core.child "Connections" _q_ctx _q_o4
+  _q_o8 = ui_core.child "IconImage" _q_ctx _q_o0
   _q_o6 = ui_core.child "HoverHandler" _q_ctx _q_o0
   ui_core.set_id _q_ctx "hover" _q_o6
   _q_o7 = ui_core.child "TapHandler" _q_ctx _q_o0
@@ -251,6 +270,7 @@ def build_BarButton _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o0 "open" (ui_js.bool false)
   ui_core.bind _q_o0 "hot" (fn () -> ui_js.Val = _q_bind_0 _q_ctx _q_o0)
   ui_core.bind _q_o0 "ink" (fn () -> ui_js.Val = _q_bind_1 _q_ctx _q_o0)
+  ui_core.bind _q_o0 "_isCanvasIcon" (fn () -> ui_js.Val = _q_bind_is_canvas _q_ctx _q_o0)
   ui_core.set_value _q_o0 "implicitWidth" (ui_js.num 26.0)
   ui_core.set_value _q_o0 "implicitHeight" (ui_js.num 26.0)
   _q_t2 = ui_core.attached _q_o0 "ToolTip"
@@ -267,6 +287,7 @@ def build_BarButton _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o2 "animation" (ui_js.ref _q_o3)
   ui_core.set_value _q_o3 "target" (ui_js.ref _q_o1)
   ui_core.set_value _q_o3 "property" (ui_js.str "opacity")
+  ui_core.bind _q_o4 "visible" (fn () -> ui_js.Val = _q_bind_cv_vis _q_ctx _q_o4)
   ui_core.bind _q_o4 "ink" (fn () -> ui_js.Val = _q_bind_7 _q_ctx _q_o4)
   ui_core.bind_sub _q_o4 "anchors" "centerIn" (fn () -> ui_js.Val = _q_bind_8 _q_ctx _q_o4)
   ui_items.mark_explicit_w _q_o4
@@ -278,6 +299,14 @@ def build_BarButton _q_req:ui_core.BuildReq -> i64
   ui_core.on _q_o4 "paint" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_11 _q_ctx _q_o4 _q_args)
   ui_core.bind _q_o5 "target" (fn () -> ui_js.Val = _q_bind_12 _q_ctx _q_o5)
   ui_items.register_connection _q_o5 "iconChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_13 _q_ctx _q_o5 _q_args)
+  ui_core.bind _q_o8 "visible" (fn () -> ui_js.Val = _q_bind_sym_vis _q_ctx _q_o8)
+  ui_core.bind_sub _q_o8 "anchors" "centerIn" (fn () -> ui_js.Val = _q_bind_8 _q_ctx _q_o8)
+  ui_items.mark_explicit_w _q_o8
+  ui_core.set_value _q_o8 "width" (ui_js.num 16.0)
+  ui_items.mark_explicit_h _q_o8
+  ui_core.set_value _q_o8 "height" (ui_js.num 16.0)
+  ui_core.bind _q_o8 "name" (fn () -> ui_js.Val = _q_bind_sym_name _q_ctx _q_o8)
+  ui_core.bind _q_o8 "color" (fn () -> ui_js.Val = _q_bind_7 _q_ctx _q_o8)
   ui_core.on _q_o7 "tapped" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_14 _q_ctx _q_o7 _q_args)
   ui_core.defer_bindings_end
   _q_o0
