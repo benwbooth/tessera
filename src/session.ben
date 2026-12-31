@@ -1119,7 +1119,16 @@ impl Session
         self.term.scroll_viewport (ScrollViewport.Delta (trunc_i64 delta))
 
   pub def scroll_to_row inout self row:u64 -> ()
-    self.term.scroll_viewport (ScrollViewport.Row (trunc_i64 row))
+    _m_str = self.term.scrollbar
+    match _m_str
+      Ok(sb) ->
+        bottom = if sb.total > sb.len then (sb.total - sb.len) else 0
+        if row >= bottom
+          self.term.scroll_viewport ScrollViewport.Bottom
+        else
+          self.term.scroll_viewport (ScrollViewport.Row (trunc_i64 row))
+      Err(_) ->
+        self.term.scroll_viewport (ScrollViewport.Row (trunc_i64 row))
 
   pub def scrolls_locally self qt_mods:u32 -> bool
     mut _sc124 = (not (self.wants_mouse qt_mods))

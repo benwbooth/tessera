@@ -1,0 +1,463 @@
+## Live E2E & visual regression tests inside Tessera for BenShell (`ben`) + Tessera
+## scrolling and scrollbar dragging:
+## 1. Trackpad (fractional) + wheel scrolling over `ben`'s `ls -l` + yield to TerminalView scrollback.
+## 2. Dragging `ben`'s inline `ls -l` scrollbar (`ls_sb`) down and back up.
+## 3. Waking up and dragging Tessera's own `TerminalPane` overlay scrollbar (`sbar` / `thumbDrag`).
+## 4. Dragging `ben`'s `Ctrl+R` history popup scrollbar (`popup_sb`) without accepting an item.
+
+import fs
+import json
+import process
+import string
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/benshell-scroll-drag-proof"
+
+def _seed_history home_dir:String -> ()
+  mut hist_txt = ""
+  mut h: i64 = 1
+  while h <= 25
+    hnum = if h < 10 then "0$h" else "$h"
+    hist_txt += "echo hist_entry_${hnum}_sample_command\n"
+    h += 1
+  _ = fs.write "$home_dir/.ben_history" hist_txt
+
+def _setup_env td:String -> (String, String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  home_dir = "$td/home"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p work_dir
+  _ = fs.mkdir_p home_dir
+  _ = fs.mkdir_p (_proof_dir ())
+
+  ## Seed 40 files (f01.txt..f40.txt) so `ls -l` is capped and renders its `ls_sb` scrollbar
+  mut i: i64 = 1
+  while i <= 40
+    num = if i < 10 then "0$i" else "$i"
+    _ = fs.write "$work_dir/f${num}.txt" "sample file number $num\n"
+    i += 1
+
+  ## Seed 25 distinct history entries in isolated HOME/.ben_history so Ctrl+R popup has a scrollbar
+  _seed_history home_dir
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "90"
+  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "HOME" home_dir
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  if (out.stderr.contains "ReferenceError")
+    print "FAIL: ReferenceError in stderr for $script_name:\n${out.stderr}"
+  assert (not (out.stderr.contains "ReferenceError"))
+  mut seen_probe = false
+  for ln in string.split out.stderr "\n"
+    if ln.starts_with "uiprobe:"
+      seen_probe = true
+    if (ln.contains "TypeError") or (ln.contains "ReferenceError")
+      if seen_probe
+        print "FAIL: runtime JS error during probe [$script_name]: $ln"
+        assert false
+      else
+        print "WARN_STARTUP_QML [$script_name]: $ln"
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir ()}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "WARN: failed to copy proof screenshot $src: $e"
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+def _item_op j:json.Json -> f64
+  if j.has "op"
+    return (j.get "op").to_f64
+  1.0
+
+def _png_differs p1:String p2:String -> bool
+  b1 = (fs.read_bytes p1).unwrap
+  b2 = (fs.read_bytes p2).unwrap
+  if b1.length != b2.length
+    return true
+  mut i: i64 = 0
+  while i < b1.length
+    if b1[i] != b2[i]
+      return true
+    i += 1
+  false
+
+def _add_drag lines:Array[String] x0:i64 y0:i64 x1:i64 y1:i64 steps:i64 -> Array[String]
+  mut out = lines
+  out.push "move $x0 $y0"
+  out.push "wait 60"
+  out.push "press $x0 $y0"
+  out.push "wait 80"
+  mut s: i64 = 1
+  while s <= steps
+    mx = x0 + ((x1 - x0) * s) / steps
+    my = y0 + ((y1 - y0) * s) / steps
+    out.push "move $mx $my"
+    out.push "wait 60"
+    s += 1
+  out.push "release $x1 $y1"
+  out
+
+test "benshell_scroll_and_drag_live_e2e"
+  td = "/tmp/tessera_e2e_benshell_scroll_drag"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir) = _setup_env td
+
+  ## Pass 1: discover TerminalView, sbar, thumb, and exact terminal columns x rows
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p1_disc" [
+    "wait 1500",
+    "click 400 300",
+    "wait 200",
+    "type seq 1 45",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type ls -l",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    "dump 00_disc",
+    "quit"
+  ]
+  (_, _, r0) = _parse_dump out_dir "00_disc"
+  tv = (_find_by_type r0 "TerminalView").unwrap
+  tv_x = (tv.get "x").to_f64
+  tv_y = (tv.get "y").to_f64
+  tv_w = (tv.get "w").to_f64
+  tv_h = (tv.get "h").to_f64
+  ## TerminalView uses integer cell metrics for UbuntuMono Nerd Font 11pt @ 1.1 line_height:
+  ## cell_w = 8px, cell_h = 17px, padding = 6px -> 136x35 on 1100x609 viewport.
+  cw = 8.0
+  ch = 17.0
+  cols = trunc_i64 ((tv_w - 12.0) / cw)
+  rows = trunc_i64 ((tv_h - 12.0) / ch)
+  sbar0 = (_find_by_id r0 "sbar").unwrap
+  sb_x = (sbar0.get "x").to_f64
+  sb_y = (sbar0.get "y").to_f64
+  sb_w = (sbar0.get "w").to_f64
+  sb_h = (sbar0.get "h").to_f64
+  thumb0 = (_find_by_id r0 "thumb").unwrap
+  th_x = (thumb0.get "x").to_f64
+  th_y = (thumb0.get "y").to_f64
+  th_w = (thumb0.get "w").to_f64
+  th_h = (thumb0.get "h").to_f64
+  print "Discovered: TV=($tv_x,$tv_y,$tv_w,$tv_h) grid=${cols}x${rows} cell=(${cw},${ch}) sbar=($sb_x,$sb_y,$sb_w,$sb_h) thumb=($th_x,$th_y,$th_w,$th_h)"
+
+  ## Focus point well away from right-edge sbar
+  tm_x = trunc_i64 (tv_x + (tv_w * 0.45))
+  tm_y = trunc_i64 (tv_y + (tv_h * 0.50))
+
+  ## Inline `ls -l` geometry after `seq 1 45` fills viewport:
+  ## Bottom row (rows-1) = input line, (rows-2) = prompt bar,
+  ## `ls -l` details rows = (rows-24)..(rows-3) (max_det_rows = min(23, rows-7) - 1)
+  mut max_rows = rows - 7
+  if max_rows > 23
+    max_rows = 23
+  if max_rows < 6
+    max_rows = 6
+  max_det = max_rows - 1
+  ls_top_row = rows - 2 - max_det
+  ls_bot_row = rows - 3
+  ls_mid_x = trunc_i64 (tv_x + (tv_w * 0.35))
+  ls_mid_y = trunc_i64 (tv_y + 6.0 + (((ls_top_row + ls_bot_row) as f64) * 0.5 + 0.5) * ch)
+
+  ## `ls_sb` column: HitRect covers col_start = cols - 1, col_end = cols (1-based).
+  ## Use col `cols - 1` so we hit `ls_sb` cleanly just left of Tessera's 14px overlay `sbar`.
+  ls_sb_x = trunc_i64 (tv_x + 6.0 + ((cols as f64) - 1.5) * cw)
+  ls_sb_y_top = trunc_i64 (tv_y + 6.0 + ((ls_top_row as f64) + 0.5) * ch)
+  ls_sb_y_bot = trunc_i64 (tv_y + 6.0 + ((ls_bot_row as f64) + 0.5) * ch)
+
+  ## Tessera overlay `sbar` / `thumb` coordinates
+  sb_cx = trunc_i64 (sb_x + (sb_w * 0.5))
+  th_bot_cy = trunc_i64 (th_y + (th_h * 0.5))
+  th_drag_top_y = trunc_i64 (sb_y + 16.0)
+  th_top_cy = trunc_i64 (sb_y + (th_h * 0.35))
+  th_drag_bot_y = trunc_i64 (sb_y + sb_h - 8.0)
+
+  ## Pass 2: Flows 1 & 2 (trackpad/wheel scroll over `ls -l` + yield to scrollback + `ls_sb` drag)
+  mut p2: Array[String] = [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type seq 1 45",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type ls -l",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    "dump 01_ls_top",
+    "shot 01_ls_details_top",
+    ## Flow 1a: Fractional touchpad scroll down (|dy|<36 -> touchpad pixel stream) + discrete wheel down
+    "move $ls_mid_x $ls_mid_y",
+    "wait 100",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 40",
+    "wheel $ls_mid_x $ls_mid_y -10",
+    "wait 100",
+    "wheel $ls_mid_x $ls_mid_y -120",
+    "wait 400",
+    "dump 02_ls_down",
+    "shot 02_ls_scrolled_down",
+    ## Flow 1b: Scroll UP back to top of ls -l, then keep scrolling UP past scroll==0 to yield to Tessera scrollback
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 50",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 120",
+    ## One more UP at scroll==0 triggers ben mouse yield; subsequent UPs scroll Tessera TerminalView locally
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 150",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 80",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 80",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 80",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 80",
+    "wheel $ls_mid_x $ls_mid_y 120",
+    "wait 500",
+    "dump 03_ls_yield",
+    "shot 03_ls_yield_scrollback",
+    ## Re-pin TerminalView at bottom and re-enable ben mouse tracking via keystroke
+    "type a",
+    "wait 150",
+    "key Backspace",
+    "wait 500",
+    "dump 03b_repin"
+  ]
+
+  ## Flow 2a: Drag `ben`'s inline `ls_sb` down
+  p2 = _add_drag p2 ls_sb_x ls_sb_y_top ls_sb_x ls_sb_y_bot 6
+  p2.push "wait 400"
+  p2.push "shot 04_ls_sb_dragged_down"
+
+  ## Flow 2b: Drag `ls_sb` back up to top
+  p2 = _add_drag p2 ls_sb_x ls_sb_y_bot ls_sb_x ls_sb_y_top 6
+  p2.push "wait 400"
+  p2.push "shot 05_ls_sb_dragged_up"
+  p2.push "quit"
+
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p2_ls_scroll_sb" p2
+
+  ## Pass 3: Flow 3 — Waking up & dragging Tessera's own `TerminalPane` overlay scrollbar (`sbar` / `thumbDrag`)
+  mut p3_sb: Array[String] = [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type seq 1 45",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type ls -l",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    ## Move pointer away and wait >1.3s so `sbar` fades to opacity 0, then move to `sbar` to wake it up
+    "move $tm_x $tm_y",
+    "wait 1700",
+    "dump 05b_sbar_faded",
+    "move $sb_cx $th_bot_cy",
+    "wait 450",
+    "dump 05c_sbar_awake"
+  ]
+
+  ## Flow 3b: Drag Tessera `thumb` UP
+  p3_sb = _add_drag p3_sb sb_cx th_bot_cy sb_cx th_drag_top_y 6
+  p3_sb.push "wait 450"
+  p3_sb.push "dump 06_term_sbar_up"
+  p3_sb.push "shot 06_term_sbar_dragged_up"
+
+  ## Flow 3c: Drag Tessera `thumb` back DOWN to bottom
+  p3_sb = _add_drag p3_sb sb_cx th_top_cy sb_cx th_drag_bot_y 6
+  p3_sb.push "wait 450"
+  p3_sb.push "dump 07_term_sbar_bot"
+  p3_sb.push "shot 07_term_sbar_dragged_bottom"
+  p3_sb.push "quit"
+
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p3_term_sbar" p3_sb
+
+  _copy_proof out_dir "01_ls_details_top"
+  _copy_proof out_dir "02_ls_scrolled_down"
+  _copy_proof out_dir "03_ls_yield_scrollback"
+  _copy_proof out_dir "04_ls_sb_dragged_down"
+  _copy_proof out_dir "05_ls_sb_dragged_up"
+  _copy_proof out_dir "06_term_sbar_dragged_up"
+  _copy_proof out_dir "07_term_sbar_dragged_bottom"
+
+  ## Assertions for Flows 1, 2, 3
+  (_, _, r01) = _parse_dump out_dir "01_ls_top"
+  (_, _, r02) = _parse_dump out_dir "02_ls_down"
+  (_, _, r03) = _parse_dump out_dir "03_ls_yield"
+  (_, _, r03b) = _parse_dump out_dir "03b_repin"
+  (_, _, r05b) = _parse_dump out_dir "05b_sbar_faded"
+  (_, _, r05c) = _parse_dump out_dir "05c_sbar_awake"
+  (_, _, r06) = _parse_dump out_dir "06_term_sbar_up"
+  (_, _, r07) = _parse_dump out_dir "07_term_sbar_bot"
+
+  th01_y = ((_find_by_id r01 "thumb").unwrap.get "y").to_f64
+  th02_y = ((_find_by_id r02 "thumb").unwrap.get "y").to_f64
+  th03_y = ((_find_by_id r03 "thumb").unwrap.get "y").to_f64
+  th03b_y = ((_find_by_id r03b "thumb").unwrap.get "y").to_f64
+  sb05b_op = _item_op ((_find_by_id r05b "sbar").unwrap)
+  sb05c_op = _item_op ((_find_by_id r05c "sbar").unwrap)
+  th06_y = ((_find_by_id r06 "thumb").unwrap.get "y").to_f64
+  th07_y = ((_find_by_id r07 "thumb").unwrap.get "y").to_f64
+
+  print "Flow1 thumb_y: top=$th01_y, after_ls_down=$th02_y, after_yield_up=$th03_y, after_repin=$th03b_y"
+  print "Flow3 sbar_op: faded=$sb05b_op, awake=$sb05c_op; thumb_y: up=$th06_y, bottom=$th07_y"
+
+  ## Flow 1 assertions:
+  ## - ls -l scrolled down visibly while TerminalView stayed at bottom
+  assert (_png_differs "$out_dir/01_ls_details_top.png" "$out_dir/02_ls_scrolled_down.png")
+  assert ((th02_y - th01_y) >= -2.0 and (th02_y - th01_y) <= 2.0)
+  ## - scrolling up past ls scroll==0 yielded to Tessera and decreased scrollOffset (thumb moved up!)
+  assert (th03_y < th01_y - 10.0)
+  ## - keystroke re-pinned TerminalView to bottom
+  assert (th03b_y >= th01_y - 2.0)
+
+  ## Flow 2 assertions:
+  ## - dragging ls_sb down visibly changed ls -l, dragging back up restored top
+  assert (_png_differs "$out_dir/01_ls_details_top.png" "$out_dir/04_ls_sb_dragged_down.png")
+  assert (_png_differs "$out_dir/04_ls_sb_dragged_down.png" "$out_dir/05_ls_sb_dragged_up.png")
+
+  ## Flow 3 assertions:
+  ## - sbar faded to ~0 after >1.3s, woke up on hover (>0.8)
+  assert (sb05b_op < 0.05)
+  assert (sb05c_op > 0.8)
+  ## - dragging thumb UP moved TerminalView scrollOffset up significantly
+  assert (th06_y < th01_y - 30.0)
+  ## - dragging thumb back DOWN re-pinned TerminalView at bottom
+  assert (th07_y >= th01_y - 5.0)
+
+  ## Pass 4: Flow 4 — Dragging `ben`'s Ctrl+R history popup scrollbar (`popup_sb`) without accepting an item
+  ## Reset `.ben_history` to the 25 seeded distinct entries so the popup is clean and deterministic.
+  _seed_history home_dir
+  ## In a fresh terminal at row 0:
+  ## Row 0: prompt bar, Row 1: input line, Row 2: top border, Row 3: search header, Row 4: divider,
+  ## Rows 5..19: 15 visible history items with `popup_sb` at columns `box_w - 1 .. box_w` (77..78 for cols >= 80).
+  mut max_cap: i64 = 76
+  if cols - 4 < max_cap
+    max_cap = cols - 4
+  if max_cap < 24
+    max_cap = 24
+  box_w = max_cap + 2
+  ## Target col `box_w - 1` (1-based) -> center is `(box_w - 1.5) * cw` (618px for box_w=78, cw=8)
+  pop_sb_x = trunc_i64 (tv_x + 6.0 + ((box_w as f64) - 1.5) * cw)
+  pop_sb_y_top = trunc_i64 (tv_y + 6.0 + 5.5 * ch)
+  pop_sb_y_bot = trunc_i64 (tv_y + 6.0 + 19.5 * ch)
+  print "Flow4 popup_sb: box_w=$box_w x=$pop_sb_x y_top=$pop_sb_y_top y_bot=$pop_sb_y_bot"
+
+  mut p4: Array[String] = [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "key r ctrl",
+    "wait 500",
+    "shot 08_popup_before_sb_drag"
+  ]
+  p4 = _add_drag p4 pop_sb_x pop_sb_y_top pop_sb_x pop_sb_y_bot 6
+  p4.push "wait 400"
+  p4.push "shot 09_popup_after_sb_drag"
+  p4.push "quit"
+
+  _ = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir home_dir "p4_popup_sb" p4
+  _copy_proof out_dir "08_popup_before_sb_drag"
+  _copy_proof out_dir "09_popup_after_sb_drag"
+
+  assert (_png_differs "$out_dir/08_popup_before_sb_drag.png" "$out_dir/09_popup_after_sb_drag.png")
+
+  ## Zero crashes across all passes
+  crashes = (fs.read_dir crash_dir) ?? []
+  assert_eq crashes.length 0
+
+  ## All 9 proof screenshots saved
+  assert (fs.path_exists "${_proof_dir ()}/01_ls_details_top.png")
+  assert (fs.path_exists "${_proof_dir ()}/02_ls_scrolled_down.png")
+  assert (fs.path_exists "${_proof_dir ()}/03_ls_yield_scrollback.png")
+  assert (fs.path_exists "${_proof_dir ()}/04_ls_sb_dragged_down.png")
+  assert (fs.path_exists "${_proof_dir ()}/05_ls_sb_dragged_up.png")
+  assert (fs.path_exists "${_proof_dir ()}/06_term_sbar_dragged_up.png")
+  assert (fs.path_exists "${_proof_dir ()}/07_term_sbar_dragged_bottom.png")
+  assert (fs.path_exists "${_proof_dir ()}/08_popup_before_sb_drag.png")
+  assert (fs.path_exists "${_proof_dir ()}/09_popup_after_sb_drag.png")

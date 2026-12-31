@@ -33,8 +33,14 @@ def _setup_env td:String -> (String, String, String, String, String, String)
 
   _ = fs.write "$work_dir/dist/bundle.js" "console.log('ok');\n"
   _ = fs.write "$work_dir/alpha_dir/readme.md" "# alpha\n"
+  _ = fs.write "$work_dir/app.ben" "print 42\n"
+  _ = fs.write "$work_dir/archive.tar.gz" "gzdata\n"
+  _ = fs.write "$work_dir/config.json" "{\"ok\":true}\n"
+  _ = fs.write "$work_dir/lib.rs" "pub fn hi() {}\n"
+  _ = fs.write "$work_dir/notes.md" "# notes\n"
+  _ = fs.write "$work_dir/photo.png" "pngdata\n"
   mut i: i64 = 1
-  while i <= 36
+  while i <= 30
     _ = fs.write "$work_dir/file_${i}.txt" "sample file $i\n"
     i += 1
 
@@ -152,7 +158,9 @@ test "benshell_three_ui_bugs_live_in_tessera"
     "wait 900",
     "shot 01_old_prompt_no_buttons",
     "move $ls_hov_x $ls_hov_y",
-    "wait 450",
+    "wait 300",
+    "shot 02a_ls_hover_before_1s",
+    "wait 950",
     "shot 02_ls_hover_tooltip",
     "move $tm_x $tm_y",
     "wait 300",
@@ -165,6 +173,7 @@ test "benshell_three_ui_bugs_live_in_tessera"
     "quit"
   ]
   _copy_proof out_dir "01_old_prompt_no_buttons"
+  _copy_proof out_dir "02a_ls_hover_before_1s"
   _copy_proof out_dir "02_ls_hover_tooltip"
   _copy_proof out_dir "03_dropdown_open"
   _copy_proof out_dir "04_dropdown_closed_click_outside"
@@ -173,6 +182,7 @@ test "benshell_three_ui_bugs_live_in_tessera"
   crashes = (fs.read_dir crash_dir) ?? []
   assert_eq crashes.length 0
   assert (fs.path_exists "${_proof_dir ()}/01_old_prompt_no_buttons.png")
+  assert (fs.path_exists "${_proof_dir ()}/02a_ls_hover_before_1s.png")
   assert (fs.path_exists "${_proof_dir ()}/02_ls_hover_tooltip.png")
   assert (fs.path_exists "${_proof_dir ()}/03_dropdown_open.png")
   assert (fs.path_exists "${_proof_dir ()}/04_dropdown_closed_click_outside.png")

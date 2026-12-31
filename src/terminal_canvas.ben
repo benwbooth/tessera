@@ -330,6 +330,7 @@ pub struct TermView
   mut scroll_pad_last_ms: i64
   mut scroll_pad_vel: f64
   mut scroll_pad_active: bool
+  mut wheel_accum: f64
   mut selecting: bool
   mut swallow_release: i64
   mut rich_kind: String
@@ -414,6 +415,7 @@ impl TermView
       scroll_pad_last_ms: 0
       scroll_pad_vel: 0.0
       scroll_pad_active: false
+      wheel_accum: 0.0
       selecting: false
       swallow_release: 0
       rich_kind: ""
@@ -510,6 +512,7 @@ impl TermView
       ui.canvas_free self.canvas_id
       self.canvas_id = 0
     self.opened = false
+    self.wheel_accum = 0.0
     self.force_full = true
     self.dirty = true
 
@@ -520,6 +523,7 @@ impl TermView
     if self.canvas_id != 0
       ui.canvas_free self.canvas_id
       self.canvas_id = 0
+    self.wheel_accum = 0.0
     self.opened = false
 
   pub def open inout self w:i64 h:i64 -> bool
@@ -527,6 +531,7 @@ impl TermView
     if self.opened
       return self.session_idx >= 0
     self.opened = true
+    self.wheel_accum = 0.0
     res = session.session_open self.attach_id self.cwd (trunc_u16 self.cols) (trunc_u16 self.rows) (trunc_u32 self.cw) (trunc_u32 self.ch) 10000 self.command self.term_name self.startup_input self.host
     match res
       Ok(s) ->
@@ -966,16 +971,17 @@ impl TermView
     self.dirty = true
     true
 
-  pub def on_wheel_notch inout self notches:f64 -> bool
+  pub def on_wheel_notch inout self notches:f64 qt_mods:u32=0 -> bool
     if self.session_idx < 0 or self.session_idx >= SESSIONS.length
       return false
     clamped = math.max_f64 (-5.0) (math.min_f64 5.0 notches)
     if clamped == 0.0
       return false
+    self.wheel_accum = 0.0
     self.scroll_pad_active = false
     self.scroll_pad_vel = 0.0
     self.scroll_pad_last_ms = 0
-    if not (SESSIONS[self.session_idx].scrolls_locally 0)
+    if not (SESSIONS[self.session_idx].scrolls_locally qt_mods)
       self.stop_scroll_glide
       mut step_n = trunc_i64 (math_round (-clamped * 3.0))
       if step_n == 0
@@ -998,17 +1004,19 @@ impl TermView
     self.scroll_wheel_anim = true
     true
 
-  pub def on_wheel_pixels inout self px_y:f64 is_end:bool synthesize:bool now_ms:i64 -> bool
+  pub def on_wheel_pixels inout self px_y:f64 is_end:bool synthesize:bool now_ms:i64 qt_mods:u32=0 -> bool
     if self.session_idx < 0 or self.session_idx >= SESSIONS.length
       return false
+    self.wheel_accum = 0.0
     self.scroll_wheel_anim = false
     self.scroll_vel = 0.0
     cell_h = math.max_f64 8.0 (self.ch as f64)
+    local_ok = SESSIONS[self.session_idx].scrolls_locally qt_mods
     mut scrolled = false
     if px_y != 0.0
       delta_lines = -px_y / cell_h
       scrolled = self.scroll_frac delta_lines
-      if synthesize and (SESSIONS[self.session_idx].scrolls_locally 0)
+      if synthesize and local_ok
         dt_s = if self.scroll_pad_last_ms > 0 then ((now_ms - self.scroll_pad_last_ms) as f64) / 1000.0 else 0.0
         mut next_v = if dt_s >= 0.004 and dt_s <= 0.08 then (if self.scroll_pad_vel == 0.0 then delta_lines / dt_s else self.scroll_pad_vel * 0.65 + (delta_lines / dt_s) * 0.35) else delta_lines * 18.0
         if next_v * delta_lines < 0.0
@@ -1023,7 +1031,7 @@ impl TermView
       pv = self.scroll_pad_vel
       self.scroll_pad_vel = 0.0
       self.scroll_pad_last_ms = 0
-      if (math.abs pv) >= 2.0 and (SESSIONS[self.session_idx].scrolls_locally 0)
+      if (math.abs pv) >= 2.0 and local_ok
         self.scroll_vel = pv
     scrolled
 
@@ -1037,7 +1045,7 @@ impl TermView
       pv = self.scroll_pad_vel
       self.scroll_pad_vel = 0.0
       self.scroll_pad_last_ms = 0
-      if (math.abs pv) >= 2.0 and (SESSIONS[self.session_idx].scrolls_locally 0)
+      if (math.abs pv) >= 2.0
         self.scroll_vel = pv
     if self.scroll_wheel_anim
       dur = math.max_f64 0.01 self.scroll_wheel_dur

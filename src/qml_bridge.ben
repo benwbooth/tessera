@@ -1629,7 +1629,7 @@ def _init_terminal_view item:i64 -> ()
   wh = ui_core.child "WheelHandler" (ui_core.root_ctx ()) item
   ui_core.set_value wh "target" (ui_js.Val.Null)
   ui_core.set_value wh "orientation" (ui_js.num 2.0)
-  ui_core.set_value wh "acceptedModifiers" (ui_js.num 0.0)
+  ui_core.set_value wh "acceptedModifiers" (ui_js.num 4261412864.0)
   ui_core.on wh "wheel" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _on_tv_wheel item _q_args)
 
 def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
@@ -1926,11 +1926,45 @@ def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool s
 def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
   key_terminal_view_ex item key mods text false 0 0
 
+def _tv_forward_wheel_to_pty item:i64 inout tv:TermView sidx:i64 lx:f64 ly:f64 dy:f64 qt_mods:u32 is_end:bool -> ()
+  tv.stop_scroll_glide
+  if tv.canvas_w <= 0 or tv.canvas_h <= 0
+    iw = _round_i64 (ui_core.fast_w item)
+    ih = _round_i64 (ui_core.fast_h item)
+    if iw > 0 and ih > 0
+      tv.canvas_w = iw
+      tv.canvas_h = ih
+  cw_u = trunc_u32 (if tv.cw > 0 then tv.cw else 8)
+  ch_u = trunc_u32 (if tv.ch > 0 then tv.ch else 16)
+  pad_u = trunc_u32 (if tv.pad >= 0 then tv.pad else 0)
+  w_u = trunc_u32 (if tv.canvas_w > 0 then tv.canvas_w else 1)
+  h_u = trunc_u32 (if tv.canvas_h > 0 then tv.canvas_h else 1)
+  if dy != 0.0 and tv.wheel_accum != 0.0 and (dy * tv.wheel_accum) < 0.0
+    tv.wheel_accum = 0.0
+  tv.wheel_accum += dy
+  mut sent_any = false
+  while tv.wheel_accum >= 120.0 or tv.wheel_accum <= -120.0
+    up = tv.wheel_accum > 0.0
+    tv.wheel_accum = if up then tv.wheel_accum - 120.0 else tv.wheel_accum + 120.0
+    btn_u = trunc_u8 (if up then 4 else 5)
+    _ = terminal_canvas.SESSIONS[sidx].mouse_event 0 btn_u (trunc_f32 lx) (trunc_f32 ly) qt_mods w_u h_u cw_u ch_u pad_u
+    sent_any = true
+  if is_end
+    tv.wheel_accum = 0.0
+  if sent_any
+    tv.dirty = true
+    G_LAST_ACTIVE_MS = os_monotonic_ms ()
+    ensure_frame_anim_running ()
+    ui_core.mark_dirty ()
+
 def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
   idx = _tv_index item
   if idx < 0
     return ui_js.Val.Undef
   ev = ui_js.arg args 0
+  lx = ui_js.to_num (ui_js.get ev "x")
+  ly = ui_js.to_num (ui_js.get ev "y")
+  qt_mods = trunc_u32 (ui_js.to_i64 (ui_js.get ev "modifiers"))
   ang_y = ui_js.to_num (ui_js.get (ui_js.get ev "angleDelta") "y")
   pix_y = ui_js.to_num (ui_js.get (ui_js.get ev "pixelDelta") "y")
   phase = ui_js.to_i64 (ui_js.get ev "phase")
@@ -1939,32 +1973,19 @@ def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
   is_dev_tp = (ui_js.truthy dev) and (ui_js.to_i64 (ui_js.get dev "type")) == 2
   is_tp = is_dev_tp or pix_y != 0.0
   mut tv = G_TERM_VIEWS[idx]
-  now_ms = os_monotonic_ms ()
-  if is_tp
-    px = if pix_y != 0.0 then pix_y else ang_y / 8.0
-    _ = tv.on_wheel_pixels px is_end (phase != 4) now_ms
-  else
-    steps = (if ang_y != 0.0 then ang_y else pix_y * 8.0) / 120.0
-    _ = tv.on_wheel_notch steps
-  if tv.dirty
-    _ = tv.sync_frame
-    _sync_tv_props item tv
-    ui_core.mark_dirty
-  if tv.scroll_total > tv.scroll_len
-    ui_core.emit item "scrollChanged" []
-  G_TERM_VIEWS[idx] = tv
-  if tv.is_scroll_gliding
-    ensure_frame_anim_running ()
-  _ = ui_js.set ev "accepted" (ui_js.bool true)
-  ui_js.Val.Undef
-
-def wheel_terminal_view item:i64 _lx:f64 _ly:f64 dy:f64 -> bool
-  idx = _tv_index item
-  if idx < 0
-    return false
-  mut tv = G_TERM_VIEWS[idx]
-  if dy != 0.0
-    _ = tv.on_wheel_notch (dy / 120.0)
+  sidx = tv.session_idx
+  if sidx < 0 or sidx >= terminal_canvas.SESSIONS.length
+    _ = ui_js.set ev "accepted" (ui_js.bool true)
+    return ui_js.Val.Undef
+  if terminal_canvas.SESSIONS[sidx].scrolls_locally qt_mods
+    tv.wheel_accum = 0.0
+    now_ms = os_monotonic_ms ()
+    if is_tp
+      px = if pix_y != 0.0 then pix_y else ang_y / 8.0
+      _ = tv.on_wheel_pixels px is_end (phase != 4) now_ms qt_mods
+    else
+      steps = (if ang_y != 0.0 then ang_y else pix_y * 8.0) / 120.0
+      _ = tv.on_wheel_notch steps qt_mods
     if tv.dirty
       _ = tv.sync_frame
       _sync_tv_props item tv
@@ -1974,6 +1995,38 @@ def wheel_terminal_view item:i64 _lx:f64 _ly:f64 dy:f64 -> bool
     G_TERM_VIEWS[idx] = tv
     if tv.is_scroll_gliding
       ensure_frame_anim_running ()
+  else
+    dy = if ang_y != 0.0 then ang_y else pix_y * 8.0
+    _tv_forward_wheel_to_pty item tv sidx lx ly dy qt_mods is_end
+    G_TERM_VIEWS[idx] = tv
+  _ = ui_js.set ev "accepted" (ui_js.bool true)
+  ui_js.Val.Undef
+
+def wheel_terminal_view item:i64 lx:f64 ly:f64 dy:f64 -> bool
+  idx = _tv_index item
+  if idx < 0
+    return false
+  mut tv = G_TERM_VIEWS[idx]
+  sidx = tv.session_idx
+  if sidx < 0 or sidx >= terminal_canvas.SESSIONS.length
+    return false
+  qt_mods: u32 = trunc_u32 (ui_scene.current_modifiers ())
+  if dy != 0.0
+    if terminal_canvas.SESSIONS[sidx].scrolls_locally qt_mods
+      tv.wheel_accum = 0.0
+      _ = tv.on_wheel_notch (dy / 120.0) qt_mods
+      if tv.dirty
+        _ = tv.sync_frame
+        _sync_tv_props item tv
+        ui_core.mark_dirty
+      if tv.scroll_total > tv.scroll_len
+        ui_core.emit item "scrollChanged" []
+      G_TERM_VIEWS[idx] = tv
+      if tv.is_scroll_gliding
+        ensure_frame_anim_running ()
+    else
+      _tv_forward_wheel_to_pty item tv sidx lx ly dy qt_mods false
+      G_TERM_VIEWS[idx] = tv
   true
 
 
@@ -2188,11 +2241,19 @@ def tv_endFind r:ui_js.HostReq -> ui_js.Val
 def tv_scrollToRow r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
-    sidx = G_TERM_VIEWS[idx].session_idx
+    mut tv = G_TERM_VIEWS[idx]
+    sidx = tv.session_idx
     if sidx >= 0 and sidx < terminal_canvas.SESSIONS.length
-      terminal_canvas.SESSIONS[sidx].scroll_to_row (trunc_u64 (_arg_i64 r 0))
-      G_TERM_VIEWS[idx].dirty = true
-      ui_core.mark_dirty
+      tv.stop_scroll_glide
+      tv.wheel_accum = 0.0
+      row_i = _arg_i64 r 0
+      row_u = trunc_u64 (if row_i > 0 then row_i else 0)
+      terminal_canvas.SESSIONS[sidx].scroll_to_row row_u
+      tv.dirty = true
+      _ = tv.sync_frame
+      _sync_tv_props r.h tv
+      G_TERM_VIEWS[idx] = tv
+      ui_core.mark_dirty ()
   ui_js.Val.Undef
 
 def tv_jumpToPrompt r:ui_js.HostReq -> ui_js.Val
