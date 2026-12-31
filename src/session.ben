@@ -354,10 +354,10 @@ impl Options2
   pub def default_val -> Options2 = Options2.default
 
 pub def session_open attach_id:String cwd:String cols:u16 rows:u16 cell_w:u32 cell_h:u32 scrollback:u32 command:String term_name:String startup_input:String host:String -> Result[Session, String]
-  _mx0 = 2
-  _mx1 = 1
-  mut (cols, rows) = (if (cols > _mx0) == true then cols else _mx0, if (rows > _mx1) == true then rows else _mx1)
-  _blk2 = do
+  max_val = 2
+  max_val_2 = 1
+  mut (cols, rows) = (if (cols > max_val) == true then cols else max_val, if (rows > max_val_2) == true then rows else max_val_2)
+  mut backend = do
     mut stream = ((client.connect_to host).map_err (fn (e) = if (host.is_empty) == true then "tesserad: $e" else "$host: $e"))?
     ## A restored layout can name a session that ended when tesserad
     ## restarted or the machine rebooted: start a fresh shell instead of
@@ -386,17 +386,16 @@ pub def session_open attach_id:String cwd:String cols:u16 rows:u16 cell_w:u32 ce
       (write_json_raw stream T_ATTACH at_json)?
     _ = libc.set_nonblocking stream.fd true
     Backend.Daemon stream FrameReader.default_val use_attach host
-  mut backend = _blk2
   mut term = ((Terminal.new (Options { cols: cols, rows: rows, max_scrollback: scrollback_bytes (if (scrollback > 0) == true then scrollback else (trunc_u32 SCROLLBACK)) })).map_err (fn (e) = e))?
   images.enable term
-  _mx3 = 1
-  _mx4 = 1
-  ((term.resize cols rows (if (cell_w > _mx3) == true then cell_w else _mx3) (if (cell_h > _mx4) == true then cell_h else _mx4)).map_err (fn (e) = e))?
+  max_val_3 = 1
+  max_val_4 = 1
+  ((term.resize cols rows (if (cell_w > max_val_3) == true then cell_w else max_val_3) (if (cell_h > max_val_4) == true then cell_h else max_val_4)).map_err (fn (e) = e))?
   vt_slot = tessera_vt_alloc_slot term.handle (cols as i64) (rows as i64) (cell_w as i64) (cell_h as i64)
   mut e = fn (e:ghostty_vt.Error) = "$e"
   mut press = (PressEvent.new.map_err e)?
   ((press.set_repeat_interval 500).map_err e)?
-  _blk18 = do
+  block_val = do
     pfds = libc.pipe
     rfd = pfds[0]
     wfd = pfds[1]
@@ -405,15 +404,15 @@ pub def session_open attach_id:String cwd:String cols:u16 rows:u16 cell_w:u32 ce
     _ = libc.set_nonblocking rfd true
     _ = libc.set_nonblocking wfd true
     (net.UnixStream { fd: rfd }, net.UnixStream { fd: wfd })
-  mut s = Session { backend: backend, term: term, rs: (RenderState.new.map_err e)?, rows_it: (RowIterator.new.map_err e)?, cells_it: (CellIterator.new.map_err e)?, key_enc: (ghostty_vt.KeyEncoder.new.map_err e)?, key_ev: (ghostty_vt.KeyEvent.new.map_err e)?, mouse_enc: (ghostty_vt.MouseEncoder.new.map_err e)?, mouse_ev: (ghostty_vt.MouseEvent.new.map_err e)?, gesture: (Gesture.new.map_err e)?, press: press, release: (ReleaseEvent.new.map_err e)?, drag: (DragEvent.new.map_err e)?, autotick: (AutoscrollTickEvent.new.map_err e)?, selecting: false, buttons: 0, last_motion: [], sync_held: None, vt_slot: vt_slot, events: [], mark: 0, mark_tail: [], command_started: None, alias_buf: None, file_buf: None, raw_image: None, output_starts: false, cmd_out: None, cmd_outer: [], last_rich: ("", ""), cells: Cells.default_val, cell_cache: None, cells_from: None, cells_coming: None, wake: _blk18, pending_command: "", command_buf: None, execs: ExecScan.default_val, cell_image: None, exited: false, last_cursor_row: None, last_cursor_x: None, last_full_size: (0, 0), selected: "", t0: os_monotonic_ms (), sel_bg: None, sel_fg: None, force_full: true, opts: Options2.default_val, selected_html: "", selected_vt: "", log: None, rec: None, clipboard: None, find: None, taken: false, contrast_cache: Dict {}, ph_rows: [], triggers: [], trigger_row: 0, highlights: [], cur_size: (cols, rows, cell_w, cell_h) }
+  mut s = Session { backend: backend, term: term, rs: (RenderState.new.map_err e)?, rows_it: (RowIterator.new.map_err e)?, cells_it: (CellIterator.new.map_err e)?, key_enc: (ghostty_vt.KeyEncoder.new.map_err e)?, key_ev: (ghostty_vt.KeyEvent.new.map_err e)?, mouse_enc: (ghostty_vt.MouseEncoder.new.map_err e)?, mouse_ev: (ghostty_vt.MouseEvent.new.map_err e)?, gesture: (Gesture.new.map_err e)?, press: press, release: (ReleaseEvent.new.map_err e)?, drag: (DragEvent.new.map_err e)?, autotick: (AutoscrollTickEvent.new.map_err e)?, selecting: false, buttons: 0, last_motion: [], sync_held: None, vt_slot: vt_slot, events: [], mark: 0, mark_tail: [], command_started: None, alias_buf: None, file_buf: None, raw_image: None, output_starts: false, cmd_out: None, cmd_outer: [], last_rich: ("", ""), cells: Cells.default_val, cell_cache: None, cells_from: None, cells_coming: None, wake: block_val, pending_command: "", command_buf: None, execs: ExecScan.default_val, cell_image: None, exited: false, last_cursor_row: None, last_cursor_x: None, last_full_size: (0, 0), selected: "", t0: os_monotonic_ms (), sel_bg: None, sel_fg: None, force_full: true, opts: Options2.default_val, selected_html: "", selected_vt: "", log: None, rec: None, clipboard: None, find: None, taken: false, contrast_cache: Dict {}, ph_rows: [], triggers: [], trigger_row: 0, highlights: [], cur_size: (cols, rows, cell_w, cell_h) }
   Ok s
 
 ## Write one frame to a non-blocking socket, waiting out short stalls.
 pub def write_blocking inout stream:UnixStream tag:u8 payload:Array[u8] -> ()
   mut len = trunc_u32 (payload.length + 1)
   mut buf: Array[u8] = []
-  _leb19 = len
-  buf.extend_from_slice [trunc_u8 (_leb19 & 255), trunc_u8 ((_leb19 >> 8) & 255), trunc_u8 ((_leb19 >> 16) & 255), trunc_u8 ((_leb19 >> 24) & 255)]
+  leb_val = len
+  buf.extend_from_slice [trunc_u8 (leb_val & 255), trunc_u8 ((leb_val >> 8) & 255), trunc_u8 ((leb_val >> 16) & 255), trunc_u8 ((leb_val >> 24) & 255)]
   buf.push tag
   buf.extend_from_slice payload
   mut off: i64 = 0
@@ -443,26 +442,20 @@ def rgb c:RgbColor -> u32
 
 impl Session
   pub def fd self -> i64
-    _m22 = self.backend
-    match _m22
-      Backend.Daemon(stream, _, _, _) ->
-        mut stream = stream
+    match self.backend
+      Backend.Daemon(mut stream, _, _, _) ->
         app_net.raw stream
 
   pub def id self -> String
-    _m23 = self.backend
-    match _m23
-      Backend.Daemon(_, _, id, _) ->
-        mut id = id
+    match self.backend
+      Backend.Daemon(_, _, mut id, _) ->
         id
 
   def write_input inout self bytes:Array[u8] -> ()
     if bytes.is_empty or self.exited
       return ()
-    _m24 = self.backend
-    match _m24
-      Backend.Daemon(stream, _, _, _) ->
-        mut stream = stream
+    match self.backend
+      Backend.Daemon(mut stream, _, _, _) ->
         write_blocking stream T_INPUT bytes
 
   ## What the window watches besides fd(): kept cells have come.
@@ -511,9 +504,7 @@ impl Session
           self.events.push (Dict { "type": "cell", "id": 0, "done": true })
           sig = (sig | SIG_EVENTS)
     match self.backend
-      Backend.Daemon(stream, reader, _bid, _bh) ->
-        mut stream = stream
-        mut reader = reader
+      Backend.Daemon(mut stream, mut reader, _bid, _bh) ->
         mut cur_bid = _bid
         mut cur_bh = _bh
         mut budget = 8 << 20
@@ -547,9 +538,7 @@ impl Session
         mut frames = []
         while let Some(f) = reader.next
           frames.push f
-        for _for33 in frames
-          mut tag = _for33.0
-          mut payload = _for33.1
+        for (mut tag, mut payload) in frames
           if tag == T_ATTACHED
             if let Ok(new_id_j) = json.try_parse payload
               new_id = new_id_j.as_str ?? ""
@@ -559,27 +548,24 @@ impl Session
               id = new_id
               host = cur_bh
               r_from = self.cells_from.take ?? id
-              _ch37 = make_chan[String] 0
-              mut (tx, rx) = (_ch37, _ch37)
+              chan = make_chan[String] 0
+              mut (tx, rx) = (chan, chan)
               self.cells_coming = Some rx
               if let Ok(wake) = self.wake.1.try_clone
-                _sp39 = fn ()
+                task = fn ()
                   mut kept = client.rpc_read host "cells.load" (Dict { "session": id, "from": r_from })
                   tx.send ((kept.ok.and_then (fn (v) = v)) ?? "")
                   mut wake_m = wake
                   _ = wake_m.write_bytes [1]
                   ()
-                spawn _sp39
+                spawn task
           elif tag == T_CELL
-            if let Ok(_ifb40) = json.try_parse payload
-              mut n = _ifb40
+            if let Ok(mut n) = json.try_parse payload
               self.cells.given = Some n
           elif tag == T_OUTPUT
-            if let Some(_ifb41) = self.log
-              mut f = _ifb41
+            if let Some(mut f) = self.log
               f.write_all payload
-            if let Some(_ifb42) = self.rec
-              mut r = _ifb42
+            if let Some(mut r) = self.rec
               r.output payload
             self.process_output payload
             self.run_triggers
@@ -598,17 +584,17 @@ impl Session
     mut out = _take_outbox self.vt_slot
     if not out.is_empty
       self.write_input out
-    _old43 = (tessera_vt_take_flag self.vt_slot 0) != 0
-    if _old43 and self.opts.allow_title
+    prev_val = (tessera_vt_take_flag self.vt_slot 0) != 0
+    if prev_val and self.opts.allow_title
       self.events.push (Dict { "type": "title", "title": self.title })
     if let Some(text) = _take_clipboard self.vt_slot
       if self.opts.clipboard_access
         self.events.push (Dict { "type": "clipboard", "text": text })
-    _old45 = (tessera_vt_take_flag self.vt_slot 1) != 0
-    if _old45
+    prev_val_2 = (tessera_vt_take_flag self.vt_slot 1) != 0
+    if prev_val_2
       self.events.push (Dict { "type": "pwd", "pwd": self.pwd })
-    _old46 = (tessera_vt_take_flag self.vt_slot 2) != 0
-    if _old46
+    prev_val_3 = (tessera_vt_take_flag self.vt_slot 2) != 0
+    if prev_val_3
       self.events.push (Dict { "type": "bell" })
     if self.exited
       sig = (sig | SIG_EXITED)
@@ -636,8 +622,7 @@ impl Session
       mut at = (i + p) + PAT.length
       if at >= hay.length
         break
-      _m47 = hay[at]
-      match _m47
+      match hay[at]
         67 ->
           self.command_started = Some (os_monotonic_ms ())
           last = Some 67
@@ -650,8 +635,8 @@ impl Session
             status += str_from_byte (hay[d_i] as i64)
             d_i += 1
           if let Some(t) = self.command_started.take
-            _prs49 = status.parse[i64]
-            self.events.push (Dict { "type": "command", "status": _prs49 ?? 0, "ms": trunc_u64 ((os_monotonic_ms ()) - t) })
+            parsed = status.parse[i64]
+            self.events.push (Dict { "type": "command", "status": parsed ?? 0, "ms": trunc_u64 ((os_monotonic_ms ()) - t) })
           last = Some 68
         65 ->
           last = Some hay[at]
@@ -660,36 +645,30 @@ impl Session
         _ ->
           ()
       i = at
-    _mn50 = hay.length
-    _mn51 = PAT.length
-    mut keep = if (_mn50 < _mn51) == true then _mn50 else _mn51
+    min_val = hay.length
+    min_val_2 = PAT.length
+    mut keep = if (min_val < min_val_2) == true then min_val else min_val_2
     self.mark_tail = hay[hay.length - keep:].to_vec
-    if let Some(_ifb52) = last
-      mut m = _ifb52
+    if let Some(mut m) = last
       if m != self.mark
         self.mark = m
         self.events.push (Dict { "type": "prompt", "state": str_from_byte (m as i64) })
 
   ## The shell is waiting for a command (shell integration says so).
   pub def at_prompt self -> bool
-    _ms53 = self.mark
-    (_ms53 == 65) or (_ms53 == 66) or (_ms53 == 68)
+    self.mark is 65 | 66 | 68
 
   ## The shell integration's alias report (OSC 1337;TesseraAliases=<base64>).
   def scan_aliases inout self data:Array[u8] -> ()
     mut PAT: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 84, 101, 115, 115, 101, 114, 97, 65, 108, 105, 97, 115, 101, 115, 61]
     mut rest: Array[u8] = data
     while true
-      if let Some(_ifb54) = self.alias_buf
-        mut buf = _ifb54
-        _m55 = _find_byte rest (fn (b:u8) = (b == 7) or (b == 0x1b))
-        match _m55
-          Some(r_end) ->
-            mut r_end = r_end
+      if let Some(mut buf) = self.alias_buf
+        match _find_byte rest (fn (b:u8) = (b == 7) or (b == 0x1b))
+          Some(mut r_end) ->
             buf.extend_from_slice rest[:r_end]
             mut b64 = self.alias_buf.take.unwrap
-            if let Ok(_ifb56) = encoding.STANDARD.decode (b64.filter (fn (c:u8) = not ((c == 32) or (c == 9) or (c == 10) or (c == 13) or (c == 12))))
-              mut raw = _ifb56
+            if let Ok(mut raw) = encoding.STANDARD.decode (b64.filter (fn (c:u8) = not ((c == 32) or (c == 9) or (c == 10) or (c == 13) or (c == 12))))
               mut map = complete.parse_aliases raw
               self.events.push (Dict { "type": "aliases", "map": map })
             rest = rest[r_end:]
@@ -699,10 +678,8 @@ impl Session
             else
               self.alias_buf = None
             return ()
-      _m57 = _find_bytes rest PAT
-      match _m57
-        Some(i) ->
-          mut i = i
+      match _find_bytes rest PAT
+        Some(mut i) ->
           self.alias_buf = Some []
           rest = rest[i + PAT.length:]
         None ->
@@ -718,27 +695,21 @@ impl Session
     mut out = []
     mut rest: Array[u8] = data
     while true
-      if let Some(_ifb59) = self.raw_image
-        mut buf = _ifb59
-        _ss60 = buf.length
-        _ss61 = END.length
-        mut r_from = if (_ss60 > _ss61) == true then (_ss60 - _ss61) else 0
+      if let Some(mut buf) = self.raw_image
+        lhs_val = buf.length
+        lhs_val_2 = END.length
+        mut r_from = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
         buf.extend_from_slice rest
-        _ca62 = _find_bytes buf[r_from:] END
-        _ifl63 = _ca62
-        if (_ifl63.is_some)
-          mut i = (_ifl63.unwrap)
+        if let Some(mut i) = _find_bytes buf[r_from:] END
           mut i = r_from + i
           mut img = images.un_onlcr buf[:i]
           if images.is_image img
             self.cell_image = Some img
           mut tail = buf[i:].to_vec
           self.raw_image = None
-          _ss64 = 2
-          _m65 = images.kitty_display img (if (cols > _ss64) == true then (cols - _ss64) else 0) self.cur_size.2
-          match _m65
-            Some(k) ->
-              mut k = k
+          lhs_val_3 = 2
+          match images.kitty_display img (if (cols > lhs_val_3) == true then (cols - lhs_val_3) else 0) self.cur_size.2
+            Some(mut k) ->
               out.extend_from_slice k
             None ->
               out.extend_from_slice [91, 116, 101, 115, 115, 101, 114, 97, 58, 32, 99, 111, 117, 108, 100, 110, 39, 116, 32, 114, 101, 97, 100, 32, 116, 104, 105, 115, 32, 105, 109, 97, 103, 101, 93, 13, 10]
@@ -747,30 +718,25 @@ impl Session
         if buf.length > (64 << 20)
           out.extend_from_slice self.raw_image.take.unwrap
         return out
-      if let Some(_ifb66) = self.file_buf
-        mut buf = _ifb66
-        _call68 = ((_find_byte rest (fn (b:u8) = b == 7)).map (fn (i) = (i, 1))).or_else fn ()
+      if let Some(mut buf) = self.file_buf
+        mut r_end = ((_find_byte rest (fn (b:u8) = b == 7)).map (fn (i) = (i, 1))).or_else fn ()
           (_find_bytes rest [27, 92]).map (fn (i) = (i, 2))
-        mut r_end = _call68
-        mut _mf69 = false
-        if not _mf69
+        mut matched = false
+        if not matched
           if (r_end.is_some)
             mut i = ((r_end.unwrap)).0
             mut n = ((r_end.unwrap)).1
-            _mf69 = true
+            matched = true
             buf.extend_from_slice rest[:i]
             mut payload = self.file_buf.take.unwrap
-            if let Some(_ifb70) = images.iterm2_file payload
-              mut img = _ifb70
-              _ss71 = 2
-              _ifl72 = images.kitty_display img (if (cols > _ss71) == true then (cols - _ss71) else 0) self.cur_size.2
-              if (_ifl72.is_some)
-                mut k = (_ifl72.unwrap)
+            if let Some(mut img) = images.iterm2_file payload
+              lhs_val_4 = 2
+              if let Some(mut k) = images.kitty_display img (if (cols > lhs_val_4) == true then (cols - lhs_val_4) else 0) self.cur_size.2
                 out.extend_from_slice k
             rest = rest[i + n:]
-        if not _mf69
+        if not matched
           if (r_end.is_none)
-            _mf69 = true
+            matched = true
             if buf.length < (64 << 20)
               buf.extend_from_slice rest
             else
@@ -784,32 +750,22 @@ impl Session
           continue
       mut next_file = _find_bytes rest FILE
       mut next_start = _find_bytes rest START
-      _m75 = (next_file, next_start)
-      mut _mf76 = false
-      if not _mf76
-        if ((_m75.0.is_some))
-          mut f = (_m75.0.unwrap)
-          mut s = _m75.1
-          if (s.is_none_or (fn (s) = f < s))
-            _mf76 = true
-            out.extend_from_slice rest[:f]
-            self.file_buf = Some []
-            rest = rest[f + FILE.length:]
-      if not _mf76
-        if ((_m75.1.is_some))
-          mut s = (_m75.1.unwrap)
-          _mf76 = true
+      match (next_file, next_start)
+        (Some(mut f), mut s) if s.is_none_or (fn (s) = f < s) ->
+          out.extend_from_slice rest[:f]
+          self.file_buf = Some []
+          rest = rest[f + FILE.length:]
+        (_, Some(mut s)) ->
           mut after = rest[s:]
-          _call78 = ((_find_byte after (fn (b:u8) = b == 7)).map (fn (i) = i + 1)).or_else fn ()
+          call_res = ((_find_byte after (fn (b:u8) = b == 7)).map (fn (i) = i + 1)).or_else fn ()
             (_find_bytes after [27, 92]).map (fn (i) = i + 2)
-          mut r_end = _call78 ?? after.length
+          mut r_end = call_res ?? after.length
           out.extend_from_slice rest[:s + r_end]
           rest = rest[s + r_end:]
           self.output_starts = true
-      if not _mf76
-        _mf76 = true
-        out.extend_from_slice rest
-        return out
+        _ ->
+          out.extend_from_slice rest
+          return out
     ()
 
   ## Keep each command's output (between its marks), and when it ends,
@@ -822,12 +778,9 @@ impl Session
     mut rest = data
     mut off: i64 = 0
     while true
-      if let Some(_ifb80) = self.command_buf
-        mut buf = _ifb80
-        _m81 = _find_byte rest (fn (b:u8) = (b == 7) or (b == 0x1b))
-        match _m81
-          Some(e) ->
-            mut e = e
+      if let Some(mut buf) = self.command_buf
+        match _find_byte rest (fn (b:u8) = (b == 7) or (b == 0x1b))
+          Some(mut e) ->
             buf.extend_from_slice rest[:e]
             self.command_buf = None
             self.pending_command = decode_b64_text buf
@@ -842,17 +795,17 @@ impl Session
             return ()
       if self.cmd_out.is_some
         mut e = _find_bytes rest END
-        _ca83 = _find_bytes rest CMD
-        _ca84 = _find_bytes rest START
+        arg_val = _find_bytes rest CMD
+        arg_val_2 = _find_bytes rest START
         mut n: Option[i64] = None
-        if let Some(a) = _ca83
+        if let Some(a) = arg_val
           n = Some a
-        if let Some(b) = _ca84
+        if let Some(b) = arg_val_2
           if n.is_none or b < (n.unwrap)
             n = Some b
-        _call85 = n.filter fn (nv)
+        call_res = n.filter fn (nv)
           e.is_none_or (fn (ev) = nv < ev)
-        if let Some(nv) = _call85
+        if let Some(nv) = call_res
           mut buf = self.cmd_out.take.unwrap
           buf.extend_from_slice rest[:nv]
           self.cells.output rest[:nv]
@@ -860,17 +813,15 @@ impl Session
           off += nv
           rest = rest[nv:]
           continue
-      if let Some(_ifb87) = self.cmd_out
-        mut buf = _ifb87
-        _ca88 = _find_bytes rest END
-        match _ca88
-          Some(i) ->
-            mut i = i
+      if let Some(mut buf) = self.cmd_out
+        arg_val_3 = _find_bytes rest END
+        match arg_val_3
+          Some(mut i) ->
             buf.extend_from_slice rest[:i]
             self.cmd_out = None
             mut raw = buf
             self.cells.output rest[:i]
-            _blk91 = do
+            mut status: i64 = do
               mut after = rest[i + END.length:]
               mut d_i: i64 = 0
               while d_i < after.length and after[d_i] == 59
@@ -879,9 +830,8 @@ impl Session
               while d_i < after.length and after[d_i] >= 48 and after[d_i] <= 57
                 digits += str_from_byte (after[d_i] as i64)
                 d_i += 1
-              _prs89 = digits.parse[i64]
-              _prs89 ?? 0
-            mut status: i64 = _blk91
+              parsed = digits.parse[i64]
+              parsed ?? 0
             mut text = cells.strip_frame (strip_zsh_marker (cells.render_text raw self.cur_size.0))
             mut named = ((self.cells.list.rev.find (fn (c) = not c.done)).map (fn (c) = images.kind_from_command c.command)) ?? ""
             mut kind = if (named.is_empty) == true then (images.detect_text text) else named
@@ -889,8 +839,7 @@ impl Session
               self.events.push (Dict { "type": "rich", "kind": kind, "size": text.length })
             self.last_rich = (kind, text)
             mut image = self.cell_image.take
-            if let Some(_ifb92) = self.cells.finish status kind
-              mut id = _ifb92
+            if let Some(mut id) = self.cells.finish status kind
               mut li: i64 = 0
               while li < self.cells.list.length
                 if self.cells.list[li].id == id
@@ -902,29 +851,26 @@ impl Session
               self.events.push (Dict { "type": "cell", "id": id, "done": true })
             off += i + END.length
             rest = rest[i + END.length:]
-            if let Some(_ifb94) = self.cmd_outer.pop_opt
-              mut outer = _ifb94
+            if let Some(mut outer) = self.cmd_outer.pop_opt
               self.cmd_out = Some outer
           None ->
             self.cells.output rest
-            _ss95 = 4 << 20
-            _ss96 = buf.length
-            mut room = if (_ss95 > _ss96) == true then (_ss95 - _ss96) else 0
-            _mn97 = rest.length
-            buf.extend_from_slice rest[:if (_mn97 < room) == true then _mn97 else room]
+            lhs_val = 4 << 20
+            lhs_val_2 = buf.length
+            mut room = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+            min_val = rest.length
+            buf.extend_from_slice rest[:if (min_val < room) == true then min_val else room]
             self.cmd_out = Some buf
             return ()
-      _ca98 = _find_bytes rest CMD
-      _ca99 = _find_bytes rest START
-      mut (c, s) = (_ca98, _ca99)
-      _call100 = c.filter fn (cv)
+      arg_val_4 = _find_bytes rest CMD
+      arg_val_5 = _find_bytes rest START
+      mut (c, s) = (arg_val_4, arg_val_5)
+      call_res_2 = c.filter fn (cv)
         s.is_none_or (fn (sv) = cv < sv)
-      if let Some(cv) = _call100
+      if let Some(cv) = call_res_2
         mut payload = rest[cv + CMD.length:]
-        _m102 = _find_byte payload (fn (b:u8) = (b == 7) or (b == 0x1b))
-        match _m102
-          Some(e) ->
-            mut e = e
+        match _find_byte payload (fn (b:u8) = (b == 7) or (b == 0x1b))
+          Some(mut e) ->
             self.pending_command = decode_b64_text payload[:e]
             off += cv + CMD.length + e
             rest = payload[e:]
@@ -950,8 +896,8 @@ impl Session
 
   ## The last finished command's output: {kind, text} (kind "" for plain).
   pub def last_output self -> String
-    _ts103 = Dict { "kind": self.last_rich.0, "text": self.last_rich.1 }
-    "$_ts103"
+    ts_val = Dict { "kind": self.last_rich.0, "text": self.last_rich.1 }
+    "$ts_val"
 
   ## Notebook cells: their facts (JSON list).
   pub def cells self -> String
@@ -966,40 +912,30 @@ impl Session
   pub def cell_output self id:u64 format:String -> String
     if format == "exec"
       return self.cells.exec_json id
-    _le104 = self.cells.get id
-    if _le104.is_none
+    let Some(mut c) = self.cells.get id else
       return ""
-    mut c = (_le104.unwrap)
     if format == "size"
       return "${c.raw.length}"
     mut cols = self.cur_size.0
-    _mv105 = do
-      match format
-        "html" -> Some 1
-        "text_tail" -> Some 2
-        _ -> None
-    mut cache_tag = _mv105
-    if let Some(_ifb106) = cache_tag
-      mut tag = _ifb106
+    mut cache_tag = match format
+      "html" -> Some 1
+      "text_tail" -> Some 2
+      _ -> None
+    if let Some(mut tag) = cache_tag
       mut key = (id, tag, c.raw.length, cols)
-      _ifl107 = self.cell_cache
-      if (_ifl107.is_some)
-        mut k = ((_ifl107.unwrap)).0
-        mut v = ((_ifl107.unwrap)).1
+      if let Some((mut k, mut v)) = self.cell_cache
         if k == key
           return v
-      _mv108 = do
-        match format
-          "html" -> cells.to_html_tail c.raw cols
-          "text_tail" ->
-            mut (slice, omitted) = cells.tail_raw c.raw cells.DISPLAY_TAIL_LINES cells.DISPLAY_TAIL_BYTES
-            mut text = cells.strip_frame (strip_zsh_marker (cells.render_text slice cols))
-            if omitted == 0
-              text
-            else
-              "${cells.tail_notice omitted}\n$text"
-          _ -> panic "unreachable"
-      mut rendered = _mv108
+      mut rendered = match format
+        "html" -> cells.to_html_tail c.raw cols
+        "text_tail" ->
+          mut (slice, omitted) = cells.tail_raw c.raw cells.DISPLAY_TAIL_LINES cells.DISPLAY_TAIL_BYTES
+          mut text = cells.strip_frame (strip_zsh_marker (cells.render_text slice cols))
+          if omitted == 0
+            text
+          else
+            "${cells.tail_notice omitted}\n$text"
+        _ -> panic "unreachable"
       self.cell_cache = Some (key, rendered)
       return rendered
     match format
@@ -1016,13 +952,11 @@ impl Session
     mut transformed = self.transform_images data
     self.capture_output transformed
     mut END: Array[u8] = [27, 93, 49, 51, 51, 59, 68]
-    _m109 = _find_bytes transformed END
-    match _m109
-      Some(p) ->
-        mut p = p
+    match _find_bytes transformed END
+      Some(mut p) ->
         self.term.vt_write transformed[:p]
-        _ms110 = self.term.active_screen
-        if (_ms110.is_ok) and ((_ms110.unwrap) == Screen.Alternate)
+        scrutinee = self.term.active_screen
+        if (scrutinee.is_ok) and ((scrutinee.unwrap) == Screen.Alternate)
           self.term.vt_write [27, 91, 63, 49, 48, 52, 57, 108, 27, 91, 63, 49, 48, 48, 48, 108, 27, 91, 63, 49, 48, 48, 50, 108, 27, 91, 63, 49, 48, 48, 51, 108, 27, 91, 63, 49, 48, 48, 54, 108, 27, 91, 63, 50, 53, 104]
         if (self.term.mode Mode.FOCUS_EVENT) ?? false
           self.term.vt_write [27, 91, 63, 49, 48, 48, 52, 108]
@@ -1033,24 +967,22 @@ impl Session
   pub def take_events inout self -> String
     mut ev = self.events
     self.events = []
-    _opt111 = Ok (ev.to_json)
-    _opt111 ?? "[]"
+    (Ok (ev.to_json)) ?? "[]"
 
   pub def resize inout self cols:u16 rows:u16 cell_w:u32 cell_h:u32 -> ()
-    _mx112 = 2
-    _mx113 = 1
-    mut (cols, rows) = (if (cols > _mx112) == true then cols else _mx112, if (rows > _mx113) == true then rows else _mx113)
+    max_val = 2
+    max_val_2 = 1
+    mut (cols, rows) = (if (cols > max_val) == true then cols else max_val, if (rows > max_val_2) == true then rows else max_val_2)
     if self.cur_size == (cols, rows, cell_w, cell_h)
       return ()
-    if let Some(_ifb114) = self.rec
-      mut r = _ifb114
+    if let Some(mut r) = self.rec
       if (self.cur_size.0, self.cur_size.1) != (cols, rows)
         r.resize cols rows
     self.cur_size = (cols, rows, cell_w, cell_h)
     tessera_vt_set_size self.vt_slot (cols as i64) (rows as i64) (cell_w as i64) (cell_h as i64)
-    _mx115 = 1
-    _mx116 = 1
-    self.term.resize cols rows (if (cell_w > _mx115) == true then cell_w else _mx115) (if (cell_h > _mx116) == true then cell_h else _mx116)
+    max_val_3 = 1
+    max_val_4 = 1
+    self.term.resize cols rows (if (cell_w > max_val_3) == true then cell_w else max_val_3) (if (cell_h > max_val_4) == true then cell_h else max_val_4)
     if not self.exited
       match self.backend
         Backend.Daemon(mut stream, _, _, _) ->
@@ -1059,13 +991,11 @@ impl Session
 
   pub def key_event inout self qt_key:i32 qt_mods:u32 text:String release:bool native_vk:u32 native_scan:u32 -> bool
     mut printable = (not text.is_empty) and ((_ben_utf8_chars text).all (fn (c:String) = not c.is_control))
-    _le118 = keymap.key qt_key qt_mods
-    if _le118.is_none
+    let Some(mut km) = keymap.key qt_key qt_mods else
       if printable and (not release)
         self.write_input text.bytes
         return true
       return false
-    mut km = _le118.unwrap
     mut k = km.0
     mut ucp_s = km.1
     mut ucp: i64 = 0
@@ -1102,15 +1032,13 @@ impl Session
     self.write_input text.bytes
 
   pub def scroll_lines inout self delta:i32 -> ()
-    _m119 = self.term.scrollbar
-    match _m119
-      Ok(sb) ->
-        mut sb = sb
-        _ss120 = sb.total
-        _ss121 = sb.len
-        mut bottom = if (_ss120 > _ss121) == true then (_ss120 - _ss121) else 0
-        _cl122 = (trunc_i64 sb.offset) + (trunc_i64 delta)
-        mut target = trunc_u64 (if (_cl122 < 0) == true then 0 else (if (_cl122 > (trunc_i64 bottom)) == true then (trunc_i64 bottom) else _cl122))
+    match self.term.scrollbar
+      Ok(mut sb) ->
+        lhs_val = sb.total
+        lhs_val_2 = sb.len
+        mut bottom = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+        clamped_in = (trunc_i64 sb.offset) + (trunc_i64 delta)
+        mut target = trunc_u64 (if (clamped_in < 0) == true then 0 else (if (clamped_in > (trunc_i64 bottom)) == true then (trunc_i64 bottom) else clamped_in))
         if target >= bottom
           self.term.scroll_viewport ScrollViewport.Bottom
         else
@@ -1131,11 +1059,11 @@ impl Session
         self.term.scroll_viewport (ScrollViewport.Row (trunc_i64 row))
 
   pub def scrolls_locally self qt_mods:u32 -> bool
-    mut _sc124 = (not (self.wants_mouse qt_mods))
-    if _sc124
-      _ms123 = self.term.active_screen
-      _sc124 = (not ((_ms123.is_ok) and ((_ms123.unwrap) == Screen.Alternate)))
-    _sc124
+    mut cond = (not (self.wants_mouse qt_mods))
+    if cond
+      scrutinee = self.term.active_screen
+      cond = (not ((scrutinee.is_ok) and ((scrutinee.unwrap) == Screen.Alternate)))
+    cond
 
   pub def scroll_to_bottom inout self -> ()
     self.term.scroll_viewport ScrollViewport.Bottom
@@ -1144,29 +1072,29 @@ impl Session
     mut mods = keymap.mods qt_mods
     mut tracking = self.opts.mouse_reporting and (self.term.is_mouse_tracking ?? false)
     mut report = tracking and (not (keeps_mouse mods))
-    mut _mf125 = false
-    if not _mf125
+    mut matched = false
+    if not matched
       if (action == 0)
         if ((button > 0) and (button < 4))
-          _mf125 = true
+          matched = true
           self.buttons = (self.buttons | (1 << button))
-    if not _mf125
+    if not matched
       if (action == 1)
         if ((button > 0) and (button < 4))
-          _mf125 = true
+          matched = true
           self.buttons = (self.buttons & ~(1 << button))
-    if not _mf125
-      _mf125 = true
+    if not matched
+      matched = true
       ()
     if ((button == 4) or (button == 5)) and (not report)
-      _ms126 = self.term.active_screen
-      mut alt = (_ms126.is_ok) and ((_ms126.unwrap) == Screen.Alternate)
+      scrutinee = self.term.active_screen
+      mut alt = (scrutinee.is_ok) and ((scrutinee.unwrap) == Screen.Alternate)
       if alt and (not self.opts.alternate_scroll)
         return false
       if (alt and true)
         mut seq: Array[u8] = (if (button == 4) == true then [27, 91, 65] else [27, 91, 66])
         mut app = (self.term.mode Mode.DECCKM) ?? false
-        _ifv127 = do
+        mut seq = do
           if (app and true)
             if button == 4
               [27, 79, 65].as_slice
@@ -1174,48 +1102,29 @@ impl Session
               [27, 79, 66]
           else
             seq
-        mut seq = _ifv127
         self.write_input (seq.string.repeat 3)
         return false
       self.scroll_lines (if (button == 4) == true then -3 else 3)
       return true
     if (report and true)
-      _mx128 = 1
-      _mx129 = 1
-      mut enc_size = ghostty_vt.MouseEncoderSize { screen_width: width, screen_height: height, cell_width: if (cell_w > _mx128) == true then cell_w else _mx128, cell_height: if (cell_h > _mx129) == true then cell_h else _mx129, padding_top: pad, padding_bottom: pad, padding_left: pad, padding_right: pad }
+      max_val = 1
+      max_val_2 = 1
+      mut enc_size = ghostty_vt.MouseEncoderSize { screen_width: width, screen_height: height, cell_width: if (cell_w > max_val) == true then cell_w else max_val, cell_height: if (cell_h > max_val_2) == true then cell_h else max_val_2, padding_top: pad, padding_bottom: pad, padding_left: pad, padding_right: pad }
       (((self.mouse_enc.set_options_from_terminal self.term).set_size enc_size).set_any_button_pressed (self.buttons != 0)).set_track_last_cell true
-      _mv130 = do
-        match button
-          1 -> Some ghostty_vt.MouseButton.Left
-          2 -> Some ghostty_vt.MouseButton.Right
-          3 -> Some ghostty_vt.MouseButton.Middle
-          4 -> Some ghostty_vt.MouseButton.Four
-          5 -> Some ghostty_vt.MouseButton.Five
-          _ -> ([(2, ghostty_vt.MouseButton.Left), (4, ghostty_vt.MouseButton.Right), (8, ghostty_vt.MouseButton.Middle)].find (fn (_cp0) = (self.buttons & _cp0.0) != 0)).map (fn (_cp0) = _cp0.1)
-      mut btn = _mv130
+      mut btn = match button
+        1 -> Some ghostty_vt.MouseButton.Left
+        2 -> Some ghostty_vt.MouseButton.Right
+        3 -> Some ghostty_vt.MouseButton.Middle
+        4 -> Some ghostty_vt.MouseButton.Four
+        5 -> Some ghostty_vt.MouseButton.Five
+        _ -> ([(2, ghostty_vt.MouseButton.Left), (4, ghostty_vt.MouseButton.Right), (8, ghostty_vt.MouseButton.Middle)].find (fn (pair) = (self.buttons & pair.0) != 0)).map (fn (pair) = pair.1)
       (self.mouse_ev.set_mods mods).set_position (ghostty_vt.MousePosition { x: x, y: y })
       mut out = []
-      _mv134 = do
-        _ms131 = (action, button)
-        mut _mf132 = false
-        mut _mres133: Option[Array[ghostty_vt.MouseAction]] = None
-        if not _mf132
-          if ((_ms131.0 == 0) and ((_ms131.1 == 4) or (_ms131.1 == 5)))
-            _mf132 = true
-            _mres133 = Some ([ghostty_vt.MouseAction.Press, ghostty_vt.MouseAction.Release])
-        if not _mf132
-          if ((_ms131.0 == 0))
-            _mf132 = true
-            _mres133 = Some ([ghostty_vt.MouseAction.Press])
-        if not _mf132
-          if ((_ms131.0 == 1))
-            _mf132 = true
-            _mres133 = Some ([ghostty_vt.MouseAction.Release])
-        if not _mf132
-          _mf132 = true
-          _mres133 = Some ([ghostty_vt.MouseAction.Motion])
-        _mres133.unwrap
-      mut actions: Array[ghostty_vt.MouseAction] = _mv134
+      mut actions: Array[ghostty_vt.MouseAction] = match (action, button)
+        (0, 4 | 5) -> [ghostty_vt.MouseAction.Press, ghostty_vt.MouseAction.Release]
+        (0, _) -> [ghostty_vt.MouseAction.Press]
+        (1, _) -> [ghostty_vt.MouseAction.Release]
+        _ -> [ghostty_vt.MouseAction.Motion]
       for a in actions
         (self.mouse_ev.set_action a).set_button btn
         self.mouse_enc.encode_to_vec self.mouse_ev out
@@ -1230,26 +1139,24 @@ impl Session
     if (button != 1) and (not ((action == 2) and self.selecting))
       return false
     mut (cols, rows) = (self.term.cols ?? 1, self.term.rows ?? 1)
-    _mx135 = x - ((trunc_i64 pad) as f32)
-    _mx136 = 0.0
-    _mx137 = 1
-    _mn138 = (if (_mx135 > _mx136) == true then _mx135 else _mx136) / ((trunc_i64 (if (cell_w > _mx137) == true then cell_w else _mx137)) as f32)
-    _mn139 = ((trunc_i64 cols) as f32) - 1.0
-    mut cx = trunc_u16 (if (_mn138 < _mn139) == true then _mn138 else _mn139)
-    _mx140 = y - ((trunc_i64 pad) as f32)
-    _mx141 = 0.0
-    _mx142 = 1
-    _mn143 = (if (_mx140 > _mx141) == true then _mx140 else _mx141) / ((trunc_i64 (if (cell_h > _mx142) == true then cell_h else _mx142)) as f32)
-    _mn144 = ((trunc_i64 rows) as f32) - 1.0
-    mut cy = trunc_u32 (if (_mn143 < _mn144) == true then _mn143 else _mn144)
+    max_val_3 = x - ((trunc_i64 pad) as f32)
+    max_val_4 = 0.0
+    max_val_5 = 1
+    min_val = (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4) / ((trunc_i64 (if (cell_w > max_val_5) == true then cell_w else max_val_5)) as f32)
+    min_val_2 = ((trunc_i64 cols) as f32) - 1.0
+    mut cx = trunc_u16 (if (min_val < min_val_2) == true then min_val else min_val_2)
+    max_val_6 = y - ((trunc_i64 pad) as f32)
+    max_val_7 = 0.0
+    max_val_8 = 1
+    min_val_3 = (if (max_val_6 > max_val_7) == true then max_val_6 else max_val_7) / ((trunc_i64 (if (cell_h > max_val_8) == true then cell_h else max_val_8)) as f32)
+    min_val_4 = ((trunc_i64 rows) as f32) - 1.0
+    mut cy = trunc_u32 (if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4)
     mut point = Point.Viewport (PointCoordinate { x: cx, y: cy })
     mut rect = (mods.contains ghostty_vt.Mods.ALT) and ((mods.contains ghostty_vt.Mods.CTRL) or (mods.contains ghostty_vt.Mods.SUPER))
     match action
       0 ->
-        _le145 = self.term.grid_ref point
-        if _le145.is_err
+        let Ok(mut grid) = self.term.grid_ref point else
           return false
-        mut grid = (_le145.unwrap)
         mut sel: Result[Option[Selection], String] = match self.press.set_repeat_distance ((trunc_i64 cell_w) as f64)
           Ok(p0) ->
             mut pm0 = p0
@@ -1262,19 +1169,16 @@ impl Session
               Err(e) -> Err e
           Err(e) -> Err e
         self.selecting = true
-        if let Ok(_ifb146) = sel
-          mut sel = _ifb146
+        if let Ok(mut sel) = sel
           self.term.set_selection sel
           self.selected = (sel.map (fn (s) = format_selection self.term s)) ?? ""
         true
       2 ->
-        _le147 = self.term.grid_ref point
-        if _le147.is_err
+        let Ok(mut grid) = self.term.grid_ref point else
           return false
-        mut grid = (_le147.unwrap)
-        _mx148 = 1
-        _mx149 = 1
-        mut geometry = Geometry { columns: trunc_u32 cols, cell_width: if (cell_w > _mx148) == true then cell_w else _mx148, padding_left: pad, screen_height: if (height > _mx149) == true then height else _mx149 }
+        max_val_9 = 1
+        max_val_10 = 1
+        mut geometry = Geometry { columns: trunc_u32 cols, cell_width: if (cell_w > max_val_9) == true then cell_w else max_val_9, padding_left: pad, screen_height: if (height > max_val_10) == true then height else max_val_10 }
         mut sel: Result[Option[Selection], String] = match self.drag.set_rectangle rect
           Ok(d0) ->
             mut dm0 = d0
@@ -1282,8 +1186,7 @@ impl Session
               Ok(d1) -> d1.apply self.gesture self.term grid geometry
               Err(e) -> Err e
           Err(e) -> Err e
-        if let Ok(_ifb150) = sel
-          mut sel = _ifb150
+        if let Ok(mut sel) = sel
           self.term.set_selection sel
           self.selected = (sel.map (fn (s) = format_selection self.term s)) ?? ""
           self.selected_html = (sel.map (fn (s) = format_selection_as self.term s Format.Html true)) ?? ""
@@ -1300,37 +1203,24 @@ impl Session
   pub def autoscroll_tick inout self x:f32 y:f32 width:u32 height:u32 cell_w:u32 cell_h:u32 pad:u32 rows_per_tick:u32 -> bool
     if not self.selecting
       return false
-    _mv154 = do
-      _ms151 = self.gesture.autoscroll self.term
-      mut _mf152 = false
-      mut _mres153: Option[bool] = None
-      if not _mf152
-        if ((_ms151.is_ok) and ((_ms151.unwrap) == Autoscroll.Up))
-          _mf152 = true
-          _mres153 = Some (true)
-      if not _mf152
-        if ((_ms151.is_ok) and ((_ms151.unwrap) == Autoscroll.Down))
-          _mf152 = true
-          _mres153 = Some (false)
-      if not _mf152
-        _mf152 = true
-        return false
-      _mres153.unwrap
-    mut up = _mv154
+    mut up = match self.gesture.autoscroll self.term
+      Ok(Autoscroll.Up) -> true
+      Ok(Autoscroll.Down) -> false
+      _ -> return false
     mut n = trunc_i64 (if (rows_per_tick < 1) == true then 1 else (if (rows_per_tick > 40) == true then 40 else rows_per_tick))
     self.term.scroll_viewport (ScrollViewport.Delta (if (up) == true then (-n) else n))
     mut (cols, rows) = (self.term.cols ?? 1, self.term.rows ?? 1)
-    _mx155 = x - ((trunc_i64 pad) as f32)
-    _mx156 = 0.0
-    _mx157 = 1
-    _mn158 = (if (_mx155 > _mx156) == true then _mx155 else _mx156) / ((trunc_i64 (if (cell_w > _mx157) == true then cell_w else _mx157)) as f32)
-    _mn159 = ((trunc_i64 cols) as f32) - 1.0
-    mut cx = trunc_u16 (if (_mn158 < _mn159) == true then _mn158 else _mn159)
+    max_val = x - ((trunc_i64 pad) as f32)
+    max_val_2 = 0.0
+    max_val_3 = 1
+    min_val = (if (max_val > max_val_2) == true then max_val else max_val_2) / ((trunc_i64 (if (cell_w > max_val_3) == true then cell_w else max_val_3)) as f32)
+    min_val_2 = ((trunc_i64 cols) as f32) - 1.0
+    mut cx = trunc_u16 (if (min_val < min_val_2) == true then min_val else min_val_2)
     mut cy = if (up) == true then 0 else ((trunc_u32 rows) - 1)
     mut rect = false
-    _mx160 = 1
-    _mx161 = 1
-    mut geometry = Geometry { columns: trunc_u32 cols, cell_width: if (cell_w > _mx160) == true then cell_w else _mx160, padding_left: pad, screen_height: if (height > _mx161) == true then height else _mx161 }
+    max_val_4 = 1
+    max_val_5 = 1
+    mut geometry = Geometry { columns: trunc_u32 cols, cell_width: if (cell_w > max_val_4) == true then cell_w else max_val_4, padding_left: pad, screen_height: if (height > max_val_5) == true then height else max_val_5 }
     (width, cell_h)
     mut sel: Result[Option[Selection], String] = match self.autotick.set_rectangle rect
       Ok(t0) ->
@@ -1339,8 +1229,7 @@ impl Session
           Ok(t1) -> t1.apply self.gesture self.term (PointCoordinate { x: cx, y: cy }) geometry
           Err(e) -> Err e
       Err(e) -> Err e
-    if let Ok(_ifb162) = sel
-      mut sel = _ifb162
+    if let Ok(mut sel) = sel
       self.term.set_selection sel
       self.selected = (sel.map (fn (s) = format_selection self.term s)) ?? ""
       self.selected_html = (sel.map (fn (s) = format_selection_as self.term s Format.Html true)) ?? ""
@@ -1360,24 +1249,12 @@ impl Session
     self.selected_vt
 
   pub def contents_text self -> String
-    _mv166 = do
-      _ms163 = self.term.select_all
-      mut _mf164 = false
-      mut _mres165: Option[String] = None
-      if not _mf164
-        if ((_ms163.is_ok) and ((_ms163.unwrap).is_some))
-          mut sel = ((_ms163.unwrap).unwrap)
-          _mf164 = true
-          _mres165 = Some (format_selection_as self.term sel Format.Plain false)
-      if not _mf164
-        _mf164 = true
-        _mres165 = Some ("")
-      _mres165.unwrap
-    _mv166
+    match self.term.select_all
+      Ok(Some(mut sel)) -> format_selection_as self.term sel Format.Plain false
+      _ -> ""
 
   pub def set_options inout self json:String -> ()
-    if let Ok(_ifb167) = (json.try_parse json).map (fn (_jv:json.Json) -> Options2 = _jv)
-      mut o = _ifb167
+    if let Ok(mut o) = (json.try_parse json).map (fn (_jv:json.Json) -> Options2 = _jv)
       if o.minimum_contrast != self.opts.minimum_contrast
         self.contrast_cache.clear
         self.force_full = true
@@ -1397,44 +1274,25 @@ impl Session
   ## Save the screen and scrollback (VT sequences) for after a reboot.
   pub def save_snapshot self path:String -> bool
     mut data = snapshot.snapshot self.term
-    if let Some(_ifb169) = Some ((Path path).parent)
-      mut d = _ifb169
+    if let Some(mut d) = Some ((Path path).parent)
       fs.mkdir_p d
     (fs.write_text path data).is_ok
 
   ## Show a saved screen above a new shell's output (its session is gone).
   pub def preload inout self path:String -> bool
-    _le170 = fs.read_bytes path
-    if _le170.is_err
+    let Ok(mut data) = fs.read_bytes path else
       return false
-    mut data = (_le170.unwrap)
     self.term.vt_write data
-    _pfs171 = (Path path).file_stem
-    self.cells_from = (if (_pfs171.is_empty) == true then None else Some _pfs171).map (fn (s:String) = s)
+    stem = (Path path).file_stem
+    self.cells_from = (if (stem.is_empty) == true then None else Some stem).map (fn (s:String) = s)
     mut rows = trunc_i64 (self.term.rows ?? 1)
-    _ss172 = self.total_rows
-    mut top = if (_ss172 > rows) == true then (_ss172 - rows) else 0
+    lhs_val = self.total_rows
+    mut top = if (lhs_val > rows) == true then (lhs_val - rows) else 0
     mut last = (0..rows).rev.find (fn (r) = not (self.row_text (top + r)).0.trim.is_empty)
-    _mv176 = do
-      _ms173 = last
-      mut _mf174 = false
-      mut _mres175: Option[String] = None
-      if not _mf174
-        if (_ms173.is_some)
-          mut r = (_ms173.unwrap)
-          if ((r + 1) < rows)
-            _mf174 = true
-            _mres175 = Some ("\x1b[${r + 2};1H")
-      if not _mf174
-        if (_ms173.is_some)
-          _mf174 = true
-          _mres175 = Some ("\r\n")
-      if not _mf174
-        if (_ms173.is_none)
-          _mf174 = true
-          _mres175 = Some ("\x1b[1;1H")
-      _mres175.unwrap
-    mut goto = _mv176
+    mut goto = match last
+      Some(mut r) if (r + 1) < rows -> "\x1b[${r + 2};1H"
+      Some(_) -> "\r\n"
+      None -> "\x1b[1;1H"
     self.term.vt_write "\x1b[0m$goto\x1b[2m\u${}\u${} session restored \u${}\u${}\x1b[0m\r\n".bytes
     fs.remove_file path
     self.force_full = true
@@ -1454,24 +1312,18 @@ impl Session
     if path.is_empty
       self.log = None
       return true
-    _mv181 = do
-      _sp177 = path
-      _pfx178 = "~/"
-      _m179 = if (_sp177.starts_with _pfx178) == true then Some _sp177[_pfx178.length:] else None
-      match _m179
-        Some(rest) ->
-          mut rest = rest
-          _fmt180 = (env.var "HOME") ?? ""
-          "$_fmt180/$rest"
+    mut path = do
+      text = path
+      prefix_str = "~/"
+      match if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
+        Some(mut rest) ->
+          formatted = (env.var "HOME") ?? ""
+          "$formatted/$rest"
         None -> path
-    mut path = _mv181
-    if let Some(_ifb182) = Some ((Path path).parent)
-      mut dir = _ifb182
+    if let Some(mut dir) = Some ((Path path).parent)
       fs.mkdir_p dir
-    _m183 = ((fs.OpenOptions.new.create true).append true).open path
-    match _m183
-      Ok(f) ->
-        mut f = f
+    match ((fs.OpenOptions.new.create true).append true).open path
+      Ok(mut f) ->
         self.log = Some f
         true
       Err(_) ->
@@ -1484,43 +1336,28 @@ impl Session
   ## stopping returns the recording's path.
   pub def record_to_file inout self path:String -> String
     if path.is_empty
-      _mv185 = do
-        _m184 = self.rec.take
-        match _m184
-          Some(r) ->
-            mut r = r
+      return do
+        match self.rec.take
+          Some(mut r) ->
             mut p = r.path
             r.finish
             p
           None -> ""
-      return _mv185
     mut (cols, rows, _, _) = self.cur_size
-    _mv192 = do
-      _ss186 = 1
-      _ss187 = 1
-      _ms188 = (self.term.grid_ref (Point.Active (PointCoordinate { x: 0, y: 0 })), self.term.grid_ref (Point.Active (PointCoordinate { x: if (cols > _ss186) == true then (cols - _ss186) else 0, y: trunc_u32 (if (rows > _ss187) == true then (rows - _ss187) else 0) })))
-      mut _mf189 = false
-      mut _mres190: Option[String] = None
-      if not _mf189
-        if ((_ms188.0.is_ok) and (_ms188.1.is_ok))
-          mut a = (_ms188.0.unwrap)
-          mut b = (_ms188.1.unwrap)
-          _mf189 = true
+    mut screen = do
+      lhs_val = 1
+      lhs_val_2 = 1
+      match (self.term.grid_ref (Point.Active (PointCoordinate { x: 0, y: 0 })), self.term.grid_ref (Point.Active (PointCoordinate { x: if (cols > lhs_val) == true then (cols - lhs_val) else 0, y: trunc_u32 (if (rows > lhs_val_2) == true then (rows - lhs_val_2) else 0) })))
+        (Ok(mut a), Ok(mut b)) ->
           mut sel = Selection { start_ref: a, end_ref: b, rectangle: false }
           mut vt = format_selection_as self.term sel Format.Vt true
           mut cur = self.term.cursor_x.ok.zip self.term.cursor_y.ok
-          mut at = (cur.map (fn (_cp0) = "\x1b[${_cp0.1 + 1};${_cp0.0 + 1}H")) ?? ""
-          _fmt191 = (vt.replace "\r\n" "\n").replace "\n" "\r\n"
-          _mres190 = Some ("\x1b[2J\x1b[H$_fmt191$at")
-      if not _mf189
-        _mf189 = true
-        _mres190 = Some ("")
-      _mres190.unwrap
-    mut screen = _mv192
-    _m193 = Recorder.start path cols rows screen
-    match _m193
-      Some(r) ->
-        mut r = r
+          mut at = (cur.map (fn ((a, b)) = "\x1b[${b + 1};${a + 1}H")) ?? ""
+          formatted = (vt.replace "\r\n" "\n").replace "\n" "\r\n"
+          "\x1b[2J\x1b[H$formatted$at"
+        _ -> ""
+    match Recorder.start path cols rows screen
+      Some(mut r) ->
         self.rec = Some r
         r_path self.rec
       None ->
@@ -1530,21 +1367,12 @@ impl Session
     self.rec.is_some
 
   pub def select_all inout self -> ()
-    _mv197 = do
-      _ms194 = self.term.select_all
-      mut _mf195 = false
-      mut _mres196: Option[(String, String, String)] = None
-      if not _mf195
-        if ((_ms194.is_ok) and ((_ms194.unwrap).is_some))
-          mut sel = ((_ms194.unwrap).unwrap)
-          _mf195 = true
-          self.term.set_selection (Some sel)
-          _mres196 = Some ((format_selection self.term sel, format_selection_as self.term sel Format.Html true, format_selection_as self.term sel Format.Vt true))
-      if not _mf195
-        _mf195 = true
-        _mres196 = Some (())
-      _mres196.unwrap
-    mut (text, html, vt) = _mv197
+    match_val = match self.term.select_all
+      Ok(Some(mut sel)) ->
+        self.term.set_selection (Some sel)
+        (format_selection self.term sel, format_selection_as self.term sel Format.Html true, format_selection_as self.term sel Format.Vt true)
+      _ -> ()
+    mut (text, html, vt) = match_val
     self.selected = text
     self.selected_html = html
     self.selected_vt = vt
@@ -1572,12 +1400,10 @@ impl Session
 
   pub def pwd self -> String
     mut p = (self.term.pwd.map (fn (_s) = "$_s")) ?? ""
-    _sp198 = p
-    _pfx199 = "file://"
-    _m200 = if (_sp198.starts_with _pfx199) == true then Some _sp198[_pfx199.length:] else None
-    match _m200
-      Some(rest) ->
-        mut rest = rest
+    text = p
+    prefix_str = "file://"
+    match if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
+      Some(mut rest) ->
         ((rest.find "/").map (fn (i) = "${rest[i:]}")) ?? ""
       None ->
         p
@@ -1587,16 +1413,14 @@ impl Session
       self.write_input (if (focused) == true then [27, 91, 73] else [27, 91, 79])
 
   pub def kill inout self -> ()
-    _m201 = self.backend
-    match _m201
-      Backend.Daemon(stream, _, id, host) ->
-        mut stream = stream
+    match self.backend
+      Backend.Daemon(mut stream, _, id, host) ->
         id_snap = id
         host_snap = host
-        _sp202 = fn ()
+        task = fn ()
           client.rpc host_snap "cells.forget" (Dict { "session": id_snap })
           ()
-        spawn _sp202
+        spawn task
         write_blocking stream T_KILL []
 
   pub def detach inout self -> ()
@@ -1622,10 +1446,8 @@ impl Session
     if query.is_empty
       self.find_clear
       return 0
-    _le203 = find.compile query regex
-    if _le203.is_err
+    let Ok(mut re) = find.compile query regex else
       return -1
-    mut re = (_le203.unwrap)
     mut matches = find.search (find.rows self.term) re
     mut bottom = self.view_top + (trunc_i64 (self.term.rows ?? 1))
     mut current: Option[i64] = None
@@ -1645,13 +1467,11 @@ impl Session
 
   ## Search again (new output), keeping the current match where it was.
   pub def find_refresh inout self -> i32
-    _le204 = self.find
-    if _le204.is_none
+    let Some(mut f) = self.find else
       return 0
-    mut f = (_le204.unwrap)
     mut keep = f.current.map (fn (i) = f.matches[i])
     mut matches = find.search (find.rows self.term) f.re
-    _call205 = keep.and_then fn (k:find.Match)
+    call_res = keep.and_then fn (k:find.Match)
       mut idx: i64 = 0
       mut found: Option[i64] = None
       for m in matches
@@ -1660,10 +1480,9 @@ impl Session
           break
         idx += 1
       found
-    mut current = _call205.or_else (fn () = if (matches.is_empty) == true then None else (Some (matches.length - 1)))
+    mut current = call_res.or_else (fn () = if (matches.is_empty) == true then None else (Some (matches.length - 1)))
     mut n = trunc_i32 matches.length
-    if let Some(_ifb206) = self.find
-      mut f = _ifb206
+    if let Some(mut f) = self.find
       f.matches = matches
       f.current = current
     self.force_full = true
@@ -1672,21 +1491,15 @@ impl Session
   ## Move to the previous (dir < 0, older, upward) or next match. Returns
   ## its index (0 = oldest), or -1 with no matches.
   pub def find_step inout self dir:i32 -> i32
-    _le207 = self.find
-    if _le207.is_none
+    let Some(mut f) = self.find else
       return -1
-    mut f = (_le207.unwrap)
     if f.matches.is_empty
       return -1
     mut n = f.matches.length
-    _mv209 = do
-      _m208 = f.current
-      match _m208
-        Some(i) ->
-          mut i = i
-          trunc_i64 (((((trunc_i64 i) + (trunc_i64 dir)) % (trunc_i64 n)) + (trunc_i64 n)) % (trunc_i64 n))
-        None -> n - 1
-    mut i = _mv209
+    mut i = match f.current
+      Some(mut i) ->
+        trunc_i64 (((((trunc_i64 i) + (trunc_i64 dir)) % (trunc_i64 n)) + (trunc_i64 n)) % (trunc_i64 n))
+      None -> n - 1
     f.current = Some i
     self.reveal_current
     self.force_full = true
@@ -1705,18 +1518,17 @@ impl Session
 
   ## Scroll so the current match is in view (centered when it wasn't).
   def reveal_current inout self -> ()
-    _call210 = self.find.and_then fn (f:FindState)
+    extracted = self.find.and_then fn (f:FindState)
       f.current.map (fn (i) = f.matches[i])
-    _le211 = _call210
-    if _le211.is_none
+    if extracted.is_none
       return ()
-    mut m: find.Match = (_le211.unwrap)
+    mut m: find.Match = (extracted.unwrap)
     mut rows = trunc_i64 (self.term.rows ?? 1)
     mut top = self.view_top
     if (m.row < top) or (m.row >= (top + rows))
-      _ss212 = m.row
-      _ss213 = rows / 2
-      self.term.scroll_viewport (ScrollViewport.Row (if (_ss212 > _ss213) == true then (_ss212 - _ss213) else 0))
+      lhs_val = m.row
+      lhs_val_2 = rows / 2
+      self.term.scroll_viewport (ScrollViewport.Row (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0))
 
   ## Text of one screen row (0 = top of the scrollback), and each
   ## character's cell column.
@@ -1726,14 +1538,11 @@ impl Session
     mut at: Array[u16] = []
     mut buf: Array[i64] = [0; 16]
     for x in 0..cols
-      _le214 = self.term.grid_ref (Point.Screen (PointCoordinate { x: x, y: trunc_u32 row }))
-      if _le214.is_err
+      let Ok(mut r) = self.term.grid_ref (Point.Screen (PointCoordinate { x: x, y: trunc_u32 row })) else
         break
-      mut r = (_le214.unwrap)
-      if let Ok(_ifb215) = r.cell
-        mut c = _ifb215
-        _ms216 = c.wide
-        if (_ms216.is_ok) and (((_ms216.unwrap) == CellWide.SpacerTail) or ((_ms216.unwrap) == CellWide.SpacerHead))
+      if let Ok(mut c) = r.cell
+        scrutinee = c.wide
+        if (scrutinee.is_ok) and (((scrutinee.unwrap) == CellWide.SpacerTail) or ((scrutinee.unwrap) == CellWide.SpacerHead))
           continue
       mut n = (r.graphemes buf) ?? 0
       if n == 0
@@ -1752,20 +1561,19 @@ impl Session
   ## text, or an existing file named there (file:// URL). Empty if nothing.
   pub def link_at self x:f32 y:f32 cell_w:u32 cell_h:u32 pad:u32 -> String
     mut (cols, rows) = (self.term.cols ?? 1, self.term.rows ?? 1)
-    _mx217 = x - ((trunc_i64 pad) as f32)
-    _mx218 = 0.0
-    _mx219 = 1
-    _mn220 = (if (_mx217 > _mx218) == true then _mx217 else _mx218) / ((trunc_i64 (if (cell_w > _mx219) == true then cell_w else _mx219)) as f32)
-    _mn221 = ((trunc_i64 cols) as f32) - 1.0
-    mut cx = trunc_u16 (if (_mn220 < _mn221) == true then _mn220 else _mn221)
-    _mx222 = y - ((trunc_i64 pad) as f32)
-    _mx223 = 0.0
-    _mx224 = 1
-    _mn225 = (if (_mx222 > _mx223) == true then _mx222 else _mx223) / ((trunc_i64 (if (cell_h > _mx224) == true then cell_h else _mx224)) as f32)
-    _mn226 = ((trunc_i64 rows) as f32) - 1.0
-    mut cy = trunc_u32 (if (_mn225 < _mn226) == true then _mn225 else _mn226)
-    if let Ok(_ifb227) = self.term.grid_ref (Point.Viewport (PointCoordinate { x: cx, y: cy }))
-      mut r = _ifb227
+    max_val = x - ((trunc_i64 pad) as f32)
+    max_val_2 = 0.0
+    max_val_3 = 1
+    min_val = (if (max_val > max_val_2) == true then max_val else max_val_2) / ((trunc_i64 (if (cell_w > max_val_3) == true then cell_w else max_val_3)) as f32)
+    min_val_2 = ((trunc_i64 cols) as f32) - 1.0
+    mut cx = trunc_u16 (if (min_val < min_val_2) == true then min_val else min_val_2)
+    max_val_4 = y - ((trunc_i64 pad) as f32)
+    max_val_5 = 0.0
+    max_val_6 = 1
+    min_val_3 = (if (max_val_4 > max_val_5) == true then max_val_4 else max_val_5) / ((trunc_i64 (if (cell_h > max_val_6) == true then cell_h else max_val_6)) as f32)
+    min_val_4 = ((trunc_i64 rows) as f32) - 1.0
+    mut cy = trunc_u32 (if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4)
+    if let Ok(mut r) = self.term.grid_ref (Point.Viewport (PointCoordinate { x: cx, y: cy }))
       mut uri = ""
       unsafe
         ubuf = ffi.alloc 2048
@@ -1778,44 +1586,40 @@ impl Session
         return uri
     mut row = self.view_top + (trunc_i64 cy)
     mut (text, at) = self.row_text row
-    _le229 = _arr_pos_i64 at cx
-    if _le229.is_none
+    let Some(mut i) = _arr_pos_i64 at cx else
       return ""
-    mut i = (_le229.unwrap)
-    mut byte = ((text.char_indices.nth i).map (fn (_cp0) = _cp0.0)) ?? 0
+    mut byte = ((text.char_indices.nth i).map (fn (pair) = pair.0)) ?? 0
     mut url = (regex.Regex.new "(?:https?|ftp|file)://[^\\s\"'<>()\\[\\]]+|www\\.[^\\s\"'<>()\\[\\]]+").unwrap
     for m in url.find_iter text
       if (m.start <= byte) and (byte < m.r_end)
         mut u = (_ben_trim_end_matches m [".", ",", ";", ":", "!", "?"])
         return if (u.starts_with "www.") == true then "https://$u" else u
     mut chars: Array[String] = _ben_utf8_chars text
-    mut _sc231 = (i >= chars.length)
-    if not _sc231
-      _ca230 = do
+    mut cond = (i >= chars.length)
+    if not cond
+      arg_val = do
         mut c: String = chars[i]
         c.is_alphanumeric or ("/._-~+@%=:".contains c)
-      _sc231 = (not _ca230)
-    if (_sc231 and true)
+      cond = (not arg_val)
+    if (cond and true)
       return ""
     mut (a, b) = (i, i)
     while true
-      mut _sc233 = (a > 0)
-      if _sc233
-        _ca232 = do
+      mut cond_2 = (a > 0)
+      if cond_2
+        cond_2 = do
           mut c: String = chars[a - 1]
           c.is_alphanumeric or ("/._-~+@%=:".contains c)
-        _sc233 = _ca232
-      if not (_sc233)
+      if not (cond_2)
         break
       a -= 1
     while true
-      mut _sc235 = ((b + 1) < chars.length)
-      if _sc235
-        _ca234 = do
+      mut cond_3 = ((b + 1) < chars.length)
+      if cond_3
+        cond_3 = do
           mut c: String = chars[b + 1]
           c.is_alphanumeric or ("/._-~+@%=:".contains c)
-        _sc235 = _ca234
-      if not (_sc235)
+      if not (cond_3)
         break
       b += 1
     mut word: String = chars[a:(b + 1)]
@@ -1826,12 +1630,10 @@ impl Session
       Backend.Daemon(_, _, _, h) ->
         host = h
     mut home = if (host.is_empty) == true then ((env.var "HOME") ?? "") else (client.host_home host)
-    _ifv240 = do
-      _sp237 = plain
-      _pfx238 = "~/"
-      _ifl239 = if (_sp237.starts_with _pfx238) == true then Some _sp237[_pfx238.length:] else None
-      if (_ifl239.is_some)
-        mut rest = (_ifl239.unwrap)
+    mut path = do
+      text_2 = plain
+      prefix_str = "~/"
+      if let Some(mut rest) = if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
         (Path home).join rest
       elif plain.starts_with "/"
         Path plain
@@ -1840,7 +1642,6 @@ impl Session
         if base.is_empty
           return ""
         (Path base).join plain
-    mut path = _ifv240
     if plain.is_empty
       return ""
     if not host.is_empty
@@ -1854,23 +1655,20 @@ impl Session
   ## Screen rows where a shell prompt starts (shell integration, OSC 133).
   def prompt_rows self -> Array[i64]
     mut total = self.total_rows
-    _call241 = (0..total).filter fn (y)
+    (0..total).filter fn (y)
       (((self.term.grid_ref (Point.Screen (PointCoordinate { x: 0, y: trunc_u32 y }))).ok.and_then (fn (r) = r.row.ok)).and_then (fn (r) = r.semantic_prompt.ok)) == (Some RowSemanticPrompt.Prompt)
-    _call241
 
   ## Scroll to the previous (dir < 0) or next shell prompt. False if none.
   pub def jump_to_prompt inout self dir:i32 -> bool
     mut top = self.view_top
     mut rows = self.prompt_rows
-    _ifv242 = do
+    mut target = do
       if dir < 0
         rows.rev.find (fn (r) = r < top)
       else
         rows.find (fn (r) = r > top)
-    mut target = _ifv242
     match target
-      Some(r) ->
-        mut r = r
+      Some(mut r) ->
         self.term.scroll_viewport (ScrollViewport.Row r)
         self.force_full = true
         true
@@ -1892,18 +1690,15 @@ impl Session
       if out != (Some ghostty_vt.RowSemanticPrompt.PromptContinuation)
         break
       start += 1
-    _ss243 = 1
-    mut r_end = if (p2 > _ss243) == true then (p2 - _ss243) else 0
+    lhs_val = 1
+    mut r_end = if (p2 > lhs_val) == true then (p2 - lhs_val) else 0
     while (r_end > start) and (self.row_text r_end).0.trim.is_empty
       r_end -= 1
     if (start > r_end) or (start >= p2)
       return ""
     mut cols = self.term.cols ?? 1
-    _le244 = (self.term.grid_ref (Point.Screen (PointCoordinate { x: 0, y: trunc_u32 start })), self.term.grid_ref (Point.Screen (PointCoordinate { x: cols - 1, y: trunc_u32 r_end })))
-    if not (((_le244.0.is_ok) and (_le244.1.is_ok)))
+    let (Ok(mut a), Ok(mut b)) = (self.term.grid_ref (Point.Screen (PointCoordinate { x: 0, y: trunc_u32 start })), self.term.grid_ref (Point.Screen (PointCoordinate { x: cols - 1, y: trunc_u32 r_end }))) else
       return ""
-    mut a = (_le244.0.unwrap)
-    mut b = (_le244.1.unwrap)
     mut sel = Selection { start_ref: a, end_ref: b, rectangle: false }
     self.term.set_selection (Some sel)
     self.selected = format_selection self.term sel
@@ -1921,25 +1716,22 @@ impl Session
     mut cursor = (if (total > rows) == true then (total - rows) else 0) + (trunc_i64 (self.term.cursor_y ?? 0))
     if self.trigger_row > total
       self.trigger_row = 0
-    _ss245 = 500
-    _mx246 = self.trigger_row
-    _mx247 = if (cursor > _ss245) == true then (cursor - _ss245) else 0
-    mut r_from = if (_mx246 > _mx247) == true then _mx246 else _mx247
+    lhs_val = 500
+    max_val = self.trigger_row
+    max_val_2 = if (cursor > lhs_val) == true then (cursor - lhs_val) else 0
+    mut r_from = if (max_val > max_val_2) == true then max_val else max_val_2
     mut sends = []
     for row in r_from..cursor
       mut (text, at) = self.row_text row
-      for _for248 in self.triggers
-        mut re = _for248.0
-        mut t = _for248.1
+      for (mut re, mut t) in self.triggers
         for m in re.find_iter text
-          _m249 = t.action
-          match _m249
+          match t.action
             "highlight" ->
               mut i0 = (_ben_utf8_chars text[:m.start]).length
               mut i1 = (_ben_utf8_chars text[:m.r_end]).length
               mut start = (at.get i0) ?? 0
-              _ss250 = 1
-              mut r_end = ((at.get (if (i1 > _ss250) == true then (i1 - _ss250) else 0)).map (fn (c) = c + 1)) ?? (start + 1)
+              lhs_val_2 = 1
+              mut r_end = ((at.get (if (i1 > lhs_val_2) == true then (i1 - lhs_val_2) else 0)).map (fn (c) = c + 1)) ?? (start + 1)
               mut color = ((settings.hex_rgb t.param).map rgb) ?? 0xd9b43b
               self.highlights.push (row, start, r_end, color)
             "notify" ->
@@ -1961,10 +1753,8 @@ impl Session
       self.force_full = true
 
   pub def set_theme inout self theme_json:String -> ()
-    _le251 = json.try_parse theme_json
-    if _le251.is_err
+    let Ok(mut th) = json.try_parse theme_json else
       return ()
-    mut th = (_le251.unwrap)
     fg_opt = hex_rgb ((th.get "foreground").to_str)
     bg_opt = hex_rgb ((th.get "background").to_str)
     cur_opt = hex_rgb ((th.get "cursor").to_str)
@@ -2003,12 +1793,10 @@ impl Session
     self.force_full = true
 
   pub def set_cursor_style inout self style:u8 -> ()
-    _mv255 = do
-      match style
-        1 -> CursorStyle.Bar
-        2 -> CursorStyle.Underline
-        _ -> CursorStyle.Block
-    mut st = _mv255
+    mut st = match style
+      1 -> CursorStyle.Bar
+      2 -> CursorStyle.Underline
+      _ -> CursorStyle.Block
     self.term.set_default_cursor_style (Some st)
     self.term.vt_write [27, 91, 48, 32, 113]
     self.force_full = true
@@ -2022,8 +1810,8 @@ impl Session
   ## on after the shell gave the line up (the shell's own come back with
   ## its prompt).
   pub def full_screen self -> bool
-    _ms256 = self.term.active_screen
-    if (_ms256.is_ok) and ((_ms256.unwrap) == Screen.Alternate)
+    scrutinee = self.term.active_screen
+    if (scrutinee.is_ok) and ((scrutinee.unwrap) == Screen.Alternate)
       return true
     (self.mark == 67) and (((self.term.mode Mode.BRACKETED_PASTE) ?? false) or ((self.term.mode Mode.FOCUS_EVENT) ?? false))
 
@@ -2050,22 +1838,16 @@ impl Session
     out.runs.clear
     mut view_top = if (self.find.is_some or (not self.highlights.is_empty)) == true then self.view_top else 0
     out.mark_rows.clear
-    _le257 = self.rs.update self.term
-    if _le257.is_err
+    let Ok(mut snap) = self.rs.update self.term else
       return false
-    mut snap = (_le257.unwrap)
     mut dirty = snap.dirty ?? Dirty.Full
     mut cols = snap.cols ?? 0
     mut rows = snap.rows ?? 0
     mut full = ((force_full or self.force_full) or (dirty == Dirty.Full)) or (self.last_full_size != (cols, rows))
-    _mv259 = do
-      _m258 = snap.colors
-      match _m258
-        Ok(c) ->
-          mut c = c
-          c
-        Err(_) -> return false
-    mut colors = _mv259
+    mut colors = match snap.colors
+      Ok(mut c) ->
+        c
+      Err(_) -> return false
     mut cursor = snap.cursor_viewport.ok.flatten
     mut cursor_visible = (snap.cursor_visible ?? false) and cursor.is_some
     mut cursor_row = (cursor.filter (fn (_) = cursor_visible)).map (fn (c) = c.y)
@@ -2084,34 +1866,17 @@ impl Session
     out.cursor_visible = cursor_visible
     out.cursor_x = (cursor.map (fn (c) = trunc_i32 c.x)) ?? -1
     out.cursor_y = (cursor.map (fn (c) = trunc_i32 c.y)) ?? -1
-    _mv263 = do
-      _ms260 = snap.cursor_visual_style
-      mut _mf261 = false
-      mut _mres262: Option[i64] = None
-      if not _mf261
-        if ((_ms260.is_ok) and ((_ms260.unwrap) == CursorVisualStyle.Bar))
-          _mf261 = true
-          _mres262 = Some (1)
-      if not _mf261
-        if ((_ms260.is_ok) and ((_ms260.unwrap) == CursorVisualStyle.Underline))
-          _mf261 = true
-          _mres262 = Some (2)
-      if not _mf261
-        if ((_ms260.is_ok) and ((_ms260.unwrap) == CursorVisualStyle.BlockHollow))
-          _mf261 = true
-          _mres262 = Some (3)
-      if not _mf261
-        _mf261 = true
-        _mres262 = Some (0)
-      _mres262.unwrap
-    out.cursor_style = _mv263
+    match_val = match snap.cursor_visual_style
+      Ok(CursorVisualStyle.Bar) -> 1
+      Ok(CursorVisualStyle.Underline) -> 2
+      Ok(CursorVisualStyle.BlockHollow) -> 3
+      _ -> 0
+    out.cursor_style = match_val
     out.cursor_color = rgb (colors.cursor ?? colors.foreground)
     out.cursor_text.clear
     out.cursor_wide = false
-    _le264 = self.rows_it.update snap
-    if _le264.is_err
+    let Ok(mut row_it) = self.rows_it.update snap else
       return false
-    mut row_it = (_le264.unwrap)
     mut y: u16 = 0
     mut text = ""
     while let Some(row) = row_it.next
@@ -2121,30 +1886,23 @@ impl Session
         if (row.raw_row.ok.and_then (fn (r) = r.semantic_prompt.ok)) == (Some RowSemanticPrompt.Prompt)
           out.mark_rows.push y
         mut abs_row = view_top + (trunc_i64 y)
-        _ifv265 = do
+        mut row_highlights: Array[(u16, u16, u32)] = do
           if self.highlights.is_empty
             []
           else
             mut first = self.highlights.partition_point (fn (h) = h.0 < abs_row)
             (self.highlights[first:].take_while (fn (h) = h.0 == abs_row)).map (fn (h) = (h.1, h.2, h.3))
-        mut row_highlights: Array[(u16, u16, u32)] = _ifv265
-        _mv267 = do
-          _m266 = self.find
-          match _m266
-            Some(f) ->
-              mut f = f
-              mut abs = view_top + (trunc_i64 y)
-              mut first = f.matches.partition_point (fn (m) = m.row < abs)
-              (f.matches[first:].enumerate.take_while (fn (_cp0) = _cp0.1.row == abs)).map (fn (_cp0) = (_cp0.1.start, _cp0.1.r_end, f.current == (Some (first + _cp0.0))))
-            None -> []
-        mut row_matches: Array[(u16, u16, bool)] = _mv267
+        mut row_matches: Array[(u16, u16, bool)] = match self.find
+          Some(mut f) ->
+            mut abs = view_top + (trunc_i64 y)
+            mut first = f.matches.partition_point (fn (m) = m.row < abs)
+            (f.matches[first:].enumerate.take_while (fn (pair) = pair.1.row == abs)).map (fn (pair) = (pair.1.start, pair.1.r_end, f.current == (Some (first + pair.0))))
+          None -> []
         if self.ph_rows.length <= (trunc_i64 y)
           self.ph_rows.resize ((trunc_i64 y) + 1) []
         self.ph_rows[trunc_i64 y].clear
         mut has_ph = (row.raw_row.ok.and_then (fn (r) = r.has_kitty_virtual_placeholder.ok)) ?? false
-        _ifl268 = self.cells_it.update row
-        if (_ifl268.is_ok)
-          mut cell_it = (_ifl268.unwrap)
+        if let Ok(mut cell_it) = self.cells_it.update row
           mut x: u16 = 0
           mut cur: Option[Run] = None
           while let Some(cell) = cell_it.next
@@ -2171,12 +1929,11 @@ impl Session
             mut has_bg = bg_set.is_some
             mut flags = 0
             if cell.has_styling ?? false
-              if let Ok(_ifb269) = cell.style
-                mut st = _ifb269
+              if let Ok(mut st) = cell.style
                 if st.inverse
-                  _msw270 = fg
+                  msw_val = fg
                   fg = bg
-                  bg = _msw270
+                  bg = msw_val
                   has_bg = true
                 if st.bold
                   flags = (flags | FLAG_BOLD)
@@ -2188,35 +1945,30 @@ impl Session
                   flags = (flags | FLAG_STRIKE)
                 if st.invisible
                   flags = (flags | FLAG_INVISIBLE)
-                _ms271 = st.underline
-                if not (_ms271 == ghostty_vt.Underline.None)
+                scrutinee = st.underline
+                if not (scrutinee == ghostty_vt.Underline.None)
                   flags = (flags | FLAG_UNDERLINE)
             if cell.is_selected ?? false
-              _m272 = self.sel_bg
-              match _m272
-                Some(sb) ->
-                  mut sb = sb
+              match self.sel_bg
+                Some(mut sb) ->
                   bg = sb
-                  if let Some(_ifb273) = self.sel_fg
-                    mut sf = _ifb273
+                  if let Some(mut sf) = self.sel_fg
                     fg = sf
                 None ->
-                  _msw274 = fg
+                  msw_val_2 = fg
                   fg = bg
-                  bg = _msw274
+                  bg = msw_val_2
               has_bg = true
             mut target = contrast.target self.opts.minimum_contrast
             if ((target > 1.0) and ((flags & FLAG_INVISIBLE) == 0)) and (not (contrast.is_drawing text))
               fg = (self.contrast_cache.entry (fg, bg)).or_insert_with (fn () = contrast.ensure fg bg target)
-            _ifl275 = row_highlights.find (fn (_cp0) = (_cp0.0 <= x) and (x < _cp0.1))
-            if (_ifl275.is_some)
-              mut color = ((_ifl275.unwrap)).2
+            if let Some(entry) = row_highlights.find (fn ((a, b)) = (a <= x) and (x < b))
+              mut color = entry.2
               bg = color
-              fg = if ((contrast.luminance color) > 0.4) == true then 0x1a1a1a else 0xffffff
+              fg = trunc_u32 (if ((contrast.luminance color) > 0.4) == true then 0x1a1a1a else 0xffffff)
               has_bg = true
-            _ifl276 = row_matches.find (fn (_cp0) = (_cp0.0 <= x) and (x < _cp0.1))
-            if (_ifl276.is_some)
-              mut cur = ((_ifl276.unwrap)).2
+            if let Some(entry) = row_matches.find (fn ((a, b)) = (a <= x) and (x < b))
+              mut cur = entry.2
               bg = if (cur) == true then MATCH_CURRENT_BG else MATCH_BG
               fg = MATCH_FG
               has_bg = true
@@ -2227,19 +1979,18 @@ impl Session
               out.cursor_wide = width == 2
             mut b0 = if text.length == 1 then (str_byte_at text 0) else 255
             mut joinable = (width == 1) and (b0 >= 0) and (b0 < 128)
-            mut _mf277 = false
-            if not _mf277
+            mut matched = false
+            if not matched
               if (cur.is_some)
                 mut r = (cur.unwrap)
                 if ((((joinable and (r.fg == fg)) and (r.bg == bg)) and (r.flags == flags)) and ((r.col + r.width) == x))
-                  _mf277 = true
+                  matched = true
                   r.text += text
                   r.width += 1
                   cur = Some r
-            if not _mf277
-              _mf277 = true
-              if let Some(_ifb278) = cur.take
-                mut r = _ifb278
+            if not matched
+              matched = true
+              if let Some(mut r) = cur.take
                 out.runs.push r
               mut r = Run { row: y, col: x, width: width, text: text, fg: fg, bg: bg, flags: flags }
               if (joinable and true)
@@ -2247,14 +1998,12 @@ impl Session
               else
                 out.runs.push r
             x += 1
-          if let Some(_ifb279) = cur.take
-            mut r = _ifb279
+          if let Some(mut r) = cur.take
             out.runs.push r
         tessera_vt_row_set_dirty row.iter_handle 0
       y += 1
     tessera_vt_rs_set_dirty snap.handle 0
-    if let Ok(_ifb280) = self.term.scrollbar
-      mut sb = _ifb280
+    if let Ok(mut sb) = self.term.scrollbar
       out.scroll_total = sb.total
       out.scroll_offset = sb.offset
       out.scroll_len = sb.len
@@ -2273,25 +2022,19 @@ def boundary_chars word_chars:Array[String] -> Array[String]
 
 def format_selection_as term:Terminal sel:Selection fmt:Format style:bool -> String
   mut opts = FormatterOptions { emit: fmt, has_sel: true, sel: sel, trim: true, unwrap: true, style: style }
-  _le281 = Formatter.new term opts
-  if _le281.is_err
+  let Ok(mut f) = Formatter.new term opts else
     return ""
-  mut f = (_le281.unwrap)
   ((f.format_alloc None).map (fn (b) = b)) ?? ""
 
 def format_selection term:Terminal sel:Selection -> String
   mut opts = FormatterOptions { emit: Format.Plain, has_sel: true, sel: sel, trim: true, unwrap: true }
-  _le282 = Formatter.new term opts
-  if _le282.is_err
+  let Ok(mut f) = Formatter.new term opts else
     return ""
-  mut f = (_le282.unwrap)
   ((f.format_alloc None).map (fn (b) = b)) ?? ""
 
 @test
 def test_keeps_at_least_the_configured_lines -> ()
-  for _for283 in [(80, 1000), (200, 5000), (300, 2000)]
-    mut cols = _for283.0
-    mut lines = _for283.1
+  for (mut cols, mut lines) in [(80, 1000), (200, 5000), (300, 2000)]
     mut t = (Terminal.new (Options { cols: cols, rows: 24, max_scrollback: scrollback_bytes lines })).unwrap
     for i in 0..((trunc_i64 lines) * 3)
       t.vt_write "line $i\r\n".bytes

@@ -94,7 +94,7 @@ enum Kind
   Flag
   Eq
   Value
-  Path
+  FilePath
   ## A path's last part.
   Leaf
   Number
@@ -113,116 +113,34 @@ enum Kind
 impl Kind
   ## (color, alpha over the text color); None = the text color at that alpha.
   def color self dark:bool -> (Option[String], f64)
-    _mv3 = do
-      _ms0 = (self, dark)
-      mut _mf1 = false
-      mut _mres2: Option[(Option[String], f64)] = None
-      if not _mf1
-        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((None, 0.45))
-      if not _mf1
-        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((None, 0.5))
-      if not _mf1
-        if ((_ms0.0 == Kind.Faint))
-          _mf1 = true
-          _mres2 = Some ((None, 0.25))
-      if not _mf1
-        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#7fe08f", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#17803a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#56b6e0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#16709a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Value) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#e3c25a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Value) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#8f6a00", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Quoted) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#98c379", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Quoted) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#3f7a1f", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Path) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#7f97c9", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Path) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#3f5d99", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#a9c1f2", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#203f80", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Number) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#c98ae0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Number) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#86379f", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Url) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#e8995a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Url) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#a8541a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Op) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#e06c75", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Op) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#b0303a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#93c2b0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#2f7562", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#c4ab84", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#86663a", 1.0))
-      if not _mf1
-        if (((_ms0.0 == Kind.Plain) or (_ms0.0 == Kind.Space)))
-          _mf1 = true
-          _mres2 = Some ((None, 1.0))
-      _mres2.unwrap
-    _mv3
+    match (self, dark)
+      (Kind.Dir | Kind.Eq, true) -> (None, 0.45)
+      (Kind.Dir | Kind.Eq, false) -> (None, 0.5)
+      (Kind.Faint, _) -> (None, 0.25)
+      (Kind.Prog, true) -> (Some "#7fe08f", 1.0)
+      (Kind.Prog, false) -> (Some "#17803a", 1.0)
+      (Kind.Flag, true) -> (Some "#56b6e0", 1.0)
+      (Kind.Flag, false) -> (Some "#16709a", 1.0)
+      (Kind.Value, true) -> (Some "#e3c25a", 1.0)
+      (Kind.Value, false) -> (Some "#8f6a00", 1.0)
+      (Kind.Quoted, true) -> (Some "#98c379", 1.0)
+      (Kind.Quoted, false) -> (Some "#3f7a1f", 1.0)
+      (Kind.FilePath, true) -> (Some "#7f97c9", 1.0)
+      (Kind.FilePath, false) -> (Some "#3f5d99", 1.0)
+      (Kind.Leaf, true) -> (Some "#a9c1f2", 1.0)
+      (Kind.Leaf, false) -> (Some "#203f80", 1.0)
+      (Kind.Number, true) -> (Some "#c98ae0", 1.0)
+      (Kind.Number, false) -> (Some "#86379f", 1.0)
+      (Kind.Url, true) -> (Some "#e8995a", 1.0)
+      (Kind.Url, false) -> (Some "#a8541a", 1.0)
+      (Kind.Op, true) -> (Some "#e06c75", 1.0)
+      (Kind.Op, false) -> (Some "#b0303a", 1.0)
+      (Kind.StoreName, true) -> (Some "#93c2b0", 1.0)
+      (Kind.StoreName, false) -> (Some "#2f7562", 1.0)
+      (Kind.StoreVersion, true) -> (Some "#c4ab84", 1.0)
+      (Kind.StoreVersion, false) -> (Some "#86663a", 1.0)
+      (Kind.Plain | Kind.Space, _) -> (None, 1.0)
+      _ -> panic "non-exhaustive match"
 
 
 type Spans = Array[(Kind, String)]
@@ -273,9 +191,7 @@ def store_entries s:String -> Array[(i64, i64)]
 ## (the version from the first "-" followed by a digit, as Nix has it).
 def store inout out:Spans kind:Kind s:String -> ()
   mut last: i64 = 0
-  for _for4 in store_entries s
-    mut a = _for4.0
-    mut z = _for4.1
+  for (mut a, mut z) in store_entries s
     push out kind s[last:a]
     mut e = s[a:z]
     mut eb = libc.string_to_bytes e
@@ -298,14 +214,14 @@ def store inout out:Spans kind:Kind s:String -> ()
 def path inout out:Spans tok:String -> ()
   mut entries = store_entries tok
   mut entry_last = (not entries.is_empty) and (entries[-1].1 == tok.length)
-  _rfi10 = str_rfind tok "/"
-  if _rfi10 >= 0
-    mut i = _rfi10
+  found_idx = str_rfind tok "/"
+  if found_idx >= 0
+    mut i = found_idx
     if ((i + 1) < tok.length) and (not entry_last)
-      store out Kind.Path tok[:(i + 1)]
+      store out Kind.FilePath tok[:(i + 1)]
       push out Kind.Leaf tok[(i + 1):]
       return ()
-  store out Kind.Path tok
+  store out Kind.FilePath tok
 
 ## -?[0-9][0-9.,:<extra>]*
 def numeric t_in:String extra:String -> bool
@@ -484,8 +400,8 @@ def program inout out:Spans w:String -> ()
   if quoted w
     push out Kind.Prog w
     return ()
-  _rfi63 = str_rfind w "/"
-  mut slash = if _rfi63 >= 0 then (_rfi63 + 1) else 0
+  found_idx = str_rfind w "/"
+  mut slash = if found_idx >= 0 then (found_idx + 1) else 0
   store out Kind.Dir w[:slash]
   push out Kind.Prog w[slash:]
 
@@ -640,9 +556,9 @@ pub def pretty_html line_in:String argv_json:String dark:bool text_hex:String ->
   mut html_lines: Array[String] = []
   for l in lines
     mut spans_html: Array[String] = []
-    for _cp0 in l
-      mut k = _cp0.0
-      mut t = _cp0.1
+    for pair in l
+      mut k = pair.0
+      mut t = pair.1
       if k == Kind.Space
         spans_html.push (t.replace " " "&nbsp;")
         continue
@@ -661,23 +577,19 @@ pub def pretty_html line_in:String argv_json:String dark:bool text_hex:String ->
   html_lines.join "<br>"
 
 def text l:Spans -> String
-  (l.map (fn (_cp0:(Kind, String)) = _cp0.1)).join ""
+  (l.map (fn (pair:(Kind, String)) = pair.1)).join ""
 
 @test
 def test_splits_like_a_shell -> ()
   mut t = tokens "FOO=1 grep -r 'a b' \"c\\\"d\" src 2>/dev/null | wc -l && echo done"
-  _call103 = t.map fn (x:Tok)
+  mut words: Array[String] = t.map fn (x:Tok)
     match x
-      Tok.Word(w) ->
-        mut w = w
+      Tok.Word(mut w) ->
         w
-      Tok.Sep(w) ->
-        mut w = w
+      Tok.Sep(mut w) ->
         w
-      Tok.Redir(w) ->
-        mut w = w
+      Tok.Redir(mut w) ->
         w
-  mut words: Array[String] = _call103
   assert_eq words ["FOO=1", "grep", "-r", "'a b'", "\"c\\\"d\"", "src", "2>", "/dev/null", "|", "wc", "-l", "&&", "echo", "done"]
 
 test "splits_like_a_shell"

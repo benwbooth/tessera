@@ -58,8 +58,8 @@ def on_path name:String -> Option[Path]
 
 ## Starship: installed, or fetched from nixpkgs (None until that's done).
 pub def starship_bin -> Option[Path]
-  if let Some(_ifb0) = on_path "starship"
-    return Some _ifb0
+  if let Some(inner_val) = on_path "starship"
+    return Some inner_val
   unsafe
     if _PW_STARSHIP.is_some
       return _PW_STARSHIP
@@ -67,8 +67,8 @@ pub def starship_bin -> Option[Path]
       _PW_STARSHIP_STARTED = true
       _ = spawn fn ()
         mut out = ((process.Command.new "nix").args ["build", "nixpkgs#starship", "--no-link", "--print-out-paths"]).output
-        if let Ok(_ifb2) = out
-          mut dir = ((str_lines _ifb2.stdout).last ?? "").trim
+        if let Ok(inner_val_2) = out
+          mut dir = ((str_lines inner_val_2.stdout).last ?? "").trim
           mut bin = (Path dir).join "bin/starship"
           if bin.is_file
             unsafe
@@ -80,10 +80,8 @@ pub def module_list -> Array[String]
   unsafe
     if not _PW_MOD_LIST.is_empty
       return _PW_MOD_LIST
-  _le5 = starship_bin
-  if _le5.is_none
+  let Some(mut bin) = starship_bin else
     return []
-  mut bin = (_le5.unwrap)
   mut out = (((process.Command.new bin).args ["module", "--list"]).output.map (fn (o) = o.stdout)) ?? ""
   mut list: Array[String] = []
   for raw_l in str_lines out
@@ -111,18 +109,15 @@ def config -> Option[Path]
 
 ## One module, drawn: colored runs (as prompt::runs), [] when it shows nothing.
 pub def r_module name:String cwd:String status:i32 duration_ms:u64 pid:u32 -> Array[json.Json]
-  _le12 = starship_bin
-  if _le12.is_none
+  let Some(mut bin) = starship_bin else
     return []
-  mut bin = (_le12.unwrap)
   mut cmd = process.Command.new bin
   cmd.args ["module", name, "--status", "$status", "--cmd-duration", "$duration_ms", "--jobs", "0"]
-  if let Some(_ifb13) = prompt.shell_env pid
-    for kv in _ifb13
+  if let Some(inner_val) = prompt.shell_env pid
+    for kv in inner_val
       _ = cmd.env kv.0 kv.1
   ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-  if let Some(_ifb14) = config
-    mut c = _ifb14
+  if let Some(mut c) = config
     cmd.env "STARSHIP_CONFIG" c
   if (Path cwd).is_dir
     cmd.current_dir cwd
@@ -145,34 +140,28 @@ pub def modules names:Array[String] cwd:String status:i32 duration_ms:u64 pid:u3
 ## whole Starship prompt into widgets). Line breaks, the prompt character
 ## and fill are left out; `|` marks where the right prompt starts.
 pub def format_modules -> Array[String]
-  _le17 = starship_bin
-  if _le17.is_none
+  let Some(mut bin) = starship_bin else
     return []
-  mut bin = (_le17.unwrap)
   mut cmd = process.Command.new bin
   cmd.args ["print-config", "format", "right_format"]
-  if let Some(_ifb18) = config
-    mut c = _ifb18
+  if let Some(mut c) = config
     cmd.env "STARSHIP_CONFIG" c
   mut text = (cmd.output.map (fn (o) = o.stdout)) ?? ""
   parse_format text
 
 def parse_format text:String -> Array[String]
-  _call21 = (str_lines text).find_map fn (l:String)
-    _sp19 = l
-    _pfx20 = "# \$all is shorthand for "
-    if (_sp19.starts_with _pfx20) == true then Some _sp19[_pfx20.length:] else None
-  mut all = _call21 ?? ""
+  call_res = (str_lines text).find_map fn (l:String)
+    text_2 = l
+    prefix_str = "# \$all is shorthand for "
+    if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+  mut all = call_res ?? ""
   mut out: Array[String] = []
   for line in (str_lines text).filter (fn (l:String) = not (l.starts_with "#"))
-    _so22 = line
-    _dlm23 = "="
-    _soi24 = str_index_of _so22 _dlm23
-    _le25 = if _soi24 >= 0 then Some (_so22[0:_soi24], _so22[(_soi24 + _dlm23.length):]) else None
-    if _le25.is_none
+    split_src = line
+    delim = "="
+    split_idx = str_index_of split_src delim
+    let Some((mut key, mut val)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
       continue
-    mut key = ((_le25.unwrap)).0
-    mut val = ((_le25.unwrap)).1
     mut key = key.trim
     if (key != "format") and (key != "right_format")
       continue
@@ -212,17 +201,16 @@ def parse_format text:String -> Array[String]
   out
 
 def sh_quote s:String -> String
-  mut _sc32 = (not s.is_empty)
-  if _sc32
-    _call31 = (_ben_utf8_chars s).all fn (c:String)
-      _asc30 = c
-      ((((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 48) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 57)) or (((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 65) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 90)) or (((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) >= 97) and ((if (_asc30.is_empty) == true then -1 else (str_byte_at _asc30 0)) <= 122))) or ("/._-+~:@".contains c)
-    _sc32 = _call31
-  if (_sc32 and true)
+  mut cond = (not s.is_empty)
+  if cond
+    cond = (_ben_utf8_chars s).all fn (c:String)
+      ch = c
+      ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or ("/._-+~:@".contains c)
+  if (cond and true)
     s
   else
-    _fmt33 = s.replace "'" "'\\''"
-    "'$_fmt33'"
+    formatted = s.replace "'" "'\\''"
+    "'$formatted'"
 
 def run cwd:String prog:String args:Array[String] -> String
   mut c = process.Command.new prog
@@ -258,9 +246,9 @@ def _pw_arr_take xs:Array[String] lim:i64 -> Array[String]
 ## What clicking a widget offers: [{label, cmd, current, section}] (cmd: a
 ## shell command run as if typed; "" for a heading).
 pub def choices widget:String cwd:String pid:u32 -> String
-  _sp34 = widget
-  _pfx35 = "star:"
-  mut w = (if (_sp34.starts_with _pfx35) == true then Some _sp34[_pfx35.length:] else None) ?? widget
+  text = widget
+  prefix_str = "star:"
+  mut w = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None) ?? widget
   mut s_env: Dict[String, String] = {}
   if let Some(pairs) = prompt.shell_env pid
     for kv in pairs
@@ -275,7 +263,7 @@ pub def choices widget:String cwd:String pid:u32 -> String
   match w
     "dir" ->
       mut here = Path cwd
-      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (_cp0) = _cp0.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
+      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (pair_2) = pair_2.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
       mut recent = _pw_arr_take all_recent 15
       if not recent.is_empty
         out.push (_pw_sec "Recent and frequent")
@@ -307,7 +295,7 @@ pub def choices widget:String cwd:String pid:u32 -> String
       out.push (_pw_item "Previous folder" "cd -" false)
     "directory" ->
       mut here = Path cwd
-      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (_cp0) = _cp0.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
+      mut all_recent: Array[String] = (complete.frecent_dirs.map (fn (pair_2) = pair_2.0)).filter (fn (p) = ((p != cwd) and (not (p.starts_with "/tmp/"))) and (not (p.starts_with "/nix/store")))
       mut recent = _pw_arr_take all_recent 15
       if not recent.is_empty
         out.push (_pw_sec "Recent and frequent")

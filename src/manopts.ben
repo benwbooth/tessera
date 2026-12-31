@@ -41,30 +41,26 @@ pub def parse_man text:String -> Array[(String, String)]
   while i < lines.length
     mut line = lines[i]
     mut t = line.trim_start
-    _ca0 = do
+    mut ind = do
       mut l: String = line
       l.length - l.trim_start.length
-    mut ind = _ca0
     if (((((t.starts_with "-") and (t.length > 1)) and (ind > 0)) and (ind <= 14)) and (not (t.starts_with "--- "))) and (not (t.starts_with "-- "))
-      _mv2 = do
-        _m1 = t.find "  "
-        match _m1
-          Some(p) ->
-            mut p = p
-            (t[:p], t[p:].trim)
-          None -> (t, "")
-      mut (head, rest) = _mv2
+      match_val = match t.find "  "
+        Some(mut p) ->
+          (t[:p], t[p:].trim)
+        None -> (t, "")
+      mut (head, rest) = match_val
       mut desc = rest
       if desc.is_empty
         mut j = i + 1
         while true
-          mut _sc4 = ((j < lines.length) and (not lines[j].trim.is_empty))
-          if _sc4
-            _ca3 = do
+          mut cond = ((j < lines.length) and (not lines[j].trim.is_empty))
+          if cond
+            arg_val = do
               mut l: String = lines[j]
               l.length - l.trim_start.length
-            _sc4 = (_ca3 > ind)
-          if not (_sc4)
+            cond = (arg_val > ind)
+          if not (cond)
             break
           if not desc.is_empty
             desc += " "
@@ -87,7 +83,7 @@ pub def parse_man text:String -> Array[(String, String)]
           continue
         mut arg = flag[name.length:].trim
         mut detail = if arg.is_empty then desc else "$arg  $desc"
-        if not (out.any (fn (_cp0) = _cp0.0 == name))
+        if not (out.any (fn (pair) = pair.0 == name))
           out.push (name, detail)
     i += 1
   mut oi: i64 = 0
@@ -112,30 +108,29 @@ pub def parse_info text:String -> Array[(String, String)]
     mut flags: Array[String] = []
     while i < lines.length
       mut t = lines[i].trim
-      _sp6 = t
-      _pfx7 = "\u{2018}"
-      _call10 = (if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None).and_then fn (r)
-        _ss8 = r
-        _sfx9 = "\u{2019}"
-        if (_ss8.ends_with _sfx9) == true then Some _ss8[0:(_ss8.length - _sfx9.length)] else None
-      _call15 = _call10.or_else fn ()
-        _sp11 = t
-        _pfx12 = "`"
-        (if (_sp11.starts_with _pfx12) == true then Some _sp11[_pfx12.length:] else None).and_then fn (r)
-          _ss13 = r
-          _sfx14 = "'"
-          if (_ss13.ends_with _sfx14) == true then Some _ss13[0:(_ss13.length - _sfx14.length)] else None
-      mut q = _call15
-      mut _mf16 = false
-      if not _mf16
+      text_2 = t
+      prefix_str = "\u{2018}"
+      call_res = (if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None).and_then fn (r)
+        lhs_val = r
+        suffix_str = "\u{2019}"
+        if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+      mut q = call_res.or_else fn ()
+        text_3 = t
+        prefix_str_2 = "`"
+        (if (text_3.starts_with prefix_str_2) == true then Some text_3[prefix_str_2.length:] else None).and_then fn (r)
+          lhs_val_2 = r
+          suffix_str_2 = "'"
+          if (lhs_val_2.ends_with suffix_str_2) == true then Some lhs_val_2[0:(lhs_val_2.length - suffix_str_2.length)] else None
+      mut matched = false
+      if not matched
         if (q.is_some)
           mut f = (q.unwrap)
           if (f.starts_with "-")
-            _mf16 = true
+            matched = true
             flags.push "$f"
             i += 1
-      if not _mf16
-        _mf16 = true
+      if not matched
+        matched = true
         break
     if flags.is_empty
       i += 1
@@ -151,15 +146,13 @@ pub def parse_info text:String -> Array[(String, String)]
     mut desc = desc.split_whitespace.join " "
     for f in flags
       mut name: String = (_ben_utf8_chars f).take_while (fn (c) = not ((c == "=") or (c == "[") or (c == " ")))
-      if (name.length >= 2) and (not (out.any (fn (_cp0) = _cp0.0 == name)))
+      if (name.length >= 2) and (not (out.any (fn (pair) = pair.0 == name)))
         out.push (name, desc)
   out
 
 pub def info_options page:String -> Array[(String, String)]
-  _le17 = (((process.Command.new "info").args ["--output=-", page]).stderr 2).output
-  if _le17.is_err
+  let Ok(mut o) = (((process.Command.new "info").args ["--output=-", page]).stderr 2).output else
     return []
-  mut o = (_le17.unwrap)
   if not o.status.success
     return []
   parse_info o.stdout
@@ -168,10 +161,8 @@ pub def man_options page:String -> Array[(String, String)]
   if (false and true)
     return []
   mut out = ((((((process.Command.new "man").args ["-P", "cat", page]).env "MANWIDTH" "400").env "MAN_KEEP_FORMATTING" "0").env "GROFF_NO_SGR" "1").stderr 2).output
-  _le18 = out
-  if _le18.is_err
+  let Ok(mut o) = out else
     return []
-  mut o = (_le18.unwrap)
   mut raw = o.stdout
   mut text = String.with_capacity raw.length
   for c in _ben_utf8_chars raw
@@ -188,66 +179,61 @@ pub def man_options page:String -> Array[(String, String)]
 ## short option after it, as `ls -la` takes them, each with what the added
 ## one does. Nothing for a long option or one not all short flags.
 pub def bundled typed:String opts:Array[(String, String)] -> Array[(String, String)]
-  _sp19 = typed
-  _pfx20 = "-"
-  _call24 = (if (_sp19.starts_with _pfx20) == true then Some _sp19[_pfx20.length:] else None).filter fn (l)
-    mut _sc23 = ((not l.is_empty) and (not (l.starts_with "-")))
-    if _sc23
-      _call22 = (_ben_utf8_chars l).all fn (c:String)
-        _asc21 = c
-        (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 48) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 57)) or (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 65) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 90)) or (((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) >= 97) and ((if (_asc21.is_empty) == true then -1 else (str_byte_at _asc21 0)) <= 122))
-      _sc23 = _call22
-    _sc23
-  _le25 = _call24
-  if _le25.is_none
+  text = typed
+  prefix_str = "-"
+  call_res = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).filter fn (l)
+    mut cond = ((not l.is_empty) and (not (l.starts_with "-")))
+    if cond
+      cond = (_ben_utf8_chars l).all fn (c:String)
+        ch = c
+        (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))
+    cond
+  let Some(mut letters) = call_res else
     return []
-  mut letters = (_le25.unwrap)
-  _tmp26 = fn (f:String)
-    ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((c >= 48) and (c <= 57)) or ((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))))
-  _tmp31 = fn (c:String)
-    opts.any fn (_cp0)
-      mut f = _cp0.0
-      _ca30 = do
+  helper = fn (f:String)
+    ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((not c.is_empty) and ((((str_byte_at c 0) >= 48) and ((str_byte_at c 0) <= 57)) or (((str_byte_at c 0) >= 65) and ((str_byte_at c 0) <= 90)) or (((str_byte_at c 0) >= 97) and ((str_byte_at c 0) <= 122))))))
+  helper_2 = fn (c:String)
+    opts.any fn (pair)
+      mut f = pair.0
+      arg_val = do
         mut f: String = f
-        mut _sc29 = ((f.length == 2) and (f.starts_with "-"))
-        if _sc29
-          _call28 = ((_ben_utf8_chars f).nth 1).is_some_and fn (c)
-            _asc27 = c
-            (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 48) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 57)) or (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 65) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 90)) or (((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) >= 97) and ((if (_asc27.is_empty) == true then -1 else (str_byte_at _asc27 0)) <= 122))
-          _sc29 = _call28
-        _sc29
-      _ca30 and (f.ends_with c)
-  mut have = _tmp31
+        mut cond_2 = ((f.length == 2) and (f.starts_with "-"))
+        if cond_2
+          cond_2 = ((_ben_utf8_chars f).nth 1).is_some_and fn (c)
+            ch_2 = c
+            (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 48) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 57)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 65) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 90)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 97) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 122))
+        cond_2
+      arg_val and (f.ends_with c)
+  mut have = helper_2
   if not ((_ben_utf8_chars letters).all have)
     return []
-  _call33 = opts.filter fn (_cp0)
-    mut f = _cp0.0
-    _ca32 = do
+  call_res_2 = opts.filter fn (pair)
+    mut f = pair.0
+    arg_val_2 = do
       mut f: String = f
-      ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((c >= 48) and (c <= 57)) or ((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))))
-    _ca32 and (not (letters.contains ((_ben_utf8_chars f).nth 1).unwrap))
-  _call33.map (fn (_cp0) = ("$typed${_cp0.0[1:]}", _cp0.1))
+      ((f.length == 2) and (f.starts_with "-")) and (((_ben_utf8_chars f).nth 1).is_some_and (fn (c) = ((not c.is_empty) and ((((str_byte_at c 0) >= 48) and ((str_byte_at c 0) <= 57)) or (((str_byte_at c 0) >= 65) and ((str_byte_at c 0) <= 90)) or (((str_byte_at c 0) >= 97) and ((str_byte_at c 0) <= 122))))))
+    arg_val_2 and (not (letters.contains ((_ben_utf8_chars f).nth 1).unwrap))
+  call_res_2.map (fn ((a, b)) = ("$typed${a[1:]}", b))
 
 ## What a bundle of short options being typed means (-la: -l's and -a's
 ## descriptions): (one line, a line per letter), or None when it isn't one
 ## or a letter isn't an option of the command's.
 pub def bundle_meaning typed:String opts:Array[(String, String)] -> Option[(String, String)]
-  _sp34 = typed
-  _pfx35 = "-"
-  _call39 = (if (_sp34.starts_with _pfx35) == true then Some _sp34[_pfx35.length:] else None).filter fn (l)
-    mut _sc38 = ((not l.is_empty) and (not (l.starts_with "-")))
-    if _sc38
-      _call37 = (_ben_utf8_chars l).all fn (c:String)
-        _asc36 = c
-        (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 48) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 57)) or (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 65) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 90)) or (((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) >= 97) and ((if (_asc36.is_empty) == true then -1 else (str_byte_at _asc36 0)) <= 122))
-      _sc38 = _call37
-    _sc38
-  mut letters = _call39?
+  text = typed
+  prefix_str = "-"
+  call_res = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).filter fn (l)
+    mut cond = ((not l.is_empty) and (not (l.starts_with "-")))
+    if cond
+      cond = (_ben_utf8_chars l).all fn (c:String)
+        ch = c
+        (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))
+    cond
+  mut letters = call_res?
   mut line: Array[String] = []
   mut doc: Array[String] = []
   for c in _ben_utf8_chars letters
     mut flag = "-$c"
-    mut d: String = ((opts.find (fn (_cp0) = _cp0.0 == flag)).map (fn (_cp0) = _cp0.1))?
+    mut d: String = ((opts.find (fn (pair) = pair.0 == flag)).map (fn (pair) = pair.1))?
     mut first = (((d.split "; ").next ?? "").split ". ").next ?? ""
     mut short: String = (_ben_arr_take_str (_ben_utf8_chars first) (60 as i64)).string.join ""
     line.push "$flag ${short.trim}"
@@ -258,80 +244,75 @@ pub def bundle_meaning typed:String opts:Array[(String, String)] -> Option[(Stri
 ## the folder stack's (as tessh's and bash's take them). `oldpwd`: the
 ## folder `cd -` goes to, when known.
 pub def builtin_options cmd:String oldpwd:Option[String] -> Option[Array[(String, String)]]
-  _mv41 = do
-    _m40 = oldpwd.filter (fn (p:String) = not p.is_empty)
-    match _m40
-      Some(p) ->
-        mut p = p
-        "back to the folder you were in: $p"
-      None -> "back to the folder you were in before"
-  mut back = _mv41
-  _mv56 = do
-    match cmd
-      "cd" ->
-        _ca42 = do
-          mut f: String = "-L"
-          mut d: String = "keep the path as written, symlinks and all (the default)"
-          (f, d)
-        _ca43 = do
-          mut f: String = "-P"
-          mut d: String = "go by the real folders, symlinks resolved"
-          (f, d)
-        _ca44 = do
-          mut f: String = "-e"
-          mut d: String = "with -P: fail if the folder it ends in can't be worked out"
-          (f, d)
-        _ca45 = do
-          mut f: String = "--"
-          mut d: String = "the end of the options: a folder named with a - next"
-          (f, d)
-        [("-", back), _ca42, _ca43, _ca44, _ca45]
-      "pushd" ->
-        _ca46 = do
-          mut f: String = "-n"
-          mut d: String = "change the stack only, not the folder"
-          (f, d)
-        _ca47 = do
-          mut f: String = "+1"
-          mut d: String = "turn the stack so its 2nd folder (from the left of dirs) is on top"
-          (f, d)
-        _ca48 = do
-          mut f: String = "-0"
-          mut d: String = "turn the stack so its last folder (from the right of dirs) is on top"
-          (f, d)
-        [_ca46, _ca47, _ca48]
-      "popd" ->
-        _ca49 = do
-          mut f: String = "-n"
-          mut d: String = "change the stack only, not the folder"
-          (f, d)
-        _ca50 = do
-          mut f: String = "+1"
-          mut d: String = "drop the 2nd folder of the stack (from the left of dirs)"
-          (f, d)
-        _ca51 = do
-          mut f: String = "-0"
-          mut d: String = "drop the last folder of the stack (from the right of dirs)"
-          (f, d)
-        [_ca49, _ca50, _ca51]
-      "dirs" ->
-        _ca52 = do
-          mut f: String = "-c"
-          mut d: String = "clear the stack"
-          (f, d)
-        _ca53 = do
-          mut f: String = "-l"
-          mut d: String = "spell out ~ as the full path"
-          (f, d)
-        _ca54 = do
-          mut f: String = "-p"
-          mut d: String = "one folder a line"
-          (f, d)
-        _ca55 = do
-          mut f: String = "-v"
-          mut d: String = "one folder a line, numbered"
-          (f, d)
-        [_ca52, _ca53, _ca54, _ca55]
-      _ -> return None
-  Some _mv56
+  mut back = match oldpwd.filter (fn (p:String) = not p.is_empty)
+    Some(mut p) ->
+      "back to the folder you were in: $p"
+    None -> "back to the folder you were in before"
+  match_val = match cmd
+    "cd" ->
+      arg_val = do
+        mut f: String = "-L"
+        mut d: String = "keep the path as written, symlinks and all (the default)"
+        (f, d)
+      arg_val_2 = do
+        mut f: String = "-P"
+        mut d: String = "go by the real folders, symlinks resolved"
+        (f, d)
+      arg_val_3 = do
+        mut f: String = "-e"
+        mut d: String = "with -P: fail if the folder it ends in can't be worked out"
+        (f, d)
+      arg_val_4 = do
+        mut f: String = "--"
+        mut d: String = "the end of the options: a folder named with a - next"
+        (f, d)
+      [("-", back), arg_val, arg_val_2, arg_val_3, arg_val_4]
+    "pushd" ->
+      arg_val_5 = do
+        mut f: String = "-n"
+        mut d: String = "change the stack only, not the folder"
+        (f, d)
+      arg_val_6 = do
+        mut f: String = "+1"
+        mut d: String = "turn the stack so its 2nd folder (from the left of dirs) is on top"
+        (f, d)
+      arg_val_7 = do
+        mut f: String = "-0"
+        mut d: String = "turn the stack so its last folder (from the right of dirs) is on top"
+        (f, d)
+      [arg_val_5, arg_val_6, arg_val_7]
+    "popd" ->
+      arg_val_8 = do
+        mut f: String = "-n"
+        mut d: String = "change the stack only, not the folder"
+        (f, d)
+      arg_val_9 = do
+        mut f: String = "+1"
+        mut d: String = "drop the 2nd folder of the stack (from the left of dirs)"
+        (f, d)
+      arg_val_10 = do
+        mut f: String = "-0"
+        mut d: String = "drop the last folder of the stack (from the right of dirs)"
+        (f, d)
+      [arg_val_8, arg_val_9, arg_val_10]
+    "dirs" ->
+      arg_val_11 = do
+        mut f: String = "-c"
+        mut d: String = "clear the stack"
+        (f, d)
+      arg_val_12 = do
+        mut f: String = "-l"
+        mut d: String = "spell out ~ as the full path"
+        (f, d)
+      arg_val_13 = do
+        mut f: String = "-p"
+        mut d: String = "one folder a line"
+        (f, d)
+      arg_val_14 = do
+        mut f: String = "-v"
+        mut d: String = "one folder a line, numbered"
+        (f, d)
+      [arg_val_11, arg_val_12, arg_val_13, arg_val_14]
+    _ -> return None
+  Some match_val
 

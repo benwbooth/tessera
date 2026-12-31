@@ -41,36 +41,29 @@ const PWSH: String = @embed_str("../shell/tessera.ps1")
 pub def inject inout cmd:CommandBuilder -> ()
   if (env.get "TESSERA_NO_SHELL_INTEGRATION").is_some
     return ()
-  _le0 = write_auto_scripts
-  if _le0.is_none
+  let Some(mut base) = write_auto_scripts else
     return ()
-  mut base = (_le0.unwrap)
-  if let Some(_ifb1) = app_binary ()
-    mut app = _ifb1
+  if let Some(mut app) = app_binary ()
     cmd.env "TESSERA_COMMAND_NOT_FOUND" "${app.display}"
   mut zdot = base.join "zsh"
-  if let Some(_ifb2) = env.get "ZDOTDIR"
-    mut old = _ifb2
+  if let Some(mut old) = env.get "ZDOTDIR"
     cmd.env "TESSERA_ZDOTDIR" old
   cmd.env "ZDOTDIR" "${zdot.display}"
-  _opt3 = (env.var "XDG_DATA_DIRS").ok
-  mut data = _opt3 ?? "/usr/local/share:/usr/share"
+  mut data = ((env.var "XDG_DATA_DIRS").ok) ?? "/usr/local/share:/usr/share"
   cmd.env "XDG_DATA_DIRS" "${base.display}:$data"
   cmd.env "TESSERA_FISH_DATA_DIR" "${base.display}"
   cmd.env "PROMPT_COMMAND" "__tessera_boot"
-  _ts4 = (base.join "bash/tessera.bash").display
-  _fmt5 = _sh_quote "$_ts4"
-  cmd.env "BASH_FUNC___tessera_boot%%" "() { unset -f __tessera_boot; PROMPT_COMMAND=\"\${PROMPT_COMMAND//__tessera_boot/}\"; PROMPT_COMMAND=\"\${PROMPT_COMMAND#; }\"; export -n PROMPT_COMMAND; [[ \$- == *i* ]] && . $_fmt5 && __tessera_prompt; }"
+  ts_val = (base.join "bash/tessera.bash").display
+  formatted = _sh_quote "$ts_val"
+  cmd.env "BASH_FUNC___tessera_boot%%" "() { unset -f __tessera_boot; PROMPT_COMMAND=\"\${PROMPT_COMMAND//__tessera_boot/}\"; PROMPT_COMMAND=\"\${PROMPT_COMMAND#; }\"; export -n PROMPT_COMMAND; [[ \$- == *i* ]] && . $formatted && __tessera_prompt; }"
 
 const ZSHENV: String = "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
 def write_auto_scripts -> Option[Path]
-  _call6 = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
-  mut base = (_call6?).join "tessera/shell-integration"
+  mut base = (call_res?).join "tessera/shell-integration"
   mut files = [("zsh/.zshenv", ZSHENV), ("zsh/tessera.zsh", ZSH), ("fish/vendor_conf.d/tessera.fish", FISH), ("bash/tessera.bash", BASH), ("bash/bashrc", BASHRC), ("nu/tessera.nu", NU), ("xonsh/tessera.xsh", XONSH), ("powershell/tessera.ps1", PWSH)]
-  for _for7 in files
-    mut rel = _for7.0
-    mut text = _for7.1
+  for (mut rel, mut text) in files
     mut p = base.join rel
     if (fs.read_text p).ok != (Some text)
       if (fs.mkdir_p p.parent).is_err
@@ -88,8 +81,7 @@ pub def app_binary -> Option[Path]
   if exe.file_name.is_some_and (fn (n) = n == name)
     return Some exe
   mut beside = exe.with_file_name name
-  _tv8 = if (beside.is_file) == true then Some beside else None
-  _tv8
+  if (beside.is_file) == true then Some beside else None
 
 ## A pane's default shell on Windows: PowerShell (7 when installed, else
 ## Windows PowerShell) with Tessera's integration, as Windows Terminal starts
@@ -100,110 +92,103 @@ pub def windows_default_shell -> Option[(String, Array[String])]
     return Some (shell, ["-NoLogo"])
   mut base = write_auto_scripts?
   mut script = (base.join "powershell").join "tessera.ps1"
-  _fmt9 = "${script.display}".replace "'" "''"
-  Some (shell, ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '$_fmt9'"])
+  formatted = "${script.display}".replace "'" "''"
+  Some (shell, ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '$formatted'"])
 
 const BASHRC: String = "[ -f ~/.bashrc ] && . ~/.bashrc\n. \"\$(dirname \"\${BASH_SOURCE[0]}\")/tessera.bash\"\n"
 ## The line that starts `shell` inside the pane's shell (parent: its pid),
 ## with Tessera's integration loaded (zsh, bash, fish), the program from Nix
 ## when it isn't installed. (A space first: kept out of the history.)
 pub def launch_line shell:String parent:u32 -> String
-  _mv10 = do
-    match shell
-      "bash" -> ("bash", "bashInteractive")
-      "zsh" -> ("zsh", "zsh")
-      "fish" -> ("fish", "fish")
-      "nu" -> ("nu", "nushell")
-      "xonsh" -> ("xonsh", "xonsh")
-      "powershell" -> ("pwsh", "powershell")
-      "pwsh" -> ("pwsh", "powershell")
-      "elvish" -> ("elvish", "elvish")
-      "ksh" -> ("ksh", "ksh")
-      "mksh" -> ("mksh", "mksh")
-      "dash" -> ("dash", "dash")
-      "tcsh" -> ("tcsh", "tcsh")
-      "sh" -> ("sh", "bashInteractive")
-      _ -> return ""
-  mut (prog, pkg) = _mv10
-  _call11 = (env.get "PATH").is_some_and fn (p)
+  match_val = match shell
+    "bash" -> ("bash", "bashInteractive")
+    "zsh" -> ("zsh", "zsh")
+    "fish" -> ("fish", "fish")
+    "nu" -> ("nu", "nushell")
+    "xonsh" -> ("xonsh", "xonsh")
+    "powershell" -> ("pwsh", "powershell")
+    "pwsh" -> ("pwsh", "powershell")
+    "elvish" -> ("elvish", "elvish")
+    "ksh" -> ("ksh", "ksh")
+    "mksh" -> ("mksh", "mksh")
+    "dash" -> ("dash", "dash")
+    "tcsh" -> ("tcsh", "tcsh")
+    "sh" -> ("sh", "bashInteractive")
+    _ -> return ""
+  mut (prog, pkg) = match_val
+  mut on_path = (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join prog).is_file)
-  mut on_path = _call11
-  _ifv15 = do
+  mut run = do
     if (on_path and true)
       prog
     else
       argv: Array[String] = (["nix", "shell", "nixpkgs#$pkg", "-c", prog].map (fn (s) = "$s"))
-      _m12 = jupyter.nix_kept argv
-      match _m12
-        Some(exe) ->
-          mut exe = exe
-          _fmt13 = exe.replace "'" "'\\''"
-          "'$_fmt13'"
+      match jupyter.nix_kept argv
+        Some(mut exe) ->
+          formatted = exe.replace "'" "'\\''"
+          "'$formatted'"
         None ->
-          _sp14 = fn ()
+          task = fn ()
             jupyter.nix_cached argv (fn (_) = ())
             ()
-          spawn _sp14
+          spawn task
           "nix shell nixpkgs#$pkg -c $prog"
-  mut run = _ifv15
-  _tmp17 = fn (p:Path)
-    _fmt16 = "${p.display}".replace "'" "'\\''"
-    "'$_fmt16'"
-  _le18 = write_auto_scripts
-  if _le18.is_none
+  helper = fn (p:Path)
+    formatted_2 = "${p.display}".replace "'" "'\\''"
+    "'$formatted_2'"
+  let Some(mut base) = write_auto_scripts else
     return " $run"
-  mut base = (_le18.unwrap)
   match shell
     "zsh" ->
-      _call19 = (prompt.shell_env parent).and_then fn (e)
-        (e.find (fn (_cp0) = _cp0.0 == "ZDOTDIR")).map (fn (_cp0) = _cp0.1)
-      mut user = _call19.filter (fn (z) = not (z.contains "tessera/shell-integration"))
-      _call21 = user.map fn (z_in)
+      call_res = (prompt.shell_env parent).and_then fn (e)
+        (e.find (fn (pair) = pair.0 == "ZDOTDIR")).map (fn (pair) = pair.1)
+      mut user = call_res.filter (fn (z) = not (z.contains "tessera/shell-integration"))
+      call_res_2 = user.map fn (z_in)
         mut z = z_in
-        _fmt20 = z.replace "'" "'\\''"
-        " TESSERA_ZDOTDIR='$_fmt20'"
-      mut back = _call21 ?? ""
-      _ca23 = do
+        formatted_3 = z.replace "'" "'\\''"
+        " TESSERA_ZDOTDIR='$formatted_3'"
+      mut back = call_res_2 ?? ""
+      arg_val = do
         mut p: Path = base.join "zsh"
-        _fmt22 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt22'"
-      " env ZDOTDIR=$_ca23$back $run"
+        formatted_4 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_4'"
+      " env ZDOTDIR=$arg_val$back $run"
     "bash" ->
-      _ca25 = do
+      arg_val_2 = do
         mut p: Path = base.join "bash/bashrc"
-        _fmt24 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt24'"
-      " $run --rcfile $_ca25"
+        formatted_5 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_5'"
+      " $run --rcfile $arg_val_2"
     "fish" ->
-      _fmt26 = (base.join "fish/vendor_conf.d/tessera.fish").display
-      " $run --init-command 'source $_fmt26'"
+      formatted_6 = (base.join "fish/vendor_conf.d/tessera.fish").display
+      " $run --init-command 'source $formatted_6'"
     "nu" ->
-      _fmt27 = (base.join "nu/tessera.nu").display
-      _ca29 = do
-        mut p: Path = Path "source $_fmt27"
-        _fmt28 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt28'"
-      " $run -e $_ca29"
+      formatted_7 = (base.join "nu/tessera.nu").display
+      arg_val_3 = do
+        mut p: Path = Path "source $formatted_7"
+        formatted_8 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_8'"
+      " $run -e $arg_val_3"
     "xonsh" ->
-      _ca31 = do
+      arg_val_4 = do
         mut p: Path = base.join "xonsh/tessera.xsh"
-        _fmt30 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt30'"
-      " $run -i --rc $_ca31"
+        formatted_9 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_9'"
+      " $run -i --rc $arg_val_4"
     "powershell" ->
-      _fmt32 = (base.join "powershell/tessera.ps1").display
-      _ca34 = do
-        mut p: Path = Path ". '$_fmt32'"
-        _fmt33 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt33'"
-      " $run -NoLogo -NoExit -Command $_ca34"
+      formatted_10 = (base.join "powershell/tessera.ps1").display
+      arg_val_5 = do
+        mut p: Path = Path ". '$formatted_10'"
+        formatted_11 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_11'"
+      " $run -NoLogo -NoExit -Command $arg_val_5"
     "pwsh" ->
-      _fmt35 = (base.join "powershell/tessera.ps1").display
-      _ca37 = do
-        mut p: Path = Path ". '$_fmt35'"
-        _fmt36 = "${p.display}".replace "'" "'\\''"
-        "'$_fmt36'"
-      " $run -NoLogo -NoExit -Command $_ca37"
+      formatted_12 = (base.join "powershell/tessera.ps1").display
+      arg_val_6 = do
+        mut p: Path = Path ". '$formatted_12'"
+        formatted_13 = "${p.display}".replace "'" "'\\''"
+        "'$formatted_13'"
+      " $run -NoLogo -NoExit -Command $arg_val_6"
     _ ->
       " $run"
 

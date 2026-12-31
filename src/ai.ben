@@ -72,7 +72,7 @@ impl Provider
 
 ## Providers Tessera knows how to talk to, for the "Add provider" menu.
 pub def presets -> Array[Provider]
-  _ca0 = do
+  arg_val = do
     mut id: String = "hearth"
     mut name: String = "Hearth AI hub"
     mut kind: String = "openai"
@@ -80,7 +80,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca1 = do
+  arg_val_2 = do
     mut id: String = "ollama"
     mut name: String = "Ollama"
     mut kind: String = "openai"
@@ -88,7 +88,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = "none"
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca2 = do
+  arg_val_3 = do
     mut id: String = "llamacpp"
     mut name: String = "llama.cpp server"
     mut kind: String = "openai"
@@ -96,7 +96,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca3 = do
+  arg_val_4 = do
     mut id: String = "lmstudio"
     mut name: String = "LM Studio"
     mut kind: String = "openai"
@@ -104,7 +104,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca4 = do
+  arg_val_5 = do
     mut id: String = "vllm"
     mut name: String = "vLLM"
     mut kind: String = "openai"
@@ -112,7 +112,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca5 = do
+  arg_val_6 = do
     mut id: String = "localai"
     mut name: String = "LocalAI"
     mut kind: String = "openai"
@@ -120,7 +120,7 @@ pub def presets -> Array[Provider]
     mut local: bool = true
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca6 = do
+  arg_val_7 = do
     mut id: String = "anthropic"
     mut name: String = "Claude (Anthropic)"
     mut kind: String = "anthropic"
@@ -128,7 +128,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca7 = do
+  arg_val_8 = do
     mut id: String = "openai"
     mut name: String = "OpenAI / Codex"
     mut kind: String = "openai"
@@ -136,7 +136,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca8 = do
+  arg_val_9 = do
     mut id: String = "gemini"
     mut name: String = "Gemini (Google)"
     mut kind: String = "openai"
@@ -144,7 +144,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca9 = do
+  arg_val_10 = do
     mut id: String = "openrouter"
     mut name: String = "OpenRouter"
     mut kind: String = "openai"
@@ -152,7 +152,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca10 = do
+  arg_val_11 = do
     mut id: String = "groq"
     mut name: String = "Groq"
     mut kind: String = "openai"
@@ -160,7 +160,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca11 = do
+  arg_val_12 = do
     mut id: String = "mistral"
     mut name: String = "Mistral"
     mut kind: String = "openai"
@@ -168,7 +168,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca12 = do
+  arg_val_13 = do
     mut id: String = "deepseek"
     mut name: String = "DeepSeek"
     mut kind: String = "openai"
@@ -176,7 +176,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca13 = do
+  arg_val_14 = do
     mut id: String = "xai"
     mut name: String = "xAI (Grok)"
     mut kind: String = "openai"
@@ -184,7 +184,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca14 = do
+  arg_val_15 = do
     mut id: String = "claude-code"
     mut name: String = "Claude Code (CLI)"
     mut kind: String = "cli"
@@ -192,7 +192,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca15 = do
+  arg_val_16 = do
     mut id: String = "codex"
     mut name: String = "Codex (CLI)"
     mut kind: String = "cli"
@@ -200,7 +200,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca16 = do
+  arg_val_17 = do
     mut id: String = "gemini-cli"
     mut name: String = "Gemini CLI"
     mut kind: String = "cli"
@@ -208,7 +208,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  _ca17 = do
+  arg_val_18 = do
     mut id: String = "opencode"
     mut name: String = "OpenCode (CLI)"
     mut kind: String = "cli"
@@ -216,7 +216,7 @@ pub def presets -> Array[Provider]
     mut local: bool = false
     mut effort: String = ""
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
-  [_ca0, _ca1, _ca2, _ca3, _ca4, _ca5, _ca6, _ca7, _ca8, _ca9, _ca10, _ca11, _ca12, _ca13, _ca14, _ca15, _ca16, _ca17]
+  [arg_val, arg_val_2, arg_val_3, arg_val_4, arg_val_5, arg_val_6, arg_val_7, arg_val_8, arg_val_9, arg_val_10, arg_val_11, arg_val_12, arg_val_13, arg_val_14, arg_val_15, arg_val_16, arg_val_17, arg_val_18]
 
 def secrets_file -> Path
   settings.config_dir.join "secrets.json"
@@ -242,27 +242,22 @@ pub def key provider:Provider -> String
   if provider.id == "hearth"
     return (hearth_hub.map (fn (h:HearthHub) = h.token)) ?? ""
   mut stored = ((secrets.get provider.id).and_then (fn (v) = v)) ?? ""
-  _sp18 = stored
-  _pfx19 = "env:"
-  _ifl20 = if (_sp18.starts_with _pfx19) == true then Some _sp18[_pfx19.length:] else None
-  if (_ifl20.is_some)
-    mut var = (_ifl20.unwrap)
+  text = stored
+  prefix_str = "env:"
+  if let Some(mut var) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
     return (env.var var) ?? ""
   if not stored.is_empty
     return stored
-  _mv22 = do
-    _m21 = provider.id
-    match _m21
-      "anthropic" -> "ANTHROPIC_API_KEY"
-      "openai" -> "OPENAI_API_KEY"
-      "gemini" -> "GEMINI_API_KEY"
-      "openrouter" -> "OPENROUTER_API_KEY"
-      "groq" -> "GROQ_API_KEY"
-      "mistral" -> "MISTRAL_API_KEY"
-      "deepseek" -> "DEEPSEEK_API_KEY"
-      "xai" -> "XAI_API_KEY"
-      _ -> return ""
-  mut var = _mv22
+  mut var = match provider.id
+    "anthropic" -> "ANTHROPIC_API_KEY"
+    "openai" -> "OPENAI_API_KEY"
+    "gemini" -> "GEMINI_API_KEY"
+    "openrouter" -> "OPENROUTER_API_KEY"
+    "groq" -> "GROQ_API_KEY"
+    "mistral" -> "MISTRAL_API_KEY"
+    "deepseek" -> "DEEPSEEK_API_KEY"
+    "xai" -> "XAI_API_KEY"
+    _ -> return ""
   (env.var var) ?? ""
 
 pub def has_key provider:Provider -> bool
@@ -296,11 +291,10 @@ pub def models provider_in:Provider -> Result[Array[String], String]
   mut body: json.Json = (json.try_parse resp.body_text)?
   if status >= 400
     return Err (error_text body (trunc_u16 status))
-  _call25 = body["data"].as_array.map fn (a:Array[json.Json])
-    _call24 = a.filter_map fn (m:json.Json)
+  call_res = body["data"].as_array.map fn (a:Array[json.Json])
+    a.filter_map fn (m:json.Json)
       m["id"].as_str.map (fn (s:String) = _ben_trim_start_matches s "models/")
-    _call24
-  mut out: Array[String] = _call25 ?? []
+  mut out: Array[String] = call_res ?? []
   out.sort
   Ok out
 
@@ -338,7 +332,7 @@ pub def chat provider:Provider model:String messages:Array[json.Json] opts:Optio
   mut k = key provider
   mut a = agent (if (opts.timeout.is_zero) == true then (300 * 1000) else opts.timeout)
   mut max = if (opts.max_tokens == 0) == true then 2048 else opts.max_tokens
-  _ifv26 = do
+  mut resp = do
     if provider.kind == "anthropic"
       mut system: Array[String] = (messages.filter (fn (m:json.Json) = m["role"] == "system")).filter_map (fn (m:json.Json) = m["content"].as_str)
       mut rest: Array[json.Json] = messages.filter (fn (m:json.Json) = m["role"] != "system")
@@ -368,7 +362,6 @@ pub def chat provider:Provider model:String messages:Array[json.Json] opts:Optio
       if provider.id == "openrouter"
         req = req.set "X-Title" "Tessera"
       (req.send_json body)?
-  mut resp = _ifv26
   mut status = resp.status_code
   if status >= 400
     mut body: json.Json = (json.try_parse resp.body_text).ok ?? json.empty_obj
@@ -377,30 +370,24 @@ pub def chat provider:Provider model:String messages:Array[json.Json] opts:Optio
   for line in str_lines resp.body_text
     if cancel.load 0
       return Err "cancelled"
-    _sp28 = line
-    _pfx29 = "data:"
-    _le30 = if (_sp28.starts_with _pfx29) == true then Some _sp28[_pfx29.length:] else None
-    if _le30.is_none
+    text = line
+    prefix_str = "data:"
+    let Some(mut data) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None else
       continue
-    mut data = (_le30.unwrap)
     mut data = data.trim
     if data == "[DONE]"
       break
-    _le31 = json.try_parse data
-    if _le31.is_err
+    let Ok(mut v) = json.try_parse data else
       continue
-    mut v = (_le31.unwrap)
-    _ifv33 = do
+    mut piece = do
       if provider.kind == "anthropic"
         if v["type"] == "error"
           return Err (v["error"]["message"].as_str ?? "error")
         v["delta"]["text"].as_str ?? ""
       else
-        if let Some(_ifb32) = v.get "error"
-          mut e = _ifb32
+        if let Some(mut e) = v.get "error"
           return Err (e["message"].as_str ?? "error")
         v["choices"][0]["delta"]["content"].as_str ?? ""
-    mut piece = _ifv33
     if not piece.is_empty
       full += piece
       on_delta piece
@@ -409,12 +396,7 @@ pub def chat provider:Provider model:String messages:Array[json.Json] opts:Optio
 ## Models that think out loud put it in <think>…</think>: not part of the answer.
 pub def strip_thinking s:String -> String
   mut out = s
-  while true
-    _wl34 = (out.find "<think>", out.find "</think>")
-    if not (((_wl34.0.is_some) and (_wl34.1.is_some)))
-      break
-    mut a = (_wl34.0.unwrap)
-    mut b = (_wl34.1.unwrap)
+  while let (Some(mut a), Some(mut b)) = (out.find "<think>", out.find "</think>")
     if b < a
       break
     out = out[0:a] + out[(b + "</think>".length):]
@@ -422,15 +404,15 @@ pub def strip_thinking s:String -> String
 
 ## The provider and model for a "provider/model" name.
 pub def resolve providers:Array[Provider] model_ref:String -> Option[(Provider, String)]
-  _so35 = model_ref
-  _dlm36 = "/"
-  _soi37 = str_index_of _so35 _dlm36
-  mut (pid, model) = (if _soi37 >= 0 then Some (_so35[0:_soi37], _so35[(_soi37 + _dlm36.length):]) else None)?
+  split_src = model_ref
+  delim = "/"
+  split_idx = str_index_of split_src delim
+  mut (pid, model) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
   if pid == "hearth"
     return hearth_provider.map (fn (p:Provider) = (p, "$model"))
-  _call38 = (providers.find (fn (p:Provider) = p.id == pid)).or_else fn ()
+  call_res = (providers.find (fn (p:Provider) = p.id == pid)).or_else fn ()
     presets.find (fn (p:Provider) = p.id == pid)
-  mut p = _call38?
+  mut p = call_res?
   Some (p, "$model")
 
 const HEARTH_OFF: String = "Hearth's AI hub isn't running here"
@@ -440,8 +422,7 @@ pub struct HearthHub
   token: String
 
 def hearth_file -> Option[Path]
-  if let Some(_ifb39) = env.get "HEARTH_AI_API_FILE"
-    mut f = _ifb39
+  if let Some(mut f) = env.get "HEARTH_AI_API_FILE"
     return Some (Path f)
   (env.get "XDG_RUNTIME_DIR").map (fn (d) = ((Path d).join "hearth").join "ai-api.json")
 
@@ -451,8 +432,7 @@ pub def hearth_hub -> Option[HearthHub]
   mut v: json.Json = (json.try_parse ((fs.read_text (hearth_file?)).ok?)).ok?
   mut url = v["url"].as_str?
   mut token = v["token"].as_str ?? ""
-  if let Some(_ifb40) = v["pid"].as_u64
-    mut pid = _ifb40
+  if let Some(mut pid) = v["pid"].as_u64
     if not (Path "/proc/$pid").exists
       return None
   Some (HearthHub { url: url, token: token })
@@ -478,13 +458,11 @@ def search_path -> Array[Path]
   mut h = home
   for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".claude/local", ".nix-profile/bin", ".cargo/bin", ".volta/bin"]
     dirs.push (h.join d)
-  if let Ok(_ifb41) = env.var "USER"
-    mut u = _ifb41
+  if let Ok(mut u) = env.var "USER"
     dirs.push (Path "/etc/profiles/per-user/$u/bin")
   for d in ["/run/current-system/sw/bin", "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"]
     dirs.push (Path d)
-  if let Some(_ifb42) = env.get "APPDATA"
-    mut a = _ifb42
+  if let Some(mut a) = env.get "APPDATA"
     dirs.push ((Path a).join "npm")
   dirs
 
@@ -493,17 +471,17 @@ def which name:String -> Option[Path]
     mut p = Path name
     return if (p.is_file) == true then Some p else None
   mut exts: Array[String] = (if (false) == true then [".exe", ".cmd", ""] else [""])
-  _call43 = search_path.flat_map fn (d:Path)
+  call_res = search_path.flat_map fn (d:Path)
     exts.map (fn (e:String) = d.join "$name$e")
-  _call43.find (fn (f) = f.is_file)
+  call_res.find (fn (f) = f.is_file)
 
 ## The CLI's program, when it's installed.
 pub def cli_bin p:Provider -> Option[Path]
   which (if (p.base_url.is_empty) == true then p.id else p.base_url)
 
 def command p:Provider -> Result[process.Command, String]
-  _opt44 = cli_bin p
-  mut b = (if (_opt44.is_some) == true then Ok (_opt44.unwrap) else Err "${p.name} isn't installed")?
+  let Some(mut b) = cli_bin p else
+    return Err "${p.name} isn't installed"
   mut c = process.Command.new "$b"
   mut path_parts: Array[String] = []
   for sp in search_path
@@ -514,26 +492,22 @@ def command p:Provider -> Result[process.Command, String]
   Ok c
 
 def run_quiet p:Provider args:Array[String] -> String
-  _le46 = command p
-  if _le46.is_err
+  let Ok(mut c) = command p else
     return ""
-  mut c = (_le46.unwrap)
   (c.args args).current_dir "$home"
-  _le47 = c.spawn
-  if _le47.is_err
+  let Ok(child) = c.spawn else
     return ""
-  child = (_le47.unwrap)
-  _ch48 = make_chan[String] 0
-  mut (tx, rx) = (_ch48, _ch48)
+  chan = make_chan[String] 0
+  mut (tx, rx) = (chan, chan)
   mut id = child.id
-  _sp49 = fn ()
+  task = fn ()
     mut child_m = child
     if let Ok(o) = child_m.wait_with_output
       _ = tx.send o.stdout
     else
       _ = tx.send ""
     ()
-  spawn _sp49
+  spawn task
   if let Some(out_s) = rx.recv_timeout (20 * 1000)
     return out_s
   kill id
@@ -544,32 +518,28 @@ def kill pid:u32 -> ()
 
 ## The models a CLI offers ("default": the one it's set to use).
 pub def cli_models p:Provider -> Result[Array[String], String]
-  _opt55 = cli_bin p
-  (if (_opt55.is_some) == true then Ok (_opt55.unwrap) else Err "${p.name} isn't installed")?
+  opt_val = cli_bin p
+  (if (opt_val.is_some) == true then Ok (opt_val.unwrap) else Err "${p.name} isn't installed")?
   mut out = ["default"]
-  _m56 = p.id
-  match _m56
+  match p.id
     "claude-code" ->
       out.extend (["opus", "sonnet", "haiku"].map (fn (_s) = "$_s"))
     "codex" ->
-      _opt57 = (env.get "CODEX_HOME").map (fn (_p) = Path _p)
-      mut dir = _opt57 ?? (home.join ".codex")
+      mut dir = ((env.get "CODEX_HOME").map (fn (_p) = Path _p)) ?? (home.join ".codex")
       mut v: json.Json = ((fs.read_text (dir.join "models_cache.json")).ok.and_then (fn (t) = (json.try_parse t).ok)) ?? json.Json.Null
       for m in v["models"].as_array.flatten
         if m["visibility"] == "list"
-          if let Some(_ifb58) = m["slug"].as_str
-            mut s = _ifb58
+          if let Some(mut s) = m["slug"].as_str
             out.push s
     "gemini-cli" ->
       for l in str_lines (run_quiet p ["models", "list"])
         if (l.starts_with " ") or (not (l.ends_with ")"))
           continue
-        _so59 = l
-        _dlm60 = " ("
-        _soi61 = str_index_of _so59 _dlm60
-        _ifl62 = if _soi61 >= 0 then Some (_so59[0:_soi61], _so59[(_soi61 + _dlm60.length):]) else None
-        if (_ifl62.is_some)
-          mut id = ((_ifl62.unwrap)).0
+        split_src = l
+        delim = " ("
+        split_idx = str_index_of split_src delim
+        if let Some(entry) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None
+          mut id = entry.0
           if (id != "auto") and (not (id.contains " "))
             out.push "$id"
     "opencode" ->
@@ -583,12 +553,12 @@ def prompt messages:Array[json.Json] -> String
   mut s = "You are the AI assistant in a terminal app's side panel. Don't use tools of your own, run anything or edit files: answer in Markdown, giving commands in fenced code blocks for the user to run (their output comes back to you).\n\n"
   for m in messages
     mut c = m["content"].as_str ?? ""
-    _m63 = m["role"].as_str ?? "user"
-    match _m63
+    scrutinee = m["role"].as_str ?? "user"
+    match scrutinee
       "system" ->
         s += "$c\n\n"
       _ ->
-        mut r = _m63
+        mut r = scrutinee
         s += "${r.to_upper}:\n$c\n\n"
   s += "ASSISTANT:\n"
   s
@@ -596,46 +566,36 @@ def prompt messages:Array[json.Json] -> String
 def args p:Provider model:String out_file:Path -> Array[String]
   mut m = if (((not model.is_empty) and (model != "default"))) == true then Some model else None
   mut v: Array[String] = []
-  _tmp64 = fn (a:Array[String])
+  helper = fn (a:Array[String])
     v.extend (a.map (fn (s:String) = s))
-  _m65 = p.id
-  match _m65
+  match p.id
     "claude-code" ->
-      _ca66 = do
+      do
         mut a: Array[String] = ["-p", "--output-format", "text", "--tools", ""]
         v.extend (a.map (fn (s:String) = s))
-      _ca66
-      if let Some(_ifb67) = m
-        mut m = _ifb67
-        _ca68 = do
+      if let Some(mut m) = m
+        do
           mut a: Array[String] = ["--model", m]
           v.extend (a.map (fn (s:String) = s))
-        _ca68
     "codex" ->
-      _ca69 = do
+      do
         mut a: Array[String] = ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never", "-o"]
         v.extend (a.map (fn (s:String) = s))
-      _ca69
       v.push "${out_file.display}"
-      if let Some(_ifb70) = m
-        mut m = _ifb70
+      if let Some(mut m) = m
         v.extend ["-m", m]
       v.push "-"
     "gemini-cli" ->
-      _ca71 = do
+      do
         mut a: Array[String] = ["--approval-mode", "plan", "-p", ""]
         v.extend (a.map (fn (s:String) = s))
-      _ca71
-      if let Some(_ifb72) = m
-        mut m = _ifb72
+      if let Some(mut m) = m
         v.extend ["-m", m]
     "opencode" ->
-      _ca73 = do
+      do
         mut a: Array[String] = ["run", "--standalone", "--format", "json", "--agent", "plan"]
         v.extend (a.map (fn (s:String) = s))
-      _ca73
-      if let Some(_ifb74) = m
-        mut m = _ifb74
+      if let Some(mut m) = m
         v.extend ["-m", m]
     _ ->
       ()
@@ -650,38 +610,35 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
   if p.id == "opencode"
     a.push text
   (c.args a).stdin (if (p.id == "opencode") == true then 2 else 1)
-  _opt75 = opts.cwd.filter (fn (d:Path) = d.is_dir)
-  mut cwd = if (_opt75.is_some) == true then _opt75.unwrap else (home ())
+  opt_val = opts.cwd.filter (fn (d:Path) = d.is_dir)
+  mut cwd = if (opt_val.is_some) == true then opt_val.unwrap else (home ())
   c.current_dir cwd
   mut child = (c.spawn.map_err (fn (e) = "${p.name}: $e"))?
-  _ifl76 = child.stdin.take
-  if (_ifl76.is_some)
-    si = (_ifl76.unwrap)
+  if let Some(si) = child.stdin.take
     t = text
-    _sp77 = fn ()
+    task = fn ()
       mut si_m = si
       si_m.write_all t.bytes
       ()
-    spawn _sp77
+    spawn task
   err_pipe = child.stderr.take
-  _sp79 = fn ()
+  task_2 = fn ()
     mut e = ""
-    if let Some(_ifb78) = err_pipe
-      mut s = _ifb78
+    if let Some(mut s) = err_pipe
       s.read_to_string e
     e
-  mut err_job = spawn _sp79
-  _ch80 = make_chan[String] 0
-  mut (tx, rx) = (_ch80, _ch80)
+  mut err_job = spawn task_2
+  chan = make_chan[String] 0
+  mut (tx, rx) = (chan, chan)
   out_pipe = child.stdout.take.unwrap
-  _sp81 = fn ()
+  task_3 = fn ()
     mut s_chunk = ""
     mut out_pipe_m = out_pipe
     _ = out_pipe_m.read_to_string s_chunk
     if not s_chunk.is_empty
       _ = tx.send s_chunk
     ()
-  spawn _sp81
+  spawn task_3
   mut streams = (p.id == "claude-code") or (p.id == "gemini-cli")
   mut json_events = p.id == "opencode"
   mut line_buf = ""
@@ -697,8 +654,8 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
       _ = child.wait
       _ = fs.remove_file "$out_file"
       return Err (if (cancel.load 0) == true then "cancelled" else "${p.name} took too long")
-    _rto82 = rx.recv_timeout 100
-    if let Some(chunk) = _rto82
+    rto_val = rx.recv_timeout 100
+    if let Some(chunk) = rto_val
       full += chunk
       if json_events
         line_buf += chunk
@@ -757,8 +714,8 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
     while li < raw_ls.length
       last.push raw_ls[li]
       li += 1
-    _fmt91 = if last.is_empty then "$status" else (last.join "\n")
-    return Err "${p.name} failed: $_fmt91"
+    formatted = if last.is_empty then "$status" else (last.join "\n")
+    return Err "${p.name} failed: $formatted"
   Ok (strip_thinking (strip_ansi reply))
 
 def rand_tag -> i64
@@ -810,13 +767,13 @@ pub def task_model ai:AiSettings task:String -> (String, String)
 ## is the inline task's message ("Recent commands:\n…\n\nComplete this
 ## command line: TEXT"). Returns (prompt, typed).
 pub def completion_prompt asked:String ctx:json.Json -> (String, String)
-  _so92 = asked
-  _dlm93 = "\n\nComplete this command line: "
-  _soi94 = str_index_of _so92 _dlm93
-  mut (recent, typed) = (if _soi94 >= 0 then Some (_so92[0:_soi94], _so92[(_soi94 + _dlm93.length):]) else None) ?? ("", asked)
-  _sp95 = recent
-  _pfx96 = "Recent commands:\n"
-  mut recent = (if (_sp95.starts_with _pfx96) == true then Some _sp95[_pfx96.length:] else None) ?? recent
+  split_src = asked
+  delim = "\n\nComplete this command line: "
+  split_idx = str_index_of split_src delim
+  mut (recent, typed) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None) ?? ("", asked)
+  text = recent
+  prefix_str = "Recent commands:\n"
+  mut recent = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None) ?? recent
   mut shell = ctx["shell"].as_str ?? "bash"
   mut cwd = ctx["cwd"].as_str ?? ""
   mut p = "#!/usr/bin/env $shell\n# in $cwd\n"
@@ -861,49 +818,32 @@ pub def complete provider:Provider model:String prompt:String opts:Options cance
 pub def route ai:AiSettings task:String model_ref:String -> Result[(Provider, String, Option[(Provider, String)]), String]
   mut direct = resolve ai.providers model_ref
   if ai.hearth
-    if let Some(_ifb97) = hearth_provider
-      mut hub = _ifb97
+    if let Some(mut hub) = hearth_provider
       if model_ref.is_empty
         return Ok (hub, hearth_alias task, None)
-      _sp98 = model_ref
-      _pfx99 = "hearth/"
-      _ifl100 = if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None
-      if (_ifl100.is_some)
-        mut m = (_ifl100.unwrap)
+      text = model_ref
+      prefix_str = "hearth/"
+      if let Some(mut m) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
         return Ok (hub, "$m", None)
       if (hearth_alias task) == "default"
         return Ok (hub, "default", None)
-      _mv104 = do
-        _ms101 = direct
-        mut _mf102 = false
-        mut _mres103: Option[Result[(Provider, String, Option[(Provider, String)]), String]] = None
-        if not _mf102
-          if (_ms101.is_some)
-            mut p = ((_ms101.unwrap)).0
-            mut m = ((_ms101.unwrap)).1
-            if (not p.local)
-              _mf102 = true
-              _mres103 = Some (Ok (p, m, None))
-        if not _mf102
-          mut d = _ms101
-          _mf102 = true
-          _mres103 = Some (Ok (hub, model_ref, d))
-        _mres103.unwrap
-      return _mv104
+      return match direct
+        Some((mut p, mut m)) if not p.local -> Ok (p, m, None)
+        mut d -> Ok (hub, model_ref, d)
   if model_ref.starts_with "hearth/"
     return Err "$HEARTH_OFF (Preferences › AI)."
-  _opt105 = direct.map (fn (_cp0) = (_cp0.0, _cp0.1, None))
-  _tv106 = if (_opt105.is_some) == true then Ok (_opt105.unwrap) else Err "No AI model set up (Preferences › AI)."
-  _tv106
+  match direct.map (fn ((a, b)) = (a, b, None))
+    Some(val) -> Ok val
+    None -> Err "No AI model set up (Preferences › AI)."
 
 ## A model picked by name (the assistant's own pick): the hub's when it
 ## says "hearth/...", else that provider's, directly.
 pub def route_explicit ai:AiSettings model_ref:String -> Result[(Provider, String, Option[(Provider, String)]), String]
   if (model_ref.starts_with "hearth/") and hearth_provider.is_none
     return Err "$HEARTH_OFF: pick another model."
-  _opt107 = (resolve ai.providers model_ref).map (fn (_cp0) = (_cp0.0, _cp0.1, None))
-  _tv108 = if (_opt107.is_some) == true then Ok (_opt107.unwrap) else Err "No provider for $model_ref (Preferences › AI)."
-  _tv108
+  match (resolve ai.providers model_ref).map (fn ((a, b)) = (a, b, None))
+    Some(val) -> Ok val
+    None -> Err "No provider for $model_ref (Preferences › AI)."
 
 ## Not for chatting: embeddings, speech, images, OCR, translation, base
 ## (completion) models.
@@ -945,20 +885,17 @@ pub def assistant_models ai:AiSettings -> json.Json
     if let Ok(ms) = _jb.1.join
       if not ms.is_empty
         done.push (p, ms)
-  done.sort_by_key fn (_cp0)
-    mut p = _cp0.0
-    _ifv135 = do
+  done.sort_by_key fn (pair)
+    mut p = pair.0
+    branch_val = do
       if p.kind == "cli"
-        _ca134 = do
+        do
           mut p: Provider = p
           (presets.position (fn (q) = q.id == p.id)) ?? 0
-        _ca134
       else
         0
-    (p.kind != "cli", _ifv135)
-  for _for136 in done
-    mut p = _for136.0
-    mut ms = _for136.1
+    (p.kind != "cli", branch_val)
+  for (mut p, mut ms) in done
     mut items: Array[json.Json] = []
     for m in ms
       if (p.kind == "cli") or (chat_capable m)
@@ -972,53 +909,33 @@ pub def assistant_models ai:AiSettings -> json.Json
 ## CLIs are listed as Tessera's own, which run them directly).
 def hub_models hub:Provider -> Result[Array[json.Json], String]
   mut a = agent (8 * 1000)
-  _fmt140 = _ben_trim_end_matches hub.base_url "/"
-  mut resp = (((a.get "$_fmt140/models").set "Authorization" "Bearer ${key hub}").call.map_err (fn (e) = "$e"))?
+  formatted = _ben_trim_end_matches hub.base_url "/"
+  mut resp = (((a.get "$formatted/models").set "Authorization" "Bearer ${key hub}").call.map_err (fn (e) = "$e"))?
   mut body: json.Json = (json.try_parse resp.body_text)?
   mut out = []
   for m in body["data"].as_array.flatten
-    _le141 = m["id"].as_str
-    if _le141.is_none
+    let Some(mut id) = m["id"].as_str else
       continue
-    mut id = (_le141.unwrap)
     mut h = m["hearth"]
     mut label = h["label"].as_str ?? id
     if h["available"] == false
       continue
-    _mv145 = do
-      _ms142 = id
-      mut _mf143 = false
-      mut _mres144: Option[String] = None
-      if not _mf143
-        if (_ms142 == "default")
-          _mf143 = true
-          _mres144 = Some ("Default — $label")
-      if not _mf143
-        if (_ms142 == "fast")
-          _mf143 = true
-          _mres144 = Some ("Fast — $label")
-      if not _mf143
-        if ((h["cloud"] == true) or (not (chat_capable id)))
-          _mf143 = true
-          continue
-      if not _mf143
-        _mf143 = true
-        _mres144 = Some (label)
-      _mres144.unwrap
-    mut shown = _mv145
+    mut shown = match id
+      "default" -> "Default — $label"
+      "fast" -> "Fast — $label"
+      _ if (h["cloud"] == true) or (not (chat_capable id)) -> continue
+      _ -> label
     out.push (Dict { "ref": "hearth/$id", "label": shown })
   Ok out
 
 ## For Preferences: what "default" and "fast" stand for, from the hub's
 ## model list ({running, default: {label, available}, fast: {...}}).
 pub def hearth_info -> json.Json
-  _le146 = hearth_provider
-  if _le146.is_none
+  let Some(mut p) = hearth_provider else
     return json.from_entries [("running", json.from_bool false)]
-  mut p = (_le146.unwrap)
   mut a = agent (8 * 1000)
-  _fmt147 = _ben_trim_end_matches p.base_url "/"
-  mut resp_res = ((a.get "$_fmt147/models").set "Authorization" "Bearer ${key p}").call
+  formatted = _ben_trim_end_matches p.base_url "/"
+  mut resp_res = ((a.get "$formatted/models").set "Authorization" "Bearer ${key p}").call
   if let Err(e) = resp_res
     return json.from_entries [("running", json.from_bool false), ("error", json.from_str "$e")]
   mut resp = resp_res.unwrap
@@ -1040,13 +957,12 @@ pub def autodetect -> Option[(Provider, String, String)]
   mut a = agent 800
   mut resp = (a.get "http://localhost:11434/api/tags").call.ok?
   mut v: json.Json = (json.try_parse resp.body_text).ok?
-  _call150 = (v["models"].as_array?).filter_map fn (m:json.Json)
+  mut models: Array[(u64, String)] = (v["models"].as_array?).filter_map fn (m:json.Json)
     mut name = m["name"].as_str?
     mut fam = (m["details"]["family"].as_str ?? "").to_lower
     if ((((fam.contains "ocr") or (fam.contains "bert")) or (name.contains "embed")) or (name.contains "ocr")) or (name.contains "translate")
       return None
     Some (m["size"].as_u64 ?? 0, name)
-  mut models: Array[(u64, String)] = _call150
   if models.is_empty
     return None
   models.sort
@@ -1059,16 +975,12 @@ pub def system_prompt task:String ctx:json.Json -> String
   mut shell = ctx["shell"].as_str ?? "bash"
   mut cwd = ctx["cwd"].as_str ?? ""
   mut base = "You are built into Tessera, a terminal. The user's OS is $os, shell $shell, current folder $cwd."
-  if let Some(_ifb151) = ctx["aliases"].as_object.filter (fn (a:Map[String, json.Json]) = not a.is_empty)
-    mut a = _ifb151
-    _call153 = a.map fn (_cp0)
-      mut k = _cp0.0
-      mut v = _cp0.1
-      _fmt152 = v ?? ""
-      "$k='$_fmt152'"
-    mut list: Array[String] = _call153
-    _fmt154 = list.join ", "
-    base += " Aliases in their shell: $_fmt154 (an alias runs what it stands for: judge options by that program)."
+  if let Some(mut a) = ctx["aliases"].as_object.filter (fn (a:Map[String, json.Json]) = not a.is_empty)
+    mut list: Array[String] = a.map fn ((mut k, mut v))
+      formatted = v ?? ""
+      "$k='$formatted'"
+    formatted_2 = list.join ", "
+    base += " Aliases in their shell: $formatted_2 (an alias runs what it stands for: judge options by that program)."
   if (shell == "bensh") or (shell == "tessh")
     base += BENSH_NOTES
   match task
@@ -1098,10 +1010,10 @@ const BENSH_NOTES: String = " Their shell, bensh, runs ordinary commands, pipes 
 ## first system message when the shell is bensh.
 pub def bensh_primer -> String
   mut doc = @embed_str("../vendor/bensh-doc/ai.md")
-  _so155 = doc
-  _dlm156 = "-->"
-  _soi157 = str_index_of _so155 _dlm156
-  ((if _soi157 >= 0 then Some (_so155[0:_soi157], _so155[(_soi157 + _dlm156.length):]) else None).map (fn (_cp0) = _cp0.1.trim)) ?? doc
+  split_src = doc
+  delim = "-->"
+  split_idx = str_index_of split_src delim
+  ((if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None).map (fn (pair) = pair.1.trim)) ?? doc
 
 ## Whether a line being typed is bensh's own (Python-ish) rather than an
 ## ordinary command, so a suggestion for it needs the primer (it makes a
@@ -1114,28 +1026,25 @@ pub def looks_bensh line:String -> bool
 ## the message to send instead, asking for its last line only, and that
 ## line. The reply goes through `block_reply`.
 pub def inline_block asked:String -> Option[(String, String)]
-  _rso158 = asked
-  _dlm159 = "Complete this command line: "
-  _rsoi160 = str_rfind _rso158 _dlm159
-  mut (recent, typed) = (if _rsoi160 >= 0 then Some (_rso158[0:_rsoi160], _rso158[(_rsoi160 + _dlm159.length):]) else None)?
-  _rso161 = typed
-  _dlm162 = "\n"
-  _rsoi163 = str_rfind _rso161 _dlm162
-  mut (_, last) = (if _rsoi163 >= 0 then Some (_rso161[0:_rsoi163], _rso161[(_rsoi163 + _dlm162.length):]) else None)?
+  split_src = asked
+  delim = "Complete this command line: "
+  split_idx = str_rfind split_src delim
+  mut (recent, typed) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
+  split_src_2 = typed
+  delim_2 = "\n"
+  split_idx_2 = str_rfind split_src_2 delim_2
+  mut (_, last) = (if split_idx_2 >= 0 then Some (split_src_2[0:split_idx_2], split_src_2[(split_idx_2 + delim_2.length):]) else None)?
   Some ("${recent}The block so far (the cursor is at the end of its last line):\n$typed\n\nComplete ONLY its last line. Reply with ONLY that line, completed: ${last.trim}", "$typed")
 
 ## The whole text with its last line completed from a reply to
 ## `inline_block` (the completed line wherever it is in the reply, at the
 ## line's own indent); just `typed` when the reply has none.
 pub def block_reply reply:String typed:String tessh:bool -> String
-  _rso164 = typed
-  _dlm165 = "\n"
-  _rsoi166 = str_rfind _rso164 _dlm165
-  _le167 = if _rsoi166 >= 0 then Some (_rso164[0:_rsoi166], _rso164[(_rsoi166 + _dlm165.length):]) else None
-  if _le167.is_none
+  split_src = typed
+  delim = "\n"
+  split_idx = str_rfind split_src delim
+  let Some((mut head, mut last)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
     return typed
-  mut head = ((_le167.unwrap)).0
-  mut last = ((_le167.unwrap)).1
   mut want = last.trim
   mut clean = (strip_thinking reply).replace "`" ""
   mut line = (((str_lines clean).map (fn (_s) = _s.trim)).find (fn (l) = l.starts_with want)) ?? want
@@ -1203,21 +1112,19 @@ pub def tessh_suggestion reply:String typed:String -> String
 ## first non-empty line, without a "$ " prompt.
 pub def command_from reply:String -> String
   mut r = strip_thinking reply
-  _ifv178 = do
-    if let Some(_ifb174) = r.find "```"
-      mut start = _ifb174
+  mut body = do
+    if let Some(mut start) = r.find "```"
       mut after = r[start + 3:]
-      _so175 = after
-      _dlm176 = "\n"
-      _soi177 = str_index_of _so175 _dlm176
-      mut after = ((if _soi177 >= 0 then Some (_so175[0:_soi177], _so175[(_soi177 + _dlm176.length):]) else None).map (fn (_cp0) = _cp0.1)) ?? after
+      split_src = after
+      delim = "\n"
+      split_idx = str_index_of split_src delim
+      mut after = ((if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None).map (fn (pair) = pair.1)) ?? after
       (after.split "```").next ?? after
     else
       r
-  mut body = _ifv178
   mut line = (((str_lines body).map (fn (_s) = _s.trim)).find (fn (l) = not l.is_empty)) ?? ""
-  _ts179 = _ben_trim_end_matches (_ben_trim_start_matches (_ben_trim_start_matches line "\$ ") "`") "`"
-  "$_ts179"
+  ts_val = _ben_trim_end_matches (_ben_trim_start_matches (_ben_trim_start_matches line "\$ ") "`") "`"
+  "$ts_val"
 
 @test
 def test_replies -> ()
@@ -1242,7 +1149,7 @@ def test_tessh_suggestions -> ()
   assert_eq (block_reply "print \"hello\"" "if True\n  prin" true) "if True\n  print \"hello\""
   assert_eq (block_reply "if True\n  print hi;" "if True\n  prin" true) "if True\n  print hi"
   assert_eq (block_reply "nothing" "if True\n  prin" true) "if True\n  prin"
-  assert ((inline_block "Recent commands:\nls\n\nComplete this command line: if True\n  prin").is_some_and (fn (_cp0) = _cp0.0.ends_with "completed: prin"))
+  assert ((inline_block "Recent commands:\nls\n\nComplete this command line: if True\n  prin").is_some_and (fn (pair) = pair.0.ends_with "completed: prin"))
   assert (((looks_bensh "for [k v] in (\$d.it") and (looks_bensh "x = [1 2")) and (not (looks_bensh "sudo nixos-reb")))
   assert (bensh_primer.starts_with "# bensh in brief")
 
@@ -1276,15 +1183,12 @@ def _ignored_test_ollama_stream -> ()
   mut (p, m) = (resolve [] "ollama/qwen3.5:4b").unwrap
   mut cancel = sync.AtomicBool.new false
   mut ctx = Dict { "cwd": "/home/ben/src/tessera", "shell": "zsh" }
-  for _for180 in [("inline", "git comm"), ("command", "find rust files changed in the last day"), ("check", "rm -rf \$DIR/")]
-    mut task = _for180.0
-    mut text = _for180.1
+  for (mut task, mut text) in [("inline", "git comm"), ("command", "find rust files changed in the last day"), ("check", "rm -rf \$DIR/")]
     mut t = os_monotonic_ms ()
     mut msgs = [Dict { "role": "system", "content": system_prompt task ctx }, Dict { "role": "user", "content": text }]
     mut n = 0
-    _call181 = chat p m msgs (Options { max_tokens: 80, temperature: 0.2, timeout: 0, cwd: None }) cancel fn (_)
+    mut r = chat p m msgs (Options { max_tokens: 80, temperature: 0.2, timeout: 0, cwd: None }) cancel fn (_)
       n += 1
-    mut r = _call181
     print "$task: $r ($n pieces, ${(os_monotonic_ms ()) - t})"
   print "models: ${models p}"
   print "autodetect: ${autodetect.map (fn (a:(Provider, String, String)) = (a.1, a.2))}"

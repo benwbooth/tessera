@@ -37,13 +37,13 @@ def dir -> Path
 
 ## Ids are made by the panel; keep them to a safe file name.
 def path id:String -> Option[Path]
-  mut _sc2 = (id.is_empty or (id.length > 64))
-  if not _sc2
-    _call1 = (_ben_utf8_chars id).all fn (c:String)
-      _asc0 = c
-      (((((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 48) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 57)) or (((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 65) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 90)) or (((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) >= 97) and ((if (_asc0.is_empty) == true then -1 else (str_byte_at _asc0 0)) <= 122))) or (c == "-")) or (c == "_")
-    _sc2 = (not _call1)
-  if (_sc2 and true)
+  mut cond = (id.is_empty or (id.length > 64))
+  if not cond
+    call_res = (_ben_utf8_chars id).all fn (c:String)
+      ch = c
+      (((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or (c == "-")) or (c == "_")
+    cond = (not call_res)
+  if (cond and true)
     return None
   Some (dir.join "$id.json")
 
@@ -52,19 +52,19 @@ def now -> u64
 
 ## What a message shows (the question as typed, not with the terminal's lines added).
 def shown m:json.Json -> String
-  _call3 = (((m.get_opt "shown").and_then (fn (_jv:json.Json) = _jv.as_str)).filter (fn (s:String) = not s.is_empty)).or_else fn ()
+  call_res = (((m.get_opt "shown").and_then (fn (_jv:json.Json) = _jv.as_str)).filter (fn (s:String) = not s.is_empty)).or_else fn ()
     (m.get_opt "content").and_then (fn (_jv:json.Json) = _jv.as_str)
-  _call3 ?? ""
+  call_res ?? ""
 
 ## A title from the first question: its first line, at most 80 characters.
 def title_of messages:Array[json.Json] -> String
-  _call4 = messages.find fn (m:json.Json)
+  call_res = messages.find fn (m:json.Json)
     ((m.get_opt "role").and_then (fn (_jv:json.Json) = _jv.as_str)) == (Some "user")
-  mut first = (_call4.map shown) ?? ""
+  mut first = (call_res.map shown) ?? ""
   mut line = (((str_lines first).map (fn (_s) = _s.trim)).find (fn (l) = not l.is_empty)) ?? ""
   if (_ben_utf8_chars line).length > 80
-    _fmt5 = ((_ben_arr_take_str (_ben_utf8_chars line) (79 as i64)).string.join "").trim_end
-    "$_fmt5…"
+    formatted = ((_ben_arr_take_str (_ben_utf8_chars line) (79 as i64)).string.join "").trim_end
+    "$formatted…"
   elif line.is_empty
     "New conversation"
   else
@@ -73,14 +73,14 @@ def title_of messages:Array[json.Json] -> String
 ## Save a conversation (its messages, [{role, content, shown?, status?}]).
 ## An empty one is removed rather than kept.
 pub def save id:String messages:Array[json.Json] -> Result[(), String]
-  _opt6 = path id
-  mut p = (if (_opt6.is_some) == true then Ok (_opt6.unwrap) else Err "bad conversation id")?
+  let Some(mut p) = path id else
+    return Err "bad conversation id"
   if messages.is_empty
     fs.remove_file p
     return Ok ()
-  _call7 = ((fs.read_bytes p).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)).and_then fn (v)
+  call_res = ((fs.read_bytes p).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)).and_then fn (v)
     (v.get "created").and_then (fn (_jv:json.Json) = _jv.as_u64)
-  mut created = if (_call7.is_some) == true then _call7.unwrap else (now ())
+  mut created = if (call_res.is_some) == true then call_res.unwrap else (now ())
   mut doc = Dict { "id": id, "title": title_of messages, "created": created, "updated": now, "messages": messages }
   ((fs.mkdir_p dir).map_err (fn (e) = e))?
   mut tmp = p.with_extension "json.tmp"
@@ -91,15 +91,14 @@ pub def load id:String -> Option[json.Json]
   (json.try_parse ((fs.read_bytes ((path id)?)).ok?)).ok
 
 pub def delete id:String -> ()
-  if let Some(_ifb8) = path id
-    mut p = _ifb8
+  if let Some(mut p) = path id
     fs.remove_file p
 
 def all -> Array[json.Json]
-  _call10 = (fs.read_dir dir).flatten.flatten.filter fn (e)
-    _pext9 = e.path.extension
-    (if (_pext9.is_empty) == true then None else Some _pext9).is_some_and (fn (x:String) = x == "json")
-  mut out: Array[json.Json] = _call10.filter_map (fn (e) = (json.try_parse ((fs.read_bytes e.path).ok?)).ok)
+  call_res = (fs.read_dir dir).flatten.flatten.filter fn (e)
+    ext = e.path.extension
+    (if (ext.is_empty) == true then None else Some ext).is_some_and (fn (x:String) = x == "json")
+  mut out: Array[json.Json] = call_res.filter_map (fn (e) = (json.try_parse ((fs.read_bytes e.path).ok?)).ok)
   out.sort_by_key fn (v:json.Json)
     t = ((v.get_opt "updated").and_then (fn (_jv:json.Json) = _jv.as_i64)) ?? 0
     -t
@@ -122,12 +121,12 @@ pub def search query:String -> Array[json.Json]
   mut out = []
   for v in all
     mut msgs = ((v.get_opt "messages").and_then (fn (_jv:json.Json) = _jv.as_array)) ?? []
-    _call11 = msgs.filter fn (m:json.Json)
+    call_res = msgs.filter fn (m:json.Json)
       ((m.get_opt "role").and_then (fn (_jv:json.Json) = _jv.as_str)) != (Some "error")
-    mut texts: Array[String] = _call11.map shown
+    mut texts: Array[String] = call_res.map shown
     mut title = ((v.get_opt "title").and_then (fn (_jv:json.Json) = _jv.as_str)) ?? ""
-    _fmt12 = texts.join "\n"
-    mut hay = "$title\n$_fmt12".to_lower
+    formatted = texts.join "\n"
+    mut hay = "$title\n$formatted".to_lower
     if not (words.all (fn (w:String) = hay.contains w))
       continue
     mut s = summary v
@@ -139,19 +138,17 @@ pub def search query:String -> Array[json.Json]
 def snippet texts:Array[String] word:String -> String
   for t in texts
     mut lower = t.to_lower
-    _le13 = lower.find word
-    if _le13.is_none
+    let Some(mut at) = lower.find word else
       continue
-    mut at = (_le13.unwrap)
     mut chars: Array[String] = _ben_utf8_chars lower
     mut at_c = (_ben_utf8_chars lower[:at]).length
     mut orig: Array[String] = _ben_utf8_chars t
     mut src = if (orig.length == chars.length) == true then orig else chars
-    _ss14 = 40
-    mut start = if (at_c > _ss14) == true then (at_c - _ss14) else 0
-    _mn15 = (at_c + (_ben_utf8_chars word).length) + 60
-    _mn16 = src.length
-    mut r_end = if (_mn15 < _mn16) == true then _mn15 else _mn16
+    lhs_val = 40
+    mut start = if (at_c > lhs_val) == true then (at_c - lhs_val) else 0
+    min_val = (at_c + (_ben_utf8_chars word).length) + 60
+    min_val_2 = src.length
+    mut r_end = if (min_val < min_val_2) == true then min_val else min_val_2
     mut s: String = ((src[start:r_end].string.join "").replace "```" " ").split_whitespace.join " "
     if start > 0
       s = "…$s"

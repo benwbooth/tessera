@@ -284,61 +284,40 @@ struct Lang
 
 const LANGS: Array[Lang] = [Lang { lang: "perl", display: "Perl", prog: "perl", pkg: "perl", args: [], how: How.Driver "pl" Enc.B64 PERL }, Lang { lang: "php", display: "PHP", prog: "php", pkg: "php", args: [], how: How.Driver "php" Enc.B64 PHP }, Lang { lang: "elixir", display: "Elixir", prog: "elixir", pkg: "elixir", args: [], how: How.Driver "exs" Enc.B64 ELIXIR }, Lang { lang: "erlang", display: "Erlang", prog: "escript", pkg: "erlang", args: [], how: How.Driver "erl" Enc.B64 ERLANG }, Lang { lang: "groovy", display: "Groovy", prog: "groovy", pkg: "groovy", args: [], how: How.Driver "groovy" Enc.B64 GROOVY }, Lang { lang: "tcl", display: "Tcl", prog: "tclsh", pkg: "tcl", args: [], how: How.Driver "tcl" Enc.B64 TCL }, Lang { lang: "clojure", display: "Clojure (Babashka)", prog: "bb", pkg: "babashka", args: [], how: How.Driver "clj" Enc.B64 CLOJURE }, Lang { lang: "racket", display: "Racket", prog: "racket", pkg: "racket", args: [], how: How.Driver "rkt" Enc.B64 RACKET }, Lang { lang: "common-lisp", display: "Common Lisp (SBCL)", prog: "sbcl", pkg: "sbcl", args: ["--script"], how: How.Driver "lisp" Enc.Hex LISP }, Lang { lang: "fennel", display: "Fennel", prog: "fennel", pkg: "luaPackages.fennel", args: [], how: How.Driver "fnl" Enc.Hex FENNEL }, Lang { lang: "janet", display: "Janet", prog: "janet", pkg: "janet", args: [], how: How.Driver "janet" Enc.Hex JANET }, Lang { lang: "prolog", display: "Prolog (SWI)", prog: "swipl", pkg: "swi-prolog", args: [], how: How.Driver "pl" Enc.B64 PROLOG }, Lang { lang: "elisp", display: "Emacs Lisp", prog: "emacs", pkg: "emacs-nox", args: ["-Q", "--batch", "-l"], how: How.Driver "el" Enc.B64 ELISP }, Lang { lang: "sql", display: "SQL (SQLite, in memory)", prog: "sqlite3", pkg: "sqlite", args: ["-batch"], how: How.Raw ".mode table\n.headers on\n" ";\n.print \"\\033]7777;tessera-done;0\\007\"\n" }, Lang { lang: "ocaml", display: "OCaml", prog: "ocaml", pkg: "ocaml", args: ["-noprompt", "-nopromptcont", "-no-version", "-color", "never"], how: How.Raw "" ";;\nlet () = print_string \"\\027]7777;tessera-done;0\\007\";;\n" }, Lang { lang: "sml", display: "Standard ML (Poly/ML)", prog: "poly", pkg: "polyml", args: ["-q", "--error-exit"], how: How.Raw "PolyML.Compiler.prompt1 := \"\"; PolyML.Compiler.prompt2 := \"\";\n" ";\nprint \"\\^[]7777;tessera-done;0\\^G\";\n" }, Lang { lang: "fsharp", display: "F# (dotnet fsi)", prog: "dotnet", pkg: "dotnet-sdk", args: ["fsi", "--nologo", "--quiet", "--readline-"], how: How.Raw "" "\n;;\nprintf \"\\u001b]7777;tessera-done;0\\u0007\";;\n" }, Lang { lang: "java", display: "Java (JShell)", prog: "jshell", pkg: "jdk", args: ["--feedback", "concise"], how: How.Raw "/set mode tessera concise -quiet\n/set prompt tessera \"\" \"\"\n/set feedback tessera\n" "\nSystem.out.print(\"\\u001b]7777;tessera-done;0\\u0007\");\n" }, Lang { lang: "dart", display: "Dart", prog: "dart", pkg: "dart", args: [], how: How.Replay (Some r"\bmain\s*\(") "void main() {}" (Some r"^\s*import\s") }, Lang { lang: "swift", display: "Swift", prog: "swift", pkg: "swift", args: [], how: How.Replay None "" (Some r"^\s*import\s") }, Lang { lang: "zig", display: "Zig", prog: "zig", pkg: "zig", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "pub fn main() void {}" None }, Lang { lang: "nim", display: "Nim", prog: "nim", pkg: "nim", args: [], how: How.Replay None "" None }, Lang { lang: "crystal", display: "Crystal", prog: "crystal", pkg: "crystal", args: [], how: How.Replay None "" None }, Lang { lang: "d", display: "D", prog: "ldc2", pkg: "ldc", args: [], how: How.Replay (Some r"\bmain\s*\(") "void main() {}" None }, Lang { lang: "v", display: "V", prog: "v", pkg: "vlang", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "fn main() {}" (Some r"^\s*(module|import)\s") }, Lang { lang: "c-sharp", display: "C#", prog: "dotnet", pkg: "dotnet-sdk", args: [], how: How.Replay (Some r"\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(") "" (Some r"^\s*using\s+[\w.]+\s*;") }, Lang { lang: "fortran", display: "Fortran", prog: "gfortran", pkg: "gfortran", args: [], how: How.Replay (Some r"(?im)^\s*program\b") "program main\nend program main" None }, Lang { lang: "hare", display: "Hare", prog: "hare", pkg: "hare", args: [], how: How.Replay (Some r"\bfn\s+main\s*\(") "export fn main() void = void;" (Some r"^\s*use\s") }, Lang { lang: "koka", display: "Koka", prog: "koka", pkg: "koka", args: [], how: How.Replay (Some r"\bfun\s+main\s*\(") "fun main() ()" (Some r"^\s*import\s") }, Lang { lang: "lean", display: "Lean", prog: "lean", pkg: "lean4", args: [], how: How.Replay (Some r"\bdef\s+main\b") "" (Some r"^\s*import\s") }, Lang { lang: "luau", display: "Luau", prog: "luau", pkg: "luau", args: [], how: How.Replay None "" None }, Lang { lang: "odin", display: "Odin", prog: "odin", pkg: "odin", args: [], how: How.Replay (Some r"\bmain\s*::") "main :: proc() {}" (Some r"^\s*(package|import)\s") }, Lang { lang: "pascal", display: "Pascal", prog: "fpc", pkg: "fpc", args: [], how: How.Replay (Some r"(?im)^\s*end\s*\.\s*$") "begin\nend." (Some r"^\s*(program|uses)\s") }, Lang { lang: "gleam", display: "Gleam", prog: "gleam", pkg: "gleam", args: [], how: How.Replay (Some r"\bpub\s+fn\s+main\s*\(") "pub fn main() { Nil }" (Some r"^\s*import\s") }, Lang { lang: "koto", display: "Koto", prog: "koto", pkg: "koto", args: [], how: How.Replay None "" None }, Lang { lang: "inko", display: "Inko", prog: "inko", pkg: "inko", args: [], how: How.Replay (Some r"\bclass\s+async\s+Main\b|\btype\s+async\s+Main\b") "type async Main {\n  fn async main {}\n}" (Some r"^\s*import\s") }, Lang { lang: "forth", display: "Forth (gforth)", prog: "gforth", pkg: "gforth", args: [], how: How.Replay None "" None }, Lang { lang: "amber", display: "Amber", prog: "amber", pkg: "amber-lang", args: [], how: How.Replay None "" None }]
 def lang_of spec:String -> Option[Lang]
-  _sp0 = spec
-  _pfx1 = "tessera-repl-"
-  mut l = (if (_sp0.starts_with _pfx1) == true then Some _sp0[_pfx1.length:] else None)?
+  text = spec
+  prefix_str = "tessera-repl-"
+  mut l = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None)?
   LANGS.find (fn (x) = x.lang == l)
 
 pub def is_spec name:String -> bool
   (lang_of name).is_some
 
 def on_path prog:String -> Option[String]
-  _call2 = (env.get "PATH").and_then fn (p)
+  call_res = (env.get "PATH").and_then fn (p)
     ((env.split_paths p).map (fn (d) = d.join prog)).find (fn (f) = f.is_file)
-  _call2.map (fn (f) = "$f")
+  call_res.map (fn (f) = "$f")
 
 ## The kernels it offers (for the notebook's list): "tessera-repl-<lang>",
 ## each where its language can run (installed, or Nix can fetch it).
 pub def specs -> Array[json.Json]
-  _call6 = (LANGS.filter (fn (l) = (snippets.runnable l.lang) or (on_path l.prog).is_some)).map fn (l)
-    _ms3 = l.how
-    mut _mr4: Option[bool] = Some false
-    mut _mm5 = false
-    if not _mm5
-      match _ms3
-        How.Replay(_, _, _) ->
-          _mm5 = true
-          _mr4 = Some (true)
-        _ -> ()
-    mut display = if (_mr4 ?? false) == true then "${l.display} (earlier cells run again)" else "${l.display}"
+  (LANGS.filter (fn (l) = (snippets.runnable l.lang) or (on_path l.prog).is_some)).map fn (l)
+    mut display = if (l.how is How.Replay(_, _, _)) == true then "${l.display} (earlier cells run again)" else "${l.display}"
     json.from_entries [("name", json.from_str "tessera-repl-${l.lang}"), ("display", json.from_str display), ("language", json.from_str l.lang)]
-  _call6
 
 ## Whether `spec` needs Nix to start (its program isn't installed).
 pub def needs_nix spec:String -> bool
   (lang_of spec).is_some_and fn (l:Lang)
-    _ms7 = l.how
-    mut _mr8: Option[bool] = Some false
-    mut _mm9 = false
-    if not _mm9
-      match _ms7
-        How.Replay(_, _, _) ->
-          _mm9 = true
-          _mr8 = Some (true)
-        _ -> ()
-    (not (_mr8 ?? false)) and (on_path l.prog).is_none
+    (not (l.how is How.Replay(_, _, _))) and (on_path l.prog).is_none
 
 ## The program: installed, else from Nix (built once, kept).
 def program l:Lang status:fn (String) -> () -> Option[String]
-  if let Some(_ifb10) = on_path l.prog
-    mut p = _ifb10
+  if let Some(mut p) = on_path l.prog
     return Some p
   mut argv: Array[String] = (["nix", "shell", "nixpkgs#${l.pkg}", "-c", l.prog].map (fn (s) = "$s"))
-  if let Some(_ifb11) = jupyter.nix_kept argv
-    mut p = _ifb11
+  if let Some(mut p) = jupyter.nix_kept argv
     return Some p
   status "Getting ${l.prog} with Nix (the first time only)…"
-  (jupyter.nix_cached argv (fn (_) = ())).map (fn (_cp0) = _cp0.0[0])
+  (jupyter.nix_cached argv (fn (_) = ())).map (fn (pair) = pair.0[0])
 
 def encode enc:Enc code:String -> String
   match enc
@@ -388,67 +367,52 @@ def kernels -> Mutex[Dict[String, Kernel]]
   _REPLK_KERNELS
 
 pub def has key:String -> bool
-  kernels.with_lock (fn (_mg12) = _mg12.contains_key key)
+  kernels.with_lock (fn (guard) = guard.contains_key key)
 
 def get key:String -> Option[Kernel]
-  kernels.with_lock (fn (_mg13) = _mg13.get key)
+  kernels.with_lock (fn (guard) = guard.get key)
 
 ## Start `tessera-repl-<lang>` for a notebook (key), in the pane's shell's
 ## folder and environment (pid).
 pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
   stop key
-  _le14 = lang_of spec
-  if _le14.is_none
+  let Some(l) = lang_of spec else
     return ()
-  l = (_le14.unwrap)
-  _sp27 = fn ()
+  task = fn ()
     sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str "Starting ${l.display}…")])
-    _ms15 = l.how
-    mut _mr16: Option[bool] = Some false
-    mut _mm17 = false
-    if not _mm17
-      match _ms15
-        How.Replay(_, _, _) ->
-          _mm17 = true
-          _mr16 = Some (true)
-        _ -> ()
-    mut replay = _mr16 ?? false
-    _ifv19 = do
+    mut replay = l.how is How.Replay(_, _, _)
+    mut prog = do
       if (replay and true)
         ""
       else
-        _m18 = program l (fn (m:String) -> () = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
-        match _m18
-          Some(p) ->
-            mut p = p
+        match program l (fn (m:String) -> () = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
+          Some(mut p) ->
             p
           None ->
             sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "${l.prog} isn't installed, and Nix couldn't get it.")])
             return ()
             ()
-    mut prog = _ifv19
-    _opt20 = prompt.shell_env pid
+    opt_val = prompt.shell_env pid
     mut env_map: Dict[String, String] = Dict {}
-    if let Some(pairs) = _opt20
+    if let Some(pairs) = opt_val
       for ep in pairs
         env_map.insert ep.0 ep.1
     else
       env_map = _proc_env ()
     if l.lang == "fennel"
       mut version = ((((process.Command.new prog).args ["-e", "(print _VERSION)"]).output.ok.filter (fn (o) = o.status.success)).map (fn (o) = _ben_trim_start_matches o.stdout.trim "Lua ")) ?? ""
-      _m21 = jupyter.lua_cpath version (env_map.get "LUA_CPATH")
-      match _m21
+      match jupyter.lua_cpath version (env_map.get "LUA_CPATH")
         Ok(path) ->
           env_map.insert "LUA_CPATH" path
         Err(error) ->
           sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str error)])
           return ()
-    _call23 = (_ben_utf8_chars key).map fn (c:String)
-      _asc22 = c
-      if ((((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 48) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 57)) or (((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 65) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 90)) or (((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) >= 97) and ((if (_asc22.is_empty) == true then -1 else (str_byte_at _asc22 0)) <= 122))) == true then c else "_"
-    mut tag: String = _call23.string.join ""
-    _opt24 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-    mut dir = ((if (_opt24.is_some) == true then _opt24.unwrap else (env.temp_dir ())).join "tessera-replk").join "${process.id}-$tag"
+    call_res = (_ben_utf8_chars key).map fn (c:String)
+      ch = c
+      if ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) == true then c else "_"
+    mut tag: String = call_res.string.join ""
+    opt_val_2 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+    mut dir = ((if (opt_val_2.is_some) == true then opt_val_2.unwrap else (env.temp_dir ())).join "tessera-replk").join "${process.id}-$tag"
     _ = fs.remove_dir_all dir
     if (fs.mkdir_p dir).is_err
       sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Couldn't make its folder.")])
@@ -461,15 +425,14 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
     mut init_kept: (Array[String], (Array[u8], Array[u8])) = (no_kept_s, (b0, b1))
     mut k = Kernel { lang: l, prog: prog, dir: dir, replay_base: Mutex.new cwd, requested_cwd: Mutex.new cwd, cwd: Mutex.new (if ((Path cwd).is_dir) == true then cwd else ((env.get "HOME") ?? "")), pane_pid: sync.AtomicUsize.new pid, executing: sync.AtomicBool.new false, directory_blocked: sync.AtomicBool.new false, env: env_map, child_pid: Mutex.new 0, feed: Mutex.new no_feed, runs: Mutex.new no_runs, kept: Mutex.new init_kept, replay_pid: Mutex.new 0, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms (), sink: sink }
     if not replay
-      if let Err(_ifb25) = k.spawn
-        mut e = _ifb25
+      if let Err(mut e) = k.spawn
         sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
         return ()
-    kernels.with_lock (fn (_mg26) = _mg26.insert key k)
+    kernels.with_lock (fn (guard) = guard.insert key k)
     sink (json.from_entries [("type", json.from_str "info"), ("language", json.from_str l.lang), ("version", json.from_str ""), ("cwd", json.from_str k.cwd.get), ("directory_mode", json.from_str (jupyter.directory_mode l.lang))])
     sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
     ()
-  spawn _sp27
+  spawn task
 
 impl Kernel
   def command self program:String args:Array[String] -> process.Command
@@ -504,14 +467,14 @@ impl Kernel
     match self.lang.how
       How.Raw(init, mark) ->
         self.executing.store true 0
-        self.runs.with_lock (fn (inout _mg32:Array[Run]) = _mg32.push (Run { cell: "", code: "", cwd: self.cwd.get }))
+        self.runs.with_lock (fn (inout runs:Array[Run]) = runs.push (Run { cell: "", code: "", cwd: self.cwd.get }))
         _ = stdin_pipe.write_all "$init$mark"
       _ -> ()
     self.feed.set (Some stdin_pipe)
     self.child_pid.set (trunc_u32 cpid)
     k = self
     out_r_snap = out_r
-    _sp42 = fn ()
+    task = fn ()
       mut pending: Array[u8] = []
       while true
         chunk = libc.read_bytes out_r_snap 8192
@@ -542,18 +505,18 @@ impl Kernel
           k.emit s
       _ = libc.close out_r_snap
       k.busy.set "dead"
-      while not (k.runs.with_lock (fn (_mg41) = _mg41.is_empty))
+      while not (k.runs.with_lock (fn (guard) = guard.is_empty))
         k.emit (_bytes_of_str "${k.lang.display} stopped.\n")
         k.finished 1
       k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "${k.lang.display} stopped.")])
       ()
-    spawn _sp42
+    spawn task
     Ok ()
 
   def emit self data:Array[u8] -> ()
     if data.is_empty
       return ()
-    mut cell = self.runs.with_lock (fn (_mg43:Array[Run]) = if _mg43.is_empty then "" else _mg43[0].cell)
+    mut cell = self.runs.with_lock (fn (guard:Array[Run]) = if guard.is_empty then "" else guard[0].cell)
     if cell.is_empty
       return ()
     mut text = _str_of_bytes data
@@ -561,110 +524,79 @@ impl Kernel
     self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", out_obj)])
 
   def finished self status:i64 -> ()
-    _le45 = self.runs.with_lock (fn (inout _mg44:Array[Run]) -> Option[Run] = if _mg44.is_empty then None else (Some (_mg44.remove 0)))
-    if _le45.is_none
+    let Some(mut run) = self.runs.with_lock (fn (inout runs:Array[Run]) -> Option[Run] = if runs.is_empty then None else (Some (runs.remove 0))) else
       return ()
-    mut run = (_le45.unwrap)
-    _opt47 = ((fs.read_text (self.dir.join "cwd")).ok.map (fn (p) = _ben_trim_end_matches (_ben_trim_end_matches p "\n") "\r")).filter (fn (p) = not p.is_empty)
+    opt_val = ((fs.read_text (self.dir.join "cwd")).ok.map (fn (p) = _ben_trim_end_matches (_ben_trim_end_matches p "\n") "\r")).filter (fn (p) = not p.is_empty)
     mut cpid = self.child_pid.get
     mut pwd_fallback = if cpid > 0 then (procinfo.cwd cpid) else ""
-    mut pwd = _opt47 ?? pwd_fallback
+    mut pwd = opt_val ?? pwd_fallback
     mut observed = not pwd.is_empty
     mut pwd = if (observed) == true then pwd else self.cwd.get
     self.cwd.set pwd
     if run.cell.is_empty
-      _ms48 = self.lang.how
-      mut _mr49: Option[bool] = Some false
-      mut _mm50 = false
-      if not _mm50
-        match _ms48
-          How.Replay(_, _, _) ->
-            _mm50 = true
-            _mr49 = Some (true)
-          _ -> ()
-      if not (_mr49 ?? false)
+      if not (self.lang.how is How.Replay(_, _, _))
         self.dispatch
       return ()
-    _blk53 = do
-      _mtx51 = self.count
-      mut c = _mtx51.raw_lock
-      mut _held52 = true
+    mut n = do
+      lock = self.count
+      mut c = lock.raw_lock
+      mut lock_held = true
       defer
-        if _held52
-          _mtx51.raw_store c
-          _mtx51.unlock
+        if lock_held
+          lock.raw_store c
+          lock.unlock
       c += 1
       c
-    mut n = _blk53
-    if self.runs.with_lock (fn (_mg54) = _mg54.is_empty)
+    if self.runs.with_lock (fn (guard) = guard.is_empty)
       self.busy.set "idle"
     mut pid = self.pane_pid.load 0
-    _ifv58 = do
+    mut mode = do
       if self.directory_blocked.swap false 0
         "blocked"
       else
-        _ms55 = self.lang.how
-        mut _mr56: Option[bool] = Some false
-        mut _mm57 = false
-        if not _mm57
-          match _ms55
-            How.Replay(_, _, _) ->
-              _mm57 = true
-              _mr56 = Some (true)
-            _ -> ()
-        if _mr56 ?? false
+        if (self.lang.how is How.Replay(_, _, _))
           if (observed and true)
             "mutable"
           else
             "unavailable"
         else
           jupyter.directory_mode self.lang.lang
-    mut mode = _ifv58
     if ((pid > 0) and (pwd != run.cwd)) and (mode == "mutable")
       jupyter.write_apply pid [] [] (Some pwd)
     mut requested = self.requested_cwd.get
     mut warning = jupyter.directory_warning mode pwd requested
     mut cwd_after_j = if (observed) == true then json.from_str pwd else json.null_val ()
     self.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str run.cell), ("status", json.from_str (if (status == 0) == true then "ok" else "error")), ("exit", json.from_i64 status), ("count", json.from_i64 n), ("cwd", json.from_str run.cwd), ("cwd_after", cwd_after_j), ("directory_mode", json.from_str mode), ("directory_warning", json.from_str warning)])
-    if self.runs.with_lock (fn (_mg59) = _mg59.is_empty)
+    if self.runs.with_lock (fn (guard_2) = guard_2.is_empty)
       self.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
-    _ms60 = self.lang.how
-    mut _mr61: Option[bool] = Some false
-    mut _mm62 = false
-    if not _mm62
-      match _ms60
-        How.Replay(_, _, _) ->
-          _mm62 = true
-          _mr61 = Some (true)
-        _ -> ()
-    if not (_mr61 ?? false)
+    if not (self.lang.how is How.Replay(_, _, _))
       self.dispatch
 
   def send self cell:String code:String -> bool
-    _mtx63 = self.runs
-    mut runs = _mtx63.raw_lock
-    mut _held64 = true
+    lock = self.runs
+    mut runs = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held64
-        _mtx63.raw_store runs
-        _mtx63.unlock
+      if lock_held
+        lock.raw_store runs
+        lock.unlock
     runs.push (Run { cell: cell, code: code, cwd: "" })
-    if _held64
-      _mtx63.raw_store runs
-      _mtx63.unlock
-      _held64 = false
+    if lock_held
+      lock.raw_store runs
+      lock.unlock
+      lock_held = false
     if not (self.executing.swap true 0)
       self.dispatch
     true
 
   def dispatch self -> ()
-    _mtx65 = self.runs
-    mut runs = _mtx65.raw_lock
-    mut _held66 = true
+    lock = self.runs
+    mut runs = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held66
-        _mtx65.raw_store runs
-        _mtx65.unlock
+      if lock_held
+        lock.raw_store runs
+        lock.unlock
     if runs.is_empty
       self.executing.store false 0
       return ()
@@ -673,56 +605,40 @@ impl Kernel
     runs[0] = run
     mut code = run.code
     mut cell = run.cell
-    if _held66
-      _mtx65.raw_store runs
-      _mtx65.unlock
-      _held66 = false
+    if lock_held
+      lock.raw_store runs
+      lock.unlock
+      lock_held = false
     mut pid = self.pane_pid.load 0
-    if let Some(_ifb68) = jupyter.pending_cwd pid
-      mut pending = _ifb68
+    if let Some(mut pending) = jupyter.pending_cwd pid
       self.requested_cwd.set pending
-    mut _sc72 = ((not cell.is_empty) and (pid > 0))
-    if _sc72
-      _ms69 = self.lang.how
-      mut _mr70: Option[bool] = Some false
-      mut _mm71 = false
-      if not _mm71
-        match _ms69
-          How.Replay(_, _, _) ->
-            _mm71 = true
-            _mr70 = Some (true)
-          _ -> ()
-      _sc72 = (not (_mr70 ?? false))
-    if (_sc72 and ((jupyter.directory_mode self.lang.lang) == "mutable")) and (not (jupyter.same_directory self.cwd.get self.requested_cwd.get))
+    mut cond = ((not cell.is_empty) and (pid > 0))
+    if cond
+      cond = (not (self.lang.how is How.Replay(_, _, _)))
+    if (cond and ((jupyter.directory_mode self.lang.lang) == "mutable")) and (not (jupyter.same_directory self.cwd.get self.requested_cwd.get))
       self.directory_blocked.store true 0
       self.finished 126
       return ()
     mut code = if (self.lang.lang == "perl") == true then (perl_toplevel_our code) else code
     mut code = code
-    _mv76 = do
-      _m73 = self.lang.how
-      match _m73
-        How.Driver(_, enc, _) ->
-          mut enc = enc
-          "${encode enc code}\n"
-        How.Raw(_, mark) ->
-          mut mark = mark
-          mut probe = (jupyter.cwd_probe_code self.lang.lang (self.dir.join "cwd")) ?? ""
-          _ifv75 = do
-            if (self.lang.lang == "ocaml") or (self.lang.lang == "fsharp")
-              ";;\n"
+    mut text = match self.lang.how
+      How.Driver(_, mut enc, _) ->
+        "${encode enc code}\n"
+      How.Raw(_, mut mark) ->
+        mut probe = (jupyter.cwd_probe_code self.lang.lang (self.dir.join "cwd")) ?? ""
+        branch_val = do
+          if (self.lang.lang == "ocaml") or (self.lang.lang == "fsharp")
+            ";;\n"
+          else
+            if self.lang.lang is "sml" | "sql"
+              ";\n"
             else
-              _ms74 = self.lang.lang
-              if (_ms74 == "sml") or (_ms74 == "sql")
-                ";\n"
-              else
-                ""
-          "${code.trim_end}\n$_ifv75$probe\n$mark"
-        How.Replay(_, _, _) ->
-          self.replay_next
-          return ()
-          ()
-    mut text = _mv76
+              ""
+        "${code.trim_end}\n$branch_val$probe\n$mark"
+      How.Replay(_, _, _) ->
+        self.replay_next
+        return ()
+        ()
     mut ok = false
     if let Some(f_in) = self.feed.get
       mut f = f_in
@@ -733,99 +649,84 @@ impl Kernel
   ## Replay: the run at the front of the queue, as one program with the
   ## cells kept before it.
   def replay_next self -> ()
-    _le79 = self.runs.with_lock (fn (_mg78:Array[Run]) -> Option[String] = if _mg78.is_empty then None else (Some _mg78[0].code))
-    if _le79.is_none
+    let Some(code) = self.runs.with_lock (fn (guard:Array[Run]) -> Option[String] = if guard.is_empty then None else (Some guard[0].code)) else
       return ()
-    code = (_le79.unwrap)
     k = self
-    _sp100 = fn ()
+    task = fn ()
       mut (kept, before) = k.kept.get
-      _mv81 = do
-        _m80 = k.lang.how
-        match _m80
-          How.Replay(entry, stub, hoist) ->
-            mut entry = entry
-            mut stub = stub
-            mut hoist = hoist
-            (entry, stub, hoist)
-          _ -> (None, "", None)
-      mut (entry_re, stub, hoist) = _mv81
-      _tmp82 = fn (c:String)
+      match_val = match k.lang.how
+        How.Replay(mut entry, mut stub, mut hoist) ->
+          (entry, stub, hoist)
+        _ -> (None, "", None)
+      mut (entry_re, stub, hoist) = match_val
+      helper = fn (c:String)
         entry_re.is_some_and fn (re)
           (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
       mut all = kept
-      mut _sc84 = (k.lang.lang == "c-sharp")
-      if _sc84
-        _ca83 = do
+      mut cond = (k.lang.lang == "c-sharp")
+      if cond
+        cond = do
           mut c: String = code
           entry_re.is_some_and fn (re)
             (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
-        _sc84 = _ca83
-      if (_sc84 and true)
+      if (cond and true)
         k.replay_base.set k.cwd.get
-      elif let Some(_ifb85) = replay_restore k.lang.lang k.cwd.get
-        mut restore = _ifb85
+      elif let Some(mut restore) = replay_restore k.lang.lang k.cwd.get
         all.push restore
       all.push code
-      mut _sc88 = (not stub.is_empty)
-      if _sc88
-        _call87 = all.any fn (c:String)
-          _ca86 = do
+      mut cond_2 = (not stub.is_empty)
+      if cond_2
+        call_res = all.any fn (c:String)
+          do
             mut c: String = c
             entry_re.is_some_and fn (re)
               (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
-          _ca86
-        _sc88 = (not _call87)
-      if (_sc88 and true)
+        cond_2 = (not call_res)
+      if (cond_2 and true)
         all.push "$stub"
-      _mv93 = do
-        _m89 = hoist.and_then (fn (h) = (regex.Regex.new h).ok)
-        match _m89
-          Some(re) ->
-            mut re = re
-            mut top: Array[String] = []
-            mut rest: Array[String] = []
-            for c in all
-              mut body: Array[String] = []
-              mut conditional = 0
-              for l in str_lines c
-                if l.trim_start.starts_with "#if "
-                  conditional += 1
-                if (re.is_match l) and (conditional == 0)
-                  if not (top.contains l)
-                    top.push l
-                else
-                  body.push l
-                if l.trim == "#endif"
-                  _ss90 = 1
-                  conditional = if (conditional > _ss90) == true then (conditional - _ss90) else 0
-              rest.push (body.join "\n")
-            _fmt91 = top.join "\n"
-            _fmt92 = rest.join "\n\n"
-            "$_fmt91\n\n$_fmt92"
-          None -> all.join "\n\n"
-      mut program = _mv93
+      mut program = match hoist.and_then (fn (h) = (regex.Regex.new h).ok)
+        Some(mut re) ->
+          mut top: Array[String] = []
+          mut rest: Array[String] = []
+          for c in all
+            mut body: Array[String] = []
+            mut conditional = 0
+            for l in str_lines c
+              if l.trim_start.starts_with "#if "
+                conditional += 1
+              if (re.is_match l) and (conditional == 0)
+                if not (top.contains l)
+                  top.push l
+              else
+                body.push l
+              if l.trim == "#endif"
+                lhs_val = 1
+                conditional = if (conditional > lhs_val) == true then (conditional - lhs_val) else 0
+            rest.push (body.join "\n")
+          formatted = top.join "\n"
+          formatted_2 = rest.join "\n\n"
+          "$formatted\n\n$formatted_2"
+        None -> all.join "\n\n"
       mut cmd_line = snippets.command k.lang.lang program k.cwd.get "bash"
       mut empty_out: Array[u8] = []
       mut (status, out, err) = if (cmd_line.is_empty) == true then (127, empty_out, _bytes_of_str "Tessera can't run ${k.lang.display} here (no ${k.lang.prog}, and no Nix to fetch it).\n") else (k.run_replay cmd_line)
       mut err = strip_nix_noise err
-      _ca95 = if (not before.0.is_empty) and (_bytes_starts_with out before.0) then out[before.0.length:] else out
-      k.emit _ca95
-      _ca96 = if (not before.1.is_empty) and (_bytes_starts_with err before.1) then err[before.1.length:] else err
-      k.emit _ca96
-      _ca97 = do
+      arg_val = if (not before.0.is_empty) and (_bytes_starts_with out before.0) then out[before.0.length:] else out
+      k.emit arg_val
+      arg_val_2 = if (not before.1.is_empty) and (_bytes_starts_with err before.1) then err[before.1.length:] else err
+      k.emit arg_val_2
+      mut entry = do
         mut c: String = code
         entry_re.is_some_and fn (re)
           (regex.Regex.new re).is_ok_and (fn (r) = r.is_match c)
-      mut entry = _ca97
       if (status == 0) and (not entry)
-        _mtx98 = k.kept
-        mut g = _mtx98.raw_lock
-        mut _held99 = true
+        lock = k.kept
+        mut g = lock.raw_lock
+        mut lock_held = true
         defer
-          if _held99
-            _mtx98.raw_store g
-            _mtx98.unlock
+          if lock_held
+            lock.raw_store g
+            lock.unlock
         g.0.push code
         g.1 = (out, err)
       k.finished status
@@ -833,7 +734,7 @@ impl Kernel
         k.replay_base.set k.cwd.get
       k.dispatch
       ()
-    spawn _sp100
+    spawn task
 
   ## The program, run: its status, stdout and stderr.
   def run_replay self line:String -> (i64, Array[u8], Array[u8])
@@ -842,42 +743,27 @@ impl Kernel
     _ = cmd.stdin 2
     _ = cmd.current_dir base
     fs.remove_file (self.dir.join "cwd")
-    _call101 = replay_cwd.output cmd self.lang.lang base fn (pid)
+    mut result = replay_cwd.output cmd self.lang.lang base fn (pid)
       self.replay_pid.set pid
-    mut result = _call101
     self.replay_pid.set 0
-    _mv106 = do
-      _ms102 = result
-      mut _mf103 = false
-      mut _mres104: Option[(i64, Array[u8], Array[u8])] = None
-      if not _mf103
-        if (_ms102.is_ok)
-          mut o = ((_ms102.unwrap)).0
-          mut cwd = ((_ms102.unwrap)).1
-          _mf103 = true
-          if let Some(_ifb105) = cwd
-            mut cwd = _ifb105
-            fs.write_text (self.dir.join "cwd") cwd
-          _mres104 = Some ((trunc_i64 (o.status.code ?? 1), o.stdout, o.stderr))
-      if not _mf103
-        match _ms102
-          Err(e) ->
-            _mf103 = true
-            mut empty_b: Array[u8] = []
-            _mres104 = Some ((127, empty_b, _bytes_of_str "Couldn't observe the program's directory: $e\n"))
-          _ -> ()
-      _mres104.unwrap
-    _mv106
+    match result
+      Ok((mut o, mut cwd)) ->
+        if let Some(mut cwd) = cwd
+          fs.write_text (self.dir.join "cwd") cwd
+        (trunc_i64 (o.status.code ?? 1), o.stdout, o.stderr)
+      Err(e) ->
+        mut empty_b: Array[u8] = []
+        (127, empty_b, _bytes_of_str "Couldn't observe the program's directory: $e\n")
+      _ -> panic "non-exhaustive match"
 
   def interrupt self -> ()
-    _mv108 = do
-      _m107 = self.replay_pid.get
-      match _m107
+    mut pid = do
+      scrutinee = self.replay_pid.get
+      match scrutinee
         0 -> self.child_pid.get
         _ ->
-          mut p = _m107
+          mut p = scrutinee
           p
-    mut pid = _mv108
     if pid > 0
       _ = libc.kill (-(trunc_i32 pid)) libc.SIGINT
 
@@ -922,8 +808,8 @@ def replay_restore language:String cwd:String -> Option[String]
         hex_s += "\\x${_ben_fmt_hex (b as i64) 2 false}"
       Some "s\\\" $hex_s\" set-dir throw"
     "amber" ->
-      _fmt112 = q.replace "{" "\\{"
-      Some "let tessera_cwd = $_fmt112\ntrust \$ cd -- \"{tessera_cwd}\" \$"
+      formatted = q.replace "{" "\\{"
+      Some "let tessera_cwd = $formatted\ntrust \$ cd -- \"{tessera_cwd}\" \$"
     _ -> None
 
 ## Perl code with its top-level `my` declarations (outside any braces,
@@ -994,51 +880,36 @@ def strip_nix_noise err:Array[u8] -> Array[u8]
   _bytes_of_str out
 
 pub def execute key:String cell:String code:String -> bool
-  _le115 = get key
-  if _le115.is_none
+  let Some(mut k) = get key else
     return false
-  mut k = (_le115.unwrap)
   k.busy.set "busy"
   k.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "busy")])
   k.send cell code
 
 pub def sync key:String pid:u32 cwd:String -> bool
-  _le116 = get key
-  if _le116.is_none
+  let Some(mut k) = get key else
     return false
-  mut k = (_le116.unwrap)
   k.pane_pid.store pid 0
   mut pending = jupyter.pending_cwd pid
   mut cwd = pending ?? cwd
   k.requested_cwd.set cwd
   if (cwd.is_empty or (not (Path cwd).is_dir)) or (k.cwd.get == cwd)
     return true
-  _ms117 = k.lang.how
-  mut _mr118: Option[bool] = Some false
-  mut _mm119 = false
-  if not _mm119
-    match _ms117
-      How.Replay(_, _, _) ->
-        _mm119 = true
-        _mr118 = Some (true)
-      _ -> ()
-  if _mr118 ?? false
+  if (k.lang.how is How.Replay(_, _, _))
     k.cwd.set cwd
     if (replay_restore k.lang.lang cwd).is_none or k.kept.get.0.is_empty
       k.replay_base.set cwd
     return true
   if (jupyter.directory_mode k.lang.lang) == "fixed"
     return true
-  if let Some(_ifb120) = jupyter.directory_change_code k.lang.lang cwd
-    mut code = _ifb120
+  if let Some(mut code) = jupyter.directory_change_code k.lang.lang cwd
     k.send "" code
     true
   else
     false
 
 pub def interrupt key:String -> ()
-  if let Some(_ifb121) = get key
-    mut k = _ifb121
+  if let Some(mut k) = get key
     k.interrupt
 
 pub def stop key:String -> ()
@@ -1083,33 +954,31 @@ const JANET: String = "(defn unhex [s]\n  (def b @\"\")\n  (loop [i :range [0 (l
 const PROLOG: String = ":- use_module(library(base64)).\n:- initialization(main, main).\nmain :- read_line_to_string(user_input, L), ( L == end_of_file -> halt ; run_line(L), main ).\nrun_line(L) :-\n    base64(C0, L), atom_string(C0, C),\n    (   catch(run_cell(C), E, (print_message(error, E), S = 1))\n    ->  ( var(S) -> S = 0 ; true )\n    ;   format(\"\\e[31mfalse.\\e[0m~n\"), S = 1\n    ),\n    working_directory(Cwd, Cwd), getenv('TESSERA_CWD_FILE', CwdFile),\n    setup_call_cleanup(open(CwdFile, write, CwdOut), format(CwdOut, '~w', [Cwd]), close(CwdOut)),\n    format(\"\\e]7777;tessera-done;~w\\a\", [S]), flush_output.\nrun_cell(C) :-\n    split_string(C, \"\", \" \\t\\n\", [T]),\n    (   sub_string(T, 0, 2, _, \"?-\")\n    ->  sub_string(T, 2, _, 0, Q),\n        term_string(G, Q, [variable_names(Vs)]),\n        ( call(G) -> print_bindings(Vs) ; fail )\n    ;   flag(tessera_cell, N, N + 1), atom_concat(tessera_cell_, N, Id),\n        open_string(C, St), load_files(Id, [stream(St), silent(true)])\n    ).\nprint_bindings([]) :- format(\"true.~n\").\nprint_bindings([V|Vs]) :- forall(member(N = X, [V|Vs]), format(\"~w = ~q~n\", [N, X])).\n"
 const ELISP: String = "(setq debug-on-error nil)\n(while t\n  (let* ((l (condition-case nil (read-from-minibuffer \"\") (error (kill-emacs 0))))\n         (c (decode-coding-string (base64-decode-string l) 'utf-8))\n         (s 0) (pos 0) (v nil) (any nil))\n    (condition-case e\n        (catch 'done\n          (while t\n            (let ((r (condition-case nil (read-from-string c pos) (end-of-file (throw 'done nil)))))\n              (setq v (eval (car r) t) pos (cdr r) any t))))\n      (error (setq s 1) (princ (format \"\\e[31m%s\\e[0m\\n\" (error-message-string e)))))\n    (when (and any (= s 0)) (princ (format \"%S\\n\" v)))\n    (with-temp-file (getenv \"TESSERA_CWD_FILE\") (insert (expand-file-name default-directory)))\n    (princ (format \"\\e]7777;tessera-done;%d\\a\" s))))\n"
 def run_in lang:String codes:Array[String] -> Array[(String, i64)]
-  _ch127 = make_chan[json.Json] 0
-  mut (tx, rx) = (_ch127, _ch127)
+  chan = make_chan[json.Json] 0
+  mut (tx, rx) = (chan, chan)
   mut tx = Mutex.new tx
-  _tmp129 = fn (v:json.Json) -> ()
-    tx.with_lock (fn (_mg128) = _mg128.send v)
+  helper = fn (v:json.Json) -> ()
+    tx.with_lock (fn (guard) = guard.send v)
     ()
-  mut sink: Sink = _tmp129
+  mut sink: Sink = helper
   mut key = "test-$lang"
   start key "tessera-repl-$lang" "/tmp" 0 sink
   while true
-    _rto130 = rx.recv_timeout (15 * 1000)
-    mut v = (if (_rto130.is_some) == true then Ok (_rto130.unwrap) else Err "timeout").expect "up"
+    rto_val = rx.recv_timeout (15 * 1000)
+    mut v = (if (rto_val.is_some) == true then Ok (rto_val.unwrap) else Err "timeout").expect "up"
     mut vt = v["type"].as_str ?? ""
     mut vs = v["state"].as_str ?? ""
     if (vt == "status") and (vs == "idle")
       break
     assert (vs != "dead")
   mut out: Array[(String, i64)] = []
-  for _for131 in codes.enumerate
-    mut i = _for131.0
-    mut c = _for131.1
+  for (mut i, mut c) in codes.enumerate
     mut cell = "c$i"
     assert (execute key cell c)
     mut text = ""
     while true
-      _rto132 = rx.recv_timeout (15 * 1000)
-      mut v = (if (_rto132.is_some) == true then Ok (_rto132.unwrap) else Err "timeout").unwrap
+      rto_val_2 = rx.recv_timeout (15 * 1000)
+      mut v = (if (rto_val_2.is_some) == true then Ok (rto_val_2.unwrap) else Err "timeout").unwrap
       mut vt = v["type"].as_str ?? ""
       if vt == "output"
         text += v["output"]["text"].as_str ?? ""

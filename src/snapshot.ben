@@ -25,11 +25,9 @@ def _empty_sel -> Selection
 
 pub def snapshot term:Terminal -> Array[u8]
   mut opts = FormatterOptions { emit: Format.Vt, unwrap: false, trim: true, palette: false, modes: true, scrolling_region: true, tabstops: false, pwd: true, keyboard: true, cursor: true, style: true, hyperlink: true, protection: true, kitty_keyboard: true, charsets: true, has_sel: false, sel: _empty_sel () }
-  _le0 = Formatter.new term opts
-  if _le0.is_err
+  let Ok(mut f) = Formatter.new term opts else
     mut empty_b: Array[u8] = []
     return empty_b
-  mut f = (_le0.unwrap)
   mut res = (f.format_alloc None).ok ?? []
   f.free
   res
@@ -164,9 +162,9 @@ def test_zoom_bash -> ()
     shell_integration.inject cmd
   mut (master_fd, child_pid) = (_spawn_pty_with_env sz cmd).unwrap
   rd_fd = libc.dup master_fd
-  _ch2 = make_chan[Array[u8]] 64
-  mut (tx, rx) = (_ch2, _ch2)
-  _sp3 = fn ()
+  chan = make_chan[Array[u8]] 64
+  mut (tx, rx) = (chan, chan)
+  task = fn ()
     while true
       mut b = libc.read_bytes rd_fd 65536
       if b.is_empty
@@ -174,14 +172,12 @@ def test_zoom_bash -> ()
       _ = tx.send b
     _ = libc.close rd_fd
     ()
-  spawn _sp3
+  spawn task
   mut t = (Terminal.new (Options { cols: 80, rows: 24, max_scrollback: 1 << 22 })).unwrap
   _ = (t.resize 80 24 8 16).unwrap
   _drain_pty_into t rx 600
   mut start_y = t.cursor_y.unwrap
-  for _for10 in [(72, 21), (65, 19), (58, 17), (65, 19), (72, 21), (80, 24), (88, 26), (80, 24)]
-    mut c = _for10.0
-    mut r = _for10.1
+  for (mut c, mut r) in [(72, 21), (65, 19), (58, 17), (65, 19), (72, 21), (80, 24), (88, 26), (80, 24)]
     _ = (t.resize c r 8 16).unwrap
     mut rsz = PtySize { rows: r, cols: c, pixel_width: 0, pixel_height: 0 }
     _ = pty.set_winsize master_fd rsz

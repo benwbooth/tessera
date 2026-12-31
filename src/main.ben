@@ -63,8 +63,7 @@ def main -> ()
   grammars.check_from_args
   mut args: Array[String] = env.args
   if ((args.get 1).map (fn (_s:String) = _s)) == (Some "daemon")
-    if let Err(_ifb0) = daemon.run
-      mut e = _ifb0
+    if let Err(mut e) = daemon.run
       eprint "tessera daemon: $e"
       process.exit 1
     return ()
@@ -72,23 +71,20 @@ def main -> ()
     mut cnf_args: Array[String] = if args.length > 2 then args[2:] else []
     process.exit (nix_command_not_found.cli cnf_args)
   if ((args.get 1).map (fn (_s:String) = _s)) == (Some "--guide-html")
-    _le1 = (args.get 2, args.get 3)
-    if not (((_le1.0.is_some) and (_le1.1.is_some)))
+    let (Some(mut lang), Some(mut out)) = (args.get 2, args.get 3) else
       eprint "usage: tessera --guide-html bensh|bensh-advanced OUT.html"
       process.exit 2
-    mut lang = (_le1.0.unwrap)
-    mut out = (_le1.1.unwrap)
-    _call2 = (guides.page_html lang false).and_then fn (body)
+    call_res = (guides.page_html lang false).and_then fn (body)
       (fs.write_text out body).map_err (fn (e) = e)
-    mut _mf3 = false
-    if not _mf3
-      if ((_call2.is_ok) and ((_call2.unwrap) == ()))
-        _mf3 = true
+    mut matched = false
+    if not matched
+      if ((call_res.is_ok) and ((call_res.unwrap) == ()))
+        matched = true
         return ()
-    if not _mf3
-      match _call2
+    if not matched
+      match call_res
         Err(e) ->
-          _mf3 = true
+          matched = true
           eprint "tessera --guide-html: $e"
           process.exit 1
         _ -> ()
@@ -97,132 +93,75 @@ def main -> ()
   mut hold = false
   mut i = 1
   while i < args.length
-    _m4 = args[i]
-    mut _mf5 = false
-    if not _mf5
-      if (_m4 == "--screenshot")
-        _mf5 = true
-        if let Some(_ifb6) = args.get (i + 1)
-          mut p = _ifb6
+    match args[i]
+      "--screenshot" ->
+        if let Some(mut p) = args.get (i + 1)
           mut abs = (env.current_dir ?? "").join p
           env.set_var "TESSERA_SCREENSHOT" abs
           env.set_var "BENUI_SCREENSHOT" abs
         i += 1
-    if not _mf5
-      if (_m4 == "--new-window")
-        _mf5 = true
-        env.set_var "TESSERA_NO_RESTORE" "1"
-    if not _mf5
-      if (_m4 == "--local")
-        _mf5 = true
-        env.set_var "TESSERA_LOCAL" "1"
-    if not _mf5
-      if (_m4 == "--admin")
-        _mf5 = true
+      "--new-window" -> env.set_var "TESSERA_NO_RESTORE" "1"
+      "--local" -> env.set_var "TESSERA_LOCAL" "1"
+      "--admin" ->
         env.set_var "TESSERA_NO_RESTORE" "1"
         env.set_var "TESSERA_ADMIN" "1"
         mut sock = proto.admin_socket_path
-        if let Err(_ifb7) = daemon.lock_down_admin_dir sock
-          mut e = _ifb7
+        if let Err(mut e) = daemon.lock_down_admin_dir sock
           eprint "tessera: can't prepare the administrator window: $e"
           process.exit 1
         env.set_var "TESSERA_SOCKET" sock
-    if not _mf5
-      if (_m4 == "--find")
-        _mf5 = true
-        if let Some(_ifb8) = args.get (i + 1)
-          mut q = _ifb8
+      "--find" ->
+        if let Some(mut q) = args.get (i + 1)
           env.set_var "TESSERA_FIND" q
         i += 1
-    if not _mf5
-      if (_m4 == "--tab")
-        _mf5 = true
-        if let Some(_ifb9) = args.get (i + 1)
-          mut f = _ifb9
+      "--tab" ->
+        if let Some(mut f) = args.get (i + 1)
           env.set_var "TESSERA_TAB_FILE" f
         i += 1
-    if not _mf5
-      if (_m4 == "--prefs")
-        _mf5 = true
-        if let Some(_ifb10) = args.get (i + 1)
-          mut c = _ifb10
+      "--prefs" ->
+        if let Some(mut c) = args.get (i + 1)
           env.set_var "TESSERA_PREFS" c
         i += 1
-    if not _mf5
-      if (_m4 == "--then")
-        _mf5 = true
-        if let Some(_ifb11) = args.get (i + 1)
-          mut c = _ifb11
+      "--then" ->
+        if let Some(mut c) = args.get (i + 1)
           env.set_var "TESSERA_THEN" c
         i += 1
-    if not _mf5
-      if (_m4 == "--run")
-        _mf5 = true
-        if let Some(_ifb12) = args.get (i + 1)
-          mut c = _ifb12
+      "--run" ->
+        if let Some(mut c) = args.get (i + 1)
           env.set_var "TESSERA_RUN" c
         i += 1
-    if not _mf5
-      mut a = _m4
-      if (a.to_lower.ends_with ".ipynb")
-        _mf5 = true
+      mut a if a.to_lower.ends_with ".ipynb" ->
         mut abs = (env.current_dir ?? "").join a
         env.set_var "TESSERA_OPEN_DOC" abs
-    if not _mf5
-      if (_m4 == "-e")
-        _mf5 = true
+      "-e" ->
         exec_argv = args[i + 1:].to_vec
         break
-    if not _mf5
-      if (_m4 == "--")
-        _mf5 = true
+      "--" ->
         exec_argv = args[i + 1:].to_vec
         break
-    if not _mf5
-      if (_m4 == "-x")
-        _mf5 = true
+      "-x" ->
         exec_argv = args[i + 1:].to_vec
         break
-    if not _mf5
-      if (_m4 == "--execute")
-        _mf5 = true
+      "--execute" ->
         exec_argv = args[i + 1:].to_vec
         break
-    if not _mf5
-      if (_m4 == "--hold")
-        _mf5 = true
-        hold = true
-    if not _mf5
-      if (_m4 == "-H")
-        _mf5 = true
-        hold = true
-    if not _mf5
-      if (_m4 == "--working-directory")
-        _mf5 = true
+      "--hold" | "-H" -> hold = true
+      "--working-directory" ->
         exec_dir = args.get (i + 1)
         i += 1
-    if not _mf5
-      if (_m4 == "--workdir")
-        _mf5 = true
+      "--workdir" ->
         exec_dir = args.get (i + 1)
         i += 1
-    if not _mf5
-      if (_m4 == "-d")
-        _mf5 = true
+      "-d" ->
         exec_dir = args.get (i + 1)
         i += 1
-    if not _mf5
-      mut a = _m4
-      if (a.starts_with "--working-directory=")
-        _mf5 = true
-        _ts13 = a["--working-directory=".length:]
-        exec_dir = Some "$_ts13"
-    if not _mf5
-      _mf5 = true
-      ()
+      mut a if a.starts_with "--working-directory=" ->
+        ts_val = a["--working-directory=".length:]
+        exec_dir = Some "$ts_val"
+      _ -> ()
     i += 1
   if (not exec_argv.is_empty) or exec_dir.is_some
-    _tmp14 = fn ()
+    helper = fn ()
       (env.current_dir.map (fn (d) = d)) ?? ""
     mut cwd = exec_dir ?? ((env.current_dir.map (fn (d) = d)) ?? "")
     if cwd.is_empty or (not (Path cwd).is_dir)
@@ -231,11 +170,10 @@ def main -> ()
     mut e: Exec = if (exec_argv.is_empty) == true then (Exec { cmd: "", cwd: cwd, hold: true, token: gui_link.launch_token }) else (Exec.new exec_argv cwd hold)
     if (env.get "TESSERA_NO_RESTORE").is_none and (gui_link.send e)
       return ()
-    mut _su15: Exec = e
-    _su15.token = ""
-    env.set_var "TESSERA_EXEC" (_su15.to_json)
-  _opt16 = env.var "TESSERA_STYLE"
-  set_qt_env "QT_QUICK_CONTROLS_STYLE" (_opt16 ?? "Basic")
+    mut updated: Exec = e
+    updated.token = ""
+    env.set_var "TESSERA_EXEC" (updated.to_json)
+  set_qt_env "QT_QUICK_CONTROLS_STYLE" ((env.var "TESSERA_STYLE") ?? "Basic")
   mut main_window = (env.get "TESSERA_NO_RESTORE").is_none and (env.get "TESSERA_SCREENSHOT").is_none and (env.get "BENUI_SCREENSHOT").is_none and (env.get "UIPROBE_SCRIPT").is_none
   mut wayland = main_window and (env.get "WAYLAND_DISPLAY").is_some
   mut session_file = settings.state_dir.join "window-session"
@@ -247,18 +185,15 @@ def main -> ()
     kde.remember_window_position
   bridge.tessera_set_icon ((env.get "CARGO_MANIFEST_DIR" ?? "") + "/icons/tessera.svg")
   mut local = local_mode
-  _call19 = ((local.and_then (fn (_) = env.get "TESSERA_SOCKET")).map (fn (_p) = Path _p)).filter fn (p)
+  mut shared = ((local.and_then (fn (_) = env.get "TESSERA_SOCKET")).map (fn (_p) = Path _p)).filter fn (p)
     (p.file_name.is_some_and (fn (n) = n.starts_with "tessera-local-")) and (net.UnixStream.connect p).is_ok
-  mut shared = _call19
   mut local = if (shared.is_some) == true then None else local
   if shared.is_some
     env.set_var "TESSERA_DAEMON_STATE" "current"
-  elif let Some(_ifb20) = local
-    mut sock = _ifb20
+  elif let Some(mut sock) = local
     env.set_var "TESSERA_SOCKET" sock
     env.set_var "TESSERA_LOCAL" "1"
-    if let Err(_ifb21) = daemon.run_in_process sock
-      mut e = _ifb21
+    if let Err(mut e) = daemon.run_in_process sock
       eprint "tessera: can't start the local backend at ${sock.display}: $e"
       process.exit 1
     env.set_var "TESSERA_DAEMON_STATE" "current"
@@ -268,8 +203,7 @@ def main -> ()
   mut code = app_ui.run_app session
   gui_link.remove
   background.drain (5 * 1000)
-  if let Some(_ifb24) = local
-    mut sock = _ifb24
+  if let Some(mut sock) = local
     daemon.end_in_process sock
   if (wayland and true)
     mut id = "${bridge.tessera_session_id}"
@@ -293,8 +227,8 @@ def local_mode -> Option[Path]
   mut asked = (env.var "TESSERA_LOCAL").map (fn (v:String) = (v != "0") and (not v.is_empty))
   if not (asked ?? settings.load.local_mode)
     return None
-  _opt25 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut dir = if (_opt25.is_some) == true then _opt25.unwrap else (env.temp_dir ())
+  opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+  mut dir = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
   Some (dir.join "tessera-local-${process.id}.sock")
 
 ## Sets an environment variable Qt reads while starting, noting what it was
@@ -306,11 +240,11 @@ def local_mode -> Option[Path]
 def set_qt_env name:String value:String -> ()
   mut note = "__APP_ORIG_$name"
   if (env.get note).is_none
-    _call26 = (env.get name).map fn (v)
+    call_res = (env.get name).map fn (v)
       mut s = "="
       s.push v
       s
-    mut was = _call26 ?? ""
+    mut was = call_res ?? ""
     env.set_var note was
   env.set_var name value
 

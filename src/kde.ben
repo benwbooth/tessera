@@ -6,9 +6,9 @@ import process
 
 const RULE_ID: String = "tessera-remember-window"
 def rules_file -> Option[Path]
-  _call0 = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (home) = (Path home).join ".config")
-  mut config = _call0?
+  mut config = call_res?
   Some (config.join "kwinrulesrc")
 
 ## The rule's group: Tessera's windows (any title), with their position and
@@ -22,10 +22,8 @@ def rule_group app_id:String -> String
 pub def add_window_rule app_id:String -> Result[bool, String]
   mut path = (if (rules_file.is_some) == true then Ok (rules_file.unwrap) else Err "No home folder")?
   mut text = (fs.read_text path) ?? ""
-  _m1 = with_rule text app_id
-  match _m1
-    Some(updated) ->
-      mut updated = updated
+  match with_rule text app_id
+    Some(mut updated) ->
       ((fs.write_text path updated).map_err (fn (error) = "Couldn't save KDE's window rules: $error"))?
       Ok true
     None ->
@@ -50,23 +48,19 @@ def with_rule text:String app_id:String -> Option[String]
     if line.starts_with "["
       reading = line == "[General]"
     elif (reading and true)
-      _sp2 = line
-      _pfx3 = "count="
-      _ifl4 = if (_sp2.starts_with _pfx3) == true then Some _sp2[_pfx3.length:] else None
-      if (_ifl4.is_some)
-        mut value = (_ifl4.unwrap)
-        _prs5 = value.trim.parse[i64]
-        count = (if (_prs5.is_some) == true then Ok (_prs5.unwrap) else Err "parse error") ?? 0
+      text_2 = line
+      prefix_str = "count="
+      if let Some(mut value) = if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+        parsed = value.trim.parse[i64]
+        count = (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error") ?? 0
       else
-        _sp6 = line
-        _pfx7 = "rules="
-        _ifl8 = if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None
-        if (_ifl8.is_some)
-          mut value = (_ifl8.unwrap)
+        text_3 = line
+        prefix_str_2 = "rules="
+        if let Some(mut value) = if (text_3.starts_with prefix_str_2) == true then Some text_3[prefix_str_2.length:] else None
           rules = (((value.split ",").map (fn (_s) = _s.trim)).filter (fn (r) = not r.is_empty)).map (fn (_s) = "$_s")
   rules.push RULE_ID
-  _mx9 = rules.length - 1
-  mut count = (if (count > _mx9) == true then count else _mx9) + 1
+  max_val = rules.length - 1
+  mut count = (if (count > max_val) == true then count else max_val) + 1
   for line in str_lines text
     mut trimmed = line.trim
     if trimmed.starts_with "["
@@ -74,8 +68,8 @@ def with_rule text:String app_id:String -> Option[String]
         if not wrote_count
           out += "count=$count\n"
         if not wrote_rules
-          _fmt10 = rules.join ","
-          out += "rules=$_fmt10\n"
+          formatted = rules.join ","
+          out += "rules=$formatted\n"
       in_general = trimmed == "[General]"
       saw_general = (saw_general | in_general)
       wrote_count = false
@@ -85,8 +79,8 @@ def with_rule text:String app_id:String -> Option[String]
       wrote_count = true
       continue
     elif in_general and (trimmed.starts_with "rules=")
-      _fmt11 = rules.join ","
-      out += "rules=$_fmt11\n"
+      formatted_2 = rules.join ","
+      out += "rules=$formatted_2\n"
       wrote_rules = true
       continue
     out += line
@@ -95,11 +89,11 @@ def with_rule text:String app_id:String -> Option[String]
     if not wrote_count
       out += "count=$count\n"
     if not wrote_rules
-      _fmt12 = rules.join ","
-      out += "rules=$_fmt12\n"
+      formatted_3 = rules.join ","
+      out += "rules=$formatted_3\n"
   if not saw_general
-    _fmt13 = rules.join ","
-    out = "[General]\ncount=$count\nrules=$_fmt13\n\n$out"
+    formatted_4 = rules.join ","
+    out = "[General]\ncount=$count\nrules=$formatted_4\n\n$out"
   if (not (out.ends_with "\n\n")) and (not out.is_empty)
     out += "\n"
   out += rule_group app_id
@@ -111,9 +105,9 @@ def updated_rule text:String -> Option[String]
   mut out = ""
   mut in_rule = false
   mut changed = false
-  _call14 = ((text.split "[$RULE_ID]").nth 1).map fn (rest)
+  call_res = ((text.split "[$RULE_ID]").nth 1).map fn (rest)
     (((str_lines rest).skip 1).take_while (fn (l) = not (l.trim.starts_with "["))).any (fn (l) = l.trim.starts_with "maximizehorizrule=")
-  mut has_maximize = _call14 ?? false
+  mut has_maximize = call_res ?? false
   for line in str_lines text
     mut trimmed = line.trim
     if trimmed.starts_with "["
@@ -127,8 +121,7 @@ def updated_rule text:String -> Option[String]
         changed = true
     out += line
     out += "\n"
-  _tv15 = if (changed) == true then Some out else None
-  _tv15
+  if (changed) == true then Some out else None
 
 @test
 def test_adds_a_rule_to_an_empty_file -> ()
@@ -159,27 +152,13 @@ pub def remember_window_position -> ()
   mut desktop = ((env.var "XDG_CURRENT_DESKTOP") ?? "").to_lower
   if ((env.get "FLATPAK_ID").is_some or (env.get "WAYLAND_DISPLAY").is_none) or (not ((desktop.contains "kde") or (desktop.contains "plasma")))
     return ()
-  _m16 = add_window_rule "tessera"
-  mut _mf17 = false
-  if not _mf17
-    if ((_m16.is_ok) and ((_m16.unwrap) == true))
-      _mf17 = true
-      reload_kwin_rules
-  if not _mf17
-    if ((_m16.is_ok) and ((_m16.unwrap) == false))
-      _mf17 = true
-      ()
-  if not _mf17
-    match _m16
-      Err(e) ->
-        _mf17 = true
-        eprint "tessera: $e"
-      _ -> ()
-
+  match add_window_rule "tessera"
+    Ok(added) ->
+      if added
+        reload_kwin_rules
+    Err(e) -> eprint "tessera: $e"
 def reload_kwin_rules -> ()
-  for _for18 in [("qdbus6", ["org.kde.KWin", "/KWin", "reconfigure"]), ("qdbus", ["org.kde.KWin", "/KWin", "reconfigure"]), ("dbus-send", ["--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])]
-    mut cmd = _for18.0
-    mut args = _for18.1
+  for (mut cmd, mut args) in [("qdbus6", ["org.kde.KWin", "/KWin", "reconfigure"]), ("qdbus", ["org.kde.KWin", "/KWin", "reconfigure"]), ("dbus-send", ["--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])]
     if (((process.Command.new cmd).args args).status.map (fn (s) = s.success)) ?? false
       return ()
 

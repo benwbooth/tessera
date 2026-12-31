@@ -694,8 +694,8 @@ pub def page_html lang:String refresh:bool -> Result[String, String]
     return Ok cells.bensh_manual_html
   if (lang == BENSH_ADVANCED) or (lang == "tessh-advanced")
     return Ok cells.bensh_advanced_manual_html
-  _opt0 = find_guide lang
-  mut g = (if (_opt0.is_some) == true then Ok (_opt0.unwrap) else Err "No guide for $lang.")?
+  let Some(mut g) = find_guide lang else
+    return Err "No guide for $lang."
   mut r = page_html_of g refresh
   set_progress g.key ""
   r
@@ -711,9 +711,9 @@ pub def progress lang:String -> String
 
 def set_progress key:String what:String -> ()
   mut m = _PROGRESS_MAP.raw_lock
-  mut _held3 = true
+  mut lock_held = true
   defer
-    if _held3
+    if lock_held
       _PROGRESS_MAP.raw_store m
       _PROGRESS_MAP.unlock
   if what.is_empty
@@ -745,47 +745,21 @@ def page_html_of g:Guide refresh:bool -> Result[String, String]
             return Ok after_r[CONVERT_VERSION.length:]
   mut kept = (fs.read_text path).ok
   tidy_once
-  _mv31 = do
-    _ms22 = kept
-    mut _mf23 = false
-    mut _mres24: Option[String] = None
-    if not _mf23
-      if (_ms22.is_some)
-        mut md = (_ms22.unwrap)
-        if ((not refresh) and (md.starts_with CONVERT_VERSION))
-          _mf23 = true
-          _mres24 = Some (md)
-    if not _mf23
-      _mf23 = true
-      _mv30 = do
-        _m25 = fetch_markdown g
-        match _m25
-          Ok(md) ->
-            "$CONVERT_VERSION\n$md"
-          Err(e) ->
-            _mv29 = do
-              _ms26 = kept
-              mut _mf27 = false
-              mut _mres28 = None
-              if not _mf27
-                if (_ms26.is_some)
-                  mut old = (_ms26.unwrap)
-                  if (not refresh)
-                    _mf27 = true
-                    _mres28 = Some (old)
-              if not _mf27
-                _mf27 = true
-                return Err e
-              _mres28.unwrap
-            _mv29
-      mut md = _mv30
+  mut md = match kept
+    Some(mut md) if not refresh and md.starts_with CONVERT_VERSION -> md
+    _ ->
+      mut md = match fetch_markdown g
+        Ok(md) ->
+          "$CONVERT_VERSION\n$md"
+        Err(e) ->
+          match kept
+            Some(mut old) if not refresh -> old
+            _ -> return Err e
       _ = fs.mkdir_p cache_dir
       mut tmp = path.with_extension "md.part"
       if (fs.write_text tmp md).is_ok
         _ = fs.rename tmp path
-      _mres24 = Some (md)
-    _mres24.unwrap
-  mut md = _mv31
+      md
   mut langs: Array[String] = [_ben_trim_start_matches g.code "!"]
   for l in str_lines md
     if l.starts_with "```"
@@ -816,9 +790,8 @@ def refresh_in_background g:Guide -> ()
   b.push g.key
   _REFRESH_BUSY.raw_store b
   _REFRESH_BUSY.unlock
-  _sp39 = fn ()
-    if let Ok(_ifb37) = fetch_markdown g
-      mut md = _ifb37
+  task = fn ()
+    if let Ok(mut md) = fetch_markdown g
       if not (md.contains "couldn't be fetched")
         mut path = cache_path g
         mut tmp = path.with_extension "md.part"
@@ -829,7 +802,7 @@ def refresh_in_background g:Guide -> ()
     _REFRESH_BUSY.raw_store b2
     _REFRESH_BUSY.unlock
     ()
-  spawn _sp39
+  spawn task
 
 ## Kept files no guide uses any more (a guide renamed or split, as C++'s
 ## was), removed: once a run.
@@ -862,23 +835,20 @@ def tidy_once -> ()
 ## kept (at this conversion) skipped. `progress(done, total, failed)`.
 ## Returns (fetched, failed names).
 pub def download_all progress:fn (i64, i64, i64) -> () -> (i64, Array[String])
-  _call42 = GUIDES.filter fn (g:Guide)
+  todo: Array[Guide] = GUIDES.filter fn (g:Guide)
     not (((fs.read_text (cache_path g)).map (fn (t:String) = t.starts_with CONVERT_VERSION)) ?? false)
-  todo: Array[Guide] = _call42
   total = todo.length
   next = sync.AtomicUsize.new 0
   done = sync.AtomicUsize.new 0
   mut failed: Mutex[Array[String]] = Mutex.new (_empty_str_arr ())
   progress 0 total 0
-  mut _stasks48: Array[Task[()]] = []
+  mut stasks_val: Array[Task[()]] = []
   for _ in 0..4
-    _sp58 = fn ()
+    task = fn ()
       while true
         mut i = next.fetch_add 1 0
-        _le55 = todo.get i
-        if _le55.is_none
+        let Some(mut g) = todo.get i else
           break
-        mut g = (_le55.unwrap)
         mut ok = (page_html g.key false).is_ok
         if not ok
           mut f = failed.raw_lock
@@ -891,9 +861,9 @@ pub def download_all progress:fn (i64, i64, i64) -> () -> (i64, Array[String])
         failed.unlock
         progress d total flen
       ()
-    _stasks48.push (spawn _sp58)
-  for _sth59 in _stasks48
-    _ = _sth59.join
+    stasks_val.push (spawn task)
+  for sth_val in stasks_val
+    _ = sth_val.join
   mut f_out = failed.raw_lock
   mut out_list = f_out
   failed.unlock
@@ -917,11 +887,9 @@ pub def search_html query:String -> String
     if seen.contains g.key
       continue
     seen.push g.key
-    _le63 = fs.read_text (cache_path g)
-    if _le63.is_err
+    let Ok(mut md) = fs.read_text (cache_path g) else
       missing += 1
       continue
-    mut md = (_le63.unwrap)
     mut target = if (g.id.is_empty) == true then g.langs[0] else "${g.langs[0]}/${g.id}"
     mut heading = ""
     mut fenced = false
@@ -944,9 +912,7 @@ pub def search_html query:String -> String
       continue
     total += hits.length
     out += "<h2>${_html_escape g.title}</h2><ul>"
-    for _for65 in hits
-      mut h = _for65.0
-      mut line = _for65.1
+    for (mut h, mut line) in hits
       mut title_txt = if h.is_empty then g.title else h
       out += "<li><a href=\"tessera-guide:$target?q=$q_enc\">${_html_escape title_txt}</a><br><span class='hit'>${_html_escape line}</span></li>"
     out += "</ul>"
@@ -971,13 +937,13 @@ pub def page_file lang:String refresh:bool head:String -> Result[String, String]
   mut path = dir.join "$name.page.html"
   ((fs.write_text path "<!doctype html><html><head><meta charset='utf-8'>$head</head><body>$body</body></html>").map_err (fn (e) = e))?
   mut p = (((path.replace "%" "%25").replace " " "%20").replace "#" "%23").replace "?" "%3F"
-  _ifv79 = do
+  branch_val = do
     if p.starts_with "/"
       "file://$p"
     else
-      _fmt78 = p.replace "\\" "/"
-      "file:///$_fmt78"
-  Ok _ifv79
+      formatted = p.replace "\\" "/"
+      "file:///$formatted"
+  Ok branch_val
 
 ## Markdown with its headings a level down (not lines in code blocks).
 def demote md:String -> String
@@ -985,14 +951,13 @@ def demote md:String -> String
   mut out = String.with_capacity (md.length + 256)
   for line in _split_inclusive_nl md
     mut t = line.trim_start
-    _ifv80 = do
+    mut mark = do
       if t.starts_with "```"
         Some "```"
       elif t.starts_with "~~~"
         Some "~~~"
       else
         None
-    mut mark = _ifv80
     match (fence, mark)
       (None, Some(m)) -> fence = Some m
       (Some(f), Some(m)) ->
@@ -1136,11 +1101,9 @@ pub def join base:String href:String -> String
     return href
   mut scheme_end = ((base.find "://").map (fn (i) = i + 3)) ?? 0
   mut origin_end = ((base[scheme_end:].find "/").map (fn (i) = i + scheme_end)) ?? base.length
-  _sp121 = href
-  _pfx122 = "//"
-  _ifl123 = if (_sp121.starts_with _pfx122) == true then Some _sp121[_pfx122.length:] else None
-  if (_ifl123.is_some)
-    mut rest = (_ifl123.unwrap)
+  text = href
+  prefix_str = "//"
+  if let Some(mut rest) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
     return "${base[:scheme_end]}$rest"
   if href.starts_with "/"
     return "${base[:origin_end]}$href"
@@ -1149,19 +1112,18 @@ pub def join base:String href:String -> String
     return "$page$href"
   if href.starts_with "?"
     return "$page$href"
-  _rfi124 = str_rfind page "/"
-  _mn125 = page.length
-  _mx126 = ((if _rfi124 >= 0 then Some _rfi124 else None).map (fn (i) = i + 1)) ?? page.length
-  _mx127 = if (origin_end < _mn125) == true then origin_end else _mn125
-  mut dir = page[:if (_mx126 > _mx127) == true then _mx126 else _mx127]
-  _mn128 = dir.length
-  mut parts: Array[String] = (dir[if (origin_end < _mn128) == true then origin_end else _mn128:].split "/").filter (fn (s) = not s.is_empty)
-  _mv130 = do
-    match _find_any_char href ["#", "?"]
-      Some(i) -> (href[:i], href[i:])
-      None -> (href, "")
-  mut path = _mv130.0
-  mut tail = _mv130.1
+  found_idx = str_rfind page "/"
+  min_val = page.length
+  max_val = ((if found_idx >= 0 then Some found_idx else None).map (fn (i) = i + 1)) ?? page.length
+  max_val_2 = if (origin_end < min_val) == true then origin_end else min_val
+  mut dir = page[:if (max_val > max_val_2) == true then max_val else max_val_2]
+  min_val_2 = dir.length
+  mut parts: Array[String] = (dir[if (origin_end < min_val_2) == true then origin_end else min_val_2:].split "/").filter (fn (s) = not s.is_empty)
+  match_val = match _find_any_char href ["#", "?"]
+    Some(i) -> (href[:i], href[i:])
+    None -> (href, "")
+  mut path = match_val.0
+  mut tail = match_val.1
   mut segs: Array[String] = path.split "/"
   for s in segs
     match s
@@ -1176,8 +1138,8 @@ pub def join base:String href:String -> String
         parts.push s
   mut trailing = if ((path.ends_with "/") and (not path.is_empty)) == true then "/" else ""
   mut joined = parts.join "/"
-  _fmt131 = if (joined.is_empty) == true then "" else trailing
-  "${base[:origin_end]}/$joined$_fmt131$tail".replace "//#" "/#"
+  formatted = if (joined.is_empty) == true then "" else trailing
+  "${base[:origin_end]}/$joined$formatted$tail".replace "//#" "/#"
 
 def strip_fragment u:String -> String
   (u.split "#").first ?? u
@@ -1187,10 +1149,7 @@ def strip_fragment u:String -> String
 pub def fetch_markdown g:Guide -> Result[String, String]
   mut urls: Array[String] = g.pages.map (fn (s:String) = s)
   mut chapter_at: Dict[i64, String] = _empty_chapter_map ()
-  _ifl132 = g.index
-  if (_ifl132.is_some)
-    mut index = ((_ifl132.unwrap)).0
-    mut links = ((_ifl132.unwrap)).1
+  if let Some((mut index, mut links)) = g.index
     mut (html, _) = (get_or_archived index)?
     mut doc = scraper.Html.parse_document html
     mut both = if (g.chapters.is_empty) == true then links else "$links, ${g.chapters}"
@@ -1204,8 +1163,7 @@ pub def fetch_markdown g:Guide -> Result[String, String]
           break
         chapter = Some t
         continue
-      if let Some(_ifb133) = a.value.attr "href"
-        mut h = _ifb133
+      if let Some(mut h) = a.value.attr "href"
         mut u = strip_fragment (join index h)
         mut u_segs = u.split "/"
         mut u_host = if u_segs.length > 2 then u_segs[2] else ""
@@ -1229,9 +1187,9 @@ pub def fetch_markdown g:Guide -> Result[String, String]
   mut home = ((home_raw.split " | ").first ?? "").trim
   mut home_segs = home.split "/"
   mut home_host = if home_segs.length > 2 then home_segs[2] else home
-  _fmt138 = if (home.starts_with "https://raw.githubusercontent.com/") == true then "github.com" else home_host
-  _fmt139 = ((home.replace "raw.githubusercontent.com" "github.com").replacen "/main/" "/blob/main/" 1).replacen "/master/" "/blob/master/" 1
-  out += "> **${g.title}**, from [$_fmt138]($_fmt139), converted to Markdown by Tessera on ${today ()}. License: [${g.license}](${g.license_url}).\n\n"
+  formatted = if (home.starts_with "https://raw.githubusercontent.com/") == true then "github.com" else home_host
+  formatted_2 = ((home.replace "raw.githubusercontent.com" "github.com").replacen "/main/" "/blob/main/" 1).replacen "/master/" "/blob/master/" 1
+  out += "> **${g.title}**, from [$formatted]($formatted_2), converted to Markdown by Tessera on ${today ()}. License: [${g.license}](${g.license_url}).\n\n"
   key = g.key ()
   n = urls.length
   next = sync.AtomicUsize.new 0
@@ -1243,46 +1201,44 @@ pub def fetch_markdown g:Guide -> Result[String, String]
     parts.push None
     slots.push (Mutex.new None)
     si += 1
-  _fmt140 = if (n == 1) == true then "" else "s"
-  set_progress key "Fetching $n page$_fmt140…"
+  formatted_3 = if (n == 1) == true then "" else "s"
+  set_progress key "Fetching $n page$formatted_3…"
   urls_snap = urls
   page_ids_snap = page_ids
   slots_snap = slots
-  mut _stasks148: Array[Task[()]] = []
-  _mn150 = 8
-  for _ in 0..(if (n < _mn150) == true then n else _mn150)
-    _sp161 = fn ()
+  mut stasks_val: Array[Task[()]] = []
+  min_val = 8
+  for _ in 0..(if (n < min_val) == true then n else min_val)
+    task = fn ()
       while true
         mut i = next.fetch_add 1 0
         if i >= n
           break
-        _call159 = (get_or_archived urls_snap[i]).and_then fn (_cp0:(String, Option[String]))
-          mut text = _cp0.0
-          mut snapshot = _cp0.1
+        call_res = (get_or_archived urls_snap[i]).and_then fn (pair:(String, Option[String]))
+          mut text = pair.0
+          mut snapshot = pair.1
           mut u = ((urls_snap[i].split " | ").first ?? urls_snap[i]).trim
-          _ifv157 = do
+          mut text2 = do
             if u.ends_with ".gmi"
               gemtext_to_markdown text
             elif u.ends_with ".rst"
               rst_to_markdown text
             else
               text
-          mut text2 = _ifv157
           mut md = if (is_markdown u) == true then (clean_markdown (expand_includes text2 u)) else ((html_to_markdown text2 g)?)
           mut md2 = relink md u page_ids_snap
-          _mv158 = do
-            match snapshot
-              Some(date) -> "> From the [Internet Archive's copy](${archive_url u}) of [$u]($u) (saved $date): the site didn't answer.\n\n$md2"
-              None -> md2
-          Ok _mv158
-        slots_snap[i].set (Some _call159)
+          match_val = match snapshot
+            Some(date) -> "> From the [Internet Archive's copy](${archive_url u}) of [$u]($u) (saved $date): the site didn't answer.\n\n$md2"
+            None -> md2
+          Ok match_val
+        slots_snap[i].set (Some call_res)
         mut k = (done.fetch_add 1 0) + 1
-        _fmt160 = if (n == 1) == true then "" else "s"
-        set_progress key "Fetched $k of $n page$_fmt160…"
+        formatted_4 = if (n == 1) == true then "" else "s"
+        set_progress key "Fetched $k of $n page$formatted_4…"
       ()
-    _stasks148.push (spawn _sp161)
-  for _sth162 in _stasks148
-    _ = _sth162.join
+    stasks_val.push (spawn task)
+  for sth_val in stasks_val
+    _ = sth_val.join
   mut gi: i64 = 0
   while gi < n
     parts[gi] = slots[gi].get ()
@@ -1291,8 +1247,8 @@ pub def fetch_markdown g:Guide -> Result[String, String]
   mut failed: Array[String] = []
   mut pi: i64 = 0
   while pi < parts.length
-    mut _m165 = parts[pi] ?? (Err "not fetched")
-    match _m165
+    mut scrutinee = parts[pi] ?? (Err "not fetched")
+    match scrutinee
       Ok(md) ->
         if g.chapters.is_empty
           out += "<a id=\"page-$pi\"></a>\n\n${md.trim}\n\n"
@@ -1309,8 +1265,8 @@ pub def fetch_markdown g:Guide -> Result[String, String]
   if got == 0
     return Err "Nothing could be fetched."
   if not failed.is_empty
-    _fmt168 = failed.join "; "
-    out += "\n\n> ${failed.length} page(s) couldn't be fetched: $_fmt168\n"
+    formatted_5 = failed.join "; "
+    out += "\n\n> ${failed.length} page(s) couldn't be fetched: $formatted_5\n"
   Ok out
 
 ## Code a Markdown page pulls in from its repository's files (Microsoft's
@@ -1397,7 +1353,7 @@ def liquid_data md:String page:String -> String
   for _ in 0..3
     if not (re.is_match out)
       break
-    _call215 = _re_replace_fn re out fn (c:regex.Captures) -> String
+    out = _re_replace_fn re out fn (c:regex.Captures) -> String
       mut p = c[2]
       if c[1] == "reusables"
         mut rp = p.replace "." "/"
@@ -1422,7 +1378,6 @@ def liquid_data md:String page:String -> String
       match vars.get file
         Some(tbl) -> (tbl.get key) ?? ""
         None -> ""
-    out = _call215
   out
 
 ## Lines `L5-L9`, or the region between `<Name>` and `</Name>` (in any
@@ -1540,14 +1495,14 @@ def rst_to_markdown t:String -> String
             continue
           dropping = false
           code.push b
-        _fmt269 = _ben_trim_end_matches (_ben_trim_start_matches (code.join "\n") "\n") "\n"
-        out += "```${lang.trim}\n$_fmt269\n```\n\n"
+        formatted = _ben_trim_end_matches (_ben_trim_start_matches (code.join "\n") "\n") "\n"
+        out += "```${lang.trim}\n$formatted\n```\n\n"
       else
         mut note_kinds = ["note::", "warning::", "tip::", "important::", "caution::", "hint::", "seealso::", "admonition::"]
         if let Some(kind) = note_kinds.find (fn (k:String) = d.starts_with k)
           mut first = d[kind.length:].trim
-          _fmt271 = _ben_trim_end_matches kind "::"
-          out += "> **$_fmt271**"
+          formatted_2 = _ben_trim_end_matches kind "::"
+          out += "> **$formatted_2**"
           if not first.is_empty
             out += " ${inline_fn first}"
           out += "\n>\n"
@@ -1559,8 +1514,8 @@ def rst_to_markdown t:String -> String
     if tl.ends_with "::"
       mut text = (_ben_trim_end_matches tl "::").trim_end
       if not text.is_empty
-        _fmt275 = if (text.ends_with ":") == true then "" else ":"
-        out += "${inline_fn text}$_fmt275\n\n"
+        formatted_3 = if (text.ends_with ":") == true then "" else ":"
+        out += "${inline_fn text}$formatted_3\n\n"
       mut blk = take_block (i + 1)
       mut body = blk.0
       mut j = blk.1
@@ -1616,8 +1571,8 @@ def clean_markdown text_in:String -> String
           mut t_clean = _trim_chars_end (_trim_chars_start t_raw ["\"", "'"]) ["\"", "'"]
           title = Some t_clean
       text = _trim_non_nl_start rest[(r_end + 4):]
-  _ca300 = (Regex.new "\\{\\{\\s*(?:Glossary|domxref|jsxref|cssxref|HTMLElement|htmlelement|HTTPHeader|httpheader|CSSxRef|JSxRef|DOMxRef|glossary)\\(\\s*\"([^\"]*)\"(?:\\s*,\\s*\"([^\"]*)\")?[^}]*\\}\\}").unwrap
-  text = _re_replace_fn _ca300 text (fn (c:regex.Captures) -> String = if not (c.get_str 2).is_empty then (c.get_str 2) else (c.get_str 1))
+  arg_val = (Regex.new "\\{\\{\\s*(?:Glossary|domxref|jsxref|cssxref|HTMLElement|htmlelement|HTTPHeader|httpheader|CSSxRef|JSxRef|DOMxRef|glossary)\\(\\s*\"([^\"]*)\"(?:\\s*,\\s*\"([^\"]*)\")?[^}]*\\}\\}").unwrap
+  text = _re_replace_fn arg_val text (fn (c:regex.Captures) -> String = if not (c.get_str 2).is_empty then (c.get_str 2) else (c.get_str 1))
   text = (Regex.new r"\{\{[^}]*\}\}").unwrap.replace_all text ""
   text = (Regex.new r"\{%[^%]*%\}").unwrap.replace_all text ""
   text = (Regex.new r"(?s)<!--.*?-->").unwrap.replace_all text ""
@@ -1678,10 +1633,10 @@ def html_to_markdown html:String g:Guide -> Result[String, String]
 def titled md:String doc:scraper.Html -> String
   if (str_lines md).any (fn (l:String) = l.starts_with "# ")
     return md
-  _ca321 = do
+  arg_val = do
     mut sel: String = "h1#firstHeading, h1.entry-title"
     (((scraper.Selector.parse sel).ok.and_then (fn (s) = (doc.select s).first)).map (fn (t) = (t.text.join "").trim)).filter (fn (t:String) = not t.is_empty)
-  _blk339 = do
+  block_val = do
     mut sel: String = "title"
     mut t = ((((scraper.Selector.parse sel).ok.and_then (fn (s) = (doc.select s).first)).map (fn (e) = (e.text.join "").trim)).filter (fn (s:String) = not s.is_empty)) ?? ""
     mut cur = t
@@ -1690,7 +1645,7 @@ def titled md:String doc:scraper.Html -> String
       if _rsoi >= 0
         cur = cur[0:_rsoi]
     cur.trim
-  mut title = _ca321 ?? _blk339
+  mut title = arg_val ?? block_val
   if title.is_empty
     md
   else
@@ -1738,8 +1693,8 @@ impl Writer
           mut name = nd.attr_keys[ai]
           mut value = nd.attr_vals[ai]
           if (tags[0] == nd.tag) or (name == "id")
-            _fmt351 = (value.replace "&" "&amp;").replace "\"" "&quot;"
-            out += " $name=\"$_fmt351\""
+            formatted = (value.replace "&" "&amp;").replace "\"" "&quot;"
+            out += " $name=\"$formatted\""
           ai += 1
       out += ">"
       k += 1
@@ -1755,8 +1710,8 @@ impl Writer
 
 ## One part of a page (its document) as Markdown.
 def part_markdown part:ElementRef g:Guide -> Result[String, String]
-  _fmt352 = if (g.drop.is_empty) == true then "" else ", "
-  mut drop_sel = "script, style, noscript, button, template, a.headerlink, a.anchor, .headerlink, .anchorjs-link, .copybutton, .sr-only, .visually-hidden, nav[aria-label*='readcrumb'], .breadcrumb, .breadcrumbs, [class*='Breadcrumb'], [class*='breadcrumb'], [class*='lastUpdated'], [class*='last-updated'], .table-of-contents, nav.toc, .edit-page, .edit-this-page, img[src*='mascot']$_fmt352${g.drop}"
+  formatted = if (g.drop.is_empty) == true then "" else ", "
+  mut drop_sel = "script, style, noscript, button, template, a.headerlink, a.anchor, .headerlink, .anchorjs-link, .copybutton, .sr-only, .visually-hidden, nav[aria-label*='readcrumb'], .breadcrumb, .breadcrumbs, [class*='Breadcrumb'], [class*='breadcrumb'], [class*='lastUpdated'], [class*='last-updated'], .table-of-contents, nav.toc, .edit-page, .edit-this-page, img[src*='mascot']$formatted${g.drop}"
   mut parse_sels = fn (list:String) -> Array[Selector]
     (((list.split ",").map (fn (_s:String) = _s.trim)).filter (fn (s:String) = not s.is_empty)).filter_map (fn (s:String) = (scraper.Selector.parse s).ok)
   mut rename_sels: Array[(Selector, String)] = []
@@ -1769,10 +1724,9 @@ def part_markdown part:ElementRef g:Guide -> Result[String, String]
     w.node part.doc cid inner
   mut inner2 = keep_ids (code_in_pre inner)
   mut md = _html_to_markdown inner2
-  _call358 = _re_replace_fn (Regex.new "\u{27e6}#([^\u{27e7}]*)\u{27e7}").unwrap md fn (c:regex.Captures) -> String
-    _fmt357 = (c.get_str 1).replace "\\" ""
-    "<a id=\"$_fmt357\"></a>"
-  mut md2 = _call358
+  mut md2 = _re_replace_fn (Regex.new "\u{27e6}#([^\u{27e7}]*)\u{27e7}").unwrap md fn (c:regex.Captures) -> String
+    formatted_2 = (c.get_str 1).replace "\\" ""
+    "<a id=\"$formatted_2\"></a>"
   Ok (((md2.replace " ¶" "").replace "¶" "").replace "\u{a0}" " ")
 
 def code_text doc:scraper.Html nid:i64 inout out:String brs:bool -> ()
@@ -1800,19 +1754,16 @@ def code_text doc:scraper.Html nid:i64 inout out:String brs:bool -> ()
 def keep_ids html:String -> String
   mut re = (Regex.new r"<(h[1-6]|section|div|dt|p|li|a)\b([^>]*)>").unwrap
   mut id_re = (Regex.new "\\s(?:id|name)\\s*=\\s*\"([^\"]+)\"").unwrap
-  _call363 = _re_replace_fn re html fn (c:regex.Captures) -> String
+  _re_replace_fn re html fn (c:regex.Captures) -> String
     mut whole = c.get_str 0
-    _le362 = (id_re.captures (c.get_str 2)).map (fn (m:regex.Captures) = "${m.get_str 1}")
-    if _le362.is_none
+    let Some(mut id) = (id_re.captures (c.get_str 2)).map (fn (m:regex.Captures) = "${m.get_str 1}") else
       return "$whole"
-    mut id = (_le362.unwrap)
     mut id_clean = (((id.replace "\"" "").replace "<" "").replace ">" "").replace "&" ""
     mut anchor = "\u{27e6}#$id_clean\u{27e7}"
     if (c.get_str 1) == "a"
       "$anchor$whole"
     else
       "$whole$anchor"
-  _call363
 
 ## Lines with their common indent taken off.
 def textwrap_dedent t:String -> String
@@ -1834,57 +1785,42 @@ def code_in_pre html:String -> String
   mut last_class = ""
   while let Some(i) = rest.find "<pre"
     mut before = rest[:i]
-    _mv369 = do
-      _rfi364 = str_rfind before "class=\""
-      _ms365 = if _rfi364 >= 0 then Some _rfi364 else None
-      mut _mf366 = false
-      mut _mres367: Option[String] = None
-      if not _mf366
-        if (_ms365.is_some)
-          mut k = (_ms365.unwrap)
-          if ((before.length - k) < 400)
-            _mf366 = true
-            mut c = before[k + 7:]
-            _ts368 = c[:(c.find "\"") ?? 0]
-            _mres367 = Some ("$_ts368")
-      if not _mf366
-        _mf366 = true
-        _mres367 = Some ("")
-      _mres367.unwrap
-    last_class = _mv369
+    last_class = do
+      found_idx = str_rfind before "class=\""
+      match if found_idx >= 0 then Some found_idx else None
+        Some(mut k) if (before.length - k) < 400 ->
+          mut c = before[k + 7:]
+          ts_val = c[:(c.find "\"") ?? 0]
+          "$ts_val"
+        _ -> ""
     out += before
-    _le370 = rest[i:].find ">"
-    if _le370.is_none
+    let Some(mut gt) = rest[i:].find ">" else
       break
-    mut gt = (_le370.unwrap)
     mut open = rest[i:(i + gt) + 1]
     mut after = rest[(i + gt) + 1:]
     if not ((open.starts_with "<pre>") or (open.starts_with "<pre "))
       out += open
       rest = after
       continue
-    _le371 = after.find "</pre>"
-    if _le371.is_none
+    let Some(mut r_end) = after.find "</pre>" else
       out += open
       rest = after
       continue
-    mut r_end = (_le371.unwrap)
     mut body = after[:r_end]
     mut first_code = body.trim_start.starts_with "<code"
-    _ifv374 = do
+    mut code_class = do
       if (first_code and true)
-        _call373 = ((body.trim_start.split ">").first.and_then (fn (t:String) = (t.split "class=\"").nth 1)).map fn (c:String)
-          _ts372 = c[:(c.find "\"") ?? 0]
-          "$_ts372"
-        _call373 ?? ""
+        call_res = ((body.trim_start.split ">").first.and_then (fn (t:String) = (t.split "class=\"").nth 1)).map fn (c:String)
+          ts_val_2 = c[:(c.find "\"") ?? 0]
+          "$ts_val_2"
+        call_res ?? ""
       else
         ""
-    mut code_class = _ifv374
     mut body = code_tags_re.replace_all body ""
-    _call376 = ((open.split "class=\"").nth 1).map fn (c:String)
-      _ts375 = c[:(c.find "\"") ?? 0]
-      "$_ts375"
-    mut r_class = _call376 ?? ""
+    call_res_2 = ((open.split "class=\"").nth 1).map fn (c:String)
+      ts_val_3 = c[:(c.find "\"") ?? 0]
+      "$ts_val_3"
+    mut r_class = call_res_2 ?? ""
     mut r_class = if ((code_class.starts_with "language-") or (code_class.starts_with "lang-")) == true then code_class else r_class
     mut lang = (((lang_re.captures r_class).or_else (fn () = lang_re.captures last_class)).map (fn (c) = "${c[1]}")) ?? ""
     out += "<pre>"
@@ -1903,59 +1839,34 @@ def code_in_pre html:String -> String
 ## (`#page-N`, or the heading they name).
 def relink md:String page:String pages:Array[(String, i64)] -> String
   mut re = (Regex.new "\\]\\(\\s*<?([^)\\s>]*)>?(\\s+\"[^\"]*\")?\\)").unwrap
-  _call392 = _re_replace_fn re md fn (c:regex.Captures) -> String
+  _re_replace_fn re md fn (c:regex.Captures) -> String
     mut href = c.get_str 1
     mut title = c.get_str 2
     if href.is_empty
       return c.get_str 0
     if href.starts_with "#"
       return "]($href$title)"
-    _ifv379 = do
+    mut full = do
       if ((href.starts_with "/") and (not (href.starts_with "//"))) and (page.starts_with "https://raw.githubusercontent.com/")
-        _fmt378 = _splitn_slash_6 page
-        "${_fmt378[:_fmt378.length - 1]}$href"
+        formatted = _splitn_slash_6 page
+        "${formatted[:formatted.length - 1]}$href"
       else
         join page href
-    mut full = _ifv379
-    _mv386 = do
-      _so380 = full
-      _dlm381 = "#"
-      _soi382 = str_index_of _so380 _dlm381
-      _ms383 = if _soi382 >= 0 then Some (_so380[0:_soi382], _so380[(_soi382 + _dlm381.length):]) else None
-      mut _mf384 = false
-      mut _mres385: Option[(String, Option[String])] = None
-      if not _mf384
-        if (_ms383.is_some)
-          mut b = ((_ms383.unwrap)).0
-          mut f = ((_ms383.unwrap)).1
-          _mf384 = true
-          _mres385 = Some (("$b", Some "$f"))
-      if not _mf384
-        if (_ms383.is_none)
-          _mf384 = true
-          _mres385 = Some ((full, None))
-      _mres385.unwrap
-    mut (base, frag) = _mv386
-    _ifl387 = pages.find (fn (_cp0) = (_cp0.0 == base) or ((_ben_trim_end_matches _cp0.0 "/") == (_ben_trim_end_matches base "/")))
-    if (_ifl387.is_some)
-      mut n = ((_ifl387.unwrap)).1
-      _mv391 = do
-        _ms388 = frag
-        mut _mf389 = false
-        mut _mres390: Option[String] = None
-        if not _mf389
-          if (_ms388.is_some)
-            mut f = (_ms388.unwrap)
-            if (not f.is_empty)
-              _mf389 = true
-              _mres390 = Some ("](#$f$title)")
-        if not _mf389
-          _mf389 = true
-          _mres390 = Some ("](#page-$n$title)")
-        _mres390.unwrap
-      return _mv391
+    match_val = do
+      split_src = full
+      delim = "#"
+      split_idx = str_index_of split_src delim
+      match if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None
+        Some((mut b, mut f)) -> ("$b", Some "$f")
+        None -> (full, None)
+        _ -> panic "non-exhaustive match"
+    mut (base, frag) = match_val
+    if let Some(entry) = pages.find (fn (pair) = (pair.0 == base) or ((_ben_trim_end_matches pair.0 "/") == (_ben_trim_end_matches base "/")))
+      mut n = entry.1
+      return match frag
+        Some(mut f) if not f.is_empty -> "](#$f$title)"
+        _ -> "](#page-$n$title)"
     "]($full$title)"
-  _call392
 
 @test
 def test_rst_converted -> ()
@@ -2038,27 +1949,23 @@ test "markdown_cleaned"
 ## check of the sources: `cargo test fetch_all -- --ignored`).
 @test
 def test_fetch_all -> ()
-  _opt393 = env.var "TESSERA_GUIDES_OUT"
-  mut out = Path (_opt393 ?? "/tmp/tessera-guides")
+  mut out = Path ((env.var "TESSERA_GUIDES_OUT") ?? "/tmp/tessera-guides")
   (fs.mkdir_p out).unwrap
   mut only = (env.var "TESSERA_GUIDES_ONLY") ?? ""
   mut bad = []
   for g in GUIDES
     if (not only.is_empty) and (not ((only.split ",").any (fn (o) = g.langs.contains o)))
       continue
-    _m394 = fetch_markdown g
-    match _m394
-      Ok(md) ->
-        mut md = md
+    match fetch_markdown g
+      Ok(mut md) ->
         mut heads = ((str_lines md).filter (fn (l:String) = l.starts_with "#")).length
         mut code = (md.matches "\n```").length / 2
-        _fmt395 = _ben_fmt_pad "${md.length}" 8 " " 1
-        _fmt396 = _ben_fmt_pad "$heads" 4 " " 1
-        _fmt397 = _ben_fmt_pad "$code" 4 " " 1
-        eprint "${g.langs[0]} $_fmt395 bytes $_fmt396 headings $_fmt397 code"
+        formatted = _ben_fmt_pad "${md.length}" 8 " " 1
+        formatted_2 = _ben_fmt_pad "$heads" 4 " " 1
+        formatted_3 = _ben_fmt_pad "$code" 4 " " 1
+        eprint "${g.langs[0]} $formatted bytes $formatted_2 headings $formatted_3 code"
         (fs.write_text (out.join "${g.langs[0]}.md") md).unwrap
-      Err(e) ->
-        mut e = e
+      Err(mut e) ->
         eprint "${g.langs[0]} FAILED $e"
         bad.push g.langs[0]
   eprint "failed: $bad"
@@ -2076,12 +1983,12 @@ def test_all -> ()
   (fs.write_text (dir.join "cpp.md") "old").unwrap
   (fs.write_text (dir.join "gone-language.md") "old").unwrap
   mut t = os_monotonic_ms ()
-  _call398 = download_all fn (d:i64, n:i64, bad:i64)
+  call_res = download_all fn (d:i64, n:i64, bad:i64)
     if ((d % 20) == 0) or (d == n)
       eprint "$d of $n ($bad failed)"
     else
       ()
-  mut (got, failed) = _call398
+  mut (got, failed) = call_res
   eprint "fetched $got, failed ${failed.length}, in ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 0}s"
   assert ((not (dir.join "cpp.md").exists) and (not (dir.join "gone-language.md").exists))
   mut (again, _) = download_all (fn (_:i64, _:i64, _:i64) = ())
@@ -2099,30 +2006,28 @@ def test_sweep -> ()
   mut only = (env.var "SWEEP_ONLY") ?? ""
   list: Array[Guide] = GUIDES.filter (fn (g:Guide) = only.is_empty or ((only.split ",").any (fn (o:String) = (o == (g.key ())) or (g.langs.contains o))))
   next = sync.AtomicUsize.new 0
-  mut _stasks425: Array[Task[()]] = []
+  mut stasks_val: Array[Task[()]] = []
   for _ in 0..4
-    _sp475 = fn ()
+    task = fn ()
       while true
         mut i = next.fetch_add 1 0
-        _le452 = list.get i
-        if _le452.is_none
+        let Some(mut g) = list.get i else
           break
-        mut g = (_le452.unwrap)
         key = g.key ()
         mut ch = make_chan[Result[String, String]] 1
         mut t = os_monotonic_ms ()
-        _sp458 = fn ()
+        task_2 = fn ()
           _ = ch.send (page_html key true)
           ()
-        spawn _sp458
+        spawn task_2
         mut line = ""
         match ch.recv_timeout (240 * 1000)
           None -> line = "FLAG $key still running after 240 s: ${progress key}"
           Some(res) ->
             match res
               Err(e) ->
-                _fmt464 = (_ben_arr_take_str (_ben_utf8_chars e) (300 as i64)).join ""
-                line = "FLAG $key ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 1}s failed: $_fmt464"
+                formatted = (_ben_arr_take_str (_ben_utf8_chars e) (300 as i64)).join ""
+                line = "FLAG $key ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 1}s failed: $formatted"
               Ok(h) ->
                 mut secs = (((os_monotonic_ms ()) - t) as f64) / 1000.0
                 mut parts = _count_sub h "<a class='part'"
@@ -2145,18 +2050,18 @@ def test_sweep -> ()
                 if failed
                   why.push "pages missing"
                 _fmt_why = if why.is_empty then "" else "  <- ${why.join ", "}"
-                _fmt468 = if why.is_empty then "ok  " else "FLAG"
-                _fmt469 = _ben_fmt_pad "${md / 1024}" 5 " " 1
-                _fmt470 = _ben_fmt_pad "$parts" 3 " " 1
-                _fmt471 = _ben_fmt_pad "$topics" 4 " " 1
-                _fmt472 = _ben_fmt_pad "$blocks" 4 " " 1
-                _fmt473 = if archived > 0 then "  archive pages $archived" else ""
-                line = "$_fmt468 $key ${_ben_fmt_float secs 1}s md $_fmt469 KB  parts $_fmt470 topics $_fmt471  code $_fmt472 ($lit drawn, $spans spans)$_fmt473$_fmt_why"
+                formatted_2 = if why.is_empty then "ok  " else "FLAG"
+                formatted_3 = _ben_fmt_pad "${md / 1024}" 5 " " 1
+                formatted_4 = _ben_fmt_pad "$parts" 3 " " 1
+                formatted_5 = _ben_fmt_pad "$topics" 4 " " 1
+                formatted_6 = _ben_fmt_pad "$blocks" 4 " " 1
+                formatted_7 = if archived > 0 then "  archive pages $archived" else ""
+                line = "$formatted_2 $key ${_ben_fmt_float secs 1}s md $formatted_3 KB  parts $formatted_4 topics $formatted_5  code $formatted_6 ($lit drawn, $spans spans)$formatted_7$_fmt_why"
         eprint "$line"
       ()
-    _stasks425.push (spawn _sp475)
-  for _sth476 in _stasks425
-    _ = _sth476.join
+    stasks_val.push (spawn task)
+  for sth_val in stasks_val
+    _ = sth_val.join
 
 test "sweep"
   if (env.var "TESSERA_TEST_NET").is_some

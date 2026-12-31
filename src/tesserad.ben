@@ -62,77 +62,63 @@ def main -> ()
   mut cmd = ""
   mut it = env.args.skip 1
   while let Some(a) = it.next
-    mut _mf0 = false
-    if not _mf0
+    mut matched = false
+    if not matched
       if (a == "--socket")
-        _mf0 = true
-        if let Some(_ifb1) = it.next
-          mut p = _ifb1
+        matched = true
+        if let Some(mut p) = it.next
           env.set_var "TESSERA_SOCKET" p
-    if not _mf0
+    if not matched
       if (a == "--resume")
-        _mf0 = true
+        matched = true
         it.next
-    if not _mf0
+    if not matched
       if (cmd.is_empty and (not (a.starts_with "-")))
-        _mf0 = true
+        matched = true
         cmd = a
-    if not _mf0
-      _mf0 = true
+    if not matched
+      matched = true
       ()
   match cmd
     "version" ->
-      _fmt2 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
-      print "tesserad $_fmt2 ${proto.exe_identity}"
+      formatted = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
+      print "tesserad $formatted ${proto.exe_identity}"
     "--version" ->
-      _fmt3 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
-      print "tesserad $_fmt3 ${proto.exe_identity}"
+      formatted_2 = env.get "CARGO_PKG_VERSION" ?? "0.4.3"
+      print "tesserad $formatted_2 ${proto.exe_identity}"
     "connect" ->
       mut host = ((env.args.skip_while (fn (a) = a != "connect")).nth 1) ?? ""
       env.set_var "TESSERA_INSTALL_TESSERAD" "1"
-      _m4 = remote.connect host
-      match _m4
+      match remote.connect host
         Ok(_) ->
           print "${(remote.local_socket host).display}"
           if (env.args ()).any (fn (a:String) = a == "--wait")
             while true
               sync.sleep_ms 60000
-        Err(e) ->
-          mut e = e
+        Err(mut e) ->
           eprint "tesserad: $host: $e"
           process.exit 1
     "mux" ->
-      if let Err(_ifb5) = mux.run
-        mut e = _ifb5
+      if let Err(mut e) = mux.run
         eprint "tesserad: $e"
         process.exit 1
     "start" ->
-      _m6 = client.ensure_daemon
-      mut _mf7 = false
-      if not _mf7
-        if ((_m6.is_ok) and ((_m6.unwrap) == ()))
-          _mf7 = true
-          print "${(proto.socket_path ()).display}"
-      if not _mf7
-        match _m6
-          Err(e) ->
-            _mf7 = true
-            eprint "tesserad: $e"
-            process.exit 1
-          _ -> ()
+      match client.ensure_daemon
+        Ok(()) -> print "${(proto.socket_path ()).display}"
+        Err(e) ->
+          eprint "tesserad: $e"
+          process.exit 1
+        _ -> ()
     "" ->
-      if let Err(_ifb8) = daemon.run
-        mut e = _ifb8
+      if let Err(mut e) = daemon.run
         eprint "tesserad: $e"
         process.exit 1
     "daemon" ->
-      if let Err(_ifb9) = daemon.run
-        mut e = _ifb9
+      if let Err(mut e) = daemon.run
         eprint "tesserad: $e"
         process.exit 1
     "serve" ->
-      if let Err(_ifb10) = daemon.run
-        mut e = _ifb10
+      if let Err(mut e) = daemon.run
         eprint "tesserad: $e"
         process.exit 1
     _ ->

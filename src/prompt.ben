@@ -71,17 +71,14 @@ def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
 ## once a second per folder).
 pub def info cwd:String pid:u32 -> String
   mut CACHE: Mutex[Option[Dict[String, (i64, json.Json)]]] = Mutex.new None
-  _mtx0 = CACHE
-  mut c = _mtx0.raw_lock
-  mut _held1 = true
+  lock = CACHE
+  mut c = lock.raw_lock
+  mut lock_held = true
   defer
-    if _held1
-      _mtx0.raw_store c
-      _mtx0.unlock
-  _ifl2 = c.and_then (fn (m) = m.get cwd)
-  if (_ifl2.is_some)
-    mut t = ((_ifl2.unwrap)).0
-    mut v = ((_ifl2.unwrap)).1
+    if lock_held
+      lock.raw_store c
+      lock.unlock
+  if let Some((mut t, mut v)) = c.and_then (fn (m) = m.get cwd)
     if ((os_monotonic_ms ()) - t) < 900
       return "$v"
   mut v = git cwd
@@ -91,22 +88,20 @@ pub def info cwd:String pid:u32 -> String
   v["host"] = host
   v["ssh"] = (env.get "SSH_CONNECTION").is_some
   v["cloud"] = cloud pid
-  _mtx3 = CACHE
-  mut c = _mtx3.raw_lock
-  mut _held4 = true
+  lock_2 = CACHE
+  mut c = lock_2.raw_lock
+  mut lock_held_2 = true
   defer
-    if _held4
-      _mtx3.raw_store c
-      _mtx3.unlock
+    if lock_held_2
+      lock_2.raw_store c
+      lock_2.unlock
   (c.get_or_insert_with (fn () = Dict {})).insert cwd (os_monotonic_ms (), v)
   "$v"
 
 def git cwd:String -> json.Json
   mut out = (((process.Command.new "git").args ["-C", cwd, "--no-optional-locks", "status", "--porcelain=v2", "--branch"]).stderr 2).output
-  _le5 = out
-  if _le5.is_err
+  let Ok(mut o) = out else
     return Dict {}
-  mut o = (_le5.unwrap)
   if not o.status.success
     return Dict {}
   parse_status o.stdout
@@ -116,42 +111,32 @@ pub def parse_status text:String -> json.Json
   mut (ahead, behind) = (0, 0)
   mut (staged, modified, untracked, conflicts) = (0, 0, 0, 0)
   for line in str_lines text
-    _sp6 = line
-    _pfx7 = "# branch.head "
-    _ifl8 = if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None
-    if (_ifl8.is_some)
-      mut b = (_ifl8.unwrap)
+    text_2 = line
+    prefix_str = "# branch.head "
+    if let Some(mut b) = if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
       detached = b == "(detached)"
       branch = "$b"
     else
-      _sp9 = line
-      _pfx10 = "# branch.oid "
-      _ifl11 = if (_sp9.starts_with _pfx10) == true then Some _sp9[_pfx10.length:] else None
-      if (_ifl11.is_some)
-        mut o = (_ifl11.unwrap)
+      text_3 = line
+      prefix_str_2 = "# branch.oid "
+      if let Some(mut o) = if (text_3.starts_with prefix_str_2) == true then Some text_3[prefix_str_2.length:] else None
         oid = (_ben_arr_take_str (_ben_utf8_chars o) (7 as i64)).join ""
       else
-        _sp12 = line
-        _pfx13 = "# branch.ab "
-        _ifl14 = if (_sp12.starts_with _pfx13) == true then Some _sp12[_pfx13.length:] else None
-        if (_ifl14.is_some)
-          mut ab = (_ifl14.unwrap)
+        text_4 = line
+        prefix_str_3 = "# branch.ab "
+        if let Some(mut ab) = if (text_4.starts_with prefix_str_3) == true then Some text_4[prefix_str_3.length:] else None
           for p in ab.split_whitespace
-            _sp15 = p
-            _pfx16 = "+"
-            _ifl17 = if (_sp15.starts_with _pfx16) == true then Some _sp15[_pfx16.length:] else None
-            if (_ifl17.is_some)
-              mut n = (_ifl17.unwrap)
-              _prs18 = n.parse[i64]
-              ahead = (if (_prs18.is_some) == true then Ok (_prs18.unwrap) else Err "parse error") ?? 0
+            text_5 = p
+            prefix_str_4 = "+"
+            if let Some(mut n) = if (text_5.starts_with prefix_str_4) == true then Some text_5[prefix_str_4.length:] else None
+              parsed = n.parse[i64]
+              ahead = (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error") ?? 0
             else
-              _sp19 = p
-              _pfx20 = "-"
-              _ifl21 = if (_sp19.starts_with _pfx20) == true then Some _sp19[_pfx20.length:] else None
-              if (_ifl21.is_some)
-                mut n = (_ifl21.unwrap)
-                _prs22 = n.parse[i64]
-                behind = (if (_prs22.is_some) == true then Ok (_prs22.unwrap) else Err "parse error") ?? 0
+              text_6 = p
+              prefix_str_5 = "-"
+              if let Some(mut n) = if (text_6.starts_with prefix_str_5) == true then Some text_6[prefix_str_5.length:] else None
+                parsed_2 = n.parse[i64]
+                behind = (if (parsed_2.is_some) == true then Ok (parsed_2.unwrap) else Err "parse error") ?? 0
         elif line.starts_with "? "
           untracked += 1
         elif line.starts_with "u "
@@ -179,13 +164,13 @@ test "git_status"
 ## Whether `starship` is on PATH.
 pub def has_starship -> bool
   mut FOUND: Option[bool] = None
-  _tmp24 = fn ()
-    _call23 = (env.get "PATH").map fn (p)
+  helper = fn ()
+    call_res = (env.get "PATH").map fn (p)
       (env.split_paths p).any (fn (d) = (d.join (if (false) == true then "starship.exe" else "starship")).is_file)
-    _call23 ?? false
-  _call25 = (env.get "PATH").map fn (p)
+    call_res ?? false
+  call_res_2 = (env.get "PATH").map fn (p)
     (env.split_paths p).any (fn (d) = (d.join (if (false) == true then "starship.exe" else "starship")).is_file)
-  FOUND ?? (_call25 ?? false)
+  FOUND ?? (call_res_2 ?? false)
 
 ## The shell's environment: as its integration last wrote it (at the
 ## prompt), else /proc/<pid>/environ, so Starship and kernels see what the
@@ -193,36 +178,19 @@ pub def has_starship -> bool
 pub def shell_env pid:u32 -> Option[Array[(String, String)]]
   if pid == 0
     return None
-  _opt26 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut live = ((_opt26 ?? "/tmp").join "tessera-env").join "$pid"
-  _mv30 = do
-    _ms27 = fs.read_bytes live
-    mut _mf28 = false
-    mut _mres29: Option[Array[u8]] = None
-    if not _mf28
-      if (_ms27.is_ok)
-        mut r = (_ms27.unwrap)
-        if (not r.is_empty)
-          _mf28 = true
-          _mres29 = Some (r)
-    if not _mf28
-      if (true)
-        _mf28 = true
-        _mres29 = Some ((fs.read_bytes "/proc/$pid/environ").ok?)
-    if not _mf28
-      _mf28 = true
-      return None
-    _mres29.unwrap
-  mut raw = _mv30
-  _call34 = (raw.split (fn (b) = b == 0)).filter_map fn (kv)
+  mut live = ((((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)) ?? "/tmp").join "tessera-env").join "$pid"
+  mut raw = match fs.read_bytes live
+    Ok(mut r) if not r.is_empty -> r
+    _ if true -> (fs.read_bytes "/proc/$pid/environ").ok?
+    _ -> return None
+  mut env: Array[(String, String)] = (raw.split (fn (b) = b == 0)).filter_map fn (kv)
     mut s = kv
-    _so31 = s
-    _dlm32 = "="
-    _soi33 = str_index_of _so31 _dlm32
-    mut (k, v) = (if _soi33 >= 0 then Some (_so31[0:_soi33], _so31[(_soi33 + _dlm32.length):]) else None)?
+    split_src = s
+    delim = "="
+    split_idx = str_index_of split_src delim
+    mut (k, v) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
     Some ("$k", "$v")
-  mut env: Array[(String, String)] = _call34
-  if (not (env.any (fn (_cp0) = _cp0.0 == "HOME"))) or (not (env.any (fn (_cp0) = _cp0.0 == "PATH")))
+  if (not (env.any (fn (pair) = pair.0 == "HOME"))) or (not (env.any (fn (pair) = pair.0 == "PATH")))
     return None
   Some env
 
@@ -236,92 +204,80 @@ pub def starship cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 -> Stri
 
 ## Starship with a given config file (None: the user's own).
 pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 config:Option[Path] -> String
-  _tmp38 = fn (right:bool, width:u32) -> String
+  helper = fn (right:bool, width:u32) -> String
     mut cmd = process.Command.new "starship"
     cmd.arg "prompt"
     if (right and true)
       cmd.arg "--right"
-    _mx35 = 1
-    cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx35) == true then width else _mx35}", "--jobs", "0"]
-    if let Some(_ifb36) = shell_env pid
-      mut env = _ifb36
+    max_val = 1
+    cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val) == true then width else max_val}", "--jobs", "0"]
+    if let Some(mut env) = shell_env pid
       cmd.envs env
     ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-    if let Some(_ifb37) = config
-      mut c = _ifb37
+    if let Some(mut c) = config
       cmd.env "STARSHIP_CONFIG" c
     if (Path cwd).is_dir
       cmd.current_dir cwd
     cmd.stderr 2
     (cmd.output.map (fn (o) = o.stdout)) ?? ""
-  _tmp43 = fn (right:bool)
-    _ca42 = do
+  helper_2 = fn (right:bool)
+    do
       mut right: bool = right
       mut width: u32 = width
       mut cmd = process.Command.new "starship"
       cmd.arg "prompt"
       if (right and true)
         cmd.arg "--right"
-      _mx39 = 1
-      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx39) == true then width else _mx39}", "--jobs", "0"]
-      if let Some(_ifb40) = shell_env pid
-        mut env = _ifb40
+      max_val_2 = 1
+      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val_2) == true then width else max_val_2}", "--jobs", "0"]
+      if let Some(mut env) = shell_env pid
         cmd.envs env
       ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-      if let Some(_ifb41) = config
-        mut c = _ifb41
+      if let Some(mut c) = config
         cmd.env "STARSHIP_CONFIG" c
       if (Path cwd).is_dir
         cmd.current_dir cwd
       cmd.stderr 2
       (cmd.output.map (fn (o) = o.stdout)) ?? ""
-    _ca42
-  _tmp48 = fn (w:u32)
-    _ca47 = do
+  helper_3 = fn (w:u32)
+    do
       mut right: bool = false
       mut width: u32 = w
       mut cmd = process.Command.new "starship"
       cmd.arg "prompt"
       if (right and true)
         cmd.arg "--right"
-      _mx44 = 1
-      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx44) == true then width else _mx44}", "--jobs", "0"]
-      if let Some(_ifb45) = shell_env pid
-        mut env = _ifb45
+      max_val_3 = 1
+      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val_3) == true then width else max_val_3}", "--jobs", "0"]
+      if let Some(mut env) = shell_env pid
         cmd.envs env
       ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-      if let Some(_ifb46) = config
-        mut c = _ifb46
+      if let Some(mut c) = config
         cmd.env "STARSHIP_CONFIG" c
       if (Path cwd).is_dir
         cmd.current_dir cwd
       cmd.stderr 2
       (cmd.output.map (fn (o) = o.stdout)) ?? ""
-    _ca47
-  _ca53 = do
+  mut left = do
     mut right: bool = false
-    _ca52 = do
+    do
       mut right: bool = right
       mut width: u32 = width
       mut cmd = process.Command.new "starship"
       cmd.arg "prompt"
       if (right and true)
         cmd.arg "--right"
-      _mx49 = 1
-      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx49) == true then width else _mx49}", "--jobs", "0"]
-      if let Some(_ifb50) = shell_env pid
-        mut env = _ifb50
+      max_val_4 = 1
+      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val_4) == true then width else max_val_4}", "--jobs", "0"]
+      if let Some(mut env) = shell_env pid
         cmd.envs env
       ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-      if let Some(_ifb51) = config
-        mut c = _ifb51
+      if let Some(mut c) = config
         cmd.env "STARSHIP_CONFIG" c
       if (Path cwd).is_dir
         cmd.current_dir cwd
       cmd.stderr 2
       (cmd.output.map (fn (o) = o.stdout)) ?? ""
-    _ca52
-  mut left = _ca53
   mut lines: Array[String] = left.split "\n"
   while lines.first.is_some_and (fn (l:String) = (strip l).trim.is_empty)
     lines.remove 0
@@ -337,30 +293,26 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
       break
   if has_wide
     mut MORE: u32 = 8
-    _ca61 = do
+    mut wider = do
       mut w: u32 = width + MORE
-      _ca60 = do
+      do
         mut right: bool = false
         mut width: u32 = w
         mut cmd = process.Command.new "starship"
         cmd.arg "prompt"
         if (right and true)
           cmd.arg "--right"
-        _mx57 = 1
-        cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx57) == true then width else _mx57}", "--jobs", "0"]
-        if let Some(_ifb58) = shell_env pid
-          mut env = _ifb58
+        max_val_5 = 1
+        cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val_5) == true then width else max_val_5}", "--jobs", "0"]
+        if let Some(mut env) = shell_env pid
           cmd.envs env
         ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-        if let Some(_ifb59) = config
-          mut c = _ifb59
+        if let Some(mut c) = config
           cmd.env "STARSHIP_CONFIG" c
         if (Path cwd).is_dir
           cmd.current_dir cwd
         cmd.stderr 2
         (cmd.output.map (fn (o) = o.stdout)) ?? ""
-      _ca60
-    mut wider = _ca61
     mut wl: Array[String] = wider.split "\n"
     while wl.first.is_some_and (fn (l:String) = (strip l).trim.is_empty)
       wl.remove 0
@@ -386,30 +338,26 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
         mark_fill line_runs start (p - start)
         out_lines[li] = line_runs
       li += 1
-  _ca70 = do
+  mut right_text = do
     mut right: bool = true
-    _ca69 = do
+    do
       mut right: bool = right
       mut width: u32 = width
       mut cmd = process.Command.new "starship"
       cmd.arg "prompt"
       if (right and true)
         cmd.arg "--right"
-      _mx66 = 1
-      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > _mx66) == true then width else _mx66}", "--jobs", "0"]
-      if let Some(_ifb67) = shell_env pid
-        mut env = _ifb67
+      max_val_6 = 1
+      cmd.args ["--status", "$status", "--cmd-duration", "$duration_ms", "--terminal-width", "${if (width > max_val_6) == true then width else max_val_6}", "--jobs", "0"]
+      if let Some(mut env) = shell_env pid
         cmd.envs env
       ((cmd.env "TERM" "xterm-256color").env_remove "STARSHIP_SHELL").env "PWD" cwd
-      if let Some(_ifb68) = config
-        mut c = _ifb68
+      if let Some(mut c) = config
         cmd.env "STARSHIP_CONFIG" c
       if (Path cwd).is_dir
         cmd.current_dir cwd
       cmd.stderr 2
       (cmd.output.map (fn (o) = o.stdout)) ?? ""
-    _ca69
-  mut right_text = _ca70
   mut lines_j: Array[json.Json] = []
   for lr in out_lines
     lines_j.push (json.from_array lr)
@@ -470,8 +418,8 @@ def strip s:String -> String
   mut esc = false
   for c in _ben_utf8_chars s
     if (esc and true)
-      _asc80 = c
-      if (((if (_asc80.is_empty) == true then -1 else (str_byte_at _asc80 0)) >= 65) and ((if (_asc80.is_empty) == true then -1 else (str_byte_at _asc80 0)) <= 90)) or (((if (_asc80.is_empty) == true then -1 else (str_byte_at _asc80 0)) >= 97) and ((if (_asc80.is_empty) == true then -1 else (str_byte_at _asc80 0)) <= 122))
+      ch = c
+      if (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))
         esc = false
       continue
     if c == "\u{1b}"
@@ -562,34 +510,23 @@ pub def runs s:String -> Array[json.Json]
   out
 
 def xterm256 n:i32 -> String
-  _mv96 = do
-    _ms90 = n
-    mut _mf91 = false
-    mut _mres92: Option[String] = None
-    if not _mf91
-      if ((_ms90 >= 0) and (_ms90 <= 15))
-        _mf91 = true
-        _mres92 = Some ("p$n")
-    if not _mf91
-      if ((_ms90 >= 16) and (_ms90 <= 231))
-        _mf91 = true
-        mut n = n - 16
-        _ca93 = do
-          mut x: i32 = n / 36
-          if (x == 0) == true then 0 else (55 + (x * 40))
-        _ca94 = do
-          mut x: i32 = (n / 6) % 6
-          if (x == 0) == true then 0 else (55 + (x * 40))
-        _ca95 = do
-          mut x: i32 = n % 6
-          if (x == 0) == true then 0 else (55 + (x * 40))
-        _mres92 = Some ("#${_ben_fmt_hex (_ca93 as i64) 2 false}${_ben_fmt_hex (_ca94 as i64) 2 false}${_ben_fmt_hex (_ca95 as i64) 2 false}")
-    if not _mf91
-      _mf91 = true
+  match n
+    0..=15 -> "p$n"
+    16..=231 ->
+      mut n = n - 16
+      arg_val = do
+        mut x: i32 = n / 36
+        if (x == 0) == true then 0 else (55 + (x * 40))
+      arg_val_2 = do
+        mut x: i32 = (n / 6) % 6
+        if (x == 0) == true then 0 else (55 + (x * 40))
+      arg_val_3 = do
+        mut x: i32 = n % 6
+        if (x == 0) == true then 0 else (55 + (x * 40))
+      "#${_ben_fmt_hex (arg_val as i64) 2 false}${_ben_fmt_hex (arg_val_2 as i64) 2 false}${_ben_fmt_hex (arg_val_3 as i64) 2 false}"
+    _ ->
       mut g = 8 + ((n - 232) * 10)
-      _mres92 = Some ("#${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}")
-    _mres92.unwrap
-  _mv96
+      "#${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}"
 
 ## gcloud's active account and project, AWS profile, Kubernetes context.
 pub def cloud pid:u32 -> json.Json
@@ -603,40 +540,33 @@ pub def cloud pid:u32 -> json.Json
         p_env[k] = val
   mut home = Path ((p_env.get "HOME") ?? "")
   mut v = json.empty_obj
-  _opt98 = (p_env.get "CLOUDSDK_CONFIG").map (fn (_p) = Path _p)
-  mut gdir = _opt98 ?? (home.join ".config/gcloud")
+  mut gdir = ((p_env.get "CLOUDSDK_CONFIG").map (fn (_p) = Path _p)) ?? (home.join ".config/gcloud")
   mut active = ((p_env.get "CLOUDSDK_ACTIVE_CONFIG_NAME").or_else (fn () = (fs.read_text "${gdir.join "active_config"}").ok)).map (fn (s:String) = s.trim)
-  if let Some(_ifb99) = active.filter (fn (n:String) = not n.is_empty)
-    mut name = _ifb99
-    if let Ok(_ifb100) = fs.read_text "${(gdir.join "configurations").join "config_$name"}"
-      mut ini = _ifb100
-      _ca108 = (str_lines ini).find_map fn (l:String)
-        _soi103 = str_index_of l "="
-        if _soi103 >= 0 and l[0:_soi103].trim == "account" then Some l[(_soi103 + 1):].trim else None
-      _ca112 = (str_lines ini).find_map fn (l:String)
-        _soi107 = str_index_of l "="
-        if _soi107 >= 0 and l[0:_soi107].trim == "project" then Some l[(_soi107 + 1):].trim else None
-      v.set "gcloud" (json.from_entries [("account", json.from_str (_ca108 ?? "")), ("project", json.from_str (_ca112 ?? "")), ("config", json.from_str name)])
-  if let Some(_ifb113) = (p_env.get "AWS_PROFILE").or_else (fn () = (p_env.get "AWS_VAULT"))
-    mut p = _ifb113
+  if let Some(mut name) = active.filter (fn (n:String) = not n.is_empty)
+    if let Ok(mut ini) = fs.read_text "${(gdir.join "configurations").join "config_$name"}"
+      arg_val = (str_lines ini).find_map fn (l:String)
+        split_idx = str_index_of l "="
+        if split_idx >= 0 and l[0:split_idx].trim == "account" then Some l[(split_idx + 1):].trim else None
+      arg_val_2 = (str_lines ini).find_map fn (l:String)
+        split_idx_2 = str_index_of l "="
+        if split_idx_2 >= 0 and l[0:split_idx_2].trim == "project" then Some l[(split_idx_2 + 1):].trim else None
+      v.set "gcloud" (json.from_entries [("account", json.from_str (arg_val ?? "")), ("project", json.from_str (arg_val_2 ?? "")), ("config", json.from_str name)])
+  if let Some(mut p) = (p_env.get "AWS_PROFILE").or_else (fn () = (p_env.get "AWS_VAULT"))
     v.set "aws" (json.from_entries [("profile", json.from_str p), ("region", json.from_str (((p_env.get "AWS_REGION").or_else (fn () = (p_env.get "AWS_DEFAULT_REGION"))) ?? ""))])
-  _call114 = (p_env.get "KUBECONFIG").and_then fn (k:String)
+  call_res = (p_env.get "KUBECONFIG").and_then fn (k:String)
     (k.split ":").next.map (fn (_p) = Path _p)
-  mut kube = _call114 ?? (home.join ".kube/config")
-  if let Ok(_ifb115) = fs.read_text "$kube"
-    mut text = _ifb115
-    _call118 = (str_lines text).find_map fn (l:String)
+  mut kube = call_res ?? (home.join ".kube/config")
+  if let Ok(mut text) = fs.read_text "$kube"
+    call_res_2 = (str_lines text).find_map fn (l:String)
       if l.starts_with "current-context:" then Some l[16:] else None
-    if let Some(ctx_raw) = _call118
+    if let Some(ctx_raw) = call_res_2
       mut ctx = _ben_trim_end_matches (_ben_trim_start_matches ctx_raw.trim "\"") "\""
       if not ctx.is_empty
         v.set "kube" (json.from_str ctx)
-  if let Some(_ifb120) = p_env.get "VIRTUAL_ENV"
-    mut venv = _ifb120
+  if let Some(mut venv) = p_env.get "VIRTUAL_ENV"
     v.set "venv" (json.from_str ((venv.rsplit "/").next ?? venv))
   if (p_env.get "IN_NIX_SHELL").is_some
-    _opt121 = p_env.get "name"
-    v.set "nix" (json.from_str (_opt121 ?? "nix-shell"))
+    v.set "nix" (json.from_str ((p_env.get "name") ?? "nix-shell"))
   v
 
 @test
@@ -675,8 +605,7 @@ pub def window_config_text -> String
 ## The config file Starship's prompt uses: the window's (written to a file
 ## here), else Tessera's when the settings here say so, else the user's.
 pub def active_config -> Option[Path]
-  if let Some(_ifb122) = WINDOW_CONFIG.get
-    mut text = _ifb122
+  if let Some(mut text) = WINDOW_CONFIG.get
     if text.is_empty
       return None
     mut path = settings.state_dir.join "window-starship.toml"
@@ -690,8 +619,7 @@ pub def active_config -> Option[Path]
     None
 
 pub def tessera_config -> String
-  _opt125 = fs.read_text tessera_config_path
-  _opt125 ?? (preset "pastel-powerline")
+  (fs.read_text tessera_config_path) ?? (preset "pastel-powerline")
 
 pub def save_tessera_config toml:String -> Result[(), String]
   mut p = tessera_config_path
@@ -700,16 +628,15 @@ pub def save_tessera_config toml:String -> Result[(), String]
 
 ## The user's own starship.toml (for starting from it).
 pub def user_config -> String
-  _tmp126 = fn ()
+  helper = fn ()
     (Path ((env.get "HOME") ?? "")).join ".config/starship.toml"
-  _opt127 = (env.get "STARSHIP_CONFIG").map (fn (_p) = Path _p)
-  mut p = _opt127 ?? ((Path ((env.get "HOME") ?? "")).join ".config/starship.toml")
+  mut p = ((env.get "STARSHIP_CONFIG").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".config/starship.toml")
   (fs.read_text p) ?? ""
 
 pub def presets -> Array[String]
-  _call128 = ((process.Command.new "starship").args ["preset", "--list"]).output.map fn (o)
+  call_res = ((process.Command.new "starship").args ["preset", "--list"]).output.map fn (o)
     (((str_lines o.stdout).map (fn (_s) = _s.trim)).filter (fn (l) = not l.is_empty)).map (fn (_s) = "$_s")
-  _call128 ?? []
+  call_res ?? []
 
 pub def preset name:String -> String
   (((process.Command.new "starship").args ["preset", name]).output.map (fn (o) = o.stdout)) ?? ""
@@ -718,10 +645,10 @@ pub def preset name:String -> String
 pub def preview toml:String cwd:String width:u32 key:String -> String
   mut dir = env.temp_dir.join "tessera-prompt-preview"
   fs.mkdir_p dir
-  _call130 = (_ben_utf8_chars key).filter fn (c:String)
-    _asc129 = c
-    ((((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 48) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 57)) or (((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 65) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 90)) or (((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) >= 97) and ((if (_asc129.is_empty) == true then -1 else (str_byte_at _asc129 0)) <= 122))) or (c == "-")
-  mut safe: String = _call130.join ""
+  call_res = (_ben_utf8_chars key).filter fn (c:String)
+    ch = c
+    ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or (c == "-")
+  mut safe: String = call_res.join ""
   mut file = dir.join "$safe.toml"
   if (fs.write_text file toml).is_err
     return ""
@@ -736,9 +663,7 @@ pub const MODULES: Array[(String, String)] = [("os", "OS icon"), ("username", "U
 pub def module_states raw_toml:String -> String
   entries = toml.toml_parse raw_toml
   mut pairs: Array[(String, json.Json)] = []
-  for _for132 in MODULES
-    mut m = _for132.0
-    mut label = _for132.1
+  for (mut m, mut label) in MODULES
     mut off_by_default = (m == "time") or (m == "memory_usage") or (m == "status") or (m == "kubernetes") or (m == "os") or (m == "battery") or (m == "azure")
     mut dv = toml.toml_get entries m "disabled" ""
     mut disabled = if dv == "true" then true else (if dv == "false" then false else off_by_default)

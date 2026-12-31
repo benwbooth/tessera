@@ -11,8 +11,7 @@ from sync import Ordering
 
 const RELEASE: String = "https://github.com/nix-community/nix-index-database/releases/latest/download/index-x86_64-linux"
 def db_dir -> Path
-  _opt0 = (env.get "NIX_INDEX_DATABASE").map (fn (_p) = Path _p)
-  _opt0 ?? ((Path ((env.get "HOME") ?? "")).join ".cache/nix-index")
+  ((env.get "NIX_INDEX_DATABASE").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".cache/nix-index")
 
 def index_file -> Path
   (Path ((env.get "HOME") ?? "")).join ".cache/tessera/nix-commands.tsv"
@@ -37,87 +36,62 @@ pub def ensure -> ()
     _LAST_ENSURE_MS = now
   if WORKING.swap true 0
     return ()
-  _sp11 = fn ()
+  task = fn ()
     mut db = db_dir.join "files"
     if (age db).is_none_or (fn (a) = a > ((7 * 86400) * 1000))
       fs.mkdir_p db_dir
       mut tmp = db_dir.join "files.tessera-download"
-      _call6 = (0..3).any fn (_)
+      mut ok = (0..3).any fn (_)
         (ureq.get RELEASE).call.ok.is_some_and fn (r_in)
           mut r = r_in
-          _call5 = (fs.File.create tmp).and_then fn (f_in)
+          call_res = (fs.File.create tmp).and_then fn (f_in)
             mut f = f_in
-            mut _cpb3: Array[u8] = r.body_bytes_val
-            if _cpb3.length > 0
-              (f.write_all _cpb3).map (fn (_x) = _cpb3.length)
+            mut copy_buf: Array[u8] = r.body_bytes_val
+            if copy_buf.length > 0
+              (f.write_all copy_buf).map (fn (_x) = copy_buf.length)
             else
               Err "empty response body"
-          _call5.is_ok
-      mut ok = _call6
+          call_res.is_ok
       if ok and ((fs.metadata tmp).is_ok_and (fn (m) = m.length > 1000000))
         fs.rename tmp db
       else
         fs.remove_file tmp
     mut idx = index_file
-    _mv10 = do
-      _ms7 = ((fs.metadata db).and_then (fn (m) = m.modified), (fs.metadata idx).and_then (fn (m) = m.modified))
-      mut _mf8 = false
-      mut _mres9: Option[bool] = None
-      if not _mf8
-        if ((_ms7.0.is_ok) and (_ms7.1.is_ok))
-          mut d = (_ms7.0.unwrap)
-          mut i = (_ms7.1.unwrap)
-          _mf8 = true
-          _mres9 = Some (d > i)
-      if not _mf8
-        if (_ms7.0.is_ok)
-          match _ms7.1
-            Err(_) ->
-              _mf8 = true
-              _mres9 = Some (true)
-            _ -> ()
-      if not _mf8
-        _mf8 = true
-        _mres9 = Some (false)
-      _mres9.unwrap
-    mut stale = _mv10
+    mut stale = match ((fs.metadata db).and_then (fn (m) = m.modified), (fs.metadata idx).and_then (fn (m) = m.modified))
+      (Ok(mut d), Ok(mut i)) -> d > i
+      (Ok(_), Err(_)) -> true
+      _ -> false
     if (stale and true)
       build_index idx
     WORKING.store false 0
     ()
-  spawn _sp11
+  spawn task
 
 ## nix-locate's executables in bin/: "attr.out size x /nix/store/...-name/bin/cmd".
 def build_index idx:Path -> ()
-  _ifv12 = do
+  mut cmd = do
     if on_path "nix-locate"
       process.Command.new "nix-locate"
     else
       mut c = process.Command.new "nix"
       c.args ["shell", "--quiet", "nixpkgs#nix-index", "-c", "nix-locate"]
       c
-  mut cmd = _ifv12
   (cmd.args ["--at-root", "--type", "x", "--type", "s", "--regex", "/bin/[^/]+"]).env "NIX_INDEX_DATABASE" db_dir
-  _le13 = (cmd.stderr 2).output
-  if _le13.is_err
+  let Ok(mut out) = (cmd.stderr 2).output else
     return ()
-  mut out = (_le13.unwrap)
   mut text = out.stdout
   mut by_cmd: Dict[String, Array[String]] = Dict {}
   for line in str_lines text
     mut f = line.split_whitespace
-    _le14 = (f.next, f.last)
-    if not (((_le14.0.is_some) and (_le14.1.is_some)))
+    let (Some(mut attr), Some(mut path)) = (f.next, f.last) else
       continue
-    mut attr = (_le14.0.unwrap)
-    mut path = (_le14.1.unwrap)
-    _ss15 = attr
-    _sfx16 = ".out"
-    _call19 = (if (_ss15.ends_with _sfx16) == true then Some _ss15[0:(_ss15.length - _sfx16.length)] else None).or_else fn ()
-      _ss17 = attr
-      _sfx18 = ".bin"
-      if (_ss17.ends_with _sfx18) == true then Some _ss17[0:(_ss17.length - _sfx18.length)] else None
-    mut attr = _call19 ?? attr
+    lhs_val = attr
+    suffix_str = ".out"
+    call_res = (if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None).or_else fn ()
+      lhs_val_2 = attr
+      suffix_str_2 = ".bin"
+      if (lhs_val_2.ends_with suffix_str_2) == true then Some lhs_val_2[0:(lhs_val_2.length - suffix_str_2.length)] else None
+    mut attr = call_res ?? attr
     mut parts: Array[String] = path.split "/"
     if (parts.length != 6) or (parts[4] != "bin")
       continue
@@ -128,14 +102,14 @@ def build_index idx:Path -> ()
     if not (v.any (fn (a) = a == attr))
       v.push "$attr"
   mut lines = ""
-  _dmap20 = by_cmd
-  for _dk21 in _dmap20.keys
-    mut name = _dk21
-    mut attrs = _dmap20[_dk21]
+  entries = by_cmd
+  for key in entries.keys
+    mut name = key
+    mut attrs = entries[key]
     attrs.sort_by_key (fn (a) = (a != name, not (a.starts_with name), a.contains ".", a.length))
     attrs.truncate 8
-    _fmt22 = attrs.join " "
-    lines += "$name\t$_fmt22\n"
+    formatted = attrs.join " "
+    lines += "$name\t$formatted\n"
   if lines.is_empty
     return ()
   fs.mkdir_p (Some (idx.parent)).unwrap
@@ -153,10 +127,10 @@ def refresh_index -> ()
   if modified >= 0
     mut text = (fs.read_text index_file) ?? ""
     for l in str_lines text
-      _soi27 = str_index_of l "\t"
-      if _soi27 >= 0
-        n = l[0:_soi27]
-        a = l[(_soi27 + 1):]
+      split_idx = str_index_of l "\t"
+      if split_idx >= 0
+        n = l[0:split_idx]
+        a = l[(split_idx + 1):]
         v.push ("$n", (a.split " ").map (fn (_s) = "$_s"))
   unsafe
     _INDEX_MODIFIED = modified
@@ -202,7 +176,7 @@ pub def lookup prefix:String limit:i64 -> Array[(String, String)]
       if out.length >= limit
         break
       idx_i += 1
-  out.sort_by_key (fn (_cp0) = (_cp0.0 != prefix, _cp0.0.length))
+  out.sort_by_key (fn (pair) = (pair.0 != prefix, pair.0.length))
   out.truncate limit
   out
 
@@ -223,7 +197,7 @@ def test_builds_and_finds -> ()
     sync.sleep_ms (1 * 1000)
   mut r = lookup "cowsa" 10
   eprint "$r"
-  assert (r.any (fn (_cp0) = (_cp0.0 == "cowsay") and (_cp0.1.contains "cowsay")))
+  assert (r.any (fn ((a, b)) = (a == "cowsay") and (b.contains "cowsay")))
   mut r = lookup "rg" 10
   eprint "$r"
 

@@ -45,107 +45,105 @@ def _ben_utf8_chars s:String -> Array[String]
 ## Fence names as the editor's languages ("" for none to draw).
 pub def code_lang info:String default:String -> String
   mut l = ((info.split [" ", ",", "{"]).next ?? "").trim.to_lower
-  mut _fold3 = l
+  mut acc = l
   for p in ["language-", "lang-", "highlight-", "source-"]
-    mut l = _fold3
-    _rso4 = l
-    _dlm5 = p
-    _rsoi6 = str_rfind _rso4 _dlm5
-    _fold3 = ((if _rsoi6 >= 0 then Some (_rso4[0:_rsoi6], _rso4[(_rsoi6 + _dlm5.length):]) else None).map (fn (_cp0) = _cp0.1)) ?? l
-  mut l = "$_fold3"
+    mut l = acc
+    split_src = l
+    delim = p
+    split_idx = str_rfind split_src delim
+    acc = ((if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None).map (fn (pair) = pair.1)) ?? l
+  mut l = "$acc"
   mut l = l
-  _mv7 = do
-    match l
-      "" -> default
-      "py" -> "python"
-      "python3" -> "python"
-      "py3" -> "python"
-      "pycon" -> "python"
-      "ipython" -> "python"
-      "ipython3" -> "python"
-      "pytb" -> "python"
-      "sh" -> "bash"
-      "shell" -> "bash"
-      "console" -> "bash"
-      "shell-session" -> "bash"
-      "shellsession" -> "bash"
-      "zsh" -> "bash"
-      "bash-session" -> "bash"
-      "shell-script" -> "bash"
-      "js" -> "javascript"
-      "node" -> "javascript"
-      "mjs" -> "javascript"
-      "javascript-nolint" -> "javascript"
-      "ts" -> "typescript"
-      "rs" -> "rust"
-      "c++" -> "cpp"
-      "cxx" -> "cpp"
-      "cc" -> "cpp"
-      "golang" -> "go"
-      "rb" -> "ruby"
-      "yml" -> "yaml"
-      "jsonc" -> "json"
-      "json5" -> "json"
-      "md" -> "markdown"
-      "ps1" -> "powershell"
-      "pwsh" -> "powershell"
-      "posh" -> "powershell"
-      "cs" -> "c-sharp"
-      "csharp" -> "c-sharp"
-      "fs" -> "fsharp"
-      "f#" -> "fsharp"
-      "kt" -> "kotlin"
-      "kts" -> "kotlin"
-      "ex" -> "elixir"
-      "exs" -> "elixir"
-      "iex" -> "elixir"
-      "erl" -> "erlang"
-      "hs" -> "haskell"
-      "ml" -> "ocaml"
-      "clj" -> "clojure"
-      "cljs" -> "clojure"
-      "lisp" -> "common-lisp"
-      "common-lisp" -> "common-lisp"
-      "cl" -> "common-lisp"
-      "jl" -> "julia"
-      "julia-repl" -> "julia"
-      "jldoctest" -> "julia"
-      "janet" -> "janet-simple"
-      "octave" -> "matlab"
-      "racket" -> "scheme"
-      "rkt" -> "scheme"
-      "protobuf" -> "proto"
-      "proto3" -> "proto"
-      "terraform" -> "hcl"
-      "tf" -> "hcl"
-      "opentofu" -> "hcl"
-      "gql" -> "graphql"
-      "jinja" -> "jinja2"
-      "j2" -> "jinja2"
-      "docker" -> "dockerfile"
-      "qml" -> "qmljs"
-      "caddy" -> "caddyfile"
-      "justfile" -> "just"
-      "pony" -> "ponylang"
-      "gjs" -> "glimmer"
-      "gts" -> "glimmer"
-      "hbs" -> "glimmer"
-      "handlebars" -> "glimmer"
-      "pl" -> "perl"
-      "perl5" -> "perl"
-      "text" -> ""
-      "txt" -> ""
-      "plain" -> ""
-      "plaintext" -> ""
-      "output" -> ""
-      "none" -> ""
-      "nohighlight" -> ""
-      "default" -> ""
-      "raw" -> ""
-      _ ->
-        mut l = l
-        l
-  mut l = _mv7
+  mut l = match l
+    "" -> default
+    "py" -> "python"
+    "python3" -> "python"
+    "py3" -> "python"
+    "pycon" -> "python"
+    "ipython" -> "python"
+    "ipython3" -> "python"
+    "pytb" -> "python"
+    "sh" -> "bash"
+    "shell" -> "bash"
+    "console" -> "bash"
+    "shell-session" -> "bash"
+    "shellsession" -> "bash"
+    "zsh" -> "bash"
+    "bash-session" -> "bash"
+    "shell-script" -> "bash"
+    "js" -> "javascript"
+    "node" -> "javascript"
+    "mjs" -> "javascript"
+    "javascript-nolint" -> "javascript"
+    "ts" -> "typescript"
+    "rs" -> "rust"
+    "c++" -> "cpp"
+    "cxx" -> "cpp"
+    "cc" -> "cpp"
+    "golang" -> "go"
+    "rb" -> "ruby"
+    "yml" -> "yaml"
+    "jsonc" -> "json"
+    "json5" -> "json"
+    "md" -> "markdown"
+    "ps1" -> "powershell"
+    "pwsh" -> "powershell"
+    "posh" -> "powershell"
+    "cs" -> "c-sharp"
+    "csharp" -> "c-sharp"
+    "fs" -> "fsharp"
+    "f#" -> "fsharp"
+    "kt" -> "kotlin"
+    "kts" -> "kotlin"
+    "ex" -> "elixir"
+    "exs" -> "elixir"
+    "iex" -> "elixir"
+    "erl" -> "erlang"
+    "hs" -> "haskell"
+    "ml" -> "ocaml"
+    "clj" -> "clojure"
+    "cljs" -> "clojure"
+    "lisp" -> "common-lisp"
+    "common-lisp" -> "common-lisp"
+    "cl" -> "common-lisp"
+    "jl" -> "julia"
+    "julia-repl" -> "julia"
+    "jldoctest" -> "julia"
+    "janet" -> "janet-simple"
+    "octave" -> "matlab"
+    "racket" -> "scheme"
+    "rkt" -> "scheme"
+    "protobuf" -> "proto"
+    "proto3" -> "proto"
+    "terraform" -> "hcl"
+    "tf" -> "hcl"
+    "opentofu" -> "hcl"
+    "gql" -> "graphql"
+    "jinja" -> "jinja2"
+    "j2" -> "jinja2"
+    "docker" -> "dockerfile"
+    "qml" -> "qmljs"
+    "caddy" -> "caddyfile"
+    "justfile" -> "just"
+    "pony" -> "ponylang"
+    "gjs" -> "glimmer"
+    "gts" -> "glimmer"
+    "hbs" -> "glimmer"
+    "handlebars" -> "glimmer"
+    "pl" -> "perl"
+    "perl5" -> "perl"
+    "text" -> ""
+    "txt" -> ""
+    "plain" -> ""
+    "plaintext" -> ""
+    "output" -> ""
+    "none" -> ""
+    "nohighlight" -> ""
+    "default" -> ""
+    "raw" -> ""
+    _ ->
+      mut l = l
+      l
   if (syntax.is_builtin l) or (grammars.is_known l)
     l
   else
@@ -313,16 +311,14 @@ def slug t:String -> String
 ## document (`<main>`), headings with ids, code highlighted (tessh examples
 ## as `pre.tessh`, their output as `pre.output`).
 pub def manual_html md:String default_code:String -> String
-  _mv13 = do
-    _sp10 = default_code
-    _pfx11 = "!"
-    _m12 = if (_sp10.starts_with _pfx11) == true then Some _sp10[_pfx11.length:] else None
-    match _m12
-      Some(d) ->
-        mut d = d
+  match_val = do
+    text_2 = default_code
+    prefix_str = "!"
+    match if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+      Some(mut d) ->
         (true, d)
       None -> (false, default_code)
-  mut (text_too, default_code) = _mv13
+  mut (text_too, default_code) = match_val
   mut opts = (Options.ENABLE_TABLES | Options.ENABLE_STRIKETHROUGH) | Options.ENABLE_FOOTNOTES
   mut heads: Array[(HeadingLevel, String)] = []
   mut cur: Option[(HeadingLevel, String)] = None
@@ -355,8 +351,8 @@ pub def manual_html md:String default_code:String -> String
     mut t = heads[k].1
     mut id = slug t
     if id.is_empty or (seen.contains id)
-      _fmt20 = if id.is_empty then "h" else id
-      id = "$_fmt20-$k"
+      formatted = if id.is_empty then "h" else id
+      id = "$formatted-$k"
     seen.push id
     ids.push id
     k += 1

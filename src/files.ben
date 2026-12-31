@@ -189,423 +189,47 @@ def names file:String -> Dict[u32, String]
 ## `ls -l`'s mode column: drwxr-xr-x, with setuid/sticky marks.
 def mode_string m:u32 is_dir:bool is_link:bool -> String
   mut s = ""
-  _ifv6 = do
+  branch_val = do
     if (is_link and true)
       "l"
     elif (is_dir and true)
       "d"
     else
       "-"
-  s += _ifv6
-  for _for7 in [(6, 0o4000, "s"), (3, 0o2000, "s"), (0, 0o1000, "t")]
-    mut shift = _for7.0
-    mut special = _for7.1
-    mut mark = _for7.2
+  s += branch_val
+  for (mut shift, mut special, mut mark) in [(6, 0o4000, "s"), (3, 0o2000, "s"), (0, 0o1000, "t")]
     mut bits = (m >> shift) & 7
     s += if ((bits & 4) != 0) == true then "r" else "-"
     s += if ((bits & 2) != 0) == true then "w" else "-"
     mut x = (bits & 1) != 0
-    _mv11 = do
-      _ms8 = ((m & special) != 0, x)
-      mut _mf9 = false
-      mut _mres10: Option[String] = None
-      if not _mf9
-        if ((_ms8.0 == true) and (_ms8.1 == true))
-          _mf9 = true
-          _mres10 = Some (mark)
-      if not _mf9
-        if ((_ms8.0 == true) and (_ms8.1 == false))
-          _mf9 = true
-          _mres10 = Some (mark.to_upper)
-      if not _mf9
-        if ((_ms8.0 == false) and (_ms8.1 == true))
-          _mf9 = true
-          _mres10 = Some ("x")
-      if not _mf9
-        if ((_ms8.0 == false) and (_ms8.1 == false))
-          _mf9 = true
-          _mres10 = Some ("-")
-      _mres10.unwrap
-    s += _mv11
+    match_val = match ((m & special) != 0, x)
+      (true, true) -> mark
+      (true, false) -> mark.to_upper
+      (false, true) -> "x"
+      (false, false) -> "-"
+      _ -> panic "non-exhaustive match"
+    s += match_val
   s
 
 ## What a file is, by its name (for icons and colors, as lsd does).
 def kind_of name:String is_dir:bool exec:bool -> String
   if (is_dir and true)
     return "folder"
-  _rso12 = name
-  _dlm13 = "."
-  _rsoi14 = str_rfind _rso12 _dlm13
-  mut ext = ((if _rsoi14 >= 0 then Some (_rso12[0:_rsoi14], _rso12[(_rsoi14 + _dlm13.length):]) else None).map (fn (_cp0) = _cp0.1.to_lower)) ?? ""
-  _mv18 = do
-    _ms15 = ext
-    mut _mf16 = false
-    mut _mres17: Option[String] = None
-    if not _mf16
-      if (_ms15 == "png")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "jpg")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "jpeg")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "gif")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "webp")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "bmp")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "svg")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "ico")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "tif")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "tiff")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "avif")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "heic")
-        _mf16 = true
-        _mres17 = Some ("image")
-    if not _mf16
-      if (_ms15 == "mp4")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "mkv")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "webm")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "mov")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "avi")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "m4v")
-        _mf16 = true
-        _mres17 = Some ("video")
-    if not _mf16
-      if (_ms15 == "mp3")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "flac")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "ogg")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "opus")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "wav")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "m4a")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "aac")
-        _mf16 = true
-        _mres17 = Some ("audio")
-    if not _mf16
-      if (_ms15 == "zip")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "tar")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "gz")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "tgz")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "xz")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "bz2")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "zst")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "7z")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "rar")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "deb")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "rpm")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "iso")
-        _mf16 = true
-        _mres17 = Some ("archive")
-    if not _mf16
-      if (_ms15 == "pdf")
-        _mf16 = true
-        _mres17 = Some ("document")
-    if not _mf16
-      if (_ms15 == "epub")
-        _mf16 = true
-        _mres17 = Some ("document")
-    if not _mf16
-      if (_ms15 == "djvu")
-        _mf16 = true
-        _mres17 = Some ("document")
-    if not _mf16
-      if (_ms15 == "md")
-        _mf16 = true
-        _mres17 = Some ("text")
-    if not _mf16
-      if (_ms15 == "txt")
-        _mf16 = true
-        _mres17 = Some ("text")
-    if not _mf16
-      if (_ms15 == "rst")
-        _mf16 = true
-        _mres17 = Some ("text")
-    if not _mf16
-      if (_ms15 == "org")
-        _mf16 = true
-        _mres17 = Some ("text")
-    if not _mf16
-      if (_ms15 == "log")
-        _mf16 = true
-        _mres17 = Some ("text")
-    if not _mf16
-      if (_ms15 == "json")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "toml")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "yaml")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "yml")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "xml")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "ini")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "conf")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "cfg")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "lock")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "nix")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "csv")
-        _mf16 = true
-        _mres17 = Some ("config")
-    if not _mf16
-      if (_ms15 == "rs")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "py")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "js")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "ts")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "tsx")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "jsx")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "c")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "h")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "cpp")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "hpp")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "cc")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "go")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "java")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "kt")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "rb")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "lua")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "sh")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "zsh")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "fish")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "qml")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "html")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "css")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "hs")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "ml")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "scala")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "swift")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "zig")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "php")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "pl")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "r")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "jl")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "ex")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (_ms15 == "exs")
-        _mf16 = true
-        _mres17 = Some ("code")
-    if not _mf16
-      if (exec)
-        _mf16 = true
-        _mres17 = Some ("executable")
-    if not _mf16
-      _mf16 = true
-      _mres17 = Some ("file")
-    _mres17.unwrap
-  _mv18
+  split_src = name
+  delim = "."
+  split_idx = str_rfind split_src delim
+  mut ext = ((if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None).map (fn (pair) = pair.1.to_lower)) ?? ""
+  match ext
+    "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif" | "tiff" | "avif" | "heic" -> "image"
+    "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" -> "video"
+    "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac" -> "audio"
+    "zip" | "tar" | "gz" | "tgz" | "xz" | "bz2" | "zst" | "7z" | "rar" | "deb" | "rpm" | "iso" -> "archive"
+    "pdf" | "epub" | "djvu" -> "document"
+    "md" | "txt" | "rst" | "org" | "log" -> "text"
+    "json" | "toml" | "yaml" | "yml" | "xml" | "ini" | "conf" | "cfg" | "lock" | "nix" | "csv" -> "config"
+    "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "cc" | "go" | "java" | "kt" | "rb" | "lua" | "sh" | "zsh" | "fish" | "qml" | "html" | "css" | "hs" | "ml" | "scala" | "swift" | "zig" | "php" | "pl" | "r" | "jl" | "ex" | "exs" -> "code"
+    _ if exec -> "executable"
+    _ -> "file"
 
 struct LineIndex
   size: u64
@@ -659,8 +283,8 @@ pub def line_index path:String -> String
       mtime = Some m.mtime
     Err(e) ->
       return json.stringify (json.from_entries [("lines", json.from_i64 0), ("done", json.from_bool true), ("size", json.from_i64 0), ("error", json.from_str "$e")])
-  mut _mtx21 = indexes ()
-  mut all = _mtx21.raw_lock
+  mut lock = indexes ()
+  mut all = lock.raw_lock
   mut fresh = false
   if let Some(existing_ix) = all.get path
     mut _ex_mtx = existing_ix
@@ -673,7 +297,7 @@ pub def line_index path:String -> String
     mut ix_new = Mutex.new (LineIndex { size: size, mtime: mtime, starts: starts_init, done: false, error: "" })
     all.insert path ix_new
     mut (p, i2) = (path, ix_new)
-    _sp38 = fn ()
+    task = fn ()
       mut fd = libc.open p (libc.O_RDONLY) 0
       if fd < 0
         mut _mtx_e = i2
@@ -703,30 +327,30 @@ pub def line_index path:String -> String
           _mtx_a.raw_store ia
           _mtx_a.unlock
       _ = libc.close fd
-      mut _mtx35 = i2
-      mut i = _mtx35.raw_lock
+      mut lock_2 = i2
+      mut i = lock_2.raw_lock
       if (i.starts.length > 1) and (i.starts[i.starts.length - 1] >= at)
         _ = i.starts.remove (i.starts.length - 1)
-      _mx37 = i.size
-      i.size = if (at > _mx37) == true then at else _mx37
+      max_val = i.size
+      i.size = if (at > max_val) == true then at else max_val
       i.done = true
-      _mtx35.raw_store i
-      _mtx35.unlock
+      lock_2.raw_store i
+      lock_2.unlock
       ()
-    _ = (sync.ThreadBuilder.new.name "tessera-line-idx").spawn _sp38
+    _ = (sync.ThreadBuilder.new.name "tessera-line-idx").spawn task
   mut ix = (all.get path).unwrap
-  _mtx21.raw_store all
-  _mtx21.unlock
-  mut _mtx40 = ix
-  mut i = _mtx40.raw_lock
+  lock.raw_store all
+  lock.unlock
+  mut lock_3 = ix
+  mut i = lock_3.raw_lock
   mut lines: i64 = 0
   if i.done
     lines = if i.size == 0 then 0 else i.starts.length
   else
     lines = if i.starts.length > 1 then (i.starts.length - 1) else 0
   mut res = json.stringify (json.from_entries [("lines", json.from_i64 lines), ("done", json.from_bool i.done), ("size", json.from_i64 (trunc_i64 i.size)), ("error", json.from_str i.error)])
-  _mtx40.raw_store i
-  _mtx40.unlock
+  lock_3.raw_store i
+  lock_3.unlock
   res
 
 ## Lines start .. start+count of a file (counted by line_index), as text.
@@ -740,11 +364,11 @@ pub def read_lines path:String start:i64 count:i64 -> String
   if ix_opt.is_none
     return ""
   mut ix = ix_opt.unwrap
-  mut _mtx49 = ix
-  mut i = _mtx49.raw_lock
+  mut lock = ix
+  mut i = lock.raw_lock
   if start >= i.starts.length
-    _mtx49.raw_store i
-    _mtx49.unlock
+    lock.raw_store i
+    lock.unlock
     return ""
   mut r_end = start + count
   mut to: u64 = 0
@@ -755,8 +379,8 @@ pub def read_lines path:String start:i64 count:i64 -> String
   else
     to = i.starts[i.starts.length - 1]
   mut r_from = i.starts[start]
-  _mtx49.raw_store i
-  _mtx49.unlock
+  lock.raw_store i
+  lock.unlock
   if to <= r_from
     return ""
   mut fd = libc.open path (libc.O_RDONLY) 0
@@ -898,25 +522,14 @@ pub def unused_name dir:Path base:String -> Path
   mut p = dir.join base
   if not p.exists
     return p
-  _mv87 = do
-    _rso81 = base
-    _dlm82 = "."
-    _rsoi83 = str_rfind _rso81 _dlm82
-    _ms84 = if _rsoi83 >= 0 then Some (_rso81[0:_rsoi83], _rso81[(_rsoi83 + _dlm82.length):]) else None
-    mut _mf85 = false
-    mut _mres86: Option[(String, String)] = None
-    if not _mf85
-      if (_ms84.is_some)
-        mut s = ((_ms84.unwrap)).0
-        mut e = ((_ms84.unwrap)).1
-        if (not s.is_empty)
-          _mf85 = true
-          _mres86 = Some (("$s", ".$e"))
-    if not _mf85
-      _mf85 = true
-      _mres86 = Some ((base, ""))
-    _mres86.unwrap
-  mut (stem, ext) = _mv87
+  match_val = do
+    split_src = base
+    delim = "."
+    split_idx = str_rfind split_src delim
+    match if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None
+      Some((mut s, mut e)) if not s.is_empty -> ("$s", ".$e")
+      _ -> (base, "")
+  mut (stem, ext) = match_val
   mut n: i64 = 2
   while (dir.join "$stem ($n)$ext").exists
     n += 1
@@ -1398,8 +1011,8 @@ pub def action op:String path:String arg:String -> String
     "compress" ->
       mut name = (p.file_name.map (fn (n) = "$n")) ?? ""
       mut zip = arg == "zip"
-      _fmt151 = if (zip) == true then "zip" else "tar.gz"
-      mut out = unused_name parent "$name.$_fmt151"
+      formatted = if (zip) == true then "zip" else "tar.gz"
+      mut out = unused_name parent "$name.$formatted"
       mut out_s = "$out"
       mut cmd_r: Result[process.Command, String] = Ok (process.Command.new "tar")
       if zip
@@ -1418,9 +1031,9 @@ pub def action op:String path:String arg:String -> String
         Err(e) -> res = Err e
     "extract" ->
       mut name = (p.file_name.map (fn (n) = "$n")) ?? ""
-      _call155 = [".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".tar", ".zip", ".7z", ".rar"].find_map fn (e)
+      call_res = [".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".tar", ".zip", ".7z", ".rar"].find_map fn (e)
         if name.ends_with e then Some name[:(name.length - e.length)] else None
-      mut stem = "${_call155 ?? name}"
+      mut stem = "${call_res ?? name}"
       mut to = unused_name parent stem
       mut lower = name.to_lower
       mut to_s = "$to"
@@ -1688,9 +1301,9 @@ pub def read_text path:String -> String
 ## files make their folder; a user's file needs it there.)
 pub def write_text path:String text:String -> String
   mut p = Path path
-  _call181 = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/state")
-  mut state = (_call181 ?? (env.temp_dir ())).join "tessera"
+  mut state = (call_res ?? (env.temp_dir ())).join "tessera"
   if p.starts_with state
     _ = fs.mkdir_p "${p.parent}"
   mut tmp = "$p.tmp"

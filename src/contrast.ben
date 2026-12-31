@@ -35,8 +35,8 @@ def channel v:u32 -> f64
 ## segment ends), not to be read against it.
 pub def is_drawing text:String -> bool
   (_ben_utf8_chars text).next.is_some_and fn (c:String)
-    _ms0 = trunc_u32 c
-    ((_ms0 >= 0x2500) and (_ms0 <= 0x259F)) or ((_ms0 >= 0x25A0) and (_ms0 <= 0x25FF)) or ((_ms0 >= 0x2800) and (_ms0 <= 0x28FF)) or ((_ms0 >= 0xE000) and (_ms0 <= 0xF8FF)) or ((_ms0 >= 0xF0000) and (_ms0 <= 0x10FFFF)) or ((_ms0 >= 0x1FB00) and (_ms0 <= 0x1FBFF))
+    scrutinee = trunc_u32 c
+    ((scrutinee >= 0x2500) and (scrutinee <= 0x259F)) or ((scrutinee >= 0x25A0) and (scrutinee <= 0x25FF)) or ((scrutinee >= 0x2800) and (scrutinee <= 0x28FF)) or ((scrutinee >= 0xE000) and (scrutinee <= 0xF8FF)) or ((scrutinee >= 0xF0000) and (scrutinee <= 0x10FFFF)) or ((scrutinee >= 0x1FB00) and (scrutinee <= 0x1FBFF))
 
 ## WCAG relative luminance of 0xRRGGBB.
 pub def luminance c:u32 -> f64
@@ -48,38 +48,34 @@ pub def ratio a:u32 b:u32 -> f64
   ((if (la > lb) == true then la else lb) + 0.05) / ((if (la < lb) == true then la else lb) + 0.05)
 
 def mix a:u32 b:u32 t:f64 -> u32
-  _tmp4 = fn (s:u32)
+  helper = fn (s:u32)
     mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
     mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
-    _mn1 = trunc_u32 (math_round (x + ((y - x) * t)))
-    _mn2 = 255
-    _tv3 = if (_mn1 < _mn2) == true then _mn1 else _mn2
-    _tv3
-  _ca8 = do
+    min_val = trunc_u32 (math_round (x + ((y - x) * t)))
+    min_val_2 = 255
+    if (min_val < min_val_2) == true then min_val else min_val_2
+  arg_val = do
     mut s: u32 = 16
     mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
     mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
-    _mn5 = trunc_u32 (math_round (x + ((y - x) * t)))
-    _mn6 = 255
-    _tv7 = if (_mn5 < _mn6) == true then _mn5 else _mn6
-    _tv7
-  _ca12 = do
+    min_val_3 = trunc_u32 (math_round (x + ((y - x) * t)))
+    min_val_4 = 255
+    if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+  arg_val_2 = do
     mut s: u32 = 8
     mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
     mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
-    _mn9 = trunc_u32 (math_round (x + ((y - x) * t)))
-    _mn10 = 255
-    _tv11 = if (_mn9 < _mn10) == true then _mn9 else _mn10
-    _tv11
-  _ca16 = do
+    min_val_5 = trunc_u32 (math_round (x + ((y - x) * t)))
+    min_val_6 = 255
+    if (min_val_5 < min_val_6) == true then min_val_5 else min_val_6
+  arg_val_3 = do
     mut s: u32 = 0
     mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
     mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
-    _mn13 = trunc_u32 (math_round (x + ((y - x) * t)))
-    _mn14 = 255
-    _tv15 = if (_mn13 < _mn14) == true then _mn13 else _mn14
-    _tv15
-  ((_ca8 << 16) | (_ca12 << 8)) | _ca16
+    min_val_7 = trunc_u32 (math_round (x + ((y - x) * t)))
+    min_val_8 = 255
+    if (min_val_7 < min_val_8) == true then min_val_7 else min_val_8
+  ((arg_val << 16) | (arg_val_2 << 8)) | arg_val_3
 
 ## The setting (0 = off, 1 = always black or white) as a target ratio.
 pub def target minimum_contrast:f64 -> f64
@@ -90,7 +86,7 @@ pub def target minimum_contrast:f64 -> f64
 pub def ensure fg:u32 bg:u32 target:f64 -> u32
   if (target <= 1.0) or ((ratio fg bg) >= target)
     return fg
-  _tmp17 = fn (r_end:u32) -> Option[u32]
+  helper = fn (r_end:u32) -> Option[u32]
     if (ratio r_end bg) < target
       return None
     mut (lo, hi) = (0.0, 1.0)
@@ -101,11 +97,10 @@ pub def ensure fg:u32 bg:u32 target:f64 -> u32
       else
         lo = mid
     Some (mix fg r_end hi)
-  mut toward = _tmp17
+  mut toward = helper
   mut first = if ((luminance bg) > 0.5) == true then 0x000000 else 0xffffff
   mut second = first ^ 0xffffff
-  _opt18 = (toward first).or_else (fn () = toward second)
-  _opt18 ?? (if ((ratio first bg) >= (ratio second bg)) == true then first else second)
+  ((toward first).or_else (fn () = toward second)) ?? (if ((ratio first bg) >= (ratio second bg)) == true then first else second)
 
 @test
 def test_known_ratios -> ()

@@ -143,15 +143,15 @@ impl FrameReader
     Some (tag, payload)
 
 pub def admin_socket_path -> Path
-  _opt1 = (env.get "LOCALAPPDATA").map (fn (_p) = Path _p)
-  mut base = if (_opt1.is_some) == true then _opt1.unwrap else (env.temp_dir ())
+  opt_val = (env.get "LOCALAPPDATA").map (fn (_p) = Path _p)
+  mut base = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
   ((base.join "Tessera").join "admin").join "daemon.sock"
 
 pub def exe_identity -> String
-  _le2 = env.current_exe
-  if _le2.is_err
+  extracted = env.current_exe
+  if extracted.is_err
     return ""
-  exe_identity_of _le2.unwrap
+  exe_identity_of extracted.unwrap
 
 pub def exe_identity_of exe:Path -> String
   mut p = "$exe"
@@ -180,9 +180,9 @@ pub def exe_identity_of exe:Path -> String
   "${st.size}:$mtime_ns:$ino"
 
 pub def socket_path -> Path
-  if let Some(_ifb4) = env.get "TESSERA_SOCKET"
-    return Path _ifb4
-  if let Some(_ifb5) = env.get "XDG_RUNTIME_DIR"
-    return (Path _ifb5).join "tessera-daemon.sock"
+  if let Some(inner_val) = env.get "TESSERA_SOCKET"
+    return Path inner_val
+  if let Some(inner_val_2) = env.get "XDG_RUNTIME_DIR"
+    return (Path inner_val_2).join "tessera-daemon.sock"
   mut uid = libc.getuid
   Path "/tmp/tessera-$uid.sock"

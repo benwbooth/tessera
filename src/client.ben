@@ -204,10 +204,8 @@ pub def subscription host:String -> u64
   _SUBS.unlock
   if let Some(id) = existing
     return id
-  _le18 = connect_to host
-  if _le18.is_err
+  let Ok(mut s) = connect_to host else
     return 0
-  mut s = _le18.unwrap
   if (write_frame s T_SUBSCRIBE []).is_err
     s.close ()
     return 0
@@ -598,10 +596,8 @@ pub def daemon_current -> bool
 
 ## End the daemon (and its shells): for a build too old to upgrade itself.
 pub def stop_daemon -> bool
-  _le85 = UnixStream.connect "${socket_path ()}"
-  if _le85.is_err
+  let Ok(mut s) = UnixStream.connect "${socket_path ()}" else
     return false
-  mut s = _le85.unwrap
   mut pid: i64 = 0
   unsafe
     cred_b = ffi.alloc 16
@@ -654,10 +650,10 @@ def session_env -> Array[(String, String)]
       res.push kv
   for k in ["TESSERA_SOCKET", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME"]
     if let Some(v) = env.get k
-      res.retain (fn (_cp0:(String, String)) = _cp0.0 != k)
+      res.retain (fn (pair:(String, String)) = pair.0 != k)
       res.push (k, v)
   if let Some(shell) = login_shell ()
-    res.retain (fn (_cp0:(String, String)) = _cp0.0 != "SHELL")
+    res.retain (fn (pair:(String, String)) = pair.0 != "SHELL")
     res.push ("SHELL", shell)
   res
 

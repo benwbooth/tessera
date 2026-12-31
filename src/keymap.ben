@@ -27,400 +27,394 @@ pub def mods qt:u32 -> Mods
 ## 0x138, 0x15c). Its own bit is set on the press and cleared on release.
 pub def modifier_key k:Key mods_in:Mods release:bool vk:u32 scan:u32 -> (Key, Mods)
   mut mods = mods_in
-  _mv0 = do
-    match k
-      Key.ShiftLeft -> (Key.ShiftLeft, Key.ShiftRight, Mods.SHIFT, Mods.SHIFT_SIDE)
-      Key.ShiftRight -> (Key.ShiftLeft, Key.ShiftRight, Mods.SHIFT, Mods.SHIFT_SIDE)
-      Key.ControlLeft -> (Key.ControlLeft, Key.ControlRight, Mods.CTRL, Mods.CTRL_SIDE)
-      Key.ControlRight -> (Key.ControlLeft, Key.ControlRight, Mods.CTRL, Mods.CTRL_SIDE)
-      Key.AltLeft -> (Key.AltLeft, Key.AltRight, Mods.ALT, Mods.ALT_SIDE)
-      Key.AltRight -> (Key.AltLeft, Key.AltRight, Mods.ALT, Mods.ALT_SIDE)
-      Key.MetaLeft -> (Key.MetaLeft, Key.MetaRight, Mods.SUPER, Mods.SUPER_SIDE)
-      Key.MetaRight -> (Key.MetaLeft, Key.MetaRight, Mods.SUPER, Mods.SUPER_SIDE)
-      _ -> return (k, mods)
-  mut (left, right, bit, side) = _mv0
+  match_val = match k
+    Key.ShiftLeft -> (Key.ShiftLeft, Key.ShiftRight, Mods.SHIFT, Mods.SHIFT_SIDE)
+    Key.ShiftRight -> (Key.ShiftLeft, Key.ShiftRight, Mods.SHIFT, Mods.SHIFT_SIDE)
+    Key.ControlLeft -> (Key.ControlLeft, Key.ControlRight, Mods.CTRL, Mods.CTRL_SIDE)
+    Key.ControlRight -> (Key.ControlLeft, Key.ControlRight, Mods.CTRL, Mods.CTRL_SIDE)
+    Key.AltLeft -> (Key.AltLeft, Key.AltRight, Mods.ALT, Mods.ALT_SIDE)
+    Key.AltRight -> (Key.AltLeft, Key.AltRight, Mods.ALT, Mods.ALT_SIDE)
+    Key.MetaLeft -> (Key.MetaLeft, Key.MetaRight, Mods.SUPER, Mods.SUPER_SIDE)
+    Key.MetaRight -> (Key.MetaLeft, Key.MetaRight, Mods.SUPER, Mods.SUPER_SIDE)
+    _ -> return (k, mods)
+  mut (left, right, bit, side) = match_val
   mut is_right = ((k == right) or ((vk == 0xffe2) or (vk == 0xffe4) or (vk == 0xffe8) or (vk == 0xffea) or (vk == 0xffec) or (vk == 0xfe03))) or ((vk < 0xfe00) and ((scan == 62) or (scan == 105) or (scan == 108) or (scan == 134) or (scan == 0x36) or (scan == 0x11d) or (scan == 0x138) or (scan == 0x15c)))
   if (release and true)
     mods.remove (bit.bitor side)
   else
     mods.insert bit
     mods.set side is_right
-  _tv1 = (if (is_right) == true then right else left, mods)
-  _tv1
+  (if (is_right) == true then right else left, mods)
 
 ## The physical key and its unshifted codepoint (US layout) for a Qt key.
 pub def key qt_key:i32 qt_mods:u32 -> Option[(Key, String)]
   mut keypad = (qt_mods & QT_KEYPAD) != 0
   mut k = trunc_u32 qt_key
   if (keypad and true)
-    _mv7 = do
-      _ms2 = k
-      mut _mf3 = false
-      mut _mres4 = None
-      if not _mf3
-        if ((_ms2 >= 0x30) and (_ms2 <= 0x39))
-          _mf3 = true
-          _mv6 = do
-            _m5 = k - 0x30
-            match _m5
-              0 -> Key.Numpad0
-              1 -> Key.Numpad1
-              2 -> Key.Numpad2
-              3 -> Key.Numpad3
-              4 -> Key.Numpad4
-              5 -> Key.Numpad5
-              6 -> Key.Numpad6
-              7 -> Key.Numpad7
-              8 -> Key.Numpad8
-              _ -> Key.Numpad9
-          _mres4 = Some (Some _mv6)
-      if not _mf3
-        if (_ms2 == 0x2b)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadAdd)
-      if not _mf3
-        if (_ms2 == 0x2d)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadSubtract)
-      if not _mf3
-        if (_ms2 == 0x2a)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadMultiply)
-      if not _mf3
-        if (_ms2 == 0x2f)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadDivide)
-      if not _mf3
-        if (_ms2 == 0x2e)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadDecimal)
-      if not _mf3
-        if (_ms2 == 0x3d)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadEqual)
-      if not _mf3
-        if (_ms2 == 0x01000005)
-          _mf3 = true
-          _mres4 = Some (Some Key.NumpadEnter)
-      if not _mf3
-        _mf3 = true
-        _mres4 = Some (None)
-      _mres4.unwrap
-    mut kp = _mv7
-    if let Some(_ifb8) = kp
-      mut kp = _ifb8
+    mut kp = do
+      scrutinee = k
+      mut matched = false
+      mut match_result = None
+      if not matched
+        if ((scrutinee >= 0x30) and (scrutinee <= 0x39))
+          matched = true
+          match_val = match k - 0x30
+            0 -> Key.Numpad0
+            1 -> Key.Numpad1
+            2 -> Key.Numpad2
+            3 -> Key.Numpad3
+            4 -> Key.Numpad4
+            5 -> Key.Numpad5
+            6 -> Key.Numpad6
+            7 -> Key.Numpad7
+            8 -> Key.Numpad8
+            _ -> Key.Numpad9
+          match_result = Some (Some match_val)
+      if not matched
+        if (scrutinee == 0x2b)
+          matched = true
+          match_result = Some (Some Key.NumpadAdd)
+      if not matched
+        if (scrutinee == 0x2d)
+          matched = true
+          match_result = Some (Some Key.NumpadSubtract)
+      if not matched
+        if (scrutinee == 0x2a)
+          matched = true
+          match_result = Some (Some Key.NumpadMultiply)
+      if not matched
+        if (scrutinee == 0x2f)
+          matched = true
+          match_result = Some (Some Key.NumpadDivide)
+      if not matched
+        if (scrutinee == 0x2e)
+          matched = true
+          match_result = Some (Some Key.NumpadDecimal)
+      if not matched
+        if (scrutinee == 0x3d)
+          matched = true
+          match_result = Some (Some Key.NumpadEqual)
+      if not matched
+        if (scrutinee == 0x01000005)
+          matched = true
+          match_result = Some (Some Key.NumpadEnter)
+      if not matched
+        matched = true
+        match_result = Some (None)
+      match_result.unwrap
+    if let Some(mut kp) = kp
       mut c = ((char.from_u32 k).filter (fn (c) = c.is_ascii_graphic)) ?? "\0"
       return Some (kp, c)
-  _tmp9 = fn (c:u8) -> Key
+  helper = fn (c:u8) -> Key
     [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z][trunc_i64 (c - 65)]
-  _mv14 = do
-    _ms10 = k
-    mut _mf11 = false
-    mut _mres12: Option[(Key, String)] = None
-    if not _mf11
-      if ((_ms10 >= 0x41) and (_ms10 <= 0x5a))
-        _mf11 = true
-        _ca13 = do
+  match_val_2 = do
+    scrutinee_2 = k
+    mut matched_2 = false
+    mut match_result_2: Option[(Key, String)] = None
+    if not matched_2
+      if ((scrutinee_2 >= 0x41) and (scrutinee_2 <= 0x5a))
+        matched_2 = true
+        arg_val = do
           mut c: u8 = trunc_u8 k
           [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z][trunc_i64 (c - 65)]
         idx13 = trunc_i64 ((trunc_u8 k) - 65)
-        _mres12 = Some ((_ca13, "abcdefghijklmnopqrstuvwxyz"[idx13:(idx13 + 1)]))
-    if not _mf11
-      if (_ms10 == 0x30)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit0, "0"))
-    if not _mf11
-      if (_ms10 == 0x29)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit0, "0"))
-    if not _mf11
-      if (_ms10 == 0x31)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit1, "1"))
-    if not _mf11
-      if (_ms10 == 0x21)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit1, "1"))
-    if not _mf11
-      if (_ms10 == 0x32)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit2, "2"))
-    if not _mf11
-      if (_ms10 == 0x40)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit2, "2"))
-    if not _mf11
-      if (_ms10 == 0x33)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit3, "3"))
-    if not _mf11
-      if (_ms10 == 0x23)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit3, "3"))
-    if not _mf11
-      if (_ms10 == 0x34)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit4, "4"))
-    if not _mf11
-      if (_ms10 == 0x24)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit4, "4"))
-    if not _mf11
-      if (_ms10 == 0x35)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit5, "5"))
-    if not _mf11
-      if (_ms10 == 0x25)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit5, "5"))
-    if not _mf11
-      if (_ms10 == 0x36)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit6, "6"))
-    if not _mf11
-      if (_ms10 == 0x5e)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit6, "6"))
-    if not _mf11
-      if (_ms10 == 0x37)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit7, "7"))
-    if not _mf11
-      if (_ms10 == 0x26)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit7, "7"))
-    if not _mf11
-      if (_ms10 == 0x38)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit8, "8"))
-    if not _mf11
-      if (_ms10 == 0x2a)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit8, "8"))
-    if not _mf11
-      if (_ms10 == 0x39)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit9, "9"))
-    if not _mf11
-      if (_ms10 == 0x28)
-        _mf11 = true
-        _mres12 = Some ((Key.Digit9, "9"))
-    if not _mf11
-      if (_ms10 == 0x20)
-        _mf11 = true
-        _mres12 = Some ((Key.Space, " "))
-    if not _mf11
-      if (_ms10 == 0x2d)
-        _mf11 = true
-        _mres12 = Some ((Key.Minus, "-"))
-    if not _mf11
-      if (_ms10 == 0x5f)
-        _mf11 = true
-        _mres12 = Some ((Key.Minus, "-"))
-    if not _mf11
-      if (_ms10 == 0x3d)
-        _mf11 = true
-        _mres12 = Some ((Key.Equal, "="))
-    if not _mf11
-      if (_ms10 == 0x2b)
-        _mf11 = true
-        _mres12 = Some ((Key.Equal, "="))
-    if not _mf11
-      if (_ms10 == 0x5b)
-        _mf11 = true
-        _mres12 = Some ((Key.BracketLeft, "["))
-    if not _mf11
-      if (_ms10 == 0x7b)
-        _mf11 = true
-        _mres12 = Some ((Key.BracketLeft, "["))
-    if not _mf11
-      if (_ms10 == 0x5d)
-        _mf11 = true
-        _mres12 = Some ((Key.BracketRight, "]"))
-    if not _mf11
-      if (_ms10 == 0x7d)
-        _mf11 = true
-        _mres12 = Some ((Key.BracketRight, "]"))
-    if not _mf11
-      if (_ms10 == 0x5c)
-        _mf11 = true
-        _mres12 = Some ((Key.Backslash, "\\"))
-    if not _mf11
-      if (_ms10 == 0x7c)
-        _mf11 = true
-        _mres12 = Some ((Key.Backslash, "\\"))
-    if not _mf11
-      if (_ms10 == 0x3b)
-        _mf11 = true
-        _mres12 = Some ((Key.Semicolon, ";"))
-    if not _mf11
-      if (_ms10 == 0x3a)
-        _mf11 = true
-        _mres12 = Some ((Key.Semicolon, ";"))
-    if not _mf11
-      if (_ms10 == 0x27)
-        _mf11 = true
-        _mres12 = Some ((Key.Quote, "'"))
-    if not _mf11
-      if (_ms10 == 0x22)
-        _mf11 = true
-        _mres12 = Some ((Key.Quote, "'"))
-    if not _mf11
-      if (_ms10 == 0x2c)
-        _mf11 = true
-        _mres12 = Some ((Key.Comma, ","))
-    if not _mf11
-      if (_ms10 == 0x3c)
-        _mf11 = true
-        _mres12 = Some ((Key.Comma, ","))
-    if not _mf11
-      if (_ms10 == 0x2e)
-        _mf11 = true
-        _mres12 = Some ((Key.Period, "."))
-    if not _mf11
-      if (_ms10 == 0x3e)
-        _mf11 = true
-        _mres12 = Some ((Key.Period, "."))
-    if not _mf11
-      if (_ms10 == 0x2f)
-        _mf11 = true
-        _mres12 = Some ((Key.Slash, "/"))
-    if not _mf11
-      if (_ms10 == 0x3f)
-        _mf11 = true
-        _mres12 = Some ((Key.Slash, "/"))
-    if not _mf11
-      if (_ms10 == 0x60)
-        _mf11 = true
-        _mres12 = Some ((Key.Backquote, "`"))
-    if not _mf11
-      if (_ms10 == 0x7e)
-        _mf11 = true
-        _mres12 = Some ((Key.Backquote, "`"))
-    if not _mf11
-      if (_ms10 == 0x01000000)
-        _mf11 = true
-        _mres12 = Some ((Key.Escape, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000001)
-        _mf11 = true
-        _mres12 = Some ((Key.Tab, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000002)
-        _mf11 = true
-        _mres12 = Some ((Key.Tab, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000003)
-        _mf11 = true
-        _mres12 = Some ((Key.Backspace, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000004)
-        _mf11 = true
-        _mres12 = Some ((Key.Enter, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000005)
-        _mf11 = true
-        _mres12 = Some ((Key.Enter, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000006)
-        _mf11 = true
-        _mres12 = Some ((Key.Insert, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000007)
-        _mf11 = true
-        _mres12 = Some ((Key.Delete, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000008)
-        _mf11 = true
-        _mres12 = Some ((Key.Pause, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000009)
-        _mf11 = true
-        _mres12 = Some ((Key.PrintScreen, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000010)
-        _mf11 = true
-        _mres12 = Some ((Key.Home, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000011)
-        _mf11 = true
-        _mres12 = Some ((Key.End, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000012)
-        _mf11 = true
-        _mres12 = Some ((Key.ArrowLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000013)
-        _mf11 = true
-        _mres12 = Some ((Key.ArrowUp, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000014)
-        _mf11 = true
-        _mres12 = Some ((Key.ArrowRight, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000015)
-        _mf11 = true
-        _mres12 = Some ((Key.ArrowDown, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000016)
-        _mf11 = true
-        _mres12 = Some ((Key.PageUp, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000017)
-        _mf11 = true
-        _mres12 = Some ((Key.PageDown, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000020)
-        _mf11 = true
-        _mres12 = Some ((Key.ShiftLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000021)
-        _mf11 = true
-        _mres12 = Some ((Key.ControlLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000022)
-        _mf11 = true
-        _mres12 = Some ((Key.MetaLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000023)
-        _mf11 = true
-        _mres12 = Some ((Key.AltLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01001103)
-        _mf11 = true
-        _mres12 = Some ((Key.AltRight, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000053)
-        _mf11 = true
-        _mres12 = Some ((Key.MetaLeft, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000054)
-        _mf11 = true
-        _mres12 = Some ((Key.MetaRight, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000024)
-        _mf11 = true
-        _mres12 = Some ((Key.CapsLock, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000025)
-        _mf11 = true
-        _mres12 = Some ((Key.NumLock, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000026)
-        _mf11 = true
-        _mres12 = Some ((Key.ScrollLock, "\0"))
-    if not _mf11
-      if (_ms10 == 0x01000055)
-        _mf11 = true
-        _mres12 = Some ((Key.ContextMenu, "\0"))
-    if not _mf11
-      if ((_ms10 >= 0x01000030) and (_ms10 <= 0x01000047))
-        _mf11 = true
+        match_result_2 = Some ((arg_val, "abcdefghijklmnopqrstuvwxyz"[idx13:(idx13 + 1)]))
+    if not matched_2
+      if (scrutinee_2 == 0x30)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit0, "0"))
+    if not matched_2
+      if (scrutinee_2 == 0x29)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit0, "0"))
+    if not matched_2
+      if (scrutinee_2 == 0x31)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit1, "1"))
+    if not matched_2
+      if (scrutinee_2 == 0x21)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit1, "1"))
+    if not matched_2
+      if (scrutinee_2 == 0x32)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit2, "2"))
+    if not matched_2
+      if (scrutinee_2 == 0x40)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit2, "2"))
+    if not matched_2
+      if (scrutinee_2 == 0x33)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit3, "3"))
+    if not matched_2
+      if (scrutinee_2 == 0x23)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit3, "3"))
+    if not matched_2
+      if (scrutinee_2 == 0x34)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit4, "4"))
+    if not matched_2
+      if (scrutinee_2 == 0x24)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit4, "4"))
+    if not matched_2
+      if (scrutinee_2 == 0x35)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit5, "5"))
+    if not matched_2
+      if (scrutinee_2 == 0x25)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit5, "5"))
+    if not matched_2
+      if (scrutinee_2 == 0x36)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit6, "6"))
+    if not matched_2
+      if (scrutinee_2 == 0x5e)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit6, "6"))
+    if not matched_2
+      if (scrutinee_2 == 0x37)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit7, "7"))
+    if not matched_2
+      if (scrutinee_2 == 0x26)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit7, "7"))
+    if not matched_2
+      if (scrutinee_2 == 0x38)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit8, "8"))
+    if not matched_2
+      if (scrutinee_2 == 0x2a)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit8, "8"))
+    if not matched_2
+      if (scrutinee_2 == 0x39)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit9, "9"))
+    if not matched_2
+      if (scrutinee_2 == 0x28)
+        matched_2 = true
+        match_result_2 = Some ((Key.Digit9, "9"))
+    if not matched_2
+      if (scrutinee_2 == 0x20)
+        matched_2 = true
+        match_result_2 = Some ((Key.Space, " "))
+    if not matched_2
+      if (scrutinee_2 == 0x2d)
+        matched_2 = true
+        match_result_2 = Some ((Key.Minus, "-"))
+    if not matched_2
+      if (scrutinee_2 == 0x5f)
+        matched_2 = true
+        match_result_2 = Some ((Key.Minus, "-"))
+    if not matched_2
+      if (scrutinee_2 == 0x3d)
+        matched_2 = true
+        match_result_2 = Some ((Key.Equal, "="))
+    if not matched_2
+      if (scrutinee_2 == 0x2b)
+        matched_2 = true
+        match_result_2 = Some ((Key.Equal, "="))
+    if not matched_2
+      if (scrutinee_2 == 0x5b)
+        matched_2 = true
+        match_result_2 = Some ((Key.BracketLeft, "["))
+    if not matched_2
+      if (scrutinee_2 == 0x7b)
+        matched_2 = true
+        match_result_2 = Some ((Key.BracketLeft, "["))
+    if not matched_2
+      if (scrutinee_2 == 0x5d)
+        matched_2 = true
+        match_result_2 = Some ((Key.BracketRight, "]"))
+    if not matched_2
+      if (scrutinee_2 == 0x7d)
+        matched_2 = true
+        match_result_2 = Some ((Key.BracketRight, "]"))
+    if not matched_2
+      if (scrutinee_2 == 0x5c)
+        matched_2 = true
+        match_result_2 = Some ((Key.Backslash, "\\"))
+    if not matched_2
+      if (scrutinee_2 == 0x7c)
+        matched_2 = true
+        match_result_2 = Some ((Key.Backslash, "\\"))
+    if not matched_2
+      if (scrutinee_2 == 0x3b)
+        matched_2 = true
+        match_result_2 = Some ((Key.Semicolon, ";"))
+    if not matched_2
+      if (scrutinee_2 == 0x3a)
+        matched_2 = true
+        match_result_2 = Some ((Key.Semicolon, ";"))
+    if not matched_2
+      if (scrutinee_2 == 0x27)
+        matched_2 = true
+        match_result_2 = Some ((Key.Quote, "'"))
+    if not matched_2
+      if (scrutinee_2 == 0x22)
+        matched_2 = true
+        match_result_2 = Some ((Key.Quote, "'"))
+    if not matched_2
+      if (scrutinee_2 == 0x2c)
+        matched_2 = true
+        match_result_2 = Some ((Key.Comma, ","))
+    if not matched_2
+      if (scrutinee_2 == 0x3c)
+        matched_2 = true
+        match_result_2 = Some ((Key.Comma, ","))
+    if not matched_2
+      if (scrutinee_2 == 0x2e)
+        matched_2 = true
+        match_result_2 = Some ((Key.Period, "."))
+    if not matched_2
+      if (scrutinee_2 == 0x3e)
+        matched_2 = true
+        match_result_2 = Some ((Key.Period, "."))
+    if not matched_2
+      if (scrutinee_2 == 0x2f)
+        matched_2 = true
+        match_result_2 = Some ((Key.Slash, "/"))
+    if not matched_2
+      if (scrutinee_2 == 0x3f)
+        matched_2 = true
+        match_result_2 = Some ((Key.Slash, "/"))
+    if not matched_2
+      if (scrutinee_2 == 0x60)
+        matched_2 = true
+        match_result_2 = Some ((Key.Backquote, "`"))
+    if not matched_2
+      if (scrutinee_2 == 0x7e)
+        matched_2 = true
+        match_result_2 = Some ((Key.Backquote, "`"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000000)
+        matched_2 = true
+        match_result_2 = Some ((Key.Escape, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000001)
+        matched_2 = true
+        match_result_2 = Some ((Key.Tab, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000002)
+        matched_2 = true
+        match_result_2 = Some ((Key.Tab, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000003)
+        matched_2 = true
+        match_result_2 = Some ((Key.Backspace, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000004)
+        matched_2 = true
+        match_result_2 = Some ((Key.Enter, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000005)
+        matched_2 = true
+        match_result_2 = Some ((Key.Enter, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000006)
+        matched_2 = true
+        match_result_2 = Some ((Key.Insert, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000007)
+        matched_2 = true
+        match_result_2 = Some ((Key.Delete, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000008)
+        matched_2 = true
+        match_result_2 = Some ((Key.Pause, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000009)
+        matched_2 = true
+        match_result_2 = Some ((Key.PrintScreen, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000010)
+        matched_2 = true
+        match_result_2 = Some ((Key.Home, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000011)
+        matched_2 = true
+        match_result_2 = Some ((Key.End, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000012)
+        matched_2 = true
+        match_result_2 = Some ((Key.ArrowLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000013)
+        matched_2 = true
+        match_result_2 = Some ((Key.ArrowUp, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000014)
+        matched_2 = true
+        match_result_2 = Some ((Key.ArrowRight, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000015)
+        matched_2 = true
+        match_result_2 = Some ((Key.ArrowDown, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000016)
+        matched_2 = true
+        match_result_2 = Some ((Key.PageUp, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000017)
+        matched_2 = true
+        match_result_2 = Some ((Key.PageDown, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000020)
+        matched_2 = true
+        match_result_2 = Some ((Key.ShiftLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000021)
+        matched_2 = true
+        match_result_2 = Some ((Key.ControlLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000022)
+        matched_2 = true
+        match_result_2 = Some ((Key.MetaLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000023)
+        matched_2 = true
+        match_result_2 = Some ((Key.AltLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01001103)
+        matched_2 = true
+        match_result_2 = Some ((Key.AltRight, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000053)
+        matched_2 = true
+        match_result_2 = Some ((Key.MetaLeft, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000054)
+        matched_2 = true
+        match_result_2 = Some ((Key.MetaRight, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000024)
+        matched_2 = true
+        match_result_2 = Some ((Key.CapsLock, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000025)
+        matched_2 = true
+        match_result_2 = Some ((Key.NumLock, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000026)
+        matched_2 = true
+        match_result_2 = Some ((Key.ScrollLock, "\0"))
+    if not matched_2
+      if (scrutinee_2 == 0x01000055)
+        matched_2 = true
+        match_result_2 = Some ((Key.ContextMenu, "\0"))
+    if not matched_2
+      if ((scrutinee_2 >= 0x01000030) and (scrutinee_2 <= 0x01000047))
+        matched_2 = true
         mut f = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24]
-        _mres12 = Some ((f[trunc_i64 (k - 0x01000030)], "\0"))
-    if not _mf11
-      _mf11 = true
+        match_result_2 = Some ((f[trunc_i64 (k - 0x01000030)], "\0"))
+    if not matched_2
+      matched_2 = true
       return None
-    _mres12.unwrap
-  Some _mv14
+    match_result_2.unwrap
+  Some match_val_2
 

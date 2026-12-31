@@ -338,8 +338,8 @@ def start lang:String root:String -> Option[Server]
 ## shell's folder that's never written (its name only gives the server
 ## context for relative paths).
 def doc_uri lang:String root:String editor:String -> String
-  _fmt25 = _ben_trim_end_matches root "/"
-  "file://$_fmt25/.tessera-input-$editor.${extension lang}"
+  formatted = _ben_trim_end_matches root "/"
+  "file://$formatted/.tessera-input-$editor.${extension lang}"
 
 ## Send the editor's text (opening the document the first time).
 def sync server:Server lang:String uri:String text:String -> ()
@@ -376,13 +376,11 @@ def position text:String offset:i64 -> (u32, u32)
 
 def offset text:String line:u64 character:u64 -> i64
   mut n = 0
-  for _for29 in (text.split "\n").enumerate
-    mut i = _for29.0
-    mut l = _for29.1
+  for (mut i, mut l) in (text.split "\n").enumerate
     if (trunc_u64 i) == line
-      _mn30 = trunc_i64 character
-      _mn31 = (_ben_encode_utf16 l).length
-      return n + (if _mn30 < _mn31 then _mn30 else _mn31)
+      min_val = trunc_i64 character
+      min_val_2 = (_ben_encode_utf16 l).length
+      return n + (if min_val < min_val_2 then min_val else min_val_2)
     n += (_ben_encode_utf16 l).length + 1
   n
 
@@ -516,11 +514,11 @@ def test_bash_server -> ()
   mut d = ask "bash" root "t" text Ask.Diagnostics
   print "diagnostics: $d"
   mut h = ask "bash" root "t" "grep -r foo" (Ask.Hover 1)
-  _fmt51 = h.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 200).string.join "")
-  print "hover: $_fmt51"
+  formatted = h.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 200).string.join "")
+  print "hover: $formatted"
   mut c = ask "bash" root "t" "ech" (Ask.Complete 3)
-  _fmt52 = c.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 300).string.join "")
-  print "complete: $_fmt52"
+  formatted_2 = c.map (fn (s:String) = (_ben_arr_take_str (_ben_utf8_chars s) 300).string.join "")
+  print "complete: $formatted_2"
 
 test "bash_server"
   if (env.get "TESSERA_TEST_LSP").is_some

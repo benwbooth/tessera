@@ -95,13 +95,11 @@ def user_name -> String
 ## pane's shell (what `pid` runs), else sh.
 def runner lang:String pid:u32 -> String
   if (lang == "bensh") or (lang == "tessh")
-    if let Some(_ifb1) = syntax.bensh_program
-      mut p = _ifb1
+    if let Some(mut p) = syntax.bensh_program
       return "${p.display}"
     return "bensh"
   if pid > 0
-    if let Ok(_ifb2) = fs.read_link "/proc/$pid/exe"
-      mut exe = _ifb2
+    if let Ok(mut exe) = fs.read_link "/proc/$pid/exe"
       mut name = (exe.file_name.map (fn (n) = "$n")) ?? ""
       if ["bash", "zsh", "fish", "sh", "dash", "ksh"].contains name
         return "${exe.display}"
@@ -109,13 +107,13 @@ def runner lang:String pid:u32 -> String
   "sh"
 
 def append job:Mutex[Job] stream:u8 text:String -> ()
-  _mtx3 = job
-  mut j = _mtx3.raw_lock
-  mut _held4 = true
+  lock = job
+  mut j = lock.raw_lock
+  mut lock_held = true
   defer
-    if _held4
-      _mtx3.raw_store j
-      _mtx3.unlock
+    if lock_held
+      lock.raw_store j
+      lock.unlock
   j.total += trunc_u64 text.length
   if (not j.out.is_empty) and (j.out[j.out.length - 1].0 == stream) and (j.out[j.out.length - 1].1.length < (64 << 10))
     mut last = j.out[j.out.length - 1]
@@ -163,7 +161,7 @@ def _bytes_utf8_split bs:Array[u8] -> (String, Array[u8])
 
 def read_into job:Mutex[Job] stream:u8 r_in:process.ChildPipe -> ()
   r = r_in
-  _sp13 = fn ()
+  task = fn ()
     mut carry: Array[u8] = []
     while true
       chunk = libc.read_bytes r.fd 16384
@@ -184,30 +182,25 @@ def read_into job:Mutex[Job] stream:u8 r_in:process.ChildPipe -> ()
     mut r_m = r
     r_m.close
     ()
-  spawn _sp13
+  spawn task
 
 ## Start one: {command, lang ("tessh" or a shell's), cwd, pid (the pane's
 ## shell, for its environment), owner, cell}. Gives {id, pid, exec} or {error}.
 pub def start p:json.Json -> json.Json
   mut s = fn (k:String) = p[k].as_str ?? ""
-  _ca14 = do
+  mut command = do
     mut k: String = "command"
     p[k].as_str ?? ""
-  mut command = _ca14
   mut shell_pid = trunc_u32 (p["pid"].as_u64 ?? 0)
-  _blk17 = do
-    _ca15 = do
+  mut cwd = do
+    mut c = do
       mut k: String = "cwd"
       p[k].as_str ?? ""
-    mut c = _ca15
     if (not c.is_empty) and (Path c).is_dir
       c
     else
-      _opt16 = env.get "HOME"
-      _opt16 ?? "/"
-  mut cwd = _blk17
-  _opt18 = prompt.shell_env shell_pid
-  mut env_pairs: Array[(String, String)] = _opt18 ?? []
+      (env.get "HOME") ?? "/"
+  mut env_pairs: Array[(String, String)] = (prompt.shell_env shell_pid) ?? []
   if env_pairs.is_empty
     if let Ok(bs) = fs.read_bytes "/proc/self/environ"
       mut cur = ""
@@ -220,14 +213,14 @@ pub def start p:json.Json -> json.Json
             cur = ""
         else
           cur += str_from_byte (b as i64)
-  env_pairs.retain (fn (_cp0:(String, String)) = (not (_cp0.0.starts_with "BASH_FUNC_")) and (_cp0.0 != "_"))
-  if not (env_pairs.any (fn (_cp0:(String, String)) = _cp0.0 == "PYTHONUNBUFFERED"))
+  env_pairs.retain (fn (pair:(String, String)) = (not (pair.0.starts_with "BASH_FUNC_")) and (pair.0 != "_"))
+  if not (env_pairs.any (fn (pair:(String, String)) = pair.0 == "PYTHONUNBUFFERED"))
     env_pairs.push ("PYTHONUNBUFFERED", "1")
   env_pairs.sort
-  _ca19 = do
+  arg_val = do
     mut k: String = "lang"
     p[k].as_str ?? ""
-  mut prog = runner _ca19 shell_pid
+  mut prog = runner arg_val shell_pid
   mut cmd = process.Command.new prog
   _ = cmd.arg "-c"
   _ = cmd.arg command
@@ -241,14 +234,14 @@ pub def start p:json.Json -> json.Json
     Ok(c) -> c
     Err(e) -> return json.from_entries [("error", json.from_str "$prog: $e")]
   mut pid = child.id
-  mut exec = json.from_entries [("command", json.from_str command), ("argv", json.from_array [json.from_str prog, json.from_str "-c", json.from_str command]), ("cwd", json.from_str cwd), ("user", json.from_str (user_name ())), ("env", json.from_array (env_pairs.map (fn (_cp0:(String, String)) = json.from_str "${_cp0.0}=${_cp0.1}"))), ("pid", json.from_i64 (pid as i64))]
+  mut exec = json.from_entries [("command", json.from_str command), ("argv", json.from_array [json.from_str prog, json.from_str "-c", json.from_str command]), ("cwd", json.from_str cwd), ("user", json.from_str (user_name ())), ("env", json.from_array (env_pairs.map (fn (pair:(String, String)) = json.from_str "${pair.0}=${pair.1}"))), ("pid", json.from_i64 (pid as i64))]
   mut id: u64 = 0
   mut js = _JOBS_MUTEX.raw_lock
   js.next += 1
   id = js.next
-  _ca25 = p["owner"].as_str ?? ""
-  _ca26 = p["cell"].as_str ?? ""
-  mut job = Mutex.new (Job { id: id, owner: _ca25, cell: _ca26, command: command, pid: pid, started: now_ms (), ended: 0, status: None, out: [], total: 0, dropped: 0, exec: exec, tty: false, text: "" })
+  arg_val_2 = p["owner"].as_str ?? ""
+  arg_val_3 = p["cell"].as_str ?? ""
+  mut job = Mutex.new (Job { id: id, owner: arg_val_2, cell: arg_val_3, command: command, pid: pid, started: now_ms (), ended: 0, status: None, out: [], total: 0, dropped: 0, exec: exec, tty: false, text: "" })
   js.list.push job
   mut done_ids: Array[u64] = []
   for j in js.list
@@ -308,16 +301,16 @@ pub def adopt p:json.Json -> json.Json
   mut js = _JOBS_MUTEX.raw_lock
   js.next += 1
   mut id = js.next
-  _ca41 = p["owner"].as_str ?? ""
-  _ca42 = p["cell"].as_str ?? ""
+  arg_val = p["owner"].as_str ?? ""
+  arg_val_2 = p["cell"].as_str ?? ""
   mut empty_st: Option[i32] = None
   mut empty_out: Array[(u8, String)] = []
-  mut job = Mutex.new (Job { id: id, owner: _ca41, cell: _ca42, command: "", pid: 0, started: now_ms (), ended: 0, status: empty_st, out: empty_out, total: 0, dropped: 0, exec: json.null_val (), tty: true, text: "" })
+  mut job = Mutex.new (Job { id: id, owner: arg_val, cell: arg_val_2, command: "", pid: 0, started: now_ms (), ended: 0, status: empty_st, out: empty_out, total: 0, dropped: 0, exec: json.null_val (), tty: true, text: "" })
   js.list.push job
   _JOBS_MUTEX.raw_store js
   _JOBS_MUTEX.unlock
-  _ca43 = p["session"].as_str ?? ""
-  match daemon.split _ca43 id
+  arg_val_3 = p["session"].as_str ?? ""
+  match daemon.split arg_val_3 id
     Ok(r) ->
       mut pid = trunc_u32 (r["pid"].as_u64 ?? 0)
       mut exec = r["exec"]
@@ -433,10 +426,8 @@ pub def list owner:String -> json.Json
 ## A job's output after offset `from` (what was let go is skipped): {facts,
 ## out: [[stream, text]], next, exec}.
 pub def output id:u64 r_from:u64 with_exec:bool -> json.Json
-  _le60 = _find_job id
-  if _le60.is_none
+  let Some(mut job) = _find_job id else
     return json.from_entries [("gone", json.from_bool true)]
-  mut job = _le60.unwrap
   mut j = job.raw_lock
   mut at = j.dropped
   mut out: Array[json.Json] = []
@@ -467,55 +458,49 @@ pub def output id:u64 r_from:u64 with_exec:bool -> json.Json
 
 ## Stop it: TERM to its group, KILL after 3 s if it's still there.
 pub def stop id:u64 -> bool
-  _le65 = _find_job id
-  if _le65.is_none
+  let Some(mut job) = _find_job id else
     return false
-  mut job = (_le65.unwrap)
-  _blk68 = do
-    _mtx66 = job
-    mut j = _mtx66.raw_lock
-    mut _held67 = true
+  block_val = do
+    lock = job
+    mut j = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held67
-        _mtx66.raw_store j
-        _mtx66.unlock
+      if lock_held
+        lock.raw_store j
+        lock.unlock
     (j.pid, j.status.is_none)
-  (pid, running) = _blk68
+  (pid, running) = block_val
   if not running
     return false
   libc.kill (-(trunc_i32 pid)) libc.SIGTERM
-  _sp69 = fn ()
+  task = fn ()
     sync.sleep_ms (3 * 1000)
     if job.get.status.is_none
       libc.kill (-(trunc_i32 pid)) libc.SIGKILL
       ()
     else
       ()
-  spawn _sp69
+  spawn task
   true
 
 ## Signal `name` to a running job's process group.
 pub def signal id:u64 name:String -> bool
-  _le70 = _find_job id
-  if _le70.is_none
+  let Some(mut job) = _find_job id else
     return false
-  mut job = (_le70.unwrap)
-  _blk73 = do
-    _mtx71 = job
-    mut j = _mtx71.raw_lock
-    mut _held72 = true
+  block_val = do
+    lock = job
+    mut j = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held72
-        _mtx71.raw_store j
-        _mtx71.unlock
+      if lock_held
+        lock.raw_store j
+        lock.unlock
     (j.pid, j.status.is_none)
-  mut (pid, running) = _blk73
+  mut (pid, running) = block_val
   if not running
     return false
-  _le74 = procinfo.signal_number name
-  if _le74.is_none
+  let Some(mut sig) = procinfo.signal_number name else
     return false
-  mut sig = (_le74.unwrap)
   (libc.kill (-(trunc_i32 pid)) sig) == 0
 
 ## Let a finished one go.

@@ -480,10 +480,8 @@ pub def adopt_cells id:String r_from:String -> ()
 
 ## Move tesserad into its own systemd user scope so restarting caller units doesn't kill shells.
 def own_scope -> ()
-  _le9 = fs.read_text "/proc/self/cgroup"
-  if _le9.is_err
+  let Ok(mut cg) = fs.read_text "/proc/self/cgroup" else
     return ()
-  mut cg = _le9.unwrap
   mut cparts = cg.trim_end.split "/"
   mut last_u = if cparts.length > 0 then cparts[cparts.length - 1] else ""
   if ((last_u.starts_with "run-") and (last_u.ends_with ".scope")) or (env.get "TESSERA_NO_SCOPE").is_some

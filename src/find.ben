@@ -54,22 +54,16 @@ pub struct Rows
 
 pub def rows term:Terminal -> Rows
   mut empty = Rows { first: 0, first_col: 0, lines: [] }
-  _le0 = term.select_all
-  if not (((_le0.is_ok) and ((_le0.unwrap).is_some)))
+  let Ok(Some(mut sel)) = term.select_all else
     return empty
-  mut sel = ((_le0.unwrap).unwrap)
   mut start = (term.point_from_grid_ref sel.start PointSpace.Screen).ok.flatten
   mut first = (start.map (fn (p) = trunc_i64 p.y)) ?? 0
   mut first_col = (start.map (fn (p) = p.x)) ?? 0
   mut opts = ghostty_vt.FormatterOptions { emit: Format.Plain, unwrap: false, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: true, sel: sel }
-  _le1 = Formatter.new term opts
-  if _le1.is_err
+  let Ok(mut f) = Formatter.new term opts else
     return empty
-  mut f = (_le1.unwrap)
-  _le2 = f.format_alloc None
-  if _le2.is_err
+  let Ok(mut bytes) = f.format_alloc None else
     return empty
-  mut bytes = (_le2.unwrap)
   mut s = libc.bytes_to_string bytes
   f.free
   Rows { first: first, first_col: first_col, lines: s.split "\n" }
@@ -98,9 +92,7 @@ def col_of line:String byte:i64 -> u16
 
 pub def search rows:Rows re:regex.Regex -> Array[Match]
   mut out: Array[Match] = []
-  for _for3 in rows.lines.enumerate
-    mut i = _for3.0
-    mut line = _for3.1
+  for (mut i, mut line) in rows.lines.enumerate
     mut row = rows.first + i
     mut shift = if (i == 0) == true then rows.first_col else 0
     for m in re.find_iter line
@@ -108,8 +100,8 @@ pub def search rows:Rows re:regex.Regex -> Array[Match]
         continue
       mut start = shift + (col_of line m.start)
       mut r_end = start + (col_of line[m.start:] (m.r_end - m.start))
-      _mx4 = start + 1
-      out.push (Match { row: row, start: start, r_end: if (r_end > _mx4) == true then r_end else _mx4 })
+      max_val = start + 1
+      out.push (Match { row: row, start: start, r_end: if (r_end > max_val) == true then r_end else max_val })
   out
 
 ## What iTerm2's Find URLs looks for (the QML find bar uses the same pattern).

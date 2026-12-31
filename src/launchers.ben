@@ -36,8 +36,7 @@ def shells -> Array[Shell]
     mut name = (path.file_name.map (fn (n) = n)) ?? ""
     if (name.is_empty or (name == "nologin")) or (name == "sh")
       continue
-    if let Some(_ifb0) = out.find (fn (s:Shell) = s.name == name)
-      mut existing = _ifb0
+    if let Some(mut existing) = out.find (fn (s:Shell) = s.name == name)
       if p.starts_with "/run/current-system"
         existing.path = p
       continue
@@ -74,10 +73,8 @@ def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Dic
   if (depth > 4) or (seen.contains file_key)
     return ()
   seen[file_key] = true
-  _le1 = fs.read_text file
-  if _le1.is_err
+  let Ok(mut text) = fs.read_text file else
     return ()
-  mut text = (_le1.unwrap)
   for raw_line in str_lines text
     mut line = raw_line.trim
     if line.is_empty or (line.starts_with "#")

@@ -294,11 +294,9 @@ def palette n:u32 -> String
 def open st:Style -> String
   mut (fg, bg) = if (st.inverse) == true then (st.bg, st.fg.or_else (fn () = (Some (palette 7)))) else (st.fg, st.bg)
   mut css = ""
-  if let Some(_ifb411) = fg
-    mut f = _ifb411
+  if let Some(mut f) = fg
     css += "color:$f;"
-  if let Some(_ifb412) = bg
-    mut b = _ifb412
+  if let Some(mut b) = bg
     css += "background-color:$b;"
   if st.bold
     css += "font-weight:bold;"
@@ -326,31 +324,17 @@ impl Zmtp
   ## one, so the kernel's input requests come to the stdin socket.
   pub def connect_as port:u16 socket_type:String wait:i64 identity:Array[u8] -> Result[Zmtp, String]
     mut start = os_monotonic_ms ()
-    mut _lres0 = None
+    mut match_result = None
     while true
-      _m1 = TcpStream.connect "127.0.0.1:$port"
-      mut _mf2 = false
-      if not _mf2
-        if (_m1.is_ok)
-          mut s = (_m1.unwrap)
-          _mf2 = true
-          _lres0 = Some (s)
+      match TcpStream.connect "127.0.0.1:$port"
+        Ok(mut s) ->
+          match_result = Some (s)
           break
-      if not _mf2
-        match _m1
-          Err(e) ->
-            if (((os_monotonic_ms ()) - start) < wait)
-              _mf2 = true
-              e
-              sync.sleep_ms 100
-          _ -> ()
-      if not _mf2
-        match _m1
-          Err(e) ->
-            _mf2 = true
-            return Err e
-          _ -> ()
-    mut stream = _lres0.unwrap
+        Err(e) if ((os_monotonic_ms ()) - start) < wait ->
+          e
+          sync.sleep_ms 100
+        Err(e) -> return Err e
+    mut stream = match_result.unwrap
     _tcp_set_nodelay stream.fd
     mut z = Zmtp { stream: stream }
     mut g: Array[u8] = [0xFF, 0, 0, 0, 0, 0, 0, 0, 1, 0x7F, 3, 1]
@@ -575,19 +559,15 @@ pub struct Spec
 
 def data_dirs -> Array[Path]
   mut v = []
-  if let Some(_ifb10) = env.get "JUPYTER_PATH"
-    mut p = _ifb10
+  if let Some(mut p) = env.get "JUPYTER_PATH"
     v.extend (env.split_paths p)
-  if let Some(_ifb11) = (env.get "HOME").map (fn (_p) = Path _p)
-    mut h = _ifb11
+  if let Some(mut h) = (env.get "HOME").map (fn (_p) = Path _p)
     v.push (h.join ".local/share/jupyter")
     v.push (h.join "Library/Jupyter")
     v.push (h.join ".nix-profile/share/jupyter")
-  if let Some(_ifb12) = (env.get "APPDATA").map (fn (_p) = Path _p)
-    mut a = _ifb12
+  if let Some(mut a) = (env.get "APPDATA").map (fn (_p) = Path _p)
     v.push (a.join "jupyter")
-  if let Ok(_ifb13) = env.var "USER"
-    mut u = _ifb13
+  if let Ok(mut u) = env.var "USER"
     v.push (Path "/etc/profiles/per-user/$u/share/jupyter")
   for d in ["/run/current-system/sw/share/jupyter", "/usr/local/share/jupyter", "/usr/share/jupyter", "/opt/homebrew/share/jupyter"]
     v.push (Path d)
@@ -595,9 +575,8 @@ def data_dirs -> Array[Path]
 
 def read_spec name:String path:Path -> Option[Spec]
   mut v: json.Json = (json.try_parse ((fs.read_text (path.join "kernel.json")).ok?)).ok?
-  _call14 = (v["argv"].as_array?).filter_map fn (a:json.Json)
+  mut argv: Array[String] = (v["argv"].as_array?).filter_map fn (a:json.Json)
     a.as_str.map (fn (_s) = "$_s")
-  mut argv: Array[String] = _call14
   if argv.is_empty
     return None
   mut env_dict: Dict[String, String] = Dict {}
@@ -606,10 +585,10 @@ def read_spec name:String path:Path -> Option[Spec]
       if let Some(ev_j) = obj_map.get ek
         if let Some(ev_s) = ev_j.as_str
           env_dict.insert ek ev_s
-  _call16 = argv.map fn (a_in:String)
+  call_res = argv.map fn (a_in:String)
     mut a = a_in
     a.replace "{resource_dir}" "$path"
-  Some (Spec { name: name, display: v["display_name"].as_str ?? name, language: v["language"].as_str ?? "", argv: _call16, env: env_dict, interrupt_message: v["interrupt_mode"].as_str == (Some "message") })
+  Some (Spec { name: name, display: v["display_name"].as_str ?? name, language: v["language"].as_str ?? "", argv: call_res, env: env_dict, interrupt_message: v["interrupt_mode"].as_str == (Some "message") })
 
 def on_path program:String -> bool
   (env.get "PATH").is_some_and fn (p)
@@ -619,11 +598,9 @@ def on_path program:String -> bool
 ## started over SSH without a login profile may not have it on PATH; it's
 ## added to this process's PATH then, for every `nix` run after).
 pub def nix_program -> Option[Path]
-  _call17 = (env.get "PATH").and_then fn (p)
+  call_res = (env.get "PATH").and_then fn (p)
     ((env.split_paths p).map (fn (d) = d.join "nix")).find (fn (f) = f.is_file)
-  _ifl18 = _call17
-  if (_ifl18.is_some)
-    mut p = (_ifl18.unwrap)
+  if let Some(mut p) = call_res
     return Some p
   mut home = ((env.get "HOME").map (fn (_p) = Path _p)) ?? (Path "")
   mut found = ([Path "/nix/var/nix/profiles/default/bin/nix", home.join ".nix-profile/bin/nix", Path "/run/current-system/sw/bin/nix"].find (fn (f) = f.is_file))?
@@ -660,10 +637,7 @@ static mut _JUPYTER_SPECS_CACHE: Mutex[Option[(i64, Array[Spec])]] = Mutex.new (
 ## Every kernel there is: installed kernelspecs, then Python with ipykernel
 ## (when no spec names it), then Python from Nix (fetched the first time).
 pub def specs -> Array[Spec]
-  _ifl21 = _JUPYTER_SPECS_CACHE.get
-  if (_ifl21.is_some)
-    mut at = ((_ifl21.unwrap)).0
-    mut v = ((_ifl21.unwrap)).1
+  if let Some((mut at, mut v)) = _JUPYTER_SPECS_CACHE.get
     if ((os_monotonic_ms ()) - at) < (30 * 1000)
       return v
   mut out: Array[Spec] = []
@@ -696,15 +670,14 @@ pub def specs -> Array[Spec]
       if not (out.any (fn (s:Spec) = s.name == f.name))
         out.push f.spec
   if not (out.any (fn (s:Spec) = s.name == "bensh"))
-    _mv27 = do
-      _ms24 = syntax.bensh_program
-      if let Some(p) = _ms24
+    mut argv: Array[String] = do
+      scrutinee = syntax.bensh_program
+      if let Some(p) = scrutinee
         ["$p", "--kernel", "-f", CF]
       elif (on_path "nix")
         ["nix", "shell", "--quiet", "github:benwbooth/bensh", "-c", "bensh", "--kernel", "-f", CF]
       else
         []
-    mut argv: Array[String] = _mv27
     if not argv.is_empty
       out.push (Spec { name: "bensh", display: "bensh", language: "bensh", argv: argv, env: Dict {}, interrupt_message: false })
   _JUPYTER_SPECS_CACHE.set (Some (os_monotonic_ms (), out))
@@ -742,46 +715,37 @@ const FETCHED: Array[Fetched] = [Fetched { name: "tessera-bash", display: "Bash 
 pub def write_apply pid:u32 set:Array[(String, String)] unset:Array[String] cd:Option[String] -> ()
   mut dir = env_dir
   mut shell = procinfo.shell_name pid
-  _tmp31 = fn (a:String)
-    mut _sc30 = (not a.is_empty)
-    if _sc30
-      _call29 = (_ben_utf8_chars a).all fn (c:String)
-        _asc28 = c
-        ((((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 48) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 57)) or (((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 65) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 90)) or (((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 97) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 122))) or (c == "_")
-      _sc30 = _call29
-    _sc30
-  _call36 = set.filter fn (_cp0)
-    mut a = _cp0.0
-    _ca35 = do
+  helper = fn (a:String)
+    mut cond = (not a.is_empty)
+    if cond
+      cond = (_ben_utf8_chars a).all fn (c:String)
+        ch = c
+        ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or (c == "_")
+    cond
+  mut set: Array[(String, String)] = set.filter fn (pair)
+    mut a = pair.0
+    do
       mut a: String = a
-      mut _sc34 = (not a.is_empty)
-      if _sc34
-        _call33 = (_ben_utf8_chars a).all fn (c:String)
-          _asc32 = c
-          ((((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) >= 48) and ((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) <= 57)) or (((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) >= 65) and ((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) <= 90)) or (((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) >= 97) and ((if (_asc32.is_empty) == true then -1 else (str_byte_at _asc32 0)) <= 122))) or (c == "_")
-        _sc34 = _call33
-      _sc34
-    _ca35
-  mut set: Array[(String, String)] = _call36
-  _call41 = unset.filter fn (a:String)
-    _ca40 = do
+      mut cond_2 = (not a.is_empty)
+      if cond_2
+        cond_2 = (_ben_utf8_chars a).all fn (c:String)
+          ch_2 = c
+          ((((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 48) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 57)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 65) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 90)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 97) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 122))) or (c == "_")
+      cond_2
+  mut unset: Array[String] = unset.filter fn (a:String)
+    do
       mut a: String = a
-      mut _sc39 = (not a.is_empty)
-      if _sc39
-        _call38 = (_ben_utf8_chars a).all fn (c:String)
-          _asc37 = c
-          ((((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 48) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 57)) or (((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 65) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 90)) or (((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) >= 97) and ((if (_asc37.is_empty) == true then -1 else (str_byte_at _asc37 0)) <= 122))) or (c == "_")
-        _sc39 = _call38
-      _sc39
-    _ca40
-  mut unset: Array[String] = _call41
+      mut cond_3 = (not a.is_empty)
+      if cond_3
+        cond_3 = (_ben_utf8_chars a).all fn (c:String)
+          ch_3 = c
+          ((((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) >= 48) and ((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) <= 57)) or (((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) >= 65) and ((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) <= 90)) or (((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) >= 97) and ((if (ch_3.is_empty) == true then -1 else (str_byte_at ch_3 0)) <= 122))) or (c == "_")
+      cond_3
   mut apply = dir.join "$pid.apply"
-  if let Some(_ifb42) = cd
-    mut d = _ifb42
+  if let Some(mut d) = cd
     fs.write_text (dir.join "$pid.cwd") d
   if (shell == "nu") or (shell == "xonsh") or (shell == "bensh") or (shell == "tessh")
-    _opt43 = (fs.read_text apply).ok.and_then (fn (t) = (json.try_parse t).ok)
-    mut cur = _opt43 ?? (json.from_entries [("set", json.from_entries []), ("unset", json.from_array [])])
+    mut cur = ((fs.read_text apply).ok.and_then (fn (t) = (json.try_parse t).ok)) ?? (json.from_entries [("set", json.from_entries []), ("unset", json.from_array [])])
     mut set_obj: Dict[String, json.Json] = Dict {}
     if let Some(m) = cur["set"].as_object
       for ek in m.keys
@@ -792,9 +756,7 @@ pub def write_apply pid:u32 set:Array[(String, String)] unset:Array[String] cd:O
       for u_item in ua
         if let Some(us) = u_item.as_str
           unset_arr.push us
-    for _for44 in set
-      mut k = _for44.0
-      mut v = _for44.1
+    for (mut k, mut v) in set
       set_obj.insert k (json.from_str v)
       unset_arr.retain (fn (x) = x != k)
     for k in unset
@@ -810,58 +772,52 @@ pub def write_apply pid:u32 set:Array[(String, String)] unset:Array[String] cd:O
     _ = fs.write_text apply "$next_a"
   else
     mut lines: Array[String] = []
-    for _for51 in set
-      mut a = _for51.0
-      mut b = _for51.1
-      _mv54 = do
-        match shell
-          "fish" -> "set -gx $a ${sh_quote b}"
-          "pwsh" ->
-            _ca53 = do
-              mut s: String = b
-              _fmt52 = s.replace "'" "''"
-              "'$_fmt52'"
-            "\$env:$a = $_ca53"
-          "tcsh" -> "setenv $a ${sh_quote b}"
-          "csh" -> "setenv $a ${sh_quote b}"
-          "elvish" -> "set-env $a ${sh_quote b}"
-          _ -> "export $a=${sh_quote b}"
-      lines.push _mv54
+    for (mut a, mut b) in set
+      match_val = match shell
+        "fish" -> "set -gx $a ${sh_quote b}"
+        "pwsh" ->
+          arg_val = do
+            mut s: String = b
+            formatted = s.replace "'" "''"
+            "'$formatted'"
+          "\$env:$a = $arg_val"
+        "tcsh" -> "setenv $a ${sh_quote b}"
+        "csh" -> "setenv $a ${sh_quote b}"
+        "elvish" -> "set-env $a ${sh_quote b}"
+        _ -> "export $a=${sh_quote b}"
+      lines.push match_val
     for a in unset
-      _mv55 = do
-        match shell
-          "fish" -> "set -e $a"
-          "pwsh" -> "Remove-Item -ErrorAction SilentlyContinue env:$a"
-          "tcsh" -> "unsetenv $a"
-          "csh" -> "unsetenv $a"
-          "elvish" -> "unset-env $a"
-          _ -> "unset $a"
-      lines.push _mv55
-    if let Some(_ifb56) = cd
-      mut d = _ifb56
-      _mv59 = do
-        match shell
-          "fish" -> "builtin cd ${sh_quote d}"
-          "pwsh" ->
-            _ca58 = do
-              mut s: String = d
-              _fmt57 = s.replace "'" "''"
-              "'$_fmt57'"
-            "Set-Location -LiteralPath $_ca58"
-          "tcsh" -> "cd ${sh_quote d}"
-          "csh" -> "cd ${sh_quote d}"
-          "elvish" -> "cd ${sh_quote d}"
-          _ -> "builtin cd -- ${sh_quote d}"
-      lines.push _mv59
-    _fmt61 = lines.join "\n"
-    _append_text_file "$apply" "$_fmt61\n"
-  _ifl62 = prompt.shell_env pid
-  if let Some(pairs) = _ifl62
+      match_val_2 = match shell
+        "fish" -> "set -e $a"
+        "pwsh" -> "Remove-Item -ErrorAction SilentlyContinue env:$a"
+        "tcsh" -> "unsetenv $a"
+        "csh" -> "unsetenv $a"
+        "elvish" -> "unset-env $a"
+        _ -> "unset $a"
+      lines.push match_val_2
+    if let Some(mut d) = cd
+      match_val_3 = match shell
+        "fish" -> "builtin cd ${sh_quote d}"
+        "pwsh" ->
+          arg_val_2 = do
+            mut s: String = d
+            formatted_2 = s.replace "'" "''"
+            "'$formatted_2'"
+          "Set-Location -LiteralPath $arg_val_2"
+        "tcsh" -> "cd ${sh_quote d}"
+        "csh" -> "cd ${sh_quote d}"
+        "elvish" -> "cd ${sh_quote d}"
+        _ -> "builtin cd -- ${sh_quote d}"
+      lines.push match_val_3
+    formatted_3 = lines.join "\n"
+    _append_text_file "$apply" "$formatted_3\n"
+  target = prompt.shell_env pid
+  if let Some(pairs) = target
     mut env_map: Dict[String, String] = Dict {}
     for ep in pairs
       env_map.insert ep.0 ep.1
-    for _for63 in set
-      env_map.insert _for63.0 _for63.1
+    for entry in set
+      env_map.insert entry.0 entry.1
     for a in unset
       _ = env_map.remove a
     mut out: Array[u8] = []
@@ -898,7 +854,7 @@ pub def nix_cached argv:Array[String] status:fn (String) -> () -> Option[(Array[
   mut dir = (Path ((env.get "HOME")?)).join ".cache/tessera/kernel-envs"
   _ = fs.mkdir_p dir
   list = dir.join "$h.paths"
-  _tmp67 = fn (what:Array[String], list:Path) -> bool
+  helper = fn (what:Array[String], list:Path) -> bool
     mut cmd = process.Command.new "nix"
     _ = cmd.arg "build"
     _ = cmd.arg "--no-link"
@@ -906,16 +862,12 @@ pub def nix_cached argv:Array[String] status:fn (String) -> () -> Option[(Array[
     _ = cmd.args (what.filter (fn (a:String) = a != "--quiet"))
     _ = cmd.stdin 2
     _ = cmd.stderr 2
-    _le65 = cmd.output
-    if _le65.is_err
+    let Ok(mut out) = cmd.output else
       return false
-    mut out = (_le65.unwrap)
     mut paths = "${out.stdout}"
     if (not out.status.success) or paths.trim.is_empty
       return false
-    for _for66 in (str_lines paths).enumerate
-      mut i = _for66.0
-      mut p = _for66.1
+    for (mut i, mut p) in (str_lines paths).enumerate
       mut root = list.with_extension "root$i"
       fs.remove_file root
       mut ns_c = process.Command.new "nix-store"
@@ -924,33 +876,28 @@ pub def nix_cached argv:Array[String] status:fn (String) -> () -> Option[(Array[
       _ = ns_c.stderr 2
       _ = ns_c.status ()
     (fs.write_text list paths).is_ok
-  build = _tmp67
-  _tmp69 = fn (list:Path) -> Option[Array[String]]
+  build = helper
+  helper_2 = fn (list:Path) -> Option[Array[String]]
     mut t = (fs.read_text list).ok?
     mut v: Array[String] = ((str_lines t).filter (fn (l:String) = not l.is_empty)).map (fn (_s) = "$_s")
-    _tv68 = if (((not v.is_empty) and (v.all (fn (p:String) = (Path p).exists)))) == true then Some v else None
-    _tv68
-  mut read = _tmp69
-  _mv72 = do
-    _m70 = read list
-    match _m70
-      Some(v) ->
-        mut v = v
-        mut st_info = libc.stat_info "$list"
-        mut now_s = datetime.now_utc.timestamp_millis / 1000
-        mut old = st_info.ok and ((now_s - st_info.mtime) > (7 * 86400))
-        if (old and true)
-          _sp71 = fn ()
-            build what list
-            ()
-          spawn _sp71
-        v
-      None ->
-        status "Getting it with Nix (the first time takes a while)…"
-        if not (build what list)
-          return None
-        (read list)?
-  mut paths = _mv72
+    if (((not v.is_empty) and (v.all (fn (p:String) = (Path p).exists)))) == true then Some v else None
+  mut read = helper_2
+  mut paths = match read list
+    Some(mut v) ->
+      mut st_info = libc.stat_info "$list"
+      mut now_s = datetime.now_utc.timestamp_millis / 1000
+      mut old = st_info.ok and ((now_s - st_info.mtime) > (7 * 86400))
+      if (old and true)
+        task = fn ()
+          build what list
+          ()
+        spawn task
+      v
+    None ->
+      status "Getting it with Nix (the first time takes a while)…"
+      if not (build what list)
+        return None
+      (read list)?
   mut bins: Array[String] = (paths.map (fn (p:String) = "$p/bin")).filter (fn (b:String) = (Path b).is_dir)
   mut exe = ((bins.map (fn (b:String) = "$b/$prog")).find (fn (e:String) = (Path e).exists)) ?? prog
   mut argv = [exe]
@@ -965,62 +912,48 @@ def nix_shell attrs:Array[String] -> Array[String]
 
 impl Fetched
   def spec self -> Spec
-    _tmp73 = fn (a:Array[String])
+    helper = fn (a:Array[String])
       a.map (fn (x:String) = x)
-    _mv81 = do
-      _m74 = self.how
-      match _m74
-        How.KernelJson(attr, kernel) ->
-          mut attr = attr
-          mut kernel = kernel
-          ["@kernel-json", "$attr", "$kernel"]
-        How.Shell(attrs, argv) ->
-          mut attrs = attrs
-          mut argv = argv
-          _ca75 = do
-            mut a: Array[String] = argv
-            a.map (fn (x:String) = x)
-          [nix_shell attrs, _ca75].concat
-        How.PyNix(packages, runtime, args) ->
-          mut packages = packages
-          mut runtime = runtime
-          mut args = args
-          _fmt76 = packages.join " "
-          _fmt77 = runtime.join " "
-          mut expr = "with (builtins.getFlake \"nixpkgs\").legacyPackages.\${builtins.currentSystem}; buildEnv { name = \"tessera-kernel\"; paths = [ (python3.withPackages (p: with p; [ $_fmt76 ])) $_fmt77 ]; }"
-          mut v = ["nix", "shell", "--quiet", "--impure", "--expr", expr]
-          v.push "-c"
-          v.push "python3"
-          _ca78 = do
-            mut a: Array[String] = args
-            a.map (fn (x:String) = x)
-          [v, _ca78].concat
-        How.Uv(pip, runtime, args) ->
-          mut pip = pip
-          mut runtime = runtime
-          mut args = args
-          mut v = nix_shell [["uv"][:], runtime].concat
-          v.extend (["uv", "run", "--quiet", "--no-project", "--python", "3.12"].map (fn (_s) = "$_s"))
-          for p in pip
-            v.push "--with"
-            v.push "$p"
-          v.push "python"
-          _ca79 = do
-            mut a: Array[String] = args
-            a.map (fn (x:String) = x)
-          [v, _ca79].concat
-        How.R ->
-          mut expr = "with (builtins.getFlake \"nixpkgs\").legacyPackages.\${builtins.currentSystem}; rWrapper.override { packages = [ rPackages.IRkernel ]; }"
-          mut v = ["nix", "shell", "--quiet", "--impure", "--expr", expr, "-c"]
-          _ca80 = do
-            mut a: Array[String] = ["R", "--slave", "-e", "IRkernel::main()", "--args", CF]
-            a.map (fn (x:String) = x)
-          v.extend _ca80
-          v
-    mut argv = _mv81
+    mut argv = match self.how
+      How.KernelJson(mut attr, mut kernel) ->
+        ["@kernel-json", "$attr", "$kernel"]
+      How.Shell(mut attrs, mut argv) ->
+        arg_val = do
+          mut a: Array[String] = argv
+          a.map (fn (x:String) = x)
+        [nix_shell attrs, arg_val].concat
+      How.PyNix(mut packages, mut runtime, mut args) ->
+        formatted = packages.join " "
+        formatted_2 = runtime.join " "
+        mut expr = "with (builtins.getFlake \"nixpkgs\").legacyPackages.\${builtins.currentSystem}; buildEnv { name = \"tessera-kernel\"; paths = [ (python3.withPackages (p: with p; [ $formatted ])) $formatted_2 ]; }"
+        mut v = ["nix", "shell", "--quiet", "--impure", "--expr", expr]
+        v.push "-c"
+        v.push "python3"
+        arg_val_2 = do
+          mut a: Array[String] = args
+          a.map (fn (x:String) = x)
+        [v, arg_val_2].concat
+      How.Uv(mut pip, mut runtime, mut args) ->
+        mut v = nix_shell [["uv"][:], runtime].concat
+        v.extend (["uv", "run", "--quiet", "--no-project", "--python", "3.12"].map (fn (_s) = "$_s"))
+        for p in pip
+          v.push "--with"
+          v.push "$p"
+        v.push "python"
+        arg_val_3 = do
+          mut a: Array[String] = args
+          a.map (fn (x:String) = x)
+        [v, arg_val_3].concat
+      How.R ->
+        mut expr = "with (builtins.getFlake \"nixpkgs\").legacyPackages.\${builtins.currentSystem}; rWrapper.override { packages = [ rPackages.IRkernel ]; }"
+        mut v = ["nix", "shell", "--quiet", "--impure", "--expr", expr, "-c"]
+        arg_val_4 = do
+          mut a: Array[String] = ["R", "--slave", "-e", "IRkernel::main()", "--args", CF]
+          a.map (fn (x:String) = x)
+        v.extend arg_val_4
+        v
     mut env: Dict[String, String] = Dict {}
-    _ms82 = self.language
-    if (_ms82 == "bash") or (_ms82 == "zsh") or (_ms82 == "xonsh") or (_ms82 == "powershell")
+    if self.language is "bash" | "zsh" | "xonsh" | "powershell"
       env.insert "HISTFILE" "/dev/null"
     Spec { name: self.name, display: self.display, language: self.language, argv: argv, env: env, interrupt_message: self.interrupt_message }
 
@@ -1032,12 +965,11 @@ def resolve_kernel_json attr:String kernel:String -> Result[(Array[String], Dict
   _ = nix_c.args ["build", "--quiet", "--no-link", "--print-out-paths", "nixpkgs#$attr"]
   mut out = (nix_c.output.map_err (fn (e:String) = e))?
   if not out.status.success
-    _fmt83 = (str_lines out.stderr).last ?? ""
-    return Err "Couldn't get $attr from nixpkgs: $_fmt83"
+    formatted = (str_lines out.stderr).last ?? ""
+    return Err "Couldn't get $attr from nixpkgs: $formatted"
   for dir in str_lines out.stdout
     mut p = ((Path dir).join "share/jupyter/kernels").join kernel
-    if let Some(_ifb84) = read_spec kernel p
-      mut spec = _ifb84
+    if let Some(mut spec) = read_spec kernel p
       return Ok (spec.argv, spec.env)
   Err "$attr has no kernel named $kernel"
 
@@ -1114,13 +1046,13 @@ def KernelPorts _0:Array[u16] -> KernelPorts
 static mut PORTS: Mutex[Array[u16]] = Mutex.new (_empty_ports_u16 ())
 impl KernelPorts
   def reserve -> Result[(KernelPorts, Array[TcpListener]), String]
-    _mtx85 = PORTS
-    mut used = _mtx85.raw_lock
-    mut _held86 = true
+    lock = PORTS
+    mut used = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held86
-        _mtx85.raw_store used
-        _mtx85.unlock
+      if lock_held
+        lock.raw_store used
+        lock.unlock
     mut listeners: Array[TcpListener] = []
     mut ports = []
     mut start = ((_ben_from_str_radix_i64 (random_hex 2) (16 as i64)) ?? 0) % 10000
@@ -1128,8 +1060,7 @@ impl KernelPorts
       mut port = 20000 + ((start + offset) % 10000)
       if used.contains port
         continue
-      if let Ok(_ifb87) = TcpListener.bind "127.0.0.1:$port"
-        mut listener = _ifb87
+      if let Ok(mut listener) = TcpListener.bind "127.0.0.1:$port"
         listeners.push listener
         ports.push port
         if ports.length == 5
@@ -1144,7 +1075,7 @@ impl KernelPorts
 
 impl KernelPorts
   def drop inout self -> ()
-    PORTS.with_lock (fn (_mg88) = _mg88.retain (fn (port) = not (self._0.contains port)))
+    PORTS.with_lock (fn (guard) = guard.retain (fn (port) = not (self._0.contains port)))
 
 ## iopub content as an nbformat output.
 def as_output msg_type:String c:json.Json -> Option[json.Json]
@@ -1164,8 +1095,8 @@ def as_output msg_type:String c:json.Json -> Option[json.Json]
 
 impl Kernel
   pub def start spec_name:String cwd:String shell_env:Option[Array[(String, String)]] sink:Sink -> Result[Kernel, String]
-    _opt89 = specs.find (fn (s:Spec) = s.name == spec_name)
-    mut spec = (if (_opt89.is_some) == true then Ok (_opt89.unwrap) else Err "No kernel named $spec_name")?
+    let Some(mut spec) = specs.find (fn (s:Spec) = s.name == spec_name) else
+      return Err "No kernel named $spec_name"
     sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str "Starting ${spec.display}…")])
     mut (port_lease, listeners) = (KernelPorts.reserve.map_err (fn (e) = e))?
     ports = port_lease._0
@@ -1175,7 +1106,7 @@ impl Kernel
     _ = fs.mkdir_p dir
     mut conn_file = dir.join "kernel-${random_hex 6}.json"
     _ = (fs.write_file "$conn_file" (json.stringify conn) 0o600)
-    _ifv90 = do
+    branch_val = do
       if (spec.argv.first.map (fn (_s:String) = _s)) == (Some "@kernel-json")
         sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str "Getting ${spec.display} (the first time takes a while)…")])
         mut (a, e) = (resolve_kernel_json spec.argv[1] spec.argv[2])?
@@ -1184,27 +1115,15 @@ impl Kernel
         (a, e)
       else
         (spec.argv, spec.env)
-    mut (spec_argv, spec_env) = _ifv90
-    _call91 = spec_argv.map fn (a_in:String)
+    mut (spec_argv, spec_env) = branch_val
+    mut argv: Array[String] = spec_argv.map fn (a_in:String)
       mut a = a_in
       a.replace "{connection_file}" "$conn_file"
-    mut argv: Array[String] = _call91
-    _mv95 = do
-      _ms92 = nix_cached argv (fn (m:String) = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
-      mut _mf93 = false
-      mut _mres94 = None
-      if not _mf93
-        if (_ms92.is_some)
-          mut a = ((_ms92.unwrap)).0
-          mut p = ((_ms92.unwrap)).1
-          _mf93 = true
-          _mres94 = Some ((a, Some p))
-      if not _mf93
-        if (_ms92.is_none)
-          _mf93 = true
-          _mres94 = Some ((argv, None))
-      _mres94.unwrap
-    mut (argv, nix_path) = _mv95
+    match_val = match nix_cached argv (fn (m:String) = sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "starting"), ("message", json.from_str m)]))
+      Some((mut a, mut p)) -> (a, Some p)
+      None -> (argv, None)
+      _ -> panic "non-exhaustive match"
+    mut (argv, nix_path) = match_val
     mut cmd = process.Command.new argv[0]
     if let Some(env_pairs) = shell_env
       mut sh_map: Dict[String, String] = Dict {}
@@ -1212,11 +1131,10 @@ impl Kernel
         sh_map.insert ep.0 ep.1
       _apply_clean_env cmd sh_map
     mut spec_env = spec_env
-    if let Some(_ifb97) = nix_path
-      mut p = _ifb97
-      _call98 = shell_env.and_then fn (e:Array[(String, String)])
-        (e.find (fn (_cp0) = _cp0.0 == "PATH")).map (fn (_cp0) = _cp0.1)
-      mut base = (_call98.or_else (fn () = env.get "PATH")) ?? ""
+    if let Some(mut p) = nix_path
+      call_res = shell_env.and_then fn (e:Array[(String, String)])
+        (e.find (fn (pair) = pair.0 == "PATH")).map (fn (pair) = pair.1)
+      mut base = (call_res.or_else (fn () = env.get "PATH")) ?? ""
       spec_env.insert "PATH" "$p:$base"
     if spec.name == "tessera-lua"
       mut lua_env: Dict[String, String] = Dict {}
@@ -1239,8 +1157,8 @@ impl Kernel
       mut lua_cmd = process.Command.new interpreter
       _ = lua_cmd.args ["-e", "io.write(_VERSION)"]
       _apply_clean_env lua_cmd lua_env
-      _opt103 = (lua_cmd.output.ok.filter (fn (o) = o.status.success)).map (fn (o) = _ben_trim_start_matches o.stdout.trim "Lua ")
-      mut version = (if (_opt103.is_some) == true then Ok (_opt103.unwrap) else Err "Could not determine the Lua interpreter version")?
+      let Some(mut version) = (lua_cmd.output.ok.filter (fn (o) = o.status.success)).map (fn (o) = _ben_trim_start_matches o.stdout.trim "Lua ") else
+        return Err "Could not determine the Lua interpreter version"
       spec_env.insert "LUA_CPATH" ((lua_cpath version (lua_env.get "LUA_CPATH"))?)
     mut spec_pairs: Array[(String, String)] = []
     for sk in spec_env.keys
@@ -1268,23 +1186,23 @@ impl Kernel
     for _err in pipes
       p = _err
       mut tail = stderr_tail
-      _sp106 = fn ()
+      task = fn ()
         while true
           chunk = libc.read_bytes p.fd 4096
           if chunk.is_empty
             break
           s_chunk = _str_of_bytes chunk
-          _mtx104 = tail
-          mut t = _mtx104.raw_lock
+          lock = tail
+          mut t = lock.raw_lock
           t += s_chunk
           if t.length > 8000
             t = t[(t.length - 4000):]
-          _mtx104.raw_store t
-          _mtx104.unlock
+          lock.raw_store t
+          lock.unlock
         mut p_m = p
         p_m.close
         ()
-      spawn _sp106
+      spawn task
     mut signer = Signer { key: _bytes_of_str key, session: random_hex 16 }
     mut sync_map: Dict[String, String] = Dict {}
     if let Some(pairs) = shell_env
@@ -1294,43 +1212,24 @@ impl Kernel
       sync_map = _proc_env ()
     mut kernel = Kernel { signer: signer, shell: Mutex.new (_empty_zmtp_opt ()), control: Mutex.new (_empty_zmtp_opt ()), stdin: Mutex.new (_empty_zmtp_opt ()), answered: Mutex.new (_empty_str_arr ()), sink: sink, state: Mutex.new "starting", state_at: Mutex.new (os_monotonic_ms ()), unacked: Mutex.new (_empty_unacked_map ()), ports: ports, _port_lease: port_lease, started: os_monotonic_ms (), asking: Mutex.new (_empty_bytes_opt ()), asked: Mutex.new (_empty_json_opt ()), running: running, child: Mutex.new (Some child), pending: Mutex.new (_empty_str_map ()), spec: spec, conn_file: conn_file, gone: sync.AtomicBool.new false, ready: sync.AtomicBool.new false, seen: Mutex.new (_empty_seen_opt ()), looking: sync.AtomicBool.new false, synced: Mutex.new (sync_map, cwd), pane_pid: sync.AtomicUsize.new 0, context: Mutex.new (0, cwd), requested_cwd: Mutex.new cwd, cells: Mutex.new (_empty_cells_arr ()), executing: sync.AtomicBool.new false }
     k = kernel
-    _sp119 = fn ()
+    task_2 = fn ()
       mut wait = (if (k.spec.name.starts_with "tessera-") == true then 1800 else 120) * 1000
       mut start = os_monotonic_ms ()
       mut identity = _bytes_of_str "tessera-${random_hex 8}"
-      _tmp113 = fn (port:u16, ty:String) -> Result[Zmtp, String]
+      helper = fn (port:u16, ty:String) -> Result[Zmtp, String]
         while true
           if k.gone.load 0
             return Err "stopped"
-          if let Some(_ifb108) = k.child.get
-            mut c = _ifb108
-            _ifl109 = c.try_wait
-            if ((_ifl109.is_ok) and ((_ifl109.unwrap).is_some))
-              mut st = ((_ifl109.unwrap).unwrap)
-              return Err "The kernel quit ($st).\n${stderr_tail.with_lock (fn (_mg110) = _mg110.trim)}"
-          _m111 = Zmtp.connect_as port ty 500 identity
-          mut _mf112 = false
-          if not _mf112
-            if (_m111.is_ok)
-              mut z = (_m111.unwrap)
-              _mf112 = true
-              return Ok z
-          if not _mf112
-            match _m111
-              Err(_) ->
-                if (((os_monotonic_ms ()) - start) < wait)
-                  _mf112 = true
-                  continue
-              _ -> ()
-          if not _mf112
-            match _m111
-              Err(e) ->
-                _mf112 = true
-                return Err "Couldn't reach the kernel: $e"
-              _ -> ()
+          if let Some(mut c) = k.child.get
+            if let Ok(Some(mut st)) = c.try_wait
+              return Err "The kernel quit ($st).\n${stderr_tail.with_lock (fn (guard) = guard.trim)}"
+          match Zmtp.connect_as port ty 500 identity
+            Ok(mut z) -> return Ok z
+            Err(_) if ((os_monotonic_ms ()) - start) < wait -> continue
+            Err(e) -> return Err "Couldn't reach the kernel: $e"
         ()
-      mut connect = _tmp113
-      _tmp115 = fn () -> Result[(), String]
+      mut connect = helper
+      helper_2 = fn () -> Result[(), String]
         mut dbg = (env.get "TESSERA_KERNEL_DEBUG").is_some
         mut iopub = (connect ports[1] "SUB")?
         if (dbg and true)
@@ -1348,8 +1247,7 @@ impl Kernel
         k.control.set control
         k.stdin.set stdin
         k.spawn_readers iopub shell_reader sink
-        if let Some(_ifb114) = stdin_reader
-          mut r = _ifb114
+        if let Some(mut r) = stdin_reader
           k.spawn_stdin_reader r sink
         if k.spec.name == "tessera-lua"
           sync.sleep_ms (3 * 1000)
@@ -1359,9 +1257,8 @@ impl Kernel
           k.send_shell "kernel_info_request" (json.from_entries []) "info"
           sync.sleep_ms 250
         Ok ()
-      mut result = _tmp115 ()
-      if let Err(_ifb116) = result
-        mut e = _ifb116
+      mut result = helper_2 ()
+      if let Err(mut e) = result
         if not (k.gone.load 0)
           sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
         k.stop
@@ -1372,18 +1269,17 @@ impl Kernel
         if k2.gone.load 0
           break
         mut exited = k2.child.get.and_then (fn (c) = c.try_wait.ok.flatten)
-        if let Some(_ifb117) = exited
-          mut exit = _ifb117
+        if let Some(mut exit) = exited
           k2.gone.store true 0
           mut tail = stderr_tail.get
           mut all_ls = str_lines tail.trim
           mut start_l = if all_ls.length > 6 then (all_ls.length - 6) else 0
           mut last: Array[String] = all_ls[start_l:]
-          _fmt118 = last.join "\n"
-          sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "The kernel died ($exit).\n$_fmt118")])
+          formatted = last.join "\n"
+          sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "The kernel died ($exit).\n$formatted")])
           break
       ()
-    spawn _sp119
+    spawn task_2
     Ok kernel
 
   ## The kernel asking for input (Python's input(), R's readline, ...):
@@ -1391,40 +1287,36 @@ impl Kernel
   def spawn_stdin_reader self stdin_in:Zmtp sink:Sink -> ()
     stdin = stdin_in
     k = self
-    _sp124 = fn ()
+    task = fn ()
       while true
         mut parts: Array[Array[u8]] = []
         mut stdin_m = stdin
         match stdin_m.recv
           Ok(ps) -> parts = ps
           Err(_) -> break
-        _le122 = k.signer.parse parts
-        if _le122.is_none
+        let Some((mut ty, mut parent, mut c)) = k.signer.parse parts else
           continue
-        mut ty = ((_le122.unwrap)).0
-        mut parent = ((_le122.unwrap)).1
-        mut c = ((_le122.unwrap)).2
         if ty != "input_request"
           continue
         k.asking.set (k.signer.header_of parts)
-        mut cell = (k.pending.with_lock (fn (_mg123) = _mg123.get parent)) ?? ""
+        mut cell = (k.pending.with_lock (fn (guard) = guard.get parent)) ?? ""
         mut e = json.from_entries [("type", json.from_str "input"), ("cell", json.from_str cell), ("prompt", c["prompt"]), ("password", json.from_bool (c["password"].as_bool ?? false)), ("tty", c["tessera_tty"])]
         k.asked.set (Some e)
         sink e
       ()
-    spawn _sp124
+    spawn task
 
   ## Answer the kernel's input request.
   pub def input_reply self value:String -> bool
     _mtx_a = self.asking
     mut a_opt = _mtx_a.raw_lock
-    _le126 = a_opt
+    extracted = a_opt
     a_opt = None
     _mtx_a.raw_store a_opt
     _mtx_a.unlock
-    if _le126.is_none
+    if extracted.is_none
       return false
-    mut parent = (_le126.unwrap)
+    mut parent = (extracted.unwrap)
     self.asked.set None
     mut (_, parts) = self.signer.reply "input_reply" (json.from_entries [("value", json.from_str value)]) parent
     match self.stdin.get
@@ -1437,14 +1329,14 @@ impl Kernel
     iopub = iopub_in
     mut shell = shell_in
     k = self
-    _sp127 = fn ()
+    task = fn ()
       while not (k.gone.load 0)
         sync.sleep_ms 500
         k.wake_if_stuck
       ()
-    spawn _sp127
+    spawn task
     mut s2 = sink
-    _sp140 = fn ()
+    task_2 = fn ()
       while true
         mut parts: Array[Array[u8]] = []
         mut iopub_m = iopub
@@ -1452,25 +1344,21 @@ impl Kernel
           Ok(ps) -> parts = ps
           Err(_) -> break
         if (env.get "TESSERA_KERNEL_DEBUG").is_some
-          _call132 = parts.map fn (p)
-            _mn130 = p.length
-            _mn131 = 80
-            "${p[:if (_mn130 < _mn131) == true then _mn130 else _mn131]}"
-          eprint "iopub ${parts.length} parts: $_call132"
-        _le133 = k.signer.parse parts
-        if _le133.is_none
+          call_res = parts.map fn (p)
+            min_val = p.length
+            min_val_2 = 80
+            "${p[:if (min_val < min_val_2) == true then min_val else min_val_2]}"
+          eprint "iopub ${parts.length} parts: $call_res"
+        let Some((mut ty, mut parent, mut c)) = k.signer.parse parts else
           if (env.get "TESSERA_KERNEL_DEBUG").is_some
             mut at = (_find_parts_marker parts) ?? 0
             mut r = parts[at + 1:]
             if r.length >= 5
               eprint "iopub refused: sig ${r[0]} want ${k.signer.sign [r[1], r[2], r[3], r[4]]} header ${r[1]}"
           continue
-        mut ty = ((_le133.unwrap)).0
-        mut parent = ((_le133.unwrap)).1
-        mut c = ((_le133.unwrap)).2
-        mut cell = k.pending.with_lock (fn (_mg134) = _mg134.get parent)
+        mut cell = k.pending.with_lock (fn (guard) = guard.get parent)
         if not parent.is_empty
-          k.unacked.with_lock (fn (_mg135) = _mg135.remove parent)
+          k.unacked.with_lock (fn (guard_2) = guard_2.remove parent)
         match ty
           "status" ->
             mut st = c["execution_state"].as_str ?? ""
@@ -1480,32 +1368,26 @@ impl Kernel
               if k.ready.load 0
                 s2 (json.from_entries [("type", json.from_str "status"), ("state", json.from_str st)])
           "execute_input" ->
-            if let Some(_ifb136) = cell
-              mut cell = _ifb136
+            if let Some(mut cell) = cell
               s2 (json.from_entries [("type", json.from_str "count"), ("cell", json.from_str cell), ("count", c["execution_count"])])
           "tessera_exec" ->
-            if let Some(_ifb137) = cell
-              mut cell = _ifb137
+            if let Some(mut cell) = cell
               s2 (json.from_entries [("type", json.from_str "exec"), ("cell", json.from_str cell), ("exec", c)])
           "clear_output" ->
-            if let Some(_ifb138) = cell
-              mut cell = _ifb138
+            if let Some(mut cell) = cell
               s2 (json.from_entries [("type", json.from_str "clear"), ("cell", json.from_str cell), ("wait", json.from_bool (c["wait"].as_bool ?? false))])
           _ ->
-            _ifl139 = (cell, as_output ty c)
-            if ((_ifl139.0.is_some) and (_ifl139.1.is_some))
-              mut cell = (_ifl139.0.unwrap)
-              mut out = (_ifl139.1.unwrap)
+            if let (Some(mut cell), Some(mut out)) = (cell, as_output ty c)
               s2 (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", out)])
       ()
-    spawn _sp140
+    spawn task_2
     self.spawn_shell_reader shell sink
 
   ## Replies on the shell connection (kernel_info, execute, complete).
   def spawn_shell_reader self shell_in:Zmtp sink:Sink -> ()
     shell = shell_in
     k = self
-    _sp154 = fn ()
+    task = fn ()
       while true
         mut parts: Array[Array[u8]] = []
         mut shell_m = shell
@@ -1513,39 +1395,32 @@ impl Kernel
           Ok(ps) -> parts = ps
           Err(_) -> break
         if (env.get "TESSERA_KERNEL_DEBUG").is_some
-          _call145 = parts.map fn (p)
-            _mn143 = p.length
-            _mn144 = 100
-            "${p[:if (_mn143 < _mn144) == true then _mn143 else _mn144]}"
-          eprint "shell ${parts.length} parts: $_call145"
-        _le146 = k.signer.parse parts
-        if _le146.is_none
+          call_res = parts.map fn (p)
+            min_val = p.length
+            min_val_2 = 100
+            "${p[:if (min_val < min_val_2) == true then min_val else min_val_2]}"
+          eprint "shell ${parts.length} parts: $call_res"
+        let Some((mut ty, mut parent, mut c)) = k.signer.parse parts else
           continue
-        mut ty = ((_le146.unwrap)).0
-        mut parent = ((_le146.unwrap)).1
-        mut c = ((_le146.unwrap)).2
-        _le148 = k.pending.with_lock (fn (_mg147) = _mg147.get parent)
-        if _le148.is_none
+        let Some(mut what) = k.pending.with_lock (fn (guard) = guard.get parent) else
           continue
-        mut what = (_le148.unwrap)
-        _mtx149 = k.answered
-        mut done = _mtx149.raw_lock
-        mut _held150 = true
+        lock = k.answered
+        mut done = lock.raw_lock
+        mut lock_held = true
         defer
-          if _held150
-            _mtx149.raw_store done
-            _mtx149.unlock
+          if lock_held
+            lock.raw_store done
+            lock.unlock
         done.push parent
         while done.length > 200
           mut old = done.remove 0
-          k.pending.with_lock (fn (_mg152) = _mg152.remove old)
+          k.pending.with_lock (fn (guard_2) = guard_2.remove old)
         match ty
           "kernel_info_reply" ->
             if not (k.ready.swap true 0)
               mut li = c["language_info"]
               sink (json.from_entries [("type", json.from_str "info"), ("language", li["name"]), ("version", li["version"]), ("cwd", json.from_str k.synced.get.1), ("directory_mode", json.from_str (directory_mode k.spec.language)), ("extension", li["file_extension"]), ("banner", c["banner"]), ("implementation", c["implementation"])])
-              if let Some(_ifb153) = preamble k.spec.language
-                mut p = _ifb153
+              if let Some(mut p) = preamble k.spec.language
                 k.execute_quiet p
               sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
           "execute_reply" ->
@@ -1560,7 +1435,7 @@ impl Kernel
           _ ->
             ()
       ()
-    spawn _sp154
+    spawn task
 
   def send_shell self msg_type:String content:json.Json tag:String -> bool
     (self.send_shell_id msg_type content tag).is_some
@@ -1568,20 +1443,19 @@ impl Kernel
   ## As send_shell; the message's id when it went.
   def send_shell_id self msg_type:String content:json.Json tag:String -> Option[String]
     mut (id, parts) = self.signer.message msg_type content
-    self.pending.with_lock (fn (_mg155) = _mg155.insert id tag)
-    _mtx156 = self.shell
-    mut g = _mtx156.raw_lock
-    mut _held157 = true
+    self.pending.with_lock (fn (guard) = guard.insert id tag)
+    lock = self.shell
+    mut g = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held157
-        _mtx156.raw_store g
-        _mtx156.unlock
-    _tv158 = match g
+      if lock_held
+        lock.raw_store g
+        lock.unlock
+    match g
       Some(s) ->
         mut sm = s
         if (sm.send parts).is_ok then Some id else None
       None -> None
-    _tv158
 
   def send_execute self cell:String code:String -> bool
     mut fields: Array[(String, json.Json)] = [("code", json.from_str code), ("silent", json.from_bool false), ("store_history", json.from_bool true), ("user_expressions", json.from_entries []), ("allow_stdin", json.from_bool true), ("stop_on_error", json.from_bool true)]
@@ -1589,9 +1463,8 @@ impl Kernel
       fields.push ("tessera_tty", json.from_bool true)
     mut content = json.from_entries fields
     mut id = self.send_shell_id "execute_request" content cell
-    if let Some(_ifb159) = id
-      mut id = _ifb159
-      self.unacked.with_lock (fn (_mg160) = _mg160.insert id (cell, code, os_monotonic_ms (), 0))
+    if let Some(mut id) = id
+      self.unacked.with_lock (fn (guard) = guard.insert id (cell, code, os_monotonic_ms (), 0))
     id.is_some
 
   ## Cells it's sat on (see `unacked`): once it has been idle 2 s with one
@@ -1604,17 +1477,17 @@ impl Kernel
       return ()
     mut give_up = []
     mut wake = false
-    _mtx162 = self.unacked
-    mut u = _mtx162.raw_lock
-    mut _held163 = true
+    lock = self.unacked
+    mut u = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held163
-        _mtx162.raw_store u
-        _mtx162.unlock
-    _dmap164 = u
-    for _dk165 in _dmap164.keys
-      mut id = _dk165
-      mut v = _dmap164[_dk165]
+      if lock_held
+        lock.raw_store u
+        lock.unlock
+    entries = u
+    for key in entries.keys
+      mut id = key
+      mut v = entries[key]
       if ((os_monotonic_ms ()) - v.2) < (2 * 1000)
         continue
       if v.3 >= 3
@@ -1623,56 +1496,53 @@ impl Kernel
         v.3 += 1
         v.2 = os_monotonic_ms ()
         wake = true
-    for _for166 in give_up
-      mut id = _for166.0
+    for entry in give_up
+      mut id = entry.0
       _ = u.remove id
-    if _held163
-      _mtx162.raw_store u
-      _mtx162.unlock
-      _held163 = false
+    if lock_held
+      lock.raw_store u
+      lock.unlock
+      lock_held = false
     if wake
       if (env.get "TESSERA_KERNEL_DEBUG").is_some
         eprint "${self.spec.name}: a request unanswered while idle: woken"
       mut identity = _bytes_of_str "tessera-wake-${random_hex 6}"
-      _ifl167 = Zmtp.connect_as self.ports[0] "DEALER" (2 * 1000) identity
-      if let Ok(z_in) = _ifl167
+      target = Zmtp.connect_as self.ports[0] "DEALER" (2 * 1000) identity
+      if let Ok(z_in) = target
         mut z = z_in
         mut (_, parts) = self.signer.message "kernel_info_request" (json.from_entries [])
         _ = z.send parts
         sync.sleep_ms 300
         z.shutdown
-    for _for168 in give_up
-      mut id = _for168.0
-      mut cell = _for168.1
-      self.pending.with_lock (fn (_mg169) = (fn (_rk) = (fn (_rv) = (fn (_) = _rv) (_mg169.remove _rk)) (_mg169.get _rk)) id)
+    for (mut id, mut cell) in give_up
+      self.pending.with_lock (fn (guard) = (fn (_rk) = (fn (_rv) = (fn (_) = _rv) (guard.remove _rk)) (guard.get _rk)) id)
       self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", json.from_entries [("output_type", json.from_str "error"), ("ename", json.from_str "No answer"), ("evalue", json.from_str ""), ("traceback", json.from_array [json.from_str "The kernel never started this: run it again, or restart the kernel."])])])
       self.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val ()), ("exit", json.from_i64 0)])
 
   pub def execute self cell:String code:String -> bool
-    if (self.gone.load 0) or (self.shell.with_lock (fn (_mg170) = _mg170.is_none))
+    if (self.gone.load 0) or (self.shell.with_lock (fn (guard) = guard.is_none))
       return false
-    mut cleaned = 0
-    _ifv171 = do
+    mut cleaned = ""
+    mut code = do
       if (is_cpp self.spec.language) and ((str_lines code).any (fn (l:String) = l.trim_start.starts_with "import std"))
         cleaned = ((str_lines code).map (fn (l:String) = if (l.trim_start.starts_with "import std") == true then "" else l)).join "\n"
         cleaned
       else
         code
-    mut code = _ifv171
     mut (pid, cwd) = self.context.get
-    self.cells.with_lock (fn (_mg172) = _mg172.push (cell, code, pid, cwd))
+    self.cells.with_lock (fn (guard_2) = guard_2.push (cell, code, pid, cwd))
     if not (self.executing.swap true 0)
       self.next_cell
     true
 
   def next_cell self -> ()
-    _mtx173 = self.cells
-    mut queue = _mtx173.raw_lock
-    mut _held174 = true
+    lock = self.cells
+    mut queue = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held174
-        _mtx173.raw_store queue
-        _mtx173.unlock
+      if lock_held
+        lock.raw_store queue
+        lock.unlock
     if queue.is_empty
       self.executing.store false 0
       return ()
@@ -1681,12 +1551,12 @@ impl Kernel
     code = front_item.1
     pid = front_item.2
     cwd = front_item.3
-    if _held174
-      _mtx173.raw_store queue
-      _mtx173.unlock
-      _held174 = false
+    if lock_held
+      lock.raw_store queue
+      lock.unlock
+      lock_held = false
     k = self
-    _sp179 = fn ()
+    task = fn ()
       k.pane_pid.store pid 0
       mut pending = pending_cwd pid
       mut requested = pending ?? cwd
@@ -1697,8 +1567,7 @@ impl Kernel
         for ep in pairs
           env_map.insert ep.0 ep.1
         _ = k.sync env_map requested
-      if let Some(_ifb177) = look_at k "before"
-        mut look = _ifb177
+      if let Some(mut look) = look_at k "before"
         k.looking.store true 0
         if let Some(now) = look ()
           k.seen.set (Some now)
@@ -1725,7 +1594,7 @@ impl Kernel
         ()
       else
         ()
-    spawn _sp179
+    spawn task
 
   ## Code run quietly (no output, no count): the sync below.
   pub def execute_quiet self code:String -> bool
@@ -1740,21 +1609,20 @@ impl Kernel
     done_snap = done_in
     look = look_at self "after"
     k = self
-    _sp193 = fn ()
+    task = fn ()
       mut done = done_snap
       while (k.looking.load 0) and (not (k.gone.load 0))
         sync.sleep_ms 10
-      _opt180 = k.seen.get
-      mut before = _opt180 ?? k.synced.get
+      mut before = (k.seen.get) ?? k.synced.get
       mut after = look.and_then (fn (lf:fn () -> Option[(Dict[String, String], String)]) = lf ())
-      _call181 = ((after.map (fn (s) = s.1)).filter (fn (s) = not s.is_empty)).or_else fn ()
+      call_res = ((after.map (fn (s) = s.1)).filter (fn (s) = not s.is_empty)).or_else fn ()
         (((done.get "cwd_after").and_then (fn (v) = v.as_str)).filter (fn (s:String) = not s.is_empty)).map (fn (_s) = "$_s")
-      _ifv183 = do
+      branch_val = do
         if (cwd_probe_code k.spec.language "").is_none and (not (exports_environment k.spec.language))
           (k.child.get.map (fn (c:process.Child) = procinfo.cwd c.id)) ?? ""
         else
           ""
-      mut pwd = _call181 ?? _ifv183
+      mut pwd = call_res ?? branch_val
       mut set: Array[(String, String)] = []
       mut unset: Array[String] = []
       if exports_environment k.spec.language
@@ -1770,33 +1638,29 @@ impl Kernel
       mut pid = k.pane_pid.load 0
       mut shared_pwd = k.synced.get.1
       mut blocked = (((done.get "directory_mode").and_then (fn (v) = v.as_str)) ?? "") == "blocked"
-      _ifv185 = do
+      mut mode = do
         if (blocked and true)
           "blocked"
         elif pwd.is_empty
           "unavailable"
         else
           directory_mode k.spec.language
-      mut mode = _ifv185
       mut cd = if ((((mode == "mutable") and (not pwd.is_empty)) and ((pwd != before.1) or (pwd != shared_pwd)))) == true then Some pwd else None
       if pid > 0
-        _mtx186 = k.synced
-        mut had = _mtx186.raw_lock
-        mut _held187 = true
+        lock = k.synced
+        mut had = lock.raw_lock
+        mut lock_held = true
         defer
-          if _held187
-            _mtx186.raw_store had
-            _mtx186.unlock
-        for _for188 in set
-          mut a = _for188.0
-          mut b = _for188.1
+          if lock_held
+            lock.raw_store had
+            lock.unlock
+        for (mut a, mut b) in set
           had.0.insert a b
         for a in unset
           _ = had.0.remove a
         if (not pwd.is_empty) and (mode == "mutable")
           had.1 = pwd
-      if let Some(_ifb189) = after
-        mut after = _ifb189
+      if let Some(mut after) = after
         k.seen.set (Some after)
       if (pid > 0) and (((not set.is_empty) or (not unset.is_empty)) or cd.is_some)
         write_apply pid set unset cd
@@ -1808,13 +1672,13 @@ impl Kernel
         done.set "directory_warning" (json.from_str (directory_warning mode pwd k.requested_cwd.get))
       mut failed = (((done.get "status").and_then (fn (v) = v.as_str)) ?? "") != "ok"
       k.sink done
-      _mtx190 = k.cells
-      mut queue = _mtx190.raw_lock
-      mut _held191 = true
+      lock_2 = k.cells
+      mut queue = lock_2.raw_lock
+      mut lock_held_2 = true
       defer
-        if _held191
-          _mtx190.raw_store queue
-          _mtx190.unlock
+        if lock_held_2
+          lock_2.raw_store queue
+          lock_2.unlock
       if not queue.is_empty
         _ = queue.remove 0
       if (failed and true)
@@ -1822,24 +1686,24 @@ impl Kernel
           mut item = queue.remove 0
           mut cell = item.0
           k.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "aborted"), ("count", json.null_val ())])
-      if _held191
-        _mtx190.raw_store queue
-        _mtx190.unlock
-        _held191 = false
+      if lock_held_2
+        lock_2.raw_store queue
+        lock_2.unlock
+        lock_held_2 = false
       k.next_cell
       ()
-    spawn _sp193
+    spawn task
 
   ## The shell's environment and folder (now) into the kernel, as its
   ## own: what changed since it last had them, set in its language.
   pub def sync self env:Dict[String, String] cwd:String -> bool
-    _mtx194 = self.synced
-    mut had = _mtx194.raw_lock
-    mut _held195 = true
+    lock = self.synced
+    mut had = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held195
-        _mtx194.raw_store had
-        _mtx194.unlock
+      if lock_held
+        lock.raw_store had
+        lock.unlock
     mut set: Array[(String, String)] = []
     for ek in env.keys
       ev = (env.get ek) ?? ""
@@ -1852,15 +1716,13 @@ impl Kernel
     mut cd = if ((((not cwd.is_empty) and (cwd != had.1)) and (Path cwd).is_dir)) == true then Some cwd else None
     if (set.is_empty and unset.is_empty) and cd.is_none
       return false
-    _le196 = sync_code self.spec.language set unset cd
-    if _le196.is_none
+    let Some(mut code) = sync_code self.spec.language set unset cd else
       return false
-    mut code = (_le196.unwrap)
     had = (env, cwd)
-    if _held195
-      _mtx194.raw_store had
-      _mtx194.unlock
-      _held195 = false
+    if lock_held
+      lock.raw_store had
+      lock.unlock
+      lock_held = false
     self.execute_quiet code
 
   pub def complete self request:String code:String pos:i64 -> bool
@@ -1869,12 +1731,10 @@ impl Kernel
   pub def interrupt self -> ()
     if self.spec.interrupt_message
       mut (_, parts) = self.signer.message "interrupt_request" (json.from_entries [])
-      if let Some(_ifb197) = self.control.get
-        mut c = _ifb197
+      if let Some(mut c) = self.control.get
         _ = c.send parts
         return ()
-    if let Some(_ifb198) = self.child.get
-      mut c = _ifb198
+    if let Some(mut c) = self.child.get
       _ = libc.kill (trunc_i32 c.id) libc.SIGINT
 
   ## Ask it to quit, then make sure.
@@ -1882,8 +1742,7 @@ impl Kernel
     mut was_gone = self.gone.swap true 0
     if not was_gone
       mut (_, parts) = self.signer.message "shutdown_request" (json.from_entries [("restart", json.from_bool false)])
-      if let Some(_ifb199) = self.control.get
-        mut c = _ifb199
+      if let Some(mut c) = self.control.get
         _ = c.send parts
     _mtx_c = self.child
     mut ch_opt = _mtx_c.raw_lock
@@ -1895,8 +1754,7 @@ impl Kernel
       mut c = c_in
       mut deadline = (os_monotonic_ms ()) + 1500
       while (os_monotonic_ms ()) < deadline
-        _ifl202 = c.try_wait
-        if ((_ifl202.is_ok) and ((_ifl202.unwrap).is_some))
+        if let Ok(Some(_)) = c.try_wait
           break
         sync.sleep_ms 50
       _ = c.kill
@@ -1917,8 +1775,7 @@ impl Kernel
     self.stop
 
 def is_cpp language:String -> bool
-  _ms205 = language.to_lower
-  (_ms205 == "c++") or (_ms205 == "cpp") or (_ms205 == "cxx")
+  language.to_lower is "c++" | "cpp" | "cxx"
 
 ## What a kernel runs (quietly) as it comes up: for C++ the whole standard
 ## library (as import std; would give), for C its usual headers.
@@ -1963,48 +1820,45 @@ def hs_str s:String -> String
   o
 
 def sq s:String -> String
-  _fmt208 = s.replace "'" "'\\''"
-  "'$_fmt208'"
+  formatted = s.replace "'" "'\\''"
+  "'$formatted'"
 
 ## Setting variables, clearing them and changing folder, in `language`
 ## (None: it can't, so it keeps what it started with).
 def sync_code language:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> Option[String]
   mut out: Array[String] = []
-  _m209 = language.to_lower
-  match _m209
+  match language.to_lower
     "python" ->
       out.push "import os as _tessera_os"
       if not set.is_empty
-        mut m: Map[String, json.Json] = set.map (fn (_cp0) = ("${_cp0.0}", _cp0.1))
+        mut m: Map[String, json.Json] = set.map (fn ((a, b)) = ("${a}", b))
         out.push "_tessera_os.environ.update(${json.from_map m})"
       for k in unset
-        _ca210 = do
+        arg_val = do
           mut s: String = k
           _jstr s
-        out.push "_tessera_os.environ.pop($_ca210, None)"
-      if let Some(_ifb211) = cd
-        mut d = _ifb211
-        _ca212 = do
+        out.push "_tessera_os.environ.pop($arg_val, None)"
+      if let Some(mut d) = cd
+        arg_val_2 = do
           mut s: String = d
           _jstr s
-        out.push "_tessera_os.chdir($_ca212)"
+        out.push "_tessera_os.chdir($arg_val_2)"
       out.push "del _tessera_os"
     "xonsh" ->
       out.push "import os as _tessera_os"
       if not set.is_empty
-        mut m: Map[String, json.Json] = set.map (fn (_cp0) = (_cp0.0, _cp0.1))
+        mut m: Map[String, json.Json] = set.map (fn ((a, b)) = (a, b))
         out.push "_tessera_os.environ.update(${json.from_map m})"
       for k in unset
-        _ca213 = do
+        arg_val_3 = do
           mut s: String = k
           _jstr s
-        out.push "_tessera_os.environ.pop($_ca213, None)"
-      if let Some(_ifb214) = cd
-        mut d = _ifb214
-        _ca215 = do
+        out.push "_tessera_os.environ.pop($arg_val_3, None)"
+      if let Some(mut d) = cd
+        arg_val_4 = do
           mut s: String = d
           _jstr s
-        out.push "_tessera_os.chdir($_ca215)"
+        out.push "_tessera_os.chdir($arg_val_4)"
       out.push "del _tessera_os"
     "bensh" ->
       mut env_entries: Array[(String, json.Json)] = []
@@ -2015,8 +1869,8 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
         Some(c) -> json.from_str c
         None -> json.null_val ()
       mut a = json.from_entries [("set", json.from_entries env_entries), ("unset", json.from_array u_arr), ("cd", cd_j)]
-      _fmt216 = encoding.URL_SAFE.encode_str (json.stringify a)
-      out.push "__tessh__.apply_env '$_fmt216'"
+      formatted = encoding.URL_SAFE.encode_str (json.stringify a)
+      out.push "__tessh__.apply_env '$formatted'"
     "tessh" ->
       mut env_entries: Array[(String, json.Json)] = []
       for p in set
@@ -2026,398 +1880,343 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
         Some(c) -> json.from_str c
         None -> json.null_val ()
       mut a = json.from_entries [("set", json.from_entries env_entries), ("unset", json.from_array u_arr), ("cd", cd_j)]
-      _fmt217 = encoding.URL_SAFE.encode_str (json.stringify a)
-      out.push "__tessh__.apply_env '$_fmt217'"
+      formatted_2 = encoding.URL_SAFE.encode_str (json.stringify a)
+      out.push "__tessh__.apply_env '$formatted_2'"
     "r" ->
-      for _for218 in set
-        mut k = _for218.0
-        mut v = _for218.1
-        _ca219 = do
+      for (mut k, mut v) in set
+        arg_val_5 = do
           mut s: String = k
           _jstr s
-        _ca220 = do
+        arg_val_6 = do
           mut s: String = v
           _jstr s
-        out.push "Sys.setenv($_ca219 = $_ca220)"
+        out.push "Sys.setenv($arg_val_5 = $arg_val_6)"
       if not unset.is_empty
-        _call222 = unset.map fn (k:String)
-          _ca221 = do
+        call_res = unset.map fn (k:String)
+          do
             mut s: String = k
             _jstr s
-          _ca221
-        _fmt223 = _call222.join ", "
-        out.push "Sys.unsetenv(c($_fmt223))"
-      if let Some(_ifb224) = cd
-        mut d = _ifb224
-        _ca225 = do
+        formatted_3 = call_res.join ", "
+        out.push "Sys.unsetenv(c($formatted_3))"
+      if let Some(mut d) = cd
+        arg_val_7 = do
           mut s: String = d
           _jstr s
-        out.push "setwd($_ca225)"
+        out.push "setwd($arg_val_7)"
       out.push "invisible(NULL)"
     "julia" ->
-      _tmp227 = fn (s:String)
-        _ca226 = do
+      helper = fn (s:String)
+        arg_val_8 = do
           mut s: String = s
           _jstr s
-        _ca226.replace "\$" "\\\$"
-      for _for228 in set
-        mut k = _for228.0
-        mut v = _for228.1
-        _ca230 = do
+        arg_val_8.replace "\$" "\\\$"
+      for (mut k, mut v) in set
+        arg_val_9 = do
           mut s: String = k
-          _ca229 = do
+          arg_val_10 = do
             mut s: String = s
             _jstr s
-          _ca229.replace "\$" "\\\$"
-        _ca232 = do
+          arg_val_10.replace "\$" "\\\$"
+        arg_val_11 = do
           mut s: String = v
-          _ca231 = do
+          arg_val_12 = do
             mut s: String = s
             _jstr s
-          _ca231.replace "\$" "\\\$"
-        out.push "ENV[$_ca230] = $_ca232"
+          arg_val_12.replace "\$" "\\\$"
+        out.push "ENV[$arg_val_9] = $arg_val_11"
       for k in unset
-        _ca234 = do
+        arg_val_13 = do
           mut s: String = k
-          _ca233 = do
+          arg_val_14 = do
             mut s: String = s
             _jstr s
-          _ca233.replace "\$" "\\\$"
-        out.push "delete!(ENV, $_ca234)"
-      if let Some(_ifb235) = cd
-        mut d = _ifb235
-        _ca237 = do
+          arg_val_14.replace "\$" "\\\$"
+        out.push "delete!(ENV, $arg_val_13)"
+      if let Some(mut d) = cd
+        arg_val_15 = do
           mut s: String = d
-          _ca236 = do
+          arg_val_16 = do
             mut s: String = s
             _jstr s
-          _ca236.replace "\$" "\\\$"
-        out.push "cd($_ca237)"
+          arg_val_16.replace "\$" "\\\$"
+        out.push "cd($arg_val_15)"
       out.push "nothing"
     "ruby" ->
-      _tmp239 = fn (s:String)
-        _ca238 = do
+      helper_2 = fn (s:String)
+        arg_val_17 = do
           mut s: String = s
           _jstr s
-        _ca238.replace "#" "\\#"
-      for _for240 in set
-        mut k = _for240.0
-        mut v = _for240.1
-        _ca242 = do
+        arg_val_17.replace "#" "\\#"
+      for (mut k, mut v) in set
+        arg_val_18 = do
           mut s: String = k
-          _ca241 = do
+          arg_val_19 = do
             mut s: String = s
             _jstr s
-          _ca241.replace "#" "\\#"
-        _ca244 = do
+          arg_val_19.replace "#" "\\#"
+        arg_val_20 = do
           mut s: String = v
-          _ca243 = do
+          arg_val_21 = do
             mut s: String = s
             _jstr s
-          _ca243.replace "#" "\\#"
-        out.push "ENV[$_ca242] = $_ca244"
+          arg_val_21.replace "#" "\\#"
+        out.push "ENV[$arg_val_18] = $arg_val_20"
       for k in unset
-        _ca246 = do
+        arg_val_22 = do
           mut s: String = k
-          _ca245 = do
+          arg_val_23 = do
             mut s: String = s
             _jstr s
-          _ca245.replace "#" "\\#"
-        out.push "ENV.delete($_ca246)"
-      if let Some(_ifb247) = cd
-        mut d = _ifb247
-        _ca249 = do
+          arg_val_23.replace "#" "\\#"
+        out.push "ENV.delete($arg_val_22)"
+      if let Some(mut d) = cd
+        arg_val_24 = do
           mut s: String = d
-          _ca248 = do
+          arg_val_25 = do
             mut s: String = s
             _jstr s
-          _ca248.replace "#" "\\#"
-        out.push "Dir.chdir($_ca249)"
+          arg_val_25.replace "#" "\\#"
+        out.push "Dir.chdir($arg_val_24)"
       out.push "nil"
     "bash" ->
-      for _for250 in set
-        mut k = _for250.0
-        mut v = _for250.1
+      for (mut k, mut v) in set
         out.push "export $k=${sq v}"
       for k in unset
         out.push "unset $k"
-      if let Some(_ifb251) = cd
-        mut d = _ifb251
+      if let Some(mut d) = cd
         out.push "cd ${sq d}"
     "zsh" ->
-      for _for252 in set
-        mut k = _for252.0
-        mut v = _for252.1
+      for (mut k, mut v) in set
         out.push "export $k=${sq v}"
       for k in unset
         out.push "unset $k"
-      if let Some(_ifb253) = cd
-        mut d = _ifb253
+      if let Some(mut d) = cd
         out.push "cd ${sq d}"
     "sh" ->
-      for _for254 in set
-        mut k = _for254.0
-        mut v = _for254.1
+      for (mut k, mut v) in set
         out.push "export $k=${sq v}"
       for k in unset
         out.push "unset $k"
-      if let Some(_ifb255) = cd
-        mut d = _ifb255
+      if let Some(mut d) = cd
         out.push "cd ${sq d}"
     "powershell" ->
-      _tmp257 = fn (s_in:String)
+      helper_3 = fn (s_in:String)
         mut s = s_in
-        _fmt256 = s.replace "'" "''"
-        "'$_fmt256'"
-      for _for258 in set
-        mut k = _for258.0
-        mut v = _for258.1
-        _ca260 = do
+        formatted_4 = s.replace "'" "''"
+        "'$formatted_4'"
+      for (mut k, mut v) in set
+        arg_val_26 = do
           mut s: String = v
-          _fmt259 = s.replace "'" "''"
-          "'$_fmt259'"
-        out.push "\${env:$k} = $_ca260"
+          formatted_5 = s.replace "'" "''"
+          "'$formatted_5'"
+        out.push "\${env:$k} = $arg_val_26"
       for k in unset
         out.push "Remove-Item -ErrorAction SilentlyContinue Env:$k"
-      if let Some(_ifb261) = cd
-        mut d = _ifb261
-        _ca263 = do
+      if let Some(mut d) = cd
+        arg_val_27 = do
           mut s: String = d
-          _fmt262 = s.replace "'" "''"
-          "'$_fmt262'"
-        out.push "Set-Location -LiteralPath $_ca263"
+          formatted_6 = s.replace "'" "''"
+          "'$formatted_6'"
+        out.push "Set-Location -LiteralPath $arg_val_27"
     "typescript" ->
-      for _for264 in set
-        mut k = _for264.0
-        mut v = _for264.1
-        _ca265 = do
+      for (mut k, mut v) in set
+        arg_val_28 = do
           mut s: String = k
           _jstr s
-        _ca266 = do
+        arg_val_29 = do
           mut s: String = v
           _jstr s
-        _ca267 = do
+        arg_val_30 = do
           mut s: String = k
           _jstr s
-        _ca268 = do
+        arg_val_31 = do
           mut s: String = v
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.env.set($_ca265, $_ca266); else process.env[$_ca267] = $_ca268;"
+        out.push "if (typeof Deno !== 'undefined') Deno.env.set($arg_val_28, $arg_val_29); else process.env[$arg_val_30] = $arg_val_31;"
       for k in unset
-        _ca269 = do
+        arg_val_32 = do
           mut s: String = k
           _jstr s
-        _ca270 = do
+        arg_val_33 = do
           mut s: String = k
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.env.delete($_ca269); else delete process.env[$_ca270];"
-      if let Some(_ifb271) = cd
-        mut d = _ifb271
-        _ca272 = do
+        out.push "if (typeof Deno !== 'undefined') Deno.env.delete($arg_val_32); else delete process.env[$arg_val_33];"
+      if let Some(mut d) = cd
+        arg_val_34 = do
           mut s: String = d
           _jstr s
-        _ca273 = do
+        arg_val_35 = do
           mut s: String = d
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.chdir($_ca272); else process.chdir($_ca273);"
+        out.push "if (typeof Deno !== 'undefined') Deno.chdir($arg_val_34); else process.chdir($arg_val_35);"
     "javascript" ->
-      for _for274 in set
-        mut k = _for274.0
-        mut v = _for274.1
-        _ca275 = do
+      for (mut k, mut v) in set
+        arg_val_36 = do
           mut s: String = k
           _jstr s
-        _ca276 = do
+        arg_val_37 = do
           mut s: String = v
           _jstr s
-        _ca277 = do
+        arg_val_38 = do
           mut s: String = k
           _jstr s
-        _ca278 = do
+        arg_val_39 = do
           mut s: String = v
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.env.set($_ca275, $_ca276); else process.env[$_ca277] = $_ca278;"
+        out.push "if (typeof Deno !== 'undefined') Deno.env.set($arg_val_36, $arg_val_37); else process.env[$arg_val_38] = $arg_val_39;"
       for k in unset
-        _ca279 = do
+        arg_val_40 = do
           mut s: String = k
           _jstr s
-        _ca280 = do
+        arg_val_41 = do
           mut s: String = k
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.env.delete($_ca279); else delete process.env[$_ca280];"
-      if let Some(_ifb281) = cd
-        mut d = _ifb281
-        _ca282 = do
+        out.push "if (typeof Deno !== 'undefined') Deno.env.delete($arg_val_40); else delete process.env[$arg_val_41];"
+      if let Some(mut d) = cd
+        arg_val_42 = do
           mut s: String = d
           _jstr s
-        _ca283 = do
+        arg_val_43 = do
           mut s: String = d
           _jstr s
-        out.push "if (typeof Deno !== 'undefined') Deno.chdir($_ca282); else process.chdir($_ca283);"
+        out.push "if (typeof Deno !== 'undefined') Deno.chdir($arg_val_42); else process.chdir($arg_val_43);"
     "rust" ->
-      for _for284 in set
-        mut k = _for284.0
-        mut v = _for284.1
+      for (mut k, mut v) in set
         out.push "unsafe { std::env::set_var($k, $v); }"
       for k in unset
         out.push "unsafe { std::env::remove_var($k); }"
-      if let Some(_ifb285) = cd
-        mut d = _ifb285
+      if let Some(mut d) = cd
         out.push "std::env::set_current_dir($d).ok();"
     "go" ->
       out.push "import \"os\""
-      for _for286 in set
-        mut k = _for286.0
-        mut v = _for286.1
-        _ca287 = do
+      for (mut k, mut v) in set
+        arg_val_44 = do
           mut s: String = k
           _jstr s
-        _ca288 = do
+        arg_val_45 = do
           mut s: String = v
           _jstr s
-        out.push "os.Setenv($_ca287, $_ca288)"
+        out.push "os.Setenv($arg_val_44, $arg_val_45)"
       for k in unset
-        _ca289 = do
+        arg_val_46 = do
           mut s: String = k
           _jstr s
-        out.push "os.Unsetenv($_ca289)"
-      if let Some(_ifb290) = cd
-        mut d = _ifb290
-        _ca291 = do
+        out.push "os.Unsetenv($arg_val_46)"
+      if let Some(mut d) = cd
+        arg_val_47 = do
           mut s: String = d
           _jstr s
-        out.push "os.Chdir($_ca291)"
+        out.push "os.Chdir($arg_val_47)"
     "haskell" ->
       out.push "import qualified System.Environment as TesseraEnv"
       out.push "import qualified System.Directory as TesseraDir"
-      for _for292 in set
-        mut k = _for292.0
-        mut v = _for292.1
+      for (mut k, mut v) in set
         out.push "TesseraEnv.setEnv ${hs_str k} ${hs_str v}"
       for k in unset
         out.push "TesseraEnv.unsetEnv ${hs_str k}"
-      if let Some(_ifb293) = cd
-        mut d = _ifb293
+      if let Some(mut d) = cd
         out.push "TesseraDir.setCurrentDirectory ${hs_str d}"
     "c" ->
       out.push "#include <stdlib.h>"
       out.push "#include <unistd.h>"
-      for _for294 in set
-        mut k = _for294.0
-        mut v = _for294.1
+      for (mut k, mut v) in set
         out.push "setenv(${c_str k}, ${c_str v}, 1);"
       for k in unset
         out.push "unsetenv(${c_str k});"
-      if let Some(_ifb295) = cd
-        mut d = _ifb295
+      if let Some(mut d) = cd
         out.push "(void)chdir(${c_str d});"
     "c++" ->
       out.push "#include <stdlib.h>"
       out.push "#include <unistd.h>"
-      for _for296 in set
-        mut k = _for296.0
-        mut v = _for296.1
+      for (mut k, mut v) in set
         out.push "setenv(${c_str k}, ${c_str v}, 1);"
       for k in unset
         out.push "unsetenv(${c_str k});"
-      if let Some(_ifb297) = cd
-        mut d = _ifb297
+      if let Some(mut d) = cd
         out.push "(void)chdir(${c_str d});"
     "cpp" ->
       out.push "#include <stdlib.h>"
       out.push "#include <unistd.h>"
-      for _for298 in set
-        mut k = _for298.0
-        mut v = _for298.1
+      for (mut k, mut v) in set
         out.push "setenv(${c_str k}, ${c_str v}, 1);"
       for k in unset
         out.push "unsetenv(${c_str k});"
-      if let Some(_ifb299) = cd
-        mut d = _ifb299
+      if let Some(mut d) = cd
         out.push "(void)chdir(${c_str d});"
     "octave" ->
-      _tmp301 = fn (s_in:String)
+      helper_4 = fn (s_in:String)
         mut s = s_in
-        _fmt300 = s.replace "'" "''"
-        "'$_fmt300'"
-      mut m = _tmp301
-      for _for302 in set
-        mut k = _for302.0
-        mut v = _for302.1
-        _ca304 = do
+        formatted_7 = s.replace "'" "''"
+        "'$formatted_7'"
+      mut m = helper_4
+      for (mut k, mut v) in set
+        arg_val_48 = do
           mut s: String = k
-          _fmt303 = s.replace "'" "''"
-          "'$_fmt303'"
-        _ca306 = do
+          formatted_8 = s.replace "'" "''"
+          "'$formatted_8'"
+        arg_val_49 = do
           mut s: String = v
-          _fmt305 = s.replace "'" "''"
-          "'$_fmt305'"
-        out.push "setenv($_ca304, $_ca306);"
+          formatted_9 = s.replace "'" "''"
+          "'$formatted_9'"
+        out.push "setenv($arg_val_48, $arg_val_49);"
       for k in unset
-        _ca308 = do
+        arg_val_50 = do
           mut s: String = k
-          _fmt307 = s.replace "'" "''"
-          "'$_fmt307'"
-        out.push "unsetenv($_ca308);"
-      if let Some(_ifb309) = cd
-        mut d = _ifb309
-        _ca311 = do
+          formatted_10 = s.replace "'" "''"
+          "'$formatted_10'"
+        out.push "unsetenv($arg_val_50);"
+      if let Some(mut d) = cd
+        arg_val_51 = do
           mut s: String = d
-          _fmt310 = s.replace "'" "''"
-          "'$_fmt310'"
-        out.push "cd($_ca311);"
+          formatted_11 = s.replace "'" "''"
+          "'$formatted_11'"
+        out.push "cd($arg_val_51);"
     "matlab" ->
-      _tmp313 = fn (s_in:String)
+      helper_5 = fn (s_in:String)
         mut s = s_in
-        _fmt312 = s.replace "'" "''"
-        "'$_fmt312'"
-      mut m = _tmp313
-      for _for314 in set
-        mut k = _for314.0
-        mut v = _for314.1
-        _ca316 = do
+        formatted_12 = s.replace "'" "''"
+        "'$formatted_12'"
+      mut m = helper_5
+      for (mut k, mut v) in set
+        arg_val_52 = do
           mut s: String = k
-          _fmt315 = s.replace "'" "''"
-          "'$_fmt315'"
-        _ca318 = do
+          formatted_13 = s.replace "'" "''"
+          "'$formatted_13'"
+        arg_val_53 = do
           mut s: String = v
-          _fmt317 = s.replace "'" "''"
-          "'$_fmt317'"
-        out.push "setenv($_ca316, $_ca318);"
+          formatted_14 = s.replace "'" "''"
+          "'$formatted_14'"
+        out.push "setenv($arg_val_52, $arg_val_53);"
       for k in unset
-        _ca320 = do
+        arg_val_54 = do
           mut s: String = k
-          _fmt319 = s.replace "'" "''"
-          "'$_fmt319'"
-        out.push "unsetenv($_ca320);"
-      if let Some(_ifb321) = cd
-        mut d = _ifb321
-        _ca323 = do
+          formatted_15 = s.replace "'" "''"
+          "'$formatted_15'"
+        out.push "unsetenv($arg_val_54);"
+      if let Some(mut d) = cd
+        arg_val_55 = do
           mut s: String = d
-          _fmt322 = s.replace "'" "''"
-          "'$_fmt322'"
-        out.push "cd($_ca323);"
+          formatted_16 = s.replace "'" "''"
+          "'$formatted_16'"
+        out.push "cd($arg_val_55);"
     "gnuplot" ->
-      if let Some(_ifb324) = cd
-        mut d = _ifb324
-        _ca325 = do
+      if let Some(mut d) = cd
+        arg_val_56 = do
           mut s: String = d
           _jstr s
-        out.push "cd $_ca325"
+        out.push "cd $arg_val_56"
     "lua" ->
-      if let Some(_ifb326) = cd
-        mut d = _ifb326
-        _ca327 = do
+      if let Some(mut d) = cd
+        arg_val_57 = do
           mut s: String = d
           _jstr s
-        out.push "assert(require('lfs').chdir($_ca327));"
+        out.push "assert(require('lfs').chdir($arg_val_57));"
     "scheme" ->
-      if let Some(_ifb328) = cd
-        mut d = _ifb328
-        _ca329 = do
+      if let Some(mut d) = cd
+        arg_val_58 = do
           mut s: String = d
           _jstr s
-        out.push "(current-directory $_ca329)"
+        out.push "(current-directory $arg_val_58)"
     _ ->
       return None
   Some (out.join "\n")
@@ -2427,19 +2226,14 @@ static mut KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels_map 
 ## 0: Tessera's own).
 pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
   stop key
-  _sp333 = fn ()
-    _mv332 = do
-      _m330 = Kernel.start spec cwd (prompt.shell_env pid) sink
-      match _m330
-        Ok(k) ->
-          mut k = k
-          KERNELS.with_lock (fn (inout m:Dict[String, Kernel]) = m.insert key k)
-          ()
-        Err(e) ->
-          mut e = e
-          sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
-    _mv332
-  spawn _sp333
+  task = fn ()
+    match Kernel.start spec cwd (prompt.shell_env pid) sink
+      Ok(mut k) ->
+        KERNELS.with_lock (fn (inout m:Dict[String, Kernel]) = m.insert key k)
+        ()
+      Err(mut e) ->
+        sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
+  spawn task
 
 def get key:String -> Option[Kernel]
   KERNELS.get.get key
@@ -2464,52 +2258,47 @@ pub def input key:String value:String -> bool
 ## directory handoff are read when that cell actually starts, after earlier
 ## cells have finished reporting their changes.
 pub def sync key:String pid:u32 cwd:String -> bool
-  _le334 = get key
-  if _le334.is_none
+  let Some(mut k) = get key else
     return false
-  mut k = (_le334.unwrap)
   k.context.set (pid, cwd)
   true
 
 def env_dir -> Path
-  _opt335 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  (_opt335 ?? "/tmp").join "tessera-env"
+  (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)) ?? "/tmp").join "tessera-env"
 
 pub def pending_cwd pid:u32 -> Option[String]
   (fs.read_text (env_dir.join "$pid.cwd")).ok.filter (fn (d) = not d.is_empty)
 
 pub def directory_change_code language:String cwd:String -> Option[String]
   mut q = _jstr cwd
-  _fmt336 = (cwd.replace "\\" "\\\\").replace "'" "\\'"
-  mut single = "'$_fmt336'"
-  _mv340 = do
-    match language
-      "perl" -> "chdir($single) or die \$!;"
-      "php" -> "if (!chdir($single)) throw new \\RuntimeException('Could not change directory');"
-      "elixir" -> "File.cd!($q)"
-      "erlang" -> "ok = file:set_cwd($q)."
-      "tcl" ->
-        _blk337 = encoding.STANDARD.encode_str cwd
-        "cd [encoding convertfrom utf-8 [binary decode base64 $_blk337]]"
-      "racket" -> "(current-directory $q)"
-      "common-lisp" ->
-        _fmt338 = _ben_trim_end_matches cwd "/"
-        _fmt339 = _jstr "$_fmt338/"
-        "(setf *default-pathname-defaults* (pathname $_fmt339)) (sb-posix:chdir $q)"
-      "janet" -> "(os/cd $q)"
-      "prolog" -> "?- working_directory(_, $q)."
-      "elisp" -> "(setq default-directory (file-name-as-directory $q))"
-      "sql" -> ".cd $q"
-      "ocaml" -> "Sys.chdir $q;;"
-      "sml" -> "OS.FileSys.chDir $q;"
-      "fsharp" -> "System.IO.Directory.SetCurrentDirectory($q);;"
-      "fennel" -> "(let [lfs (require :lfs)] (assert (lfs.chdir $q)))"
-      _ -> return sync_code language [] [] (Some cwd)
-  Some _mv340
+  formatted = (cwd.replace "\\" "\\\\").replace "'" "\\'"
+  mut single = "'$formatted'"
+  match_val = match language
+    "perl" -> "chdir($single) or die \$!;"
+    "php" -> "if (!chdir($single)) throw new \\RuntimeException('Could not change directory');"
+    "elixir" -> "File.cd!($q)"
+    "erlang" -> "ok = file:set_cwd($q)."
+    "tcl" ->
+      block_val = encoding.STANDARD.encode_str cwd
+      "cd [encoding convertfrom utf-8 [binary decode base64 $block_val]]"
+    "racket" -> "(current-directory $q)"
+    "common-lisp" ->
+      formatted_2 = _ben_trim_end_matches cwd "/"
+      formatted_3 = _jstr "$formatted_2/"
+      "(setf *default-pathname-defaults* (pathname $formatted_3)) (sb-posix:chdir $q)"
+    "janet" -> "(os/cd $q)"
+    "prolog" -> "?- working_directory(_, $q)."
+    "elisp" -> "(setq default-directory (file-name-as-directory $q))"
+    "sql" -> ".cd $q"
+    "ocaml" -> "Sys.chdir $q;;"
+    "sml" -> "OS.FileSys.chDir $q;"
+    "fsharp" -> "System.IO.Directory.SetCurrentDirectory($q);;"
+    "fennel" -> "(let [lfs (require :lfs)] (assert (lfs.chdir $q)))"
+    _ -> return sync_code language [] [] (Some cwd)
+  Some match_val
 
 pub def directory_mode language:String -> String
-  _m341 = language.to_lower
-  match _m341
+  match language.to_lower
     "java" ->
       "fixed"
     "groovy" ->
@@ -2541,106 +2330,89 @@ pub def directory_warning mode:String actual:String requested:String -> String
 pub def same_directory a:String b:String -> bool
   if a.is_empty or b.is_empty
     return false
-  _mv345 = do
-    _ms342 = (fs.canonicalize a, fs.canonicalize b)
-    mut _mf343 = false
-    mut _mres344: Option[bool] = None
-    if not _mf343
-      if ((_ms342.0.is_ok) and (_ms342.1.is_ok))
-        mut a = (_ms342.0.unwrap)
-        mut b = (_ms342.1.unwrap)
-        _mf343 = true
-        _mres344 = Some (a == b)
-    if not _mf343
-      _mf343 = true
-      _mres344 = Some ((Path a) == (Path b))
-    _mres344.unwrap
-  _mv345
+  match (fs.canonicalize a, fs.canonicalize b)
+    (Ok(mut a), Ok(mut b)) -> a == b
+    _ -> (Path a) == (Path b)
 
 def sh_quote s:String -> String
-  _fmt346 = s.replace "'" "'\\''"
-  "'$_fmt346'"
+  formatted = s.replace "'" "'\\''"
+  "'$formatted'"
 
 def exports_environment language:String -> bool
-  _ms347 = language.to_lower
-  (_ms347 == "bensh") or (_ms347 == "tessh") or (_ms347 == "bash") or (_ms347 == "zsh") or (_ms347 == "sh") or (_ms347 == "xonsh") or (_ms347 == "powershell")
+  language.to_lower is "bensh" | "tessh" | "bash" | "zsh" | "sh" | "xonsh" | "powershell"
 
 ## Ask the runtime itself: wrappers (bash_kernel, Octave, evcxr, etc.) can
 ## have a different directory from the language process they supervise.
 pub def cwd_probe_code language:String file:String -> Option[String]
   mut q = _jstr file
-  _mv357 = do
-    _m348 = language.to_lower
-    match _m348
-      "python" -> "import os as _tessera_os\nwith open($q, 'w') as _tessera_f: _tessera_f.write(_tessera_os.getcwd())\ndel _tessera_f, _tessera_os"
-      "xonsh" -> "import os as _tessera_os\nwith open($q, 'w') as _tessera_f: _tessera_f.write(_tessera_os.getcwd())\ndel _tessera_f, _tessera_os"
-      "r" -> "writeChar(getwd(), $q, eos = NULL); invisible(NULL)"
-      "julia" ->
-        _fmt349 = q.replace "\$" "\\\$"
-        "write($_fmt349, pwd()); nothing"
-      "ruby" ->
-        _fmt350 = q.replace "#" "\\#"
-        "File.write($_fmt350, Dir.pwd); nil"
-      "typescript" -> "{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync($q, p); else require('fs').writeFileSync($q, p); }"
-      "javascript" -> "{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync($q, p); else require('fs').writeFileSync($q, p); }"
-      "rust" -> "std::fs::write($q, std::env::current_dir().unwrap().to_string_lossy().as_bytes()).unwrap();"
-      "go" -> "import \"os\"\n{ p, _ := os.Getwd(); f, e := os.Create($q); if e == nil { f.WriteString(p); f.Close() } }"
-      "haskell" -> "import qualified System.Directory as TesseraDir\nTesseraDir.getCurrentDirectory >>= writeFile ${hs_str file}"
-      "c" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
-      "c++" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
-      "cpp" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
-      "octave" ->
-        _fmt351 = file.replace "'" "''"
-        "__tessera_f = fopen('$_fmt351', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;"
-      "matlab" ->
-        _fmt352 = file.replace "'" "''"
-        "__tessera_f = fopen('$_fmt352', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;"
-      "lua" -> "do local f = assert(io.open($q, 'w')); f:write(require('lfs').currentdir()); f:close() end"
-      "scheme" ->
-        _fmt353 = _jstr "__import__('pathlib').Path($q).write_text(__import__('os').getcwd())"
-        "(python-exec $_fmt353)"
-      "kotlin" -> "java.io.File($q).writeText(java.nio.file.Paths.get(\"\").toAbsolutePath().toString())"
-      "scala" -> "java.nio.file.Files.write(java.nio.file.Paths.get($q), java.nio.file.Paths.get(\"\").toAbsolutePath.toString.getBytes(\"UTF-8\"))"
-      "gnuplot" ->
-        _fmt354 = if (false) == true then "cd" else "pwd"
-        _fmt355 = _jstr "$_fmt354 > ${sh_quote file}"
-        "system $_fmt355"
-      "sql" ->
-        _fmt356 = if (false) == true then "cd" else "pwd"
-        ".shell $_fmt356 > ${sh_quote file}"
-      "ocaml" -> "let () = let f = open_out $q in output_string f (Sys.getcwd ()); close_out f;;"
-      "sml" -> "val _ = let val f = TextIO.openOut $q in TextIO.output(f, OS.FileSys.getDir()); TextIO.closeOut f end;"
-      "fsharp" -> "System.IO.File.WriteAllText($q, System.IO.Directory.GetCurrentDirectory());;"
-      "java" -> "{ java.nio.file.Files.writeString(java.nio.file.Path.of($q), java.nio.file.Path.of(\"\").toAbsolutePath().toString()); }"
-      _ -> return None
-  Some _mv357
+  match_val = match language.to_lower
+    "python" -> "import os as _tessera_os\nwith open($q, 'w') as _tessera_f: _tessera_f.write(_tessera_os.getcwd())\ndel _tessera_f, _tessera_os"
+    "xonsh" -> "import os as _tessera_os\nwith open($q, 'w') as _tessera_f: _tessera_f.write(_tessera_os.getcwd())\ndel _tessera_f, _tessera_os"
+    "r" -> "writeChar(getwd(), $q, eos = NULL); invisible(NULL)"
+    "julia" ->
+      formatted = q.replace "\$" "\\\$"
+      "write($formatted, pwd()); nothing"
+    "ruby" ->
+      formatted_2 = q.replace "#" "\\#"
+      "File.write($formatted_2, Dir.pwd); nil"
+    "typescript" -> "{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync($q, p); else require('fs').writeFileSync($q, p); }"
+    "javascript" -> "{ const p = typeof Deno !== 'undefined' ? Deno.cwd() : process.cwd(); if (typeof Deno !== 'undefined') Deno.writeTextFileSync($q, p); else require('fs').writeFileSync($q, p); }"
+    "rust" -> "std::fs::write($q, std::env::current_dir().unwrap().to_string_lossy().as_bytes()).unwrap();"
+    "go" -> "import \"os\"\n{ p, _ := os.Getwd(); f, e := os.Create($q); if e == nil { f.WriteString(p); f.Close() } }"
+    "haskell" -> "import qualified System.Directory as TesseraDir\nTesseraDir.getCurrentDirectory >>= writeFile ${hs_str file}"
+    "c" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
+    "c++" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
+    "cpp" -> "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n{ char *p = getcwd(NULL, 0); FILE *f = fopen(${c_str file}, \"w\"); if (p && f) fputs(p, f); if (f) fclose(f); free(p); }"
+    "octave" ->
+      formatted_3 = file.replace "'" "''"
+      "__tessera_f = fopen('$formatted_3', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;"
+    "matlab" ->
+      formatted_4 = file.replace "'" "''"
+      "__tessera_f = fopen('$formatted_4', 'w'); fprintf(__tessera_f, '%s', pwd()); fclose(__tessera_f); clear __tessera_f;"
+    "lua" -> "do local f = assert(io.open($q, 'w')); f:write(require('lfs').currentdir()); f:close() end"
+    "scheme" ->
+      formatted_5 = _jstr "__import__('pathlib').Path($q).write_text(__import__('os').getcwd())"
+      "(python-exec $formatted_5)"
+    "kotlin" -> "java.io.File($q).writeText(java.nio.file.Paths.get(\"\").toAbsolutePath().toString())"
+    "scala" -> "java.nio.file.Files.write(java.nio.file.Paths.get($q), java.nio.file.Paths.get(\"\").toAbsolutePath.toString.getBytes(\"UTF-8\"))"
+    "gnuplot" ->
+      formatted_6 = if (false) == true then "cd" else "pwd"
+      formatted_7 = _jstr "$formatted_6 > ${sh_quote file}"
+      "system $formatted_7"
+    "sql" ->
+      formatted_8 = if (false) == true then "cd" else "pwd"
+      ".shell $formatted_8 > ${sh_quote file}"
+    "ocaml" -> "let () = let f = open_out $q in output_string f (Sys.getcwd ()); close_out f;;"
+    "sml" -> "val _ = let val f = TextIO.openOut $q in TextIO.output(f, OS.FileSys.getDir()); TextIO.closeOut f end;"
+    "fsharp" -> "System.IO.File.WriteAllText($q, System.IO.Directory.GetCurrentDirectory());;"
+    "java" -> "{ java.nio.file.Files.writeString(java.nio.file.Path.of($q), java.nio.file.Path.of(\"\").toAbsolutePath().toString()); }"
+    _ -> return None
+  Some match_val
 
 static mut _LUA_MODULES: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
 
 ## Lua has no chdir in its core library. Supply LuaFileSystem for the
 ## interpreter's exact ABI, so Lua and Fennel use a real in-process chdir.
 pub def lua_cpath version:String existing:Option[String] -> Result[String, String]
-  _mtx358 = _LUA_MODULES
-  mut cache = _mtx358.raw_lock
-  mut _held359 = true
+  lock = _LUA_MODULES
+  mut cache = lock.raw_lock
+  mut lock_held = true
   defer
-    if _held359
-      _mtx358.raw_store cache
-      _mtx358.unlock
+    if lock_held
+      lock.raw_store cache
+      lock.unlock
   if let Some(path) = cache.get version
-    _fmt361 = existing ?? ""
-    return Ok "$path;$_fmt361;;"
+    formatted = existing ?? ""
+    return Ok "$path;$formatted;;"
   if not (on_path "nix")
     return Ok (existing ?? ";;")
-  _mv362 = do
-    match version
-      "5.1" -> "51"
-      "5.2" -> "52"
-      "5.3" -> "53"
-      "5.4" -> "54"
-      "5.5" -> "55"
-      _ -> return Err "Unsupported Lua ABI $version"
-  mut abi = _mv362
+  mut abi = match version
+    "5.1" -> "51"
+    "5.2" -> "52"
+    "5.3" -> "53"
+    "5.4" -> "54"
+    "5.5" -> "55"
+    _ -> return Err "Unsupported Lua ABI $version"
   mut nix_c = process.Command.new "nix"
   _ = nix_c.args ["build", "--no-link", "--print-out-paths", "nixpkgs#lua${abi}Packages.luafilesystem"]
   mut output = (nix_c.output.map_err (fn (e:String) = "$e"))?
@@ -2649,8 +2421,8 @@ pub def lua_cpath version:String existing:Option[String] -> Result[String, Strin
   mut root = output.stdout.trim
   mut path = "$root/lib/lua/$version/?.so"
   cache.insert version path
-  _fmt363 = existing ?? ""
-  Ok "$path;$_fmt363;;"
+  formatted_2 = existing ?? ""
+  Ok "$path;$formatted_2;;"
 
 static mut G_LOOK_AT_N: sync.AtomicUsize = sync.AtomicUsize.new 0
 
@@ -2662,32 +2434,29 @@ def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String]
   mut n = G_LOOK_AT_N.fetch_add 1 0
   mut (envf, pwdf) = (dir.join "kernel-${process.id}-$n-$what.env", dir.join "kernel-${process.id}-$n-$what.pwd")
   mut (e, w) = ("$envf", "$pwdf")
-  _mv369 = do
-    _m364 = k.spec.language.to_lower
-    match _m364
-      "bash" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
-      "zsh" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
-      "sh" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
-      "xonsh" -> "import os as _t\nopen($e, 'w').write(''.join(f'{a}={b}\\0' for a, b in _t.environ.items()))\nopen($w, 'w').write(_t.getcwd())\ndel _t"
-      "bensh" ->
-        _ca365 = encoding.URL_SAFE.encode_str e
-        _ca366 = encoding.URL_SAFE.encode_str w
-        "__tessh__.dump_env '$_ca365' '$_ca366'"
-      "tessh" ->
-        _ca367 = encoding.URL_SAFE.encode_str e
-        _ca368 = encoding.URL_SAFE.encode_str w
-        "__tessh__.dump_env '$_ca367' '$_ca368'"
-      "powershell" -> "[IO.File]::WriteAllText($e, ((Get-ChildItem env: | ForEach-Object { \"\$(\$_.Name)=\$(\$_.Value)`0\" }) -join ''))\n[IO.File]::WriteAllText($w, (Get-Location).Path)"
-      _ ->
-        mut code = (cwd_probe_code k.spec.language w)?
-        _ = fs.write_text "$envf" ""
-        code
-  mut code = _mv369
+  mut code = match k.spec.language.to_lower
+    "bash" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
+    "zsh" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
+    "sh" -> "command env -0 > ${sh_quote e} 2>/dev/null; printf '%s' \"\$PWD\" > ${sh_quote w}"
+    "xonsh" -> "import os as _t\nopen($e, 'w').write(''.join(f'{a}={b}\\0' for a, b in _t.environ.items()))\nopen($w, 'w').write(_t.getcwd())\ndel _t"
+    "bensh" ->
+      arg_val = encoding.URL_SAFE.encode_str e
+      arg_val_2 = encoding.URL_SAFE.encode_str w
+      "__tessh__.dump_env '$arg_val' '$arg_val_2'"
+    "tessh" ->
+      arg_val_3 = encoding.URL_SAFE.encode_str e
+      arg_val_4 = encoding.URL_SAFE.encode_str w
+      "__tessh__.dump_env '$arg_val_3' '$arg_val_4'"
+    "powershell" -> "[IO.File]::WriteAllText($e, ((Get-ChildItem env: | ForEach-Object { \"\$(\$_.Name)=\$(\$_.Value)`0\" }) -join ''))\n[IO.File]::WriteAllText($w, (Get-Location).Path)"
+    _ ->
+      mut code = (cwd_probe_code k.spec.language w)?
+      _ = fs.write_text "$envf" ""
+      code
   mut request = (k.execute_quiet_id code)?
   mut k = k
   Some fn ()
     mut start = os_monotonic_ms ()
-    while ((not (k.answered.with_lock (fn (_mg370) = _mg370.contains request))) and (not (k.gone.load 0))) and (((os_monotonic_ms ()) - start) < (20 * 1000))
+    while ((not (k.answered.with_lock (fn (guard) = guard.contains request))) and (not (k.gone.load 0))) and (((os_monotonic_ms ()) - start) < (20 * 1000))
       sync.sleep_ms 10
     mut got_env = fs.read_bytes envf
     mut got_pwd = fs.read_text pwdf
@@ -2716,35 +2485,28 @@ def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String]
 ## and so to the other kernels: switching shells keeps the folder and
 ## variables.
 pub def export_to_shell key:String pid:u32 -> ()
-  _le376 = get key
-  if _le376.is_none
+  let Some(k) = get key else
     return ()
-  k = (_le376.unwrap)
   if pid == 0
     return ()
-  _le377 = look_at k "after"
-  if _le377.is_none
+  let Some(look) = look_at k "after" else
     return ()
-  look = (_le377.unwrap)
-  _sp389 = fn ()
+  task = fn ()
     mut start = os_monotonic_ms ()
     while (k.looking.load 0) and (((os_monotonic_ms ()) - start) < (20 * 1000))
       sync.sleep_ms 30
-    _le378 = look ()
-    if _le378.is_none
+    let Some((mut now, mut pwd)) = look () else
       return ()
-    mut now = ((_le378.unwrap)).0
-    mut pwd = ((_le378.unwrap)).1
     _mtx_s = k.seen
     mut s_opt = _mtx_s.raw_lock
-    _le380 = s_opt
+    extracted = s_opt
     s_opt = Some (now, pwd)
     _mtx_s.raw_store s_opt
     _mtx_s.unlock
-    if _le380.is_none
+    if extracted.is_none
       return ()
-    mut was = ((_le380.unwrap)).0
-    mut was_pwd = ((_le380.unwrap)).1
+    mut was = ((extracted.unwrap)).0
+    mut was_pwd = ((extracted.unwrap)).1
     mut set: Array[(String, String)] = []
     for ek in now.keys
       ev = (now.get ek) ?? ""
@@ -2757,32 +2519,28 @@ pub def export_to_shell key:String pid:u32 -> ()
     mut cd = if (((not pwd.is_empty) and (pwd != was_pwd))) == true then Some pwd else None
     if (set.is_empty and unset.is_empty) and cd.is_none
       return ()
-    _mtx385 = k.synced
-    mut had = _mtx385.raw_lock
-    mut _held386 = true
+    lock = k.synced
+    mut had = lock.raw_lock
+    mut lock_held = true
     defer
-      if _held386
-        _mtx385.raw_store had
-        _mtx385.unlock
-    for _for387 in set
-      mut a = _for387.0
-      mut b = _for387.1
+      if lock_held
+        lock.raw_store had
+        lock.unlock
+    for (mut a, mut b) in set
       had.0.insert a b
     for a in unset
       _ = had.0.remove a
-    if let Some(_ifb388) = cd
-      mut d = _ifb388
+    if let Some(mut d) = cd
       had.1 = d
     write_apply pid set unset cd
     ()
-  spawn _sp389
+  spawn task
 
 pub def complete key:String request:String code:String pos:i64 -> bool
   (get key).is_some_and (fn (k:Kernel) = k.complete request code pos)
 
 pub def interrupt key:String -> ()
-  if let Some(_ifb390) = get key
-    mut k = _ifb390
+  if let Some(mut k) = get key
     k.interrupt
 
 pub def stop key:String -> ()

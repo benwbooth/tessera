@@ -94,30 +94,21 @@ pub def complete args:Array[String] cwd:String -> Option[Array[Value]]
     c.current_dir cwd
   mut child = c.spawn.ok?
   stdout = child.stdout.take?
-  _sp3 = fn ()
+  task = fn ()
     mut b = ""
     mut stdout_m = stdout
     _ = stdout_m.read_to_string b
     b
-  mut reader = spawn _sp3
+  mut reader = spawn task
   mut start = os_monotonic_ms ()
   while true
-    _m4 = child.try_wait
-    mut _mf5 = false
-    if not _mf5
-      if ((_m4.is_ok) and ((_m4.unwrap).is_some))
-        _mf5 = true
-        break
-    if not _mf5
-      if ((_m4.is_ok) and ((_m4.unwrap).is_none))
-        if (((os_monotonic_ms ()) - start) < (1 * 1000))
-          _mf5 = true
-          sync.sleep_ms 2
-    if not _mf5
-      _mf5 = true
-      _ = child.kill
-      _ = child.wait
-      return None
+    match child.try_wait
+      Ok(Some(_)) -> break
+      Ok(None) if ((os_monotonic_ms ()) - start) < (1 * 1000) -> sync.sleep_ms 2
+      _ ->
+        _ = child.kill
+        _ = child.wait
+        return None
   mut out = reader.join.ok?
   parse out
 
@@ -132,18 +123,16 @@ pub def parse raw_json:String -> Option[Array[Value]]
     mut tag = x["tag"].as_str ?? ""
     if value.is_empty or ((tag == "files") or (tag == "directories") or (tag == "folders"))
       continue
-    _ifv6 = do
+    mut kind = do
       if tag.contains "flag"
         "option"
       elif tag.contains "command"
         "subcommand"
       else
         "value"
-    mut kind = _ifv6
     mut no_space = (nospace == "*") or ((_ben_utf8_chars value).last.is_some_and (fn (c:String) = nospace.contains c))
     out.push (Value { value: value, description: x["description"].as_str ?? "", kind: kind, nospace: no_space })
-  _tv7 = if ((not out.is_empty)) == true then Some out else None
-  _tv7
+  if ((not out.is_empty)) == true then Some out else None
 
 @test
 def test_words_and_parse -> ()

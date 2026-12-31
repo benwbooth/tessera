@@ -264,98 +264,93 @@ def runners lang:String -> Array[Runner]
 ## The editor's name for what a model (or a person) calls a language.
 pub def normalize name:String -> String
   mut n = (_ben_trim_end_matches (_ben_trim_start_matches name.trim (fn (c:String) = ((c == "\"") or (c == "'")) or (c == "`"))) (fn (c:String) = ((c == "\"") or (c == "'")) or (c == "`"))).to_lower
-  _mv0 = do
-    match n
-      "shell" -> "bash"
-      "sh" -> "bash"
-      "zsh" -> "bash"
-      "bash" -> "bash"
-      "shell script" -> "bash"
-      "posix shell" -> "bash"
-      "ksh" -> "bash"
-      "py" -> "python"
-      "python3" -> "python"
-      "ipython" -> "python"
-      "js" -> "javascript"
-      "node" -> "javascript"
-      "nodejs" -> "javascript"
-      "node.js" -> "javascript"
-      "ts" -> "typescript"
-      "deno" -> "typescript"
-      "c++" -> "cpp"
-      "cxx" -> "cpp"
-      "c#" -> "c-sharp"
-      "csharp" -> "c-sharp"
-      "cs" -> "c-sharp"
-      "f#" -> "fsharp"
-      "golang" -> "go"
-      "rs" -> "rust"
-      "rb" -> "ruby"
-      "pl" -> "perl"
-      "ps1" -> "powershell"
-      "pwsh" -> "powershell"
-      "nushell" -> "nu"
-      "sqlite" -> "sql"
-      "postgresql" -> "sql"
-      "mysql" -> "sql"
-      "lisp" -> "common-lisp"
-      "commonlisp" -> "common-lisp"
-      "kt" -> "kotlin"
-      "kts" -> "kotlin"
-      "hs" -> "haskell"
-      "ex" -> "elixir"
-      "exs" -> "elixir"
-      "yml" -> "yaml"
-      "md" -> "markdown"
-      _ -> return n
-  _mv0
+  match n
+    "shell" -> "bash"
+    "sh" -> "bash"
+    "zsh" -> "bash"
+    "bash" -> "bash"
+    "shell script" -> "bash"
+    "posix shell" -> "bash"
+    "ksh" -> "bash"
+    "py" -> "python"
+    "python3" -> "python"
+    "ipython" -> "python"
+    "js" -> "javascript"
+    "node" -> "javascript"
+    "nodejs" -> "javascript"
+    "node.js" -> "javascript"
+    "ts" -> "typescript"
+    "deno" -> "typescript"
+    "c++" -> "cpp"
+    "cxx" -> "cpp"
+    "c#" -> "c-sharp"
+    "csharp" -> "c-sharp"
+    "cs" -> "c-sharp"
+    "f#" -> "fsharp"
+    "golang" -> "go"
+    "rs" -> "rust"
+    "rb" -> "ruby"
+    "pl" -> "perl"
+    "ps1" -> "powershell"
+    "pwsh" -> "powershell"
+    "nushell" -> "nu"
+    "sqlite" -> "sql"
+    "postgresql" -> "sql"
+    "mysql" -> "sql"
+    "lisp" -> "common-lisp"
+    "commonlisp" -> "common-lisp"
+    "kt" -> "kotlin"
+    "kts" -> "kotlin"
+    "hs" -> "haskell"
+    "ex" -> "elixir"
+    "exs" -> "elixir"
+    "yml" -> "yaml"
+    "md" -> "markdown"
+    _ -> return n
 
 ## Every language a snippet runs in (runners' own names, not their aliases),
 ## for the notebook's picker: each with its name to show.
 const RUN_LANGS: Array[String] = ["bensh", "python", "javascript", "typescript", "ruby", "perl", "lua", "php", "r", "julia", "elixir", "erlang", "groovy", "tcl", "awk", "jq", "nix", "octave", "sql", "rust", "go", "c", "cpp", "java", "kotlin", "scala", "clojure", "haskell", "ocaml", "racket", "scheme", "common-lisp", "dart", "swift", "zig", "nim", "crystal", "d", "v", "fsharp", "c-sharp", "prolog", "fortran", "fennel", "forth", "hare", "janet", "koka", "lean", "luau", "odin", "pascal", "sml", "ada", "gleam", "koto", "inko", "amber", "uxntal", "nasm", "gas", "llvm", "elisp", "jsonnet", "nickel", "dhall", "cue", "pkl", "rego", "prql", "scss", "make", "cmake", "typst", "dot", "latex", "openscad"]
 pub def runnable_languages_json -> String
-  _tmp4 = fn (l_in:String) -> String
+  helper = fn (l_in:String) -> String
     mut l = l_in
-    _mv1 = do
-      match l
-        "cpp" -> "C++"
-        "c-sharp" -> "C#"
-        "fsharp" -> "F#"
-        "common-lisp" -> "Common Lisp"
-        "sml" -> "Standard ML"
-        "nasm" -> "x86-64 assembly (nasm)"
-        "gas" -> "x86-64 assembly (GNU as)"
-        "llvm" -> "LLVM IR"
-        "elisp" -> "Emacs Lisp"
-        "rego" -> "Rego (OPA)"
-        "prql" -> "PRQL"
-        "scss" -> "SCSS"
-        "dot" -> "Graphviz (dot)"
-        "latex" -> "LaTeX"
-        "openscad" -> "OpenSCAD"
-        "cue" -> "CUE"
-        "jq" -> "jq"
-        "awk" -> "awk"
-        "sql" -> "SQL"
-        "ocaml" -> "OCaml"
-        "php" -> "PHP"
-        "uxntal" -> "Uxntal"
-        "pkl" -> "Pkl"
-        "cmake" -> "CMake"
-        "make" -> "Make"
-        _ -> ""
-    mut own = _mv1
+    mut own = match l
+      "cpp" -> "C++"
+      "c-sharp" -> "C#"
+      "fsharp" -> "F#"
+      "common-lisp" -> "Common Lisp"
+      "sml" -> "Standard ML"
+      "nasm" -> "x86-64 assembly (nasm)"
+      "gas" -> "x86-64 assembly (GNU as)"
+      "llvm" -> "LLVM IR"
+      "elisp" -> "Emacs Lisp"
+      "rego" -> "Rego (OPA)"
+      "prql" -> "PRQL"
+      "scss" -> "SCSS"
+      "dot" -> "Graphviz (dot)"
+      "latex" -> "LaTeX"
+      "openscad" -> "OpenSCAD"
+      "cue" -> "CUE"
+      "jq" -> "jq"
+      "awk" -> "awk"
+      "sql" -> "SQL"
+      "ocaml" -> "OCaml"
+      "php" -> "PHP"
+      "uxntal" -> "Uxntal"
+      "pkl" -> "Pkl"
+      "cmake" -> "CMake"
+      "make" -> "Make"
+      _ -> ""
     if not own.is_empty
       return own
-    _ifl2 = syntax.LANGUAGES.find (fn (_cp0) = _cp0.0 == l)
-    if (_ifl2.is_some)
-      mut n = ((_ifl2.unwrap)).1
+    if let Some(entry) = syntax.LANGUAGES.find (fn (pair) = pair.0 == l)
+      mut n = entry.1
       return "$n"
     mut s = l.replace "-" " "
     if not s.is_empty
       s = "${s[0:1].to_upper}${s[1:]}"
     s
-  mut named = _tmp4
+  mut named = helper
   mut out: Array[Array[String]] = (RUN_LANGS.filter (fn (l) = runnable l)).map (fn (l) = ["$l", named l])
   (Ok (out.to_json)) ?? ""
 
@@ -366,40 +361,39 @@ pub def runnable lang:String -> bool
 ## The program `nix run nixpkgs#<pkg>` starts (its mainProgram), where
 ## that's the runner: then it's `nix run`, else `nix shell ... -c`.
 def nix_main pkg:String -> Option[String]
-  _mv5 = do
-    match pkg
-      "python3" -> "python3"
-      "nodejs" -> "node"
-      "deno" -> "deno"
-      "bun" -> "bun"
-      "ruby" -> "ruby"
-      "perl" -> "perl"
-      "lua" -> "lua"
-      "php" -> "php"
-      "julia" -> "julia"
-      "uv" -> "uv"
-      "jq" -> "jq"
-      "duckdb" -> "duckdb"
-      "rust-script" -> "rust-script"
-      "jbang" -> "jbang"
-      "scala-cli" -> "scala-cli"
-      "babashka" -> "bb"
-      "ghc" -> "ghc"
-      "racket" -> "racket"
-      "guile" -> "guile"
-      "crystal" -> "crystal"
-      "elixir" -> "elixir"
-      "nushell" -> "nu"
-      "fish" -> "fish"
-      _ -> return None
-  Some _mv5
+  match_val = match pkg
+    "python3" -> "python3"
+    "nodejs" -> "node"
+    "deno" -> "deno"
+    "bun" -> "bun"
+    "ruby" -> "ruby"
+    "perl" -> "perl"
+    "lua" -> "lua"
+    "php" -> "php"
+    "julia" -> "julia"
+    "uv" -> "uv"
+    "jq" -> "jq"
+    "duckdb" -> "duckdb"
+    "rust-script" -> "rust-script"
+    "jbang" -> "jbang"
+    "scala-cli" -> "scala-cli"
+    "babashka" -> "bb"
+    "ghc" -> "ghc"
+    "racket" -> "racket"
+    "guile" -> "guile"
+    "crystal" -> "crystal"
+    "elixir" -> "elixir"
+    "nushell" -> "nu"
+    "fish" -> "fish"
+    _ -> return None
+  Some match_val
 
 ## `cmd` (a runner's command, its program first) run from nixpkgs.
 def from_nix pkg:String cmd:String -> String
-  _so6 = cmd
-  _dlm7 = " "
-  _soi8 = str_index_of _so6 _dlm7
-  mut (prog, rest) = (if _soi8 >= 0 then Some (_so6[0:_soi8], _so6[(_soi8 + _dlm7.length):]) else None) ?? (cmd, "")
+  split_src = cmd
+  delim = " "
+  split_idx = str_index_of split_src delim
+  mut (prog, rest) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None) ?? (cmd, "")
   if (nix_main pkg) == (Some prog)
     "nix run nixpkgs#$pkg -- $rest".trim_end
   else
@@ -410,17 +404,17 @@ def on_path name:String -> bool
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
 def quote s:String -> String
-  _fmt9 = s.replace "'" "'\\''"
-  "'$_fmt9'"
+  formatted = s.replace "'" "'\\''"
+  "'$formatted'"
 
 ## Tessera's C++ runner (a script in the cache folder, written when it
 ## changes): clang-repl from nixpkgs' latest LLVM, with libc++ and its std
 ## module (built once per compiler), the code as its argument.
 const CXX_RUNNER: String = "#!/bin/sh\n# Tessera's C++ runner: clang-repl (LLVM's C++ interpreter, from nixpkgs)\n# with libc++'s std module, so `import std;` works. Usage: tessera-cxx CODE\nset -e\ndir=\"\${XDG_CACHE_HOME:-\$HOME/.cache}/tessera/cxx\"\nmkdir -p \"\$dir\"\n# (GC roots, so Nix keeps them; fetched once.)\nfor x in clang:llvmPackages_latest.clang-unwrapped^out libcxx:llvmPackages_latest.libcxx^out libcxxdev:llvmPackages_latest.libcxx^dev glibcdev:glibc^dev; do\n  name=\${x%%:*}; attr=\${x#*:}\n  # (A ^dev output's link gets -dev on its name.)\n  if [ ! -e \"\$dir/\$name\" ] && [ ! -e \"\$dir/\$name-dev\" ]; then\n    echo \"tessera: getting \$attr from nixpkgs (once)...\" >&2\n    nix build --quiet \"nixpkgs#\$attr\" --out-link \"\$dir/\$name\" >&2\n  fi\ndone\nat() { if [ -e \"\$dir/\$1\" ]; then readlink -f \"\$dir/\$1\"; else readlink -f \"\$dir/\$1-dev\"; fi; }\nC=\$(at clang); L=\$(at libcxx); D=\$(at libcxxdev); G=\$(at glibcdev)\nflags=\"-std=c++23 -nostdinc++ -isystem \$D/include/c++/v1 -isystem \$G/include\"\npcm=\"\$dir/pcm-\$(basename \"\$C\")\"\nif [ ! -f \"\$pcm/std.pcm\" ]; then\n  echo \"tessera: building C++'s std module (once)...\" >&2\n  mkdir -p \"\$pcm\"\n  \"\$C/bin/clang++\" \$flags -Wno-reserved-module-identifier --precompile -o \"\$pcm/std.pcm.tmp\" \"\$L/share/libc++/v1/std.cppm\" >&2\n  mv \"\$pcm/std.pcm.tmp\" \"\$pcm/std.pcm\"\nfi\nxcc=\"\"\nfor f in \$flags -fprebuilt-module-path=\$pcm -Wno-main; do xcc=\"\$xcc --Xcc=\$f\"; done\nLD_PRELOAD=\"\$L/lib/libc++.so.1 \$L/lib/libc++abi.so.1\${LD_PRELOAD:+ \$LD_PRELOAD}\" exec \"\$C/bin/clang-repl\" \$xcc \"\$@\"\n"
 def cxx_runner -> Option[String]
-  _call10 = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  mut base = _call10?
+  mut base = call_res?
   mut path = (base.join "tessera").join "tessera-cxx"
   if (fs.read_text path).ok != (Some CXX_RUNNER)
     (fs.mkdir_p ((Some (path.parent))?)).ok?
@@ -435,9 +429,8 @@ def gcc_major -> Option[u32]
   if not (on_path "g++")
     return None
   mut o = ((process.Command.new "g++").arg "-dumpversion").output.ok?
-  _prs11 = ((o.stdout.trim.split ".").next?).parse[u32]
-  _tv12 = (if (_prs11.is_some) == true then Ok (_prs11.unwrap) else Err "parse error").ok
-  _tv12
+  parsed = ((o.stdout.trim.split ".").next?).parse[u32]
+  (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error").ok
 
 ## Go for yaegi: the standard packages it uses imported (unless it says).
 def go_imports code:String -> String
@@ -461,66 +454,32 @@ def rust_expr code:String -> String
 ## Make a bare snippet a whole program where the language needs one
 ## (`fmt.Println("hi")` in Go, `printf(...)` in C).
 def complete_program lang:String code:String -> String
-  _mv19 = do
-    _ms13 = lang
-    mut _mf14 = false
-    mut _mres15: Option[String] = None
-    if not _mf14
-      if (_ms13 == "go")
-        if (not (code.contains "package "))
-          _mf14 = true
-          _ifv18 = do
-            if code.contains "func main"
-              "package main\n\n$code\n"
-            else
-              mut imports: Array[String] = (["fmt", "os", "strings", "math", "time", "sort", "strconv"].filter (fn (p) = code.contains "$p."))
-              _ifv17 = do
-                if imports.is_empty
-                  ""
-                else
-                  _fmt16 = (imports.map (fn (p:String) = "\"$p\"")).join "; "
-                  "import ($_fmt16)\n"
-              mut imp = _ifv17
-              "package main\n$imp\nfunc main() {\n$code\n}\n"
-          _mres15 = Some (_ifv18)
-    if not _mf14
-      if (_ms13 == "c")
-        if (not (code.contains "main("))
-          _mf14 = true
-          _mres15 = Some ("#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n$code\nreturn 0;\n}\n")
-    if not _mf14
-      if (_ms13 == "cpp")
-        if (not (code.contains "main("))
-          _mf14 = true
-          _mres15 = Some ("#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n$code\nreturn 0;\n}\n")
-    if not _mf14
-      if (_ms13 == "rust")
-        if (not (code.contains "fn main"))
-          _mf14 = true
-          _mres15 = Some ("fn main() {\n$code\n}\n")
-    if not _mf14
-      if (_ms13 == "dart")
-        if (not (code.contains "main("))
-          _mf14 = true
-          _mres15 = Some ("void main() {\n$code\n}\n")
-    if not _mf14
-      if (_ms13 == "racket")
-        if (not (code.trim_start.starts_with "#lang"))
-          _mf14 = true
-          _mres15 = Some ("#lang racket\n$code\n")
-    if not _mf14
-      if (_ms13 == "php")
-        _mf14 = true
-        _mres15 = Some (_ben_trim_start_matches code.trim_start "<?php")
-    if not _mf14
-      _mf14 = true
-      _mres15 = Some (code)
-    _mres15.unwrap
-  _mv19
+  match lang
+    "go" if not (code.contains "package ") ->
+      if code.contains "func main"
+        "package main\n\n$code\n"
+      else
+        mut imports: Array[String] = (["fmt", "os", "strings", "math", "time", "sort", "strconv"].filter (fn (p) = code.contains "$p."))
+        mut imp = do
+          if imports.is_empty
+            ""
+          else
+            formatted = (imports.map (fn (p:String) = "\"$p\"")).join "; "
+            "import ($formatted)\n"
+        "package main\n$imp\nfunc main() {\n$code\n}\n"
+    "c" if not (code.contains "main(") ->
+      "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n$code\nreturn 0;\n}\n"
+    "cpp" if not (code.contains "main(") ->
+      "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n$code\nreturn 0;\n}\n"
+    "rust" if not (code.contains "fn main") -> "fn main() {\n$code\n}\n"
+    "dart" if not (code.contains "main(") -> "void main() {\n$code\n}\n"
+    "racket" if not (code.trim_start.starts_with "#lang") -> "#lang racket\n$code\n"
+    "php" -> _ben_trim_start_matches code.trim_start "<?php"
+    _ -> code
 
 def snippet_dir -> Path
-  _opt20 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut base = if (_opt20.is_some) == true then _opt20.unwrap else (env.temp_dir ())
+  opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
+  mut base = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
   base.join "tessera-snip"
 
 ## The shell command that runs `code` as `lang` (in `cwd`, for `shell`),
@@ -532,28 +491,26 @@ pub def command lang:String code:String cwd:String shell:String -> String
   if lang == "python"
     mut missing = missing_python_modules code_t
     mut project = ((Path cwd).join "pyproject.toml").is_file and (on_path "uv")
-    _ifv21 = do
+    mut uv = do
       if on_path "uv"
         "uv"
       elif on_path "nix"
         "nix run nixpkgs#uv --"
       else
         ""
-    mut uv = _ifv21
     if (not uv.is_empty) and (project or (not missing.is_empty))
       mut args: Array[String] = if (project) == true then [] else ["--no-project"]
       args.extend (missing.map (fn (m:String) = "--with ${python_package m}"))
-      _fmt22 = args.join " "
-      return "$uv run $_fmt22 python -c ${quote code_t}".replace "run  python" "run python"
+      formatted = args.join " "
+      return "$uv run $formatted python -c ${quote code_t}".replace "run  python" "run python"
   if ((lang == "javascript") or (lang == "typescript")) and (not (js_packages code_t).is_empty)
-    _ifv23 = do
+    mut bun = do
       if on_path "bun"
         "bun"
       elif on_path "nix"
         "nix run nixpkgs#bun --"
       else
         ""
-    mut bun = _ifv23
     if not bun.is_empty
       return file_command code_t (How.File (if (lang == "typescript") == true then "ts" else "mjs")) "$bun {f}" "" shell
   if lang == "rust"
@@ -562,7 +519,7 @@ pub def command lang:String code:String cwd:String shell:String -> String
       if on_path "evcxr"
         mut deps = (crates.map (fn (c:String) = ":dep $c\n")).join ""
         return file_command "$deps$code_t" How.Stdin "evcxr" "" shell
-      _ifv24 = do
+      mut rs = do
         if (on_path "rust-script") and (on_path "cargo")
           "rust-script"
         elif on_path "nix"
@@ -570,52 +527,47 @@ pub def command lang:String code:String cwd:String shell:String -> String
         else
           return ""
           ()
-      mut rs = _ifv24
       mut deps = (crates.map (fn (c:String) = " -d $c")).join ""
       return "$rs$deps -e ${quote (rust_expr code_t)}"
-  mut _sc26 = ((lang == "cpp") and (on_path "nix"))
-  if _sc26
-    _call25 = (str_lines code_t).any fn (l:String)
+  mut cond = ((lang == "cpp") and (on_path "nix"))
+  if cond
+    call_res = (str_lines code_t).any fn (l:String)
       mut t = l.trim_start
       (t.starts_with "export module") or (t.starts_with "module ")
-    _sc26 = (not _call25)
-  if (_sc26 and true)
-    if let Some(_ifb27) = cxx_runner
-      mut runner = _ifb27
+    cond = (not call_res)
+  if (cond and true)
+    if let Some(mut runner) = cxx_runner
       mut c = code_t
       if (not (c.contains "#include")) and (not ((str_lines c).any (fn (l:String) = l.trim_start.starts_with "import ")))
         c = "import std;\n$c"
       if c.contains "main("
         c += "\nmain();"
-      _call29 = (_ben_utf8_chars runner).all fn (ch:String)
-        _asc28 = ch
-        ((((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 48) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 57)) or (((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 65) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 90)) or (((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) >= 97) and ((if (_asc28.is_empty) == true then -1 else (str_byte_at _asc28 0)) <= 122))) or ("~/._-".contains ch)
-      mut r = if (_call29) == true then runner else (quote runner)
+      call_res_2 = (_ben_utf8_chars runner).all fn (ch:String)
+        ch_2 = ch
+        ((((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 48) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 57)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 65) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 90)) or (((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) >= 97) and ((if (ch_2.is_empty) == true then -1 else (str_byte_at ch_2 0)) <= 122))) or ("~/._-".contains ch)
+      mut r = if (call_res_2) == true then runner else (quote runner)
       return "$r ${quote c}"
-  mut _sc31 = (lang == "cpp")
-  if _sc31
-    _call30 = (str_lines code_t).any fn (l:String)
+  mut cond_2 = (lang == "cpp")
+  if cond_2
+    cond_2 = (str_lines code_t).any fn (l:String)
       mut t = l.trim_start
       ((t.starts_with "import ") or (t.starts_with "export module")) or (t.starts_with "module ")
-    _sc31 = _call30
-  if (_sc31 and true)
+  if (cond_2 and true)
     mut local = gcc_major.is_some_and (fn (v:u32) = v >= 15)
-    _ifv32 = do
+    mut n = do
       if (local and true)
         ""
       elif on_path "nix"
         "gcc"
       else
         return ""
-    mut n = _ifv32
-    _ifv35 = do
+    mut prog = do
       if code_t.contains "main("
         code_t
       else
-        _fmt33 = ((str_lines code_t).filter (fn (l:String) = l.trim_start.starts_with "import ")).join "\n"
-        _fmt34 = ((str_lines code_t).filter (fn (l:String) = not (l.trim_start.starts_with "import "))).join "\n"
-        "$_fmt33\nint main() {\n$_fmt34\n}\n"
-    mut prog = _ifv35
+        formatted_2 = ((str_lines code_t).filter (fn (l:String) = l.trim_start.starts_with "import ")).join "\n"
+        formatted_3 = ((str_lines code_t).filter (fn (l:String) = not (l.trim_start.starts_with "import "))).join "\n"
+        "$formatted_2\nint main() {\n$formatted_3\n}\n"
     return file_command prog (How.File "cpp") "(cd {d} && g++ -std=c++23 -fmodules -fsearch-include-path bits/std.cc snippet.cpp -o snippet) && {b}" n shell
   if (lang == "erlang") and (code_t.contains "-module(")
     mut n = if (on_path "escript") == true then "" else "erlang"
@@ -632,87 +584,52 @@ pub def command lang:String code:String cwd:String shell:String -> String
     if on_path "java"
       return file_command code_t (How.File "java") "java {f}" "" shell
   mut nix_ok = on_path "nix"
-  _tmp39 = fn (r:Runner)
-    _ms36 = r.how
-    mut _mr37: Option[bool] = Some false
-    mut _mm38 = false
-    if not _mm38
-      match _ms36
-        How.File(_) ->
-          _mm38 = true
-          _mr37 = Some (true)
-        _ -> ()
-    not (_mr37 ?? false)
-  mut direct = _tmp39
-  _call40 = (((list.filter direct).find (fn (r:Runner) = on_path r.program)).map (fn (r:Runner) = (r, ""))).or_else fn ()
+  helper = fn (r:Runner)
+    not (r.how is How.File(_))
+  mut direct = helper
+  call_res_3 = (((list.filter direct).find (fn (r:Runner) = on_path r.program)).map (fn (r:Runner) = (r, ""))).or_else fn ()
     ((list.filter direct).find (fn (r:Runner) = nix_ok and (not r.nix.is_empty))).map (fn (r:Runner) = (r, r.nix))
-  _call41 = _call40.or_else fn ()
+  call_res_4 = call_res_3.or_else fn ()
     (list.find (fn (r:Runner) = on_path r.program)).map (fn (r:Runner) = (r, ""))
-  _call42 = _call41.or_else fn ()
+  mut pick = call_res_4.or_else fn ()
     (list.find (fn (r:Runner) = nix_ok and (not r.nix.is_empty))).map (fn (r:Runner) = (r, r.nix))
-  mut pick = _call42
-  _le43 = pick
-  if _le43.is_none
+  let Some((mut run, mut nix)) = pick else
     return ""
-  mut run = ((_le43.unwrap)).0
-  mut nix = ((_le43.unwrap)).1
-  _mv45 = do
-    _m44 = run.program
-    match _m44
-      "evcxr" -> code.trim_end
-      "rust-script" -> rust_expr code.trim_end
-      "yaegi" -> go_imports code.trim_end
-      "cling" ->
-        mut c = code.trim_end
-        mut c = if (c.contains "#include") == true then c else "#include <iostream>\n#include <string>\n#include <vector>\n#include <map>\n#include <algorithm>\n#include <format>\n#include <print>\n$c"
-        if c.contains "main("
-          "$c\nmain();"
-        else
-          c
-      "erl" ->
-        mut c = code.trim_end
-        if c.ends_with "."
-          c
-        else
-          "$c."
-      _ -> complete_program lang code.trim_end
-  mut code = _mv45
-  mut _sc47 = (lang == "go")
-  if _sc47
-    _call46 = (str_lines code).any fn (l:String)
+  mut code = match run.program
+    "evcxr" -> code.trim_end
+    "rust-script" -> rust_expr code.trim_end
+    "yaegi" -> go_imports code.trim_end
+    "cling" ->
+      mut c = code.trim_end
+      mut c = if (c.contains "#include") == true then c else "#include <iostream>\n#include <string>\n#include <vector>\n#include <map>\n#include <algorithm>\n#include <format>\n#include <print>\n$c"
+      if c.contains "main("
+        "$c\nmain();"
+      else
+        c
+    "erl" ->
+      mut c = code.trim_end
+      if c.ends_with "."
+        c
+      else
+        "$c."
+    _ -> complete_program lang code.trim_end
+  mut cond_3 = (lang == "go")
+  if cond_3
+    cond_3 = (str_lines code).any fn (l:String)
       mut t = _ben_trim_end_matches (_ben_trim_start_matches (_ben_trim_start_matches (_ben_trim_start_matches l.trim "import").trim "(").trim "\"") "\""
       (t.contains "/") and ((t.split "/").next.is_some_and (fn (h) = h.contains "."))
-    _sc47 = _call46
-  mut go_mods = _sc47
+  mut go_mods = cond_3
   if (go_mods and true)
     mut gnix = if (on_path "go") == true then "" else "go"
     mut prog = complete_program "go" code.trim_end
     return file_command prog (How.File "go") "go -C {d} mod init snippet >/dev/null 2>&1; go -C {d} mod tidy && go -C {d} run ." gnix shell
-  _mv51 = do
-    _ms48 = run.how
-    mut _mf49 = false
-    mut _mres50: Option[String] = None
-    if not _mf49
-      if (_ms48 == How.Inline)
-        if (run.cmd.contains "{c}")
-          _mf49 = true
-          mut c = if (nix.is_empty) == true then run.cmd else (from_nix nix run.cmd)
-          _mres50 = Some (c.replace "{c}" (quote code))
-    if not _mf49
-      if (_ms48 == How.Inline)
-        if (nix.is_empty)
-          _mf49 = true
-          _mres50 = Some ("${run.cmd} ${quote code}")
-    if not _mf49
-      if (_ms48 == How.Inline)
-        _mf49 = true
-        _mres50 = Some ("${from_nix nix run.cmd} ${quote code}")
-    if not _mf49
-      mut how = _ms48
-      _mf49 = true
-      _mres50 = Some (file_command code how run.cmd nix shell)
-    _mres50.unwrap
-  _mv51
+  match run.how
+    How.Inline if run.cmd.contains "{c}" ->
+      mut c = if (nix.is_empty) == true then run.cmd else (from_nix nix run.cmd)
+      c.replace "{c}" (quote code)
+    How.Inline if nix.is_empty -> "${run.cmd} ${quote code}"
+    How.Inline -> "${from_nix nix run.cmd} ${quote code}"
+    mut how -> file_command code how run.cmd nix shell
 
 ## Run `code` from a snippet file: `{f}` in `cmd` is the file, `{b}` a
 ## binary beside it, `{d}` its folder (How::Stdin: the code on its input).
@@ -722,31 +639,22 @@ def file_command code:String how:How cmd:String nix:String shell:String -> Strin
   mut SEQ: sync.AtomicUsize = sync.AtomicUsize.new 0
   mut n = (((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0) % 100000
   mut dir = snippet_dir.join "$n${SEQ.fetch_add 1 0}"
-  _ifv55 = do
-    _ifl52 = how
-    mut _ifm53 = false
-    mut _ifr54: Option[String] = None
-    if not _ifm53
-      match _ifl52
-        How.File(e) ->
-          _ifm53 = true
-          _ifr54 = Some (e)
-        _ -> ()
-    if not _ifm53
-      _ifr54 = Some ("txt")
-    _ifr54.unwrap
-  mut ext = _ifv55
+  mut ext = do
+    if let How.File(e) = how
+      e
+    else
+      "txt"
   mut file = dir.join "snippet.$ext"
-  _ca56 = do
+  arg_val = do
     mut p: Path = file
     quote p
-  _ca57 = do
+  arg_val_2 = do
     mut p: Path = dir.join "snippet"
     quote p
-  _ca58 = do
+  arg_val_3 = do
     mut p: Path = dir
     quote p
-  mut (f, b, d) = (_ca56, _ca57, _ca58)
+  mut (f, b, d) = (arg_val, arg_val_2, arg_val_3)
   mut cmd = ((cmd.replace "{f}" f).replace "{b}" b).replace "{d}" d
   if not nix.is_empty
     cmd = "nix shell nixpkgs#$nix -c sh -c ${quote cmd}"
@@ -790,17 +698,14 @@ def rust_crates code:String -> Array[String]
   for l in (str_lines code).map (fn (s:String) = s.trim_start)
     if l.starts_with ":dep"
       return []
-    _sp60 = l
-    _pfx61 = "use "
-    _call64 = (if (_sp60.starts_with _pfx61) == true then Some _sp60[_pfx61.length:] else None).or_else fn ()
-      _sp62 = l
-      _pfx63 = "extern crate "
-      if (_sp62.starts_with _pfx63) == true then Some _sp62[_pfx63.length:] else None
-    mut rest = _call64
-    _le65 = rest
-    if _le65.is_none
+    text = l
+    prefix_str = "use "
+    mut rest = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).or_else fn ()
+      text_2 = l
+      prefix_str_2 = "extern crate "
+      if (text_2.starts_with prefix_str_2) == true then Some text_2[prefix_str_2.length:] else None
+    let Some(mut rest) = rest else
       continue
-    mut rest = (_le65.unwrap)
     eq_idx = str_index_of rest "="
     ## First identifier token
     mut name = ""
@@ -853,15 +758,11 @@ def missing_python_modules code:String -> Array[String]
   mut mods = python_imports code
   if mods.is_empty
     return mods
-  _le73 = ["python3", "python"].find (fn (p) = on_path p)
-  if _le73.is_none
+  let Some(mut py) = ["python3", "python"].find (fn (p) = on_path p) else
     return []
-  mut py = (_le73.unwrap)
   mut check = "import importlib.util, sys\nfor m in sys.argv[1:]:\n    if importlib.util.find_spec(m) is None: print(m)"
-  _m74 = ((((process.Command.new py).arg "-c").arg check).args mods).output
-  match _m74
-    Ok(o) ->
-      mut o = o
+  match ((((process.Command.new py).arg "-c").arg check).args mods).output
+    Ok(mut o) ->
       (str_lines o.stdout).map (fn (_s) = "$_s")
     Err(_) ->
       []
@@ -942,8 +843,7 @@ pub def shell_doubt text:String aliases_json:String -> bool
       else
         w = ""
         break
-    if let Some(_ifb76) = w.find "("
-      mut i = _ifb76
+    if let Some(mut i) = w.find "("
       if ((i > 0) and (not (w.starts_with "\$"))) and (not (w[i:].starts_with "()"))
         return true
       if w.ends_with "()"
@@ -1095,8 +995,8 @@ test "commands"
 @test
 def test_shells_print -> ()
   for l in ["fish", "nu", "powershell", "xonsh"]
-    _fmt99 = command l "echo hi" "/" "zsh"
-    eprint "$l: $_fmt99"
+    formatted = command l "echo hi" "/" "zsh"
+    eprint "$l: $formatted"
 
 test "shells_print"
   test_shells_print
@@ -1109,14 +1009,11 @@ test "shells_print"
 def _ignored_test_languages_run -> ()
   mut png = "PNG\r\n\u{1a}"
   mut cases: Array[(String, String, String)] = [("elvish", "echo hi-elvish", "hi-elvish"), ("fennel", "(print \"hi-fennel\")", "hi-fennel"), ("forth", ".( hi-forth) cr", "hi-forth"), ("hare", "use fmt;\nexport fn main() void = {\n\tfmt::println(\"hi-hare\")!;\n};", "hi-hare"), ("janet-simple", "(print \"hi-janet\")", "hi-janet"), ("koka", "fun main()\n  println(\"hi-koka\")", "hi-koka"), ("lean", "#eval \"hi-lean\"", "hi-lean"), ("luau", "print(\"hi-luau\")", "hi-luau"), ("odin", "package main\nimport \"core:fmt\"\nmain :: proc() {\n\tfmt.println(\"hi-odin\")\n}", "hi-odin"), ("pascal", "begin\n  writeln('hi-pascal')\nend.", "hi-pascal"), ("sml", "print \"hi-sml\\n\";", "hi-sml"), ("ada", "with Ada.Text_IO;\nprocedure Hello is\nbegin\n   Ada.Text_IO.Put_Line (\"hi-ada\");\nend Hello;", "hi-ada"), ("gleam", "import gleam/io\n\npub fn main() {\n  io.println(\"hi-gleam\")\n}", "hi-gleam"), ("koto", "print \"hi-koto\"", "hi-koto"), ("inko", "import std.stdio (Stdout)\n\ntype async Main {\n  fn async main {\n    Stdout.new.print('hi-inko')\n  }\n}", "hi-inko"), ("amber", "echo(\"hi-amber\")", "hi-amber"), ("uxntal", "|0100 #68 #18 DEO #69 #18 DEO #0a #18 DEO #800f DEO BRK", "hi"), ("nasm", "global _start\nsection .data\nm: db \"hi-nasm\", 10\nsection .text\n_start:\n  mov rax, 1\n  mov rdi, 1\n  mov rsi, m\n  mov rdx, 8\n  syscall\n  mov rax, 60\n  xor rdi, rdi\n  syscall", "hi-nasm"), ("gas", ".global _start\n.data\nm: .ascii \"hi-gas\\n\"\n.text\n_start:\n  mov \$1, %rax\n  mov \$1, %rdi\n  lea m(%rip), %rsi\n  mov \$7, %rdx\n  syscall\n  mov \$60, %rax\n  xor %rdi, %rdi\n  syscall", "hi-gas"), ("llvm", "@s = constant [8 x i8] c\"hi-llvm\\00\"\ndeclare i32 @puts(ptr)\ndefine i32 @main() {\n  call i32 @puts(ptr @s)\n  ret i32 0\n}", "hi-llvm"), ("elisp", "(princ \"hi-elisp\\n\")", "hi-elisp"), ("jsonnet", "{ a: 'hi-jsonnet' }", "hi-jsonnet"), ("nickel", "{ a = \"hi-nickel\" }", "hi-nickel"), ("dhall", "\"hi-dhall\"", "hi-dhall"), ("cue", "a: \"hi-cue\"", "hi-cue"), ("pkl", "a = \"hi-pkl\"", "hi-pkl"), ("rego", "package x\n\nmsg := \"hi-rego\"", "hi-rego"), ("prql", "from t\nselect {a}", "SELECT"), ("scss", "\$c: red;\n.a { color: \$c; }", "color: red"), ("make", "all:\n\t@echo hi-make", "hi-make"), ("cmake", "message(\"hi-cmake\")", "hi-cmake"), ("typst", "= Hi", png), ("dot", "digraph { a -> b }", png), ("latex", "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}", png), ("openscad", "cube(5);", png)]
-  _call100 = (env.var "TESSERA_LANGS").map fn (s:String)
+  call_res = (env.var "TESSERA_LANGS").map fn (s:String)
     (s.split ",").map (fn (_s) = "$_s")
-  mut pick: Array[String] = _call100 ?? []
+  mut pick: Array[String] = call_res ?? []
   mut failed = []
-  for _for101 in cases
-    mut lang = _for101.0
-    mut code = _for101.1
-    mut want = _for101.2
+  for (mut lang, mut code, mut want) in cases
     if (not pick.is_empty) and (not (pick.any (fn (p:String) = p == lang)))
       continue
     assert (runnable lang)
@@ -1125,9 +1022,9 @@ def _ignored_test_languages_run -> ()
     mut out = ((process.Command.new "timeout").args ["1200", "bash", "-c", cmd]).output.unwrap
     mut text = "${out.stdout}${out.stderr}"
     mut ok = text.contains want
-    _fmt102 = if (ok) == true then "ok  " else "FAIL"
-    _fmt103 = if (ok) == true then "" else (_ben_utf8_chars (((_ben_utf8_chars text).rev.take 300).string.join "")).rev
-    eprint "$_fmt102 $lang (${_ben_fmt_float (((trunc_i64 ((os_monotonic_ms ()) - t)) as f64) / 1000.0) 0}s): $_fmt103"
+    formatted = if (ok) == true then "ok  " else "FAIL"
+    formatted_2 = if (ok) == true then "" else (_ben_utf8_chars (((_ben_utf8_chars text).rev.take 300).string.join "")).rev
+    eprint "$formatted $lang (${_ben_fmt_float (((trunc_i64 ((os_monotonic_ms ()) - t)) as f64) / 1000.0) 0}s): $formatted_2"
     if not ok
       eprint "     command: $cmd"
       failed.push lang

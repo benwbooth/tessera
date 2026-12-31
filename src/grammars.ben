@@ -21,16 +21,12 @@ static mut _UNPACK_SEQ: i64 = 0
 def read name:String depth:i64 inout out:String -> ()
   if depth > 6
     return ()
-  _le42 = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok)
-  if _le42.is_none
+  let Some(mut text) = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok) else
     return ()
-  mut text = (_le42.unwrap)
   for line in str_lines text
-    _sp43 = line.trim
-    _pfx44 = "; inherits:"
-    _ifl45 = if (_sp43.starts_with _pfx44) == true then Some _sp43[_pfx44.length:] else None
-    if (_ifl45.is_some)
-      mut parents = (_ifl45.unwrap)
+    text_2 = line.trim
+    prefix_str = "; inherits:"
+    if let Some(mut parents) = if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
       for p in parents.split ","
         read p.trim (depth + 1) out
   out += text
@@ -43,17 +39,16 @@ pub def runtime_dirs -> Array[Path]
     if _DIRS_READY
       return _DIRS_CACHE
   mut dirs: Array[Path] = []
-  if let Some(_ifb0) = env.get "HELIX_RUNTIME"
-    dirs.push (Path _ifb0)
-  if let Some(_ifb1) = env.get "HOME"
-    dirs.push ((Path _ifb1).join ".config/helix/runtime")
-  if let Some(_ifb2) = env.get "PATH"
-    for d in env.split_paths _ifb2
+  if let Some(inner_val) = env.get "HELIX_RUNTIME"
+    dirs.push (Path inner_val)
+  if let Some(inner_val_2) = env.get "HOME"
+    dirs.push ((Path inner_val_2).join ".config/helix/runtime")
+  if let Some(inner_val_3) = env.get "PATH"
+    for d in env.split_paths inner_val_3
       mut hx = d.join "hx"
-      if let Ok(_ifb3) = fs.read_bytes hx
-        mut bytes = _ifb3
-        if let Some(_ifb4) = (bytes.windows 14).position (fn (w) = (w == [72, 69, 76, 73, 88, 95, 82, 85, 78, 84, 73, 77, 69, 61]))
-          mut rest = bytes[_ifb4 + 14:]
+      if let Ok(mut bytes) = fs.read_bytes hx
+        if let Some(inner_val_4) = (bytes.windows 14).position (fn (w) = (w == [72, 69, 76, 73, 88, 95, 82, 85, 78, 84, 73, 77, 69, 61]))
+          mut rest = bytes[inner_val_4 + 14:]
           mut r_end = (rest.position (fn (b) = ((((b == 0) or (b == 32)) or (b == 10)) or (b == 39)) or (b == 34))) ?? rest.length
           mut s_p = ""
           mut ri: i64 = 0
@@ -62,8 +57,8 @@ pub def runtime_dirs -> Array[Path]
             s_p += str_from_byte (trunc_i64 bch)
             ri += 1
           dirs.push (Path s_p)
-      if let Ok(_ifb5) = fs.canonicalize hx
-        mut prefix = _ifb5.parent.parent
+      if let Ok(inner_val_5) = fs.canonicalize hx
+        mut prefix = inner_val_5.parent.parent
         dirs.push (prefix.join "lib/runtime")
         dirs.push (prefix.join "share/helix/runtime")
   dirs.push (Path "/usr/lib/helix/runtime")
@@ -82,23 +77,21 @@ pub def runtime_dirs -> Array[Path]
   deduped
 
 def grammar_file name:String -> Option[Path]
-  _ifv16 = do
+  mut ext = do
     if (false and true)
       "dll"
     elif (false and true)
       "dylib"
     else
       "so"
-  mut ext = _ifv16
   ((runtime_dirs.map (fn (d:Path) = (d.join "grammars").join "$name.$ext")).find (fn (p:Path) = p.is_file)).or_else fn ()
     (runtime_dirs.map (fn (d:Path) = (d.join "grammars").join "$name.so")).find (fn (p:Path) = p.is_file)
 
 ## Where languages unpacked on demand go.
 def own_dir -> Path
-  _call17 = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
-  _tv18 = (if (_call17.is_some) == true then _call17.unwrap else (env.temp_dir ())).join "tessera/helix-runtime"
-  _tv18
+  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera/helix-runtime"
 
 ## Every language Helix has a grammar for (whether it's here yet or not).
 pub def known -> Array[String]
@@ -155,28 +148,23 @@ def query_name grammar:String -> String
 def queries_here name:String depth:i64 -> bool
   if depth > 6
     return true
-  _le19 = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok)
-  if _le19.is_none
+  let Some(mut text) = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok) else
     return false
-  mut text = (_le19.unwrap)
-  _call22 = (str_lines text).filter_map fn (l:String)
-    _sp20 = l.trim
-    _pfx21 = "; inherits:"
-    if (_sp20.starts_with _pfx21) == true then Some _sp20[_pfx21.length:] else None
-  _call22.all fn (ps)
+  call_res = (str_lines text).filter_map fn (l:String)
+    text_2 = l.trim
+    prefix_str = "; inherits:"
+    if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+  call_res.all fn (ps)
     (ps.split ",").all (fn (p) = queries_here p.trim (depth + 1))
 
 def installed -> Array[String]
   mut out: Array[String] = []
   for d in runtime_dirs
-    if let Ok(_ifb23) = fs.read_dir (d.join "grammars")
-      mut rd = _ifb23
+    if let Ok(mut rd) = fs.read_dir (d.join "grammars")
       for e in rd.flatten
         mut p = e.path
-        _pfs24 = p.file_stem
-        _ifl25 = (if (_pfs24.is_empty) == true then None else Some _pfs24).map (fn (s:String) = s)
-        if (_ifl25.is_some)
-          mut stem = (_ifl25.unwrap)
+        stem_2 = p.file_stem
+        if let Some(mut stem) = (if (stem_2.is_empty) == true then None else Some stem_2).map (fn (s:String) = s)
           if not (out.contains stem)
             out.push stem
   out.sort
@@ -186,42 +174,39 @@ pub def count -> i64
   known.length
 
 def cache_dir -> Path
-  _call26 = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  _tv27 = (if (_call26.is_some) == true then _call26.unwrap else (env.temp_dir ())).join "tessera"
-  _tv27
+  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
 
 ## Helix's release archive for this computer, fetched once and kept.
 def archive -> Result[Path, String]
-  _ifv28 = do
+  branch_val = do
     if (false and true)
       ("windows", "zip")
     elif (false and true)
       ("macos", "tar.xz")
     else
       ("linux", "tar.xz")
-  mut (os, ext) = _ifv28
+  mut (os, ext) = branch_val
   mut arch = if (false) == true then "aarch64" else "x86_64"
   mut dir = cache_dir
-  _call29 = (fs.read_dir dir).ok.and_then fn (rd)
+  call_res = (fs.read_dir dir).ok.and_then fn (rd)
     (rd.flatten.map (fn (e) = e.path)).find fn (p)
       p.file_name.is_some_and (fn (n) = (n.starts_with "helix-") and (n.ends_with ext))
-  _ifl30 = _call29
-  if (_ifl30.is_some)
-    mut have = (_ifl30.unwrap)
+  if let Some(mut have) = call_res
     return Ok have
   mut agent: ureq.Agent = (ureq.builder.timeout_read (600 * 1000)).build
   mut rel_resp = ((agent.get "https://api.github.com/repos/helix-editor/helix/releases/latest").set "User-Agent" "tessera").call
   if let Err(e) = rel_resp
     return Err "$e"
   mut release: json.Json = (json.try_parse rel_resp.unwrap.body_text)?
-  _call32 = (release.get "assets").as_array.and_then fn (a:Array[json.Json])
+  call_res_2 = (release.get "assets").as_array.and_then fn (a:Array[json.Json])
     a.find_map fn (x:json.Json)
       mut n = (x.get "name").as_str?
       if n.contains "$arch-$os" and n.ends_with ext
         return Some (n, (x.get "browser_download_url").as_str?)
       None
-  mut (name, url) = (if _call32.is_some then Ok _call32.unwrap else Err "no Helix release for this computer")?
+  mut (name, url) = (if call_res_2.is_some then Ok call_res_2.unwrap else Err "no Helix release for this computer")?
   fs.mkdir_p dir
   mut dest = dir.join name
   mut part = dir.join "$name.part"
@@ -386,8 +371,7 @@ def archive_extract arch:Path to:Path members:Array[String] -> Result[(), String
 ## The archive's file list (cached next to it).
 def archive_index archive:Path -> Result[Array[String], String]
   mut idx = archive.with_extension "index"
-  if let Ok(_ifb35) = fs.read_text idx
-    mut t = _ifb35
+  if let Ok(mut t) = fs.read_text idx
     return Ok ((str_lines t).map (fn (_s) = "$_s"))
   mut all = (archive_list archive)?
   mut list: Array[String] = all.filter (fn (l:String) = (l.contains "/runtime/grammars/") or (l.contains "/runtime/queries/"))
@@ -405,16 +389,13 @@ def unpack archive:Path members:Array[String] -> Result[(), String]
   mut tmp = cache_dir.join "helix-unpack-${process.id}-$seq"
   fs.remove_dir_all tmp
   ((fs.mkdir_p tmp).map_err (fn (e) = e))?
-  if let Err(_ifb36) = archive_extract archive tmp members
-    mut e = _ifb36
+  if let Err(mut e) = archive_extract archive tmp members
     fs.remove_dir_all tmp
     return Err "couldn't unpack from Helix's archive: $e"
   mut own = own_dir
   for m in members
-    _le37 = m.find "/runtime/"
-    if _le37.is_none
+    let Some(mut i) = m.find "/runtime/" else
       continue
-    mut i = (_le37.unwrap)
     mut rel = m[i + "/runtime/".length:]
     mut (r_from, to) = (tmp.join m, own.join rel)
     if r_from.is_file
@@ -457,14 +438,11 @@ def ensure_files name:String -> Result[bool, String]
         if m.ends_with "/queries/$lang/highlights.scm"
           cur_want.push m
     (unpack archive cur_want)?
-    if let Ok(_ifb38) = fs.read_text (((own_dir.join "queries").join lang).join "highlights.scm")
-      mut t = _ifb38
+    if let Ok(mut t) = fs.read_text (((own_dir.join "queries").join lang).join "highlights.scm")
       for l in str_lines t
-        _sp39 = l.trim
-        _pfx40 = "; inherits:"
-        _ifl41 = if (_sp39.starts_with _pfx40) == true then Some _sp39[_pfx40.length:] else None
-        if (_ifl41.is_some)
-          mut ps = (_ifl41.unwrap)
+        text = l.trim
+        prefix_str = "; inherits:"
+        if let Some(mut ps) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
           for p in ps.split ","
             pt = p.trim
             if not pt.is_empty
@@ -507,20 +485,15 @@ pub def check_from_args -> ()
 ## numbers, heredocs, tags, interpolation.
 const SAMPLE: String = "a = \"x\" 'y' `z` # c\n// c\n/* c */ -- c ; c\nfn f(x) { return [1, 2.5e3, 0x1F, -7] }\nb = <<EOT\nhi \${x}\nEOT\n<a b=\"c\">d</a>\n\$x \${y} @z %w \\n\n\t  end\n"
 def try_grammar name:String -> bool
-  _le46 = load_unchecked name
-  if _le46.is_none
+  let Some(mut lang) = load_unchecked name else
     return false
-  mut lang = (_le46.unwrap)
   mut p = tree_sitter.Parser.new
   if (p.set_language lang).is_err
     return false
   for text in [SAMPLE, "", "\"", "x", SAMPLE[:SAMPLE.length / 2]]
-    _le47 = p.parse text None
-    if _le47.is_none
+    let Some(mut tree) = p.parse text None else
       continue
-    mut tree = (_le47.unwrap)
-    if let Ok(_ifb48) = tree_sitter.Query.new lang (highlights name)
-      mut q = _ifb48
+    if let Ok(mut q) = tree_sitter.Query.new lang (highlights name)
       mut c = tree_sitter.QueryCursor.new
       mut caps = c.captures q tree.root_node text
       while caps.next.is_some
@@ -535,10 +508,10 @@ def checked name:String wait:bool -> bool
     if _CHECKED_MEMO.contains name
       return _CHECKED_MEMO[name] ?? false
   if not wait
-    if let Some(_ifb51) = kept_verdict name
+    if let Some(inner_val) = kept_verdict name
       unsafe
-        _CHECKED_MEMO[name] = _ifb51
-      return _ifb51
+        _CHECKED_MEMO[name] = inner_val
+      return inner_val
     mut should_try = false
     unsafe
       if not (_TRYING_SET.contains name)
@@ -549,10 +522,8 @@ def checked name:String wait:bool -> bool
       _ = spawn fn ()
         _ = checked n true
     return false
-  _le55 = grammar_file name
-  if _le55.is_none
+  let Some(mut file) = grammar_file name else
     return false
-  mut file = (_le55.unwrap)
   mut key = verdict_key name file
   mut list = own_dir.join "checked.tsv"
   mut kept = (fs.read_text "$list") ?? ""
@@ -562,9 +533,9 @@ def checked name:String wait:bool -> bool
   else
     ok = trial name
     _ = fs.mkdir_p own_dir
-    _fmt58 = if ok then "ok" else "crashed"
+    formatted = if ok then "ok" else "crashed"
     prev = (fs.read_text "$list") ?? ""
-    _ = fs.write_text "$list" "$prev$key$_fmt58\n"
+    _ = fs.write_text "$list" "$prev$key$formatted\n"
     if not ok
       eprint "tessera: the $name grammar crashed or hung when tried; its code is shown plain"
   unsafe
@@ -603,23 +574,19 @@ def verdict_key name:String file:Path -> String
 ## The grammar tried in a child process: this program again with
 ## CHECK_ARG.
 def trial name:String -> bool
-  _le61 = env.current_exe
-  if _le61.is_err
+  let Ok(mut exe) = env.current_exe else
     return false
-  mut exe = (_le61.unwrap)
   mut cmd = process.Command.new exe
   _ = cmd.args [CHECK_ARG, name]
-  _le62 = (((cmd.stdin 2).stdout 2).stderr 2).spawn
-  if _le62.is_err
+  let Ok(mut child) = (((cmd.stdin 2).stdout 2).stderr 2).spawn else
     return false
-  mut child = (_le62.unwrap)
   mut r_end = (os_monotonic_ms ()) + (10 * 1000)
   while true
-    _m63 = child.try_wait
-    if (_m63.is_ok) and ((_m63.unwrap).is_some)
-      mut status = ((_m63.unwrap).unwrap)
+    scrutinee = child.try_wait
+    if (scrutinee.is_ok) and ((scrutinee.unwrap).is_some)
+      mut status = ((scrutinee.unwrap).unwrap)
       return status.success
-    if (_m63.is_ok) and ((_m63.unwrap).is_none) and ((os_monotonic_ms ()) < r_end)
+    if (scrutinee.is_ok) and ((scrutinee.unwrap).is_none) and ((os_monotonic_ms ()) < r_end)
       sync.sleep_ms 20
       continue
     _ = child.kill
@@ -635,8 +602,8 @@ def trial name:String -> bool
 
 def load_unchecked name:String -> Option[Language]
   mut file = (grammar_file name)?
-  _fmt65 = name.replace "-" "_"
-  mut sym = "tree_sitter_$_fmt65"
+  formatted = name.replace "-" "_"
+  mut sym = "tree_sitter_$formatted"
   mut ptr = (tree_sitter.load_language "$file" sym).ok?
   if ptr == 0
     return None

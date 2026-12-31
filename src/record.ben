@@ -67,8 +67,8 @@ impl Recorder
   pub def start path_in:String cols:u16 rows:u16 screen:String -> Option[Recorder]
     mut path = path_in
     if path_in.starts_with "~/"
-      _fmt3 = (env.var "HOME") ?? ""
-      path = "$_fmt3/${path_in[2:]}"
+      formatted = (env.var "HOME") ?? ""
+      path = "$formatted/${path_in[2:]}"
     dir = (Path path).parent
     if not dir.is_empty
       _ = fs.mkdir_p dir

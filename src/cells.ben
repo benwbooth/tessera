@@ -215,7 +215,7 @@ impl Exec
   pub def of_process pid:u32 -> Option[Exec]
     if pid == 0
       return None
-    mut env: Array[String] = ((prompt.shell_env pid)?).map (fn (_cp0) = "${_cp0.0}=${_cp0.1}")
+    mut env: Array[String] = ((prompt.shell_env pid)?).map (fn ((a, b)) = "${a}=${b}")
     env.sort
     mut status = (fs.read_text "/proc/$pid/status") ?? ""
     mut uid = ""
@@ -392,15 +392,15 @@ def now_ms -> u64
 impl Cells
   ## A command started.
   pub def start inout self command:String cwd:String -> u64
-    _mv19 = do
-      _m17 = self.given
+    match_val = do
+      scrutinee = self.given
       self.given = None
-      match _m17
+      match scrutinee
         Some(id) ->
-          _mx18 = self.next + 1
-          if (id > _mx18) == true then id else _mx18
+          max_val = self.next + 1
+          if (id > max_val) == true then id else max_val
         None -> self.next + 1
-    self.next = _mv19
+    self.next = match_val
     self.list.push (Cell { id: self.next, command: command, cwd: cwd, started: now_ms (), duration_ms: 0, status: 0, done: false, raw: [], kind: "", image: None, truncated: false, screen: false, exec: None })
     while self.list.length > MAX_CELLS
       _ = self.list.remove 0
@@ -450,9 +450,9 @@ impl Cells
     mut c = self.list[idx]
     c.done = true
     c.status = status
-    _ss21 = c.started
+    lhs_val = c.started
     _n_ms = now_ms ()
-    c.duration_ms = if (_n_ms > _ss21) == true then (_n_ms - _ss21) else 0
+    c.duration_ms = if (_n_ms > lhs_val) == true then (_n_ms - lhs_val) else 0
     c.kind = kind
     cid = c.id
     self.list[idx] = c
@@ -470,10 +470,8 @@ impl Cells
 
   ## What cell `id` ran with: {command, cwd, user, line, env} ("" if no such cell).
   pub def exec_json self id:u64 -> String
-    _le23 = self.get id
-    if _le23.is_none
+    let Some(mut c) = self.get id else
       return ""
-    mut c = (_le23.unwrap)
     mut entries: Array[(String, json.Json)] = []
     if let Some(ex) = c.exec
       entries = [("user", json.from_str ex.user), ("line", json.from_str ex.line), ("env", json.from_array (ex.env.map (fn (s) = json.from_str s)))]
@@ -570,10 +568,8 @@ pub def load_text session:String -> String
 impl Cells
   ## Keep the finished cell `id` (appended to the session's file).
   pub def persist self session:String id:u64 -> ()
-    _le33 = self.get id
-    if _le33.is_none
+    let Some(mut c) = self.get id else
       return ()
-    mut c = (_le33.unwrap)
     mut path = store_path session
     _ = fs.mkdir_p path.parent
     _append_text_file "$path" "${cell_line c}\n"
@@ -582,10 +578,8 @@ impl Cells
   ## kept under, when a new shell takes over an old one's screen).
   pub def restore inout self r_from:String session:String -> bool
     mut src = store_path r_from
-    _le36 = fs.read_text src
-    if _le36.is_err
+    let Ok(mut text) = fs.read_text src else
       return false
-    mut text = (_le36.unwrap)
     mut list: Array[Cell] = (str_lines text).filter_map line_cell
     mut total_lines = list.length
     while list.length > MAX_CELLS
@@ -603,9 +597,9 @@ impl Cells
       li += 1
     if list.is_empty
       return false
-    _mx37 = self.next
-    _mx38 = (list.map (fn (c:Cell) = c.id)).max ?? 0
-    self.next = if (_mx37 > _mx38) == true then _mx37 else _mx38
+    max_val = self.next
+    max_val_2 = (list.map (fn (c:Cell) = c.id)).max ?? 0
+    self.next = if (max_val > max_val_2) == true then max_val else max_val_2
     mut mine = self.list
     self.list = list
     for _c in mine
@@ -637,8 +631,8 @@ impl Cells
     for c in mine
       if c.id > top
         self.list.push c
-    _mx39 = self.next
-    self.next = if (_mx39 > top) == true then _mx39 else top
+    max_val = self.next
+    self.next = if (max_val > top) == true then max_val else top
     true
 
   ## The session ended for good: its kept cells go.
@@ -657,8 +651,8 @@ pub const DISPLAY_TAIL_BYTES: i64 = 256 << 10
 pub def tail_raw raw:Array[u8] max_lines:i64 max_bytes:i64 -> (Array[u8], i64)
   if raw.is_empty
     return (raw, 0)
-  _ss40 = raw.length
-  mut floor = if (_ss40 > max_bytes) == true then (_ss40 - max_bytes) else 0
+  lhs_val = raw.length
+  mut floor = if (lhs_val > max_bytes) == true then (lhs_val - max_bytes) else 0
   mut r_end = raw.length
   if r_end > 0 and raw[r_end - 1] == 10
     r_end -= 1
@@ -734,17 +728,13 @@ pub def to_html raw:Array[u8] cols:u16 -> String
   mut use_cols: i64 = if (cols as i64) > 20 then (cols as i64) else 20
   mut use_lines: i64 = if lines > 100 then lines else 100
   mut sb = snapshot.scrollback_bytes (trunc_u32 use_lines)
-  _le52 = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb })
-  if _le52.is_err
+  let Ok(mut t) = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb }) else
     return ""
-  mut t = (_le52.unwrap)
   t.vt_write (strip_prompt_sp raw)
   mut opts = FormatterOptions { emit: Format.Html, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: true, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
-  _le53 = Formatter.new t opts
-  if _le53.is_err
+  let Ok(mut f) = Formatter.new t opts else
     t.free
     return ""
-  mut f = (_le53.unwrap)
   mut html = ((f.format_alloc None).map (fn (b:Array[u8]) = _str_of_bytes b)) ?? ""
   f.free
   t.free
@@ -755,17 +745,13 @@ pub def render_text raw:Array[u8] cols:u16 -> String
   mut use_cols: i64 = if (cols as i64) > 20 then (cols as i64) else 20
   mut use_lines: i64 = if lines > 100 then lines else 100
   mut sb = snapshot.scrollback_bytes (trunc_u32 use_lines)
-  _le56 = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb })
-  if _le56.is_err
+  let Ok(mut t) = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb }) else
     return images.plain_text raw
-  mut t = (_le56.unwrap)
   t.vt_write (strip_prompt_sp raw)
   mut opts = FormatterOptions { emit: Format.Plain, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
-  _le57 = Formatter.new t opts
-  if _le57.is_err
+  let Ok(mut f) = Formatter.new t opts else
     t.free
     return images.plain_text raw
-  mut f = (_le57.unwrap)
   mut out = ((f.format_alloc None).map (fn (b:Array[u8]) = _str_of_bytes b)) ?? (images.plain_text raw)
   f.free
   t.free
@@ -815,68 +801,61 @@ def _replacen s:String pat:String rep:String count:i64 -> String
 ## lines joined back up), leaving the file. Other text comes back as it was.
 pub def strip_frame text:String -> String
   mut lines: Array[String] = str_lines text
-  _tmp59 = fn (l:String)
+  helper = fn (l:String)
     mut t = l.trim
     (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
-  _tmp68 = fn (l:String) -> Option[(bool, String)]
-    _so60 = l
-    _dlm61 = "│"
-    _soi62 = str_index_of _so60 _dlm61
-    mut (head, rest) = (if _soi62 >= 0 then Some (_so60[0:_soi62], _so60[(_soi62 + _dlm61.length):]) else None)?
+  helper_2 = fn (l:String) -> Option[(bool, String)]
+    split_src = l
+    delim = "│"
+    split_idx = str_index_of split_src delim
+    mut (head, rest) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
     mut h = head.trim
-    mut _sc65 = h.is_empty
-    if not _sc65
-      _call64 = (_ben_utf8_chars h).all fn (c:String)
-        _asc63 = c
-        ((if (_asc63.is_empty) == true then -1 else (str_byte_at _asc63 0)) >= 48) and ((if (_asc63.is_empty) == true then -1 else (str_byte_at _asc63 0)) <= 57)
-      _sc65 = _call64
-    if not _sc65
+    mut cond = h.is_empty
+    if not cond
+      cond = (_ben_utf8_chars h).all fn (c:String)
+        ch = c
+        ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+    if not cond
       return None
-    _sp66 = rest
-    _pfx67 = " "
-    mut rest = (if (_sp66.starts_with _pfx67) == true then Some _sp66[_pfx67.length:] else None) ?? rest
+    text_2 = rest
+    prefix_str = " "
+    mut rest = (if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None) ?? rest
     Some (not h.is_empty, "$rest")
-  mut gutter = _tmp68
-  _call70 = lines.filter fn (l:String)
-    _ca69 = do
+  mut gutter = helper_2
+  call_res = lines.filter fn (l:String)
+    do
       mut l: String = l
       mut t = l.trim
       (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
-    _ca69
-  mut rules = _call70.length
-  _call72 = lines.filter fn (l:String)
-    _ca71 = do
+  mut rules = call_res.length
+  mut others: Array[String] = lines.filter fn (l:String)
+    arg_val = do
       mut l: String = l
       mut t = l.trim
       (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
-    (not _ca71) and (not l.trim.is_empty)
-  mut others: Array[String] = _call72
+    (not arg_val) and (not l.trim.is_empty)
   mut in_frame = (others.filter (fn (l:String) = (gutter l).is_some)).length
   if ((rules < 2) or (in_frame < 2)) or ((in_frame * 10) < (others.length * 7))
     return text
-  _call73 = lines.any fn (l:String)
+  mut numbered = lines.any fn (l:String)
     (gutter l).is_some_and (fn (g:(bool, String)) = g.0)
-  mut numbered = _call73
   mut out: Array[String] = []
   mut after_rule = false
   mut joinable = false
   for l in lines
-    _ca74 = do
+    arg_val_2 = do
       mut l: String = l
       mut t = l.trim
       (not t.is_empty) and ((_ben_utf8_chars t).all (fn (c:String) = (c == "─") or (c == "┬") or (c == "┼") or (c == "┴") or (c == "━") or (c == "┯") or (c == "┷")))
-    if (_ca74 and true)
+    if (arg_val_2 and true)
       after_rule = true
       joinable = false
       continue
     if l.trim.is_empty
       continue
-    _le75 = gutter l
-    if _le75.is_none
+    let Some((mut num, mut body)) = gutter l else
       joinable = false
       continue
-    mut num = ((_le75.unwrap)).0
-    mut body = ((_le75.unwrap)).1
     if (after_rule and (not num)) and (((body.starts_with "File:") or (body.starts_with "STDIN")) or (body.starts_with "Size:"))
       continue
     after_rule = false
@@ -967,19 +946,16 @@ pub def bensh_advanced_manual_html -> String
     ("T-asciitable.md", @embed_str("../vendor/bensh-doc/advanced/T-asciitable.md")),
     ("Z-gaps.md", @embed_str("../vendor/bensh-doc/advanced/Z-gaps.md"))
   ]
-  mut md: String = ((FILES.flat_map (fn (_cp0) = (_ben_arr_concat_str (str_lines _cp0.1) ["", ""]))).filter (fn (l) = not (l.starts_with "<!-- help:"))).join "\n"
+  mut md: String = ((FILES.flat_map (fn (pair) = (_ben_arr_concat_str (str_lines pair.1) ["", ""]))).filter (fn (l) = not (l.starts_with "<!-- help:"))).join "\n"
   mut html = manual.manual_html (example_tabs md) ""
   mut out = String.with_capacity (html.length + 65536)
   mut n = 0
   mut rest = html
   while let Some(k) = rest.find "<!--ex-"
     out += rest[:k]
-    _le76 = rest[k:].find "-->"
-    if _le76.is_none
+    let Some(mut e) = rest[k:].find "-->" else
       break
-    mut e = (_le76.unwrap)
-    _m77 = rest[k + 7:k + e]
-    match _m77
+    match rest[k + 7:k + e]
       "tabs" ->
         n += 1
         out += "<div class='ex-tabs'><input type='radio' class='ex-r-bensh' name='ex$n' id='ex${n}t' checked><label for='ex${n}t'>bensh</label><input type='radio' class='ex-r-bash' name='ex$n' id='ex${n}b'><label for='ex${n}b'>bash (original)</label><div class='ex-pane ex-bash'>"
@@ -1008,17 +984,15 @@ def example_tabs md:String -> String
   mut blocks: Array[(String, i64, i64)] = []
   mut i = 0
   while i < lines.length
-    _sp78 = lines[i]
-    _pfx79 = "```"
-    _ifl80 = if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None
-    if (_ifl80.is_some)
-      mut info = (_ifl80.unwrap)
+    text = lines[i]
+    prefix_str = "```"
+    if let Some(mut info) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
       mut start = i
       i += 1
       while (i < lines.length) and (not (lines[i].starts_with "```"))
         i += 1
-      _mn81 = lines.length - 1
-      blocks.push (info.trim, start, if (i < _mn81) == true then i else _mn81)
+      min_val = lines.length - 1
+      blocks.push (info.trim, start, if (i < min_val) == true then i else min_val)
     i += 1
   mut groups: Array[(i64, Option[i64], i64, Option[i64])] = []
   mut k = 0
@@ -1029,41 +1003,37 @@ def example_tabs md:String -> String
       k += 1
       continue
     mut j = k + 1
-    mut _sc85 = ((j < blocks.length) and (blocks[j].0 == "output bash"))
-    if _sc85
+    mut cond = ((j < blocks.length) and (blocks[j].0 == "output bash"))
+    if cond
       mut seg = lines[(blocks[k].2 + 1):blocks[j].1]
-      _sc85 = (seg.all (fn (l:String) = l.trim.is_empty))
-    mut bout = if (_sc85) == true then Some j else None
+      cond = (seg.all (fn (l:String) = l.trim.is_empty))
+    mut bout = if (cond) == true then Some j else None
     if bout.is_some
       j += 1
     mut last = (bout.map (fn (b:i64) = blocks[b].2)) ?? blocks[k].2
-    mut _sc87 = (j < blocks.length)
-    if _sc87
+    mut cond_2 = (j < blocks.length)
+    if cond_2
       mut bj_ws = blocks[j].0.split_whitespace
       mut bj_head = if bj_ws.is_empty then "" else bj_ws[0]
-      _sc87 = ((bj_head == "bensh") or (bj_head == "tessh"))
-    mut _sc89 = _sc87
-    if _sc89
+      cond_2 = ((bj_head == "bensh") or (bj_head == "tessh"))
+    mut cond_3 = cond_2
+    if cond_3
       mut seg2 = lines[(last + 1):blocks[j].1]
-      _sc89 = (not (seg2.any (fn (l:String) = l.starts_with "#")))
-    mut ok = _sc89
+      cond_3 = (not (seg2.any (fn (l:String) = l.starts_with "#")))
+    mut ok = cond_3
     if not ok
       k += 1
       continue
-    mut _sc91 = (((j + 1) < blocks.length) and (blocks[j + 1].0 == "output"))
-    if _sc91
+    mut cond_4 = (((j + 1) < blocks.length) and (blocks[j + 1].0 == "output"))
+    if cond_4
       mut seg3 = lines[(blocks[j].2 + 1):blocks[j + 1].1]
-      _sc91 = (seg3.all (fn (l:String) = l.trim.is_empty))
-    mut tout = if (_sc91) == true then Some (j + 1) else None
+      cond_4 = (seg3.all (fn (l:String) = l.trim.is_empty))
+    mut tout = if (cond_4) == true then Some (j + 1) else None
     groups.push (k, bout, j, tout)
     k = (tout ?? j) + 1
   mut out: Array[String] = []
   mut at = 0
-  for _for92 in groups
-    mut b = _for92.0
-    mut bout = _for92.1
-    mut t = _for92.2
-    mut tout = _for92.3
+  for (mut b, mut bout, mut t, mut tout) in groups
     mut (bs, be) = (blocks[b].1, (bout.map (fn (o:i64) = blocks[o].2)) ?? blocks[b].2)
     mut (ts, te) = (blocks[t].1, (tout.map (fn (o:i64) = blocks[o].2)) ?? blocks[t].2)
     _push_lines out lines[at:bs]
@@ -1172,8 +1142,8 @@ def test_exec_reports -> ()
   mut data = "\x1b]1337;TesseraExec=$one\x07\x1b]133;C\x07out\x1b]133;D;0\x07\x1b]1337;TesseraExec=$two\x07\x1b]133;C\x07"
   s.feed (_bytes_of_str data)
   mut c1 = (data.find "\x1b]133;C").unwrap
-  _rfi93 = str_rfind data "\x1b]133;C"
-  mut c2 = (if _rfi93 >= 0 then Some _rfi93 else None).unwrap
+  found_idx = str_rfind data "\x1b]133;C"
+  mut c2 = (if found_idx >= 0 then Some found_idx else None).unwrap
   mut e1 = (s.take_at c1).unwrap
   assert_eq e1.user "ben"
   assert_eq e1.line "ls -la /tmp"
@@ -1293,10 +1263,10 @@ impl RunningCell
   ## the one after the kept cells', as that build numbered it.
   pub def of_shell pid:u32 -> Option[RunningCell]
     mut stat = (fs.read_text "/proc/$pid/stat").ok?
-    _rsoi96 = str_rfind stat ")"
-    if _rsoi96 < 0
+    split_idx = str_rfind stat ")"
+    if split_idx < 0
       return None
-    mut after_paren = stat[(_rsoi96 + 1):].split_whitespace
+    mut after_paren = stat[(split_idx + 1):].split_whitespace
     if after_paren.length <= 5
       return None
     mut tpgid = (after_paren[5].parse[i64])?
@@ -1356,9 +1326,9 @@ impl Recorder
       return ()
     mut c = Cells.default_val ()
     if c.restore r_from self.session
-      _mx98 = self.cells.next
-      _mx99 = c.next
-      self.cells.next = if (_mx98 > _mx99) == true then _mx98 else _mx99
+      max_val = self.cells.next
+      max_val_2 = c.next
+      self.cells.next = if (max_val > max_val_2) == true then max_val else max_val_2
     else
       _ = fs.move_path (notebook_path r_from) (notebook_path self.session)
 
@@ -1372,8 +1342,8 @@ impl Recorder
   ## Numbers new cells from past `next` (a pane's new shell, whose cells
   ## are kept with those of the shell it took over from).
   pub def skip_ids inout self next:u64 -> ()
-    _mx100 = self.cells.next
-    self.cells.next = if (_mx100 > next) == true then _mx100 else next
+    max_val = self.cells.next
+    self.cells.next = if (max_val > next) == true then max_val else next
 
   ## The command running now, for the next build (an upgrade).
   pub def running_cell self -> Option[RunningCell]

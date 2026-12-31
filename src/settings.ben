@@ -295,9 +295,9 @@ impl Profile
 
 impl Settings
   pub def profile self name:String -> Profile
-    _call0 = (self.profiles.find (fn (p:Profile) = p.name == name)).or_else fn ()
+    call_res = (self.profiles.find (fn (p:Profile) = p.name == name)).or_else fn ()
       self.profiles.find (fn (p:Profile) = p.name == self.default_profile)
-    (_call0.or_else (fn () = self.profiles.first)) ?? Profile.default_val
+    (call_res.or_else (fn () = self.profiles.first)) ?? Profile.default_val
 
   def unique_name self base:String -> String
     if not (self.profiles.any (fn (p:Profile) = p.name == base))
@@ -309,13 +309,10 @@ impl Settings
 
   ## Add a profile copied from `from` (or a fresh one). Returns its name.
   pub def add_profile inout self r_from:Option[String] -> String
-    _mv2 = do
-      match r_from
-        Some(f) ->
-          mut f = f
-          self.profile f
-        None -> Profile.default_val
-    mut p = _mv2
+    mut p = match r_from
+      Some(mut f) ->
+        self.profile f
+      None -> Profile.default_val
     p.name = self.unique_name (if (r_from.is_some) == true then p.name else "New Profile")
     mut name = p.name
     self.profiles.push p
@@ -329,19 +326,13 @@ impl Settings
 
   ## Set one profile field (JSON value). Renaming keeps the default pointing at it.
   pub def set_profile_field inout self name:String key:String value:String -> bool
-    _le3 = self.profiles.position (fn (p) = p.name == name)
-    if _le3.is_none
+    let Some(mut i) = self.profiles.position (fn (p) = p.name == name) else
       return false
-    mut i = (_le3.unwrap)
-    _le4 = json.try_parse value
-    if _le4.is_err
+    let Ok(mut v) = json.try_parse value else
       return false
-    mut v = (_le4.unwrap)
     if key == "name"
-      _le5 = (v.map (fn (_s) = _s.trim)).filter (fn (n) = not n.is_empty)
-      if _le5.is_none
+      let Some(mut new) = (v.map (fn (_s) = _s.trim)).filter (fn (n) = not n.is_empty) else
         return false
-      mut new = (_le5.unwrap)
       if (new != name) and (self.profiles.any (fn (p:Profile) = p.name == new))
         return false
       if self.default_profile == name
@@ -351,10 +342,8 @@ impl Settings
     if (map.get key).is_null
       return false
     map.set key v
-    _m6 = Profile_from_json (json.stringify obj)
-    match _m6
-      Ok(p) ->
-        mut p = p
+    match Profile_from_json (json.stringify obj)
+      Ok(mut p) ->
         self.profiles[i] = p
         true
       Err(_) ->
@@ -415,10 +404,9 @@ impl AiSettings
   pub def default_val -> AiSettings = AiSettings.default
 
 pub def config_dir -> Path
-  _call7 = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".config")
-  _tv8 = (if (_call7.is_some) == true then _call7.unwrap else (env.temp_dir ())).join "tessera"
-  _tv8
+  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
 
 def settings_path -> Path
   config_dir.join "settings.json"
@@ -432,8 +420,7 @@ def _merge_json_object base:json.Json overlay:json.Json -> json.Json
     match overlay.as_object
       Some(ov) ->
         match merged.as_object_mut
-          Some(m) ->
-            mut m = m
+          Some(mut m) ->
             for k in ov.keys
               m.set k ov[k]
             merged = m
@@ -451,14 +438,10 @@ def _merge_object_array default_item:json.Json items:json.Json -> json.Json
   json.from_array out
 
 pub def load -> Settings
-  _le9 = (fs.read_bytes settings_path).ok
-  if _le9.is_none
+  let Some(mut bytes) = (fs.read_bytes settings_path).ok else
     return Settings.default_val
-  mut bytes = (_le9.unwrap)
-  _le10 = json.try_parse bytes
-  if _le10.is_err
+  let Ok(mut raw) = json.try_parse bytes else
     return Settings.default_val
-  mut raw = (_le10.unwrap)
   ## Older settings files can lack fields added later (or use the old
   ## tessh_type_check alias). Fill missing fields from the defaults before
   ## deserializing so a valid old file never turns into a zeroed Settings.
@@ -485,18 +468,15 @@ pub def load -> Settings
     Err(_) ->
       s = Settings.default_val
   if (raw.get "profiles").is_null
-    if let Some(_ifb11) = raw.as_object
-      mut obj = _ifb11
+    if let Some(mut obj) = raw.as_object
       mut p = (json.try_parse (Profile.default_val.to_json)).unwrap
-      _dmap12 = obj
-      for _dk13 in _dmap12.keys
-        mut k = _dk13
-        mut v = _dmap12[_dk13]
-        if let Some(_ifb14) = p.get_mut k
-          mut slot = _ifb14
+      entries = obj
+      for key in entries.keys
+        mut k = key
+        mut v = entries[key]
+        if let Some(mut slot) = p.get_mut k
           slot = v
-      if let Ok(_ifb15) = Profile_from_json (json.stringify p)
-        mut p = _ifb15
+      if let Ok(mut p) = Profile_from_json (json.stringify p)
         s.profiles = [p]
   if s.profiles.is_empty
     s.profiles.push Profile.default_val
@@ -504,14 +484,14 @@ pub def load -> Settings
     for _p in s.profiles
       mut p = _p
       if p.theme_mode == "system"
-        _ifv16 = do
+        branch_val = do
           if p.theme_light != "Tessera Light"
             p.theme_light
           elif p.theme_dark != "Tessera Dark"
             p.theme_dark
           else
             "Tessera Dark"
-        p.theme = _ifv16
+        p.theme = branch_val
         p.theme_mode = "fixed"
     s.version = 2
     save s
@@ -529,10 +509,9 @@ pub def save_arrangements m:Map[String, json.Json] -> Result[(), String]
   fs.write_text arrangements_path (Ok (m.to_json)).unwrap
 
 pub def state_dir -> Path
-  _call17 = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/state")
-  _tv18 = (if (_call17.is_some) == true then _call17.unwrap else (env.temp_dir ())).join "tessera"
-  _tv18
+  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
 
 ## The layout to bring back at the next start (state, not a preference).
 def last_layout_path -> Path
@@ -543,8 +522,7 @@ pub def last_layout -> String
 
 pub def save_last_layout json:String -> ()
   mut p = last_layout_path
-  if let Some(_ifb19) = Some (p.parent)
-    mut d = _ifb19
+  if let Some(mut d) = Some (p.parent)
     fs.mkdir_p d
   mut tmp = p.with_extension "json.tmp"
   if (fs.write_text tmp json).is_ok
@@ -561,8 +539,7 @@ pub def window_geometry -> String
 
 pub def save_window_geometry json:String -> ()
   mut p = window_geometry_path
-  if let Some(_ifb20) = Some (p.parent)
-    mut d = _ifb20
+  if let Some(mut d) = Some (p.parent)
     fs.mkdir_p d
   mut tmp = p.with_extension "json.tmp"
   if (fs.write_text tmp json).is_ok
@@ -577,21 +554,15 @@ pub def save s:Settings -> Result[(), String]
 ## Set one field from QML: `key` is a field name, `value` its JSON value.
 pub def set inout s:Settings key:String value:String -> bool
   mut obj = (json.try_parse (s.to_json)).unwrap
-  _le21 = json.try_parse value
-  if _le21.is_err
+  let Ok(mut v) = json.try_parse value else
     return false
-  mut v = (_le21.unwrap)
-  _le22 = obj.as_object_mut
-  if _le22.is_none
+  let Some(mut map) = obj.as_object_mut else
     return false
-  mut map = (_le22.unwrap)
   if (map.get key).is_null
     return false
   map.set key v
-  _m23 = Settings_from_json (json.stringify obj)
-  match _m23
-    Ok(n) ->
-      mut n = n
+  match Settings_from_json (json.stringify obj)
+    Ok(mut n) ->
       s = n
       true
     Err(_) ->
@@ -605,7 +576,7 @@ def parse_hex s:String -> Option[(u8, u8, u8)]
   Some (trunc_u8 (v >> 16), trunc_u8 (v >> 8), trunc_u8 v)
 
 pub def hex_rgb s:String -> Option[ghostty_vt.RgbColor]
-  (parse_hex s).map (fn (_cp0) = ghostty_vt.RgbColor { r: _cp0.0, g: _cp0.1, b: _cp0.2 })
+  (parse_hex s).map (fn (pair) = ghostty_vt.RgbColor { r: pair.0, g: pair.1, b: pair.2 })
 
 def is_dark bg:String -> bool
   mut (r, g, b) = (parse_hex bg) ?? (0, 0, 0)
@@ -666,8 +637,7 @@ pub def builtin_themes -> Array[Theme]
 
 pub def user_themes -> Array[Theme]
   mut out: Array[Theme] = []
-  if let Ok(_ifb26) = fs.read_dir themes_dir
-    mut rd = _ifb26
+  if let Ok(mut rd) = fs.read_dir themes_dir
     for e in rd.flatten
       if let Ok(raw) = fs.read_text e.path
         if let Ok(jv) = json.try_parse raw
@@ -699,31 +669,30 @@ pub def all_themes -> Array[Theme]
 ## Download the complete iTerm2-Color-Schemes collection (git) and save it
 ## as one pack file in the themes folder. Returns how many it holds.
 pub def download_pack -> Result[i64, String]
-  _call30 = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
+  call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  mut cache = ((if (_call30.is_some) == true then _call30.unwrap else (env.temp_dir ())).join "tessera").join "iTerm2-Color-Schemes"
-  _ifv31 = do
+  mut cache = ((if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera").join "iTerm2-Color-Schemes"
+  mut ok = do
     if (cache.join ".git").exists
       ((((process.Command.new "git").arg "-C").arg cache).args ["pull", "-q", "--depth", "1"]).status
     else
       fs.mkdir_p (Some (cache.parent)).unwrap
       (((process.Command.new "git").args ["clone", "-q", "--depth", "1", "https://github.com/mbadolato/iTerm2-Color-Schemes.git"]).arg cache).status
-  mut ok = _ifv31
-  mut _mf32 = false
-  if not _mf32
+  mut matched = false
+  if not matched
     if (ok.is_ok)
       mut s = (ok.unwrap)
       if (s.success)
-        _mf32 = true
+        matched = true
         ()
-  if not _mf32
+  if not matched
     if (ok.is_ok)
-      _mf32 = true
+      matched = true
       return Err "git couldn't download the collection"
-  if not _mf32
+  if not matched
     match ok
       Err(e) ->
-        _mf32 = true
+        matched = true
         return Err "couldn't run git: $e"
       _ -> ()
   mut pack: Array[Theme] = []
@@ -731,12 +700,9 @@ pub def download_pack -> Result[i64, String]
   mut files: Array[Path] = rd.flatten.map (fn (e) = e.path)
   files.sort
   for f in files
-    _le33 = fs.read_text f
-    if _le33.is_err
+    let Ok(mut text) = fs.read_text f else
       continue
-    mut text = (_le33.unwrap)
-    if let Some(_ifb34) = parse_ghostty_theme (f.file_name ?? "") text
-      mut t = _ifb34
+    if let Some(mut t) = parse_ghostty_theme (f.file_name ?? "") text
       pack.push t
   ((fs.mkdir_p themes_dir).map_err (fn (e) = e))?
   ((fs.write_text (themes_dir.join "iterm2-color-schemes-all.json") (Ok (pack.to_json)).unwrap).map_err (fn (e) = e))?
@@ -747,62 +713,48 @@ pub def parse_ghostty_theme name:String text:String -> Option[Theme]
   mut kv: Dict[String, String] = Dict {}
   mut pal: Array[Option[String]] = []
   for line in str_lines text
-    _so35 = line
-    _dlm36 = "="
-    _soi37 = str_index_of _so35 _dlm36
-    _le38 = if _soi37 >= 0 then Some (_so35[0:_soi37], _so35[(_soi37 + _dlm36.length):]) else None
-    if _le38.is_none
+    split_src = line
+    delim = "="
+    split_idx = str_index_of split_src delim
+    let Some((mut k, mut v)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
       continue
-    mut k = ((_le38.unwrap)).0
-    mut v = ((_le38.unwrap)).1
     mut (k, v) = (k.trim, v.trim)
     if k == "palette"
-      _so39 = v
-      _dlm40 = "="
-      _soi41 = str_index_of _so39 _dlm40
-      _ifl42 = if _soi41 >= 0 then Some (_so39[0:_soi41], _so39[(_soi41 + _dlm40.length):]) else None
-      if (_ifl42.is_some)
-        mut i = ((_ifl42.unwrap)).0
-        mut c = ((_ifl42.unwrap)).1
-        _prs43 = i.trim.parse[i64]
-        _ifl44 = if (_prs43.is_some) == true then Ok (_prs43.unwrap) else Err "parse error"
-        if (_ifl44.is_ok)
-          mut i = (_ifl44.unwrap)
+      split_src_2 = v
+      delim_2 = "="
+      split_idx_2 = str_index_of split_src_2 delim_2
+      if let Some((mut i, mut c)) = if split_idx_2 >= 0 then Some (split_src_2[0:split_idx_2], split_src_2[(split_idx_2 + delim_2.length):]) else None
+        parsed = i.trim.parse[i64]
+        if let Ok(mut i) = if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error"
           if i < 16
             pal[i] = Some c.trim
     else
       kv.insert k v
   mut hex = fn (c:String) = if (c.starts_with "#") == true then c else "#$c"
   mut ansi: Array[String] = (pal.map (fn (c:Option[String]) = c.map hex))?
-  _ca45 = do
+  mut bg = do
     mut c: String = (kv.get "background")?
     if (c.starts_with "#") == true then c else "#$c"
-  mut bg = _ca45
-  _ca46 = do
+  mut fg = do
     mut c: String = (kv.get "foreground")?
     if (c.starts_with "#") == true then c else "#$c"
-  mut fg = _ca46
-  _call48 = (kv.get "cursor-color").map fn (c:String)
-    _ca47 = do
+  call_res = (kv.get "cursor-color").map fn (c:String)
+    do
       mut c: String = c
       if (c.starts_with "#") == true then c else "#$c"
-    _ca47
-  _call50 = (kv.get "cursor-text").map fn (c:String)
-    _ca49 = do
+  call_res_2 = (kv.get "cursor-text").map fn (c:String)
+    do
       mut c: String = c
       if (c.starts_with "#") == true then c else "#$c"
-    _ca49
-  _call52 = (kv.get "selection-background").map fn (c:String)
-    _ca51 = do
+  call_res_3 = (kv.get "selection-background").map fn (c:String)
+    do
       mut c: String = c
       if (c.starts_with "#") == true then c else "#$c"
-    _ca51
-  _call54 = (kv.get "selection-foreground").map fn (c:String)
-    _ca53 = do
+  call_res_4 = (kv.get "selection-foreground").map fn (c:String)
+    do
       mut c: String = c
       if (c.starts_with "#") == true then c else "#$c"
-    _ca53
-  Some (Theme { name: name, cursor: _call48 ?? fg, cursor_text: _call50 ?? bg, selection_background: _call52 ?? ansi[8], selection_foreground: _call54 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: true, source: "iTerm2-Color-Schemes", license: "" })
+  Some (Theme { name: name, cursor: call_res ?? fg, cursor_text: call_res_2 ?? bg, selection_background: call_res_3 ?? ansi[8], selection_foreground: call_res_4 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: true, source: "iTerm2-Color-Schemes", license: "" })
 
 pub def find_theme name:String -> Theme
   mut builtins = builtin_themes
@@ -810,46 +762,44 @@ pub def find_theme name:String -> Theme
     if bt.name == name
       return bt
   mut all = all_themes
-  _opt55 = all.find (fn (t:Theme) = t.name == name)
-  _opt55 ?? all[0]
+  (all.find (fn (t:Theme) = t.name == name)) ?? all[0]
 
 ## Import an iTerm2 .itermcolors file (an XML property list) as a theme.
 pub def import_itermcolors path:String -> Result[Theme, String]
   mut xml = ((fs.read_text path).map_err (fn (e) = e))?
-  _opt56 = parse_plist_colors xml
-  mut colors = (if (_opt56.is_some) == true then Ok (_opt56.unwrap) else Err "not an .itermcolors file")?
-  _tmp57 = fn (k:String)
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
+  let Some(mut colors) = parse_plist_colors xml else
+    return Err "not an .itermcolors file"
+  helper = fn (k:String)
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
   mut ansi = []
   for i in 0..16
-    _ca58 = do
+    arg_val = do
       mut k: String = "Ansi $i Color"
-      (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-    ansi.push ((if (_ca58.is_some) == true then Ok (_ca58.unwrap) else Err "missing Ansi $i Color")?)
-  _ca59 = do
+      (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+    ansi.push ((if (arg_val.is_some) == true then Ok (arg_val.unwrap) else Err "missing Ansi $i Color")?)
+  arg_val_2 = do
     mut k: String = "Background Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  mut bg = (if (_ca59.is_some) == true then Ok (_ca59.unwrap) else Err "missing Background Color")?
-  _ca60 = do
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  mut bg = (if (arg_val_2.is_some) == true then Ok (arg_val_2.unwrap) else Err "missing Background Color")?
+  arg_val_3 = do
     mut k: String = "Foreground Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  mut fg = (if (_ca60.is_some) == true then Ok (_ca60.unwrap) else Err "missing Foreground Color")?
-  _pfs61 = (Path path).file_stem
-  _opt62 = (if (_pfs61.is_empty) == true then None else Some _pfs61).map (fn (s:String) = s)
-  mut name = _opt62 ?? "Imported"
-  _ca63 = do
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  mut fg = (if (arg_val_3.is_some) == true then Ok (arg_val_3.unwrap) else Err "missing Foreground Color")?
+  stem = (Path path).file_stem
+  mut name = ((if (stem.is_empty) == true then None else Some stem).map (fn (s:String) = s)) ?? "Imported"
+  arg_val_4 = do
     mut k: String = "Cursor Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  _ca64 = do
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  arg_val_5 = do
     mut k: String = "Cursor Text Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  _ca65 = do
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  arg_val_6 = do
     mut k: String = "Selection Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  _ca66 = do
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  arg_val_7 = do
     mut k: String = "Selected Text Color"
-    (colors.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = _cp0.1)
-  mut th = Theme { name: name, cursor: _ca63 ?? fg, cursor_text: _ca64 ?? bg, selection_background: _ca65 ?? ansi[8], selection_foreground: _ca66 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: false, source: "Imported", license: "" }
+    (colors.find (fn (pair) = pair.0 == k)).map (fn (pair) = pair.1)
+  mut th = Theme { name: name, cursor: arg_val_4 ?? fg, cursor_text: arg_val_5 ?? bg, selection_background: arg_val_6 ?? ansi[8], selection_foreground: arg_val_7 ?? "", dark: is_dark bg, background: bg, foreground: fg, ansi: ansi, builtin: false, source: "Imported", license: "" }
   ((fs.mkdir_p themes_dir).map_err (fn (e) = e))?
   mut file: String = ((_ben_utf8_chars th.name).map (fn (c:String) = if (c.is_alphanumeric or (c == "-")) == true then c else "_")).string.join ""
   ((fs.write_text (themes_dir.join "$file.json") (Ok (th.to_json)).unwrap).map_err (fn (e) = e))?
@@ -863,63 +813,43 @@ def parse_plist_colors xml:String -> Option[Array[(String, String)]]
   mut top = (rest.find "<dict>")?
   rest = rest[top + 6:]
   while true
-    _le67 = rest.find "<key>"
-    if _le67.is_none
+    let Some(mut k) = rest.find "<key>" else
       break
-    mut k = (_le67.unwrap)
     mut after = rest[k + 5:]
-    _le68 = after.find "</key>"
-    if _le68.is_none
+    let Some(mut ke) = after.find "</key>" else
       break
-    mut ke = (_le68.unwrap)
     mut name = after[:ke].trim
     mut after = after[ke + 6:]
     mut ds = after.find "<dict>"
     mut next_key = after.find "<key>"
-    _m69 = (ds, next_key)
-    mut _mf70 = false
-    if not _mf70
-      if ((_m69.0.is_some) and (_m69.1.is_some))
-        mut ds = (_m69.0.unwrap)
-        mut nk = (_m69.1.unwrap)
-        if (ds < nk)
-          _mf70 = true
-          mut body_start = ds + 6
-          _le71 = after[body_start:].find "</dict>"
-          if _le71.is_none
-            break
-          mut de = (_le71.unwrap)
-          mut body = after[body_start:body_start + de]
-          _tmp74 = fn (c:String) -> Option[f64]
-            mut i = (body.find "<key>$c Component</key>")?
-            mut b = body[i:]
-            mut rs = ((b.find "<real>")?) + 6
-            mut re = (b[rs:].find "</real>")?
-            _prs72 = b[rs:rs + re].trim.parse[f64]
-            _tv73 = (if (_prs72.is_some) == true then Ok (_prs72.unwrap) else Err "parse error").ok
-            _tv73
-          mut comp = _tmp74
-          _ifl75 = (comp "Red", comp "Green", comp "Blue")
-          if ((_ifl75.0.is_some) and (_ifl75.1.is_some) and (_ifl75.2.is_some))
-            mut r = (_ifl75.0.unwrap)
-            mut g = (_ifl75.1.unwrap)
-            mut b = (_ifl75.2.unwrap)
-            _ca76 = do
-              mut v: f64 = r
-              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-            _ca77 = do
-              mut v: f64 = g
-              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-            _ca78 = do
-              mut v: f64 = b
-              trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-            out.push (name, "#${_ben_fmt_hex (_ca76 as i64) 2 false}${_ben_fmt_hex (_ca77 as i64) 2 false}${_ben_fmt_hex (_ca78 as i64) 2 false}")
-          rest = after[(body_start + de) + 7:]
-    if not _mf70
-      _mf70 = true
-      rest = after
-  _tv79 = if ((not out.is_empty)) == true then Some out else None
-  _tv79
+    match (ds, next_key)
+      (Some(mut ds), Some(mut nk)) if ds < nk ->
+        mut body_start = ds + 6
+        let Some(mut de) = after[body_start:].find "</dict>" else
+          break
+        mut body = after[body_start:body_start + de]
+        helper = fn (c:String) -> Option[f64]
+          mut i = (body.find "<key>$c Component</key>")?
+          mut b = body[i:]
+          mut rs = ((b.find "<real>")?) + 6
+          mut re = (b[rs:].find "</real>")?
+          parsed = b[rs:rs + re].trim.parse[f64]
+          (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error").ok
+        mut comp = helper
+        if let (Some(mut r), Some(mut g), Some(mut b)) = (comp "Red", comp "Green", comp "Blue")
+          arg_val = do
+            mut v: f64 = r
+            trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+          arg_val_2 = do
+            mut v: f64 = g
+            trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+          arg_val_3 = do
+            mut v: f64 = b
+            trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+          out.push (name, "#${_ben_fmt_hex (arg_val as i64) 2 false}${_ben_fmt_hex (arg_val_2 as i64) 2 false}${_ben_fmt_hex (arg_val_3 as i64) 2 false}")
+        rest = after[(body_start + de) + 7:]
+      _ -> rest = after
+  if ((not out.is_empty)) == true then Some out else None
 
 @test
 def test_bundled_pack_loads -> ()

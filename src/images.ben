@@ -197,13 +197,13 @@ pub def kitty_display data:Array[u8] max_cols:u32 cell_w:u32 -> Option[Array[u8]
 ## picture, if the arguments say inline=1.
 pub def iterm2_file payload:Array[u8] -> Option[Array[u8]]
   mut s = libc.bytes_to_string payload
-  _sp1 = s
-  _pfx2 = "File="
-  mut rest = (if (_sp1.starts_with _pfx2) == true then Some _sp1[_pfx2.length:] else None) ?? s
-  _so3 = rest
-  _dlm4 = ":"
-  _soi5 = str_index_of _so3 _dlm4
-  mut (args, data) = (if _soi5 >= 0 then Some (_so3[0:_soi5], _so3[(_soi5 + _dlm4.length):]) else None)?
+  text = s
+  prefix_str = "File="
+  mut rest = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None) ?? s
+  split_src = rest
+  delim = ":"
+  split_idx = str_index_of split_src delim
+  mut (args, data) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
   mut inline = (args.split ";").any (fn (a) = a.trim == "inline=1")
   if not inline
     return None
@@ -225,9 +225,9 @@ pub def un_onlcr data:Array[u8] -> Array[u8]
 
 ## Whether output starts like an image file (as the tty passes it on).
 pub def output_is_image data:Array[u8] -> bool
-  _mn6 = data.length
-  _mn7 = 32
-  is_image (un_onlcr data[:if (_mn6 < _mn7) == true then _mn6 else _mn7])
+  min_val = data.length
+  min_val_2 = 32
+  is_image (un_onlcr data[:if (min_val < min_val_2) == true then min_val else min_val_2])
 
 ## Whether bytes start like an image file.
 pub def is_image data:Array[u8] -> bool
@@ -256,8 +256,7 @@ def color_id c:ghostty_vt.StyleColor -> u32
       0
     StyleColor.Palette(p) ->
       trunc_u32 p
-    StyleColor.Rgb(c) ->
-      mut c = c
+    StyleColor.Rgb(mut c) ->
       (((trunc_u32 c.r) << 16) | ((trunc_u32 c.g) << 8)) | (trunc_u32 c.b)
 
 ## A run of placeholder cells on one row: from viewport column `x`, `width`
@@ -363,8 +362,8 @@ pub def kind_from_command cmd:String -> String
     wi -= 1
   if file.is_empty
     return ""
-  _rsoi13 = str_rfind file "."
-  mut ext = if _rsoi13 >= 0 then file[(_rsoi13 + 1):].to_lower else ""
+  split_idx = str_rfind file "."
+  mut ext = if split_idx >= 0 then file[(split_idx + 1):].to_lower else ""
   match ext
     "md" ->
       "markdown"
@@ -416,9 +415,7 @@ pub def detect_text text:String -> String
       return "json"
   mut lines: Array[String] = _ben_arr_take_str ((str_lines t).filter (fn (l:String) = not l.trim.is_empty)) (200 as i64)
   if lines.length >= 3
-    for _for14 in [("\t", "tsv"), (",", "csv")]
-      mut sep = _for14.0
-      mut kind = _for14.1
+    for (mut sep, mut kind) in [("\t", "tsv"), (",", "csv")]
       mut counts: Array[i64] = lines.map (fn (l:String) = (l.matches sep).length)
       if (counts[0] >= 1) and (counts.all (fn (c) = c == counts[0]))
         return kind
