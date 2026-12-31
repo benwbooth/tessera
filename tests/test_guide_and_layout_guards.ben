@@ -7,7 +7,7 @@ import fs
 import guides
 import manual
 import process
-import qml.qml_registry
+import ui.qml_registry
 import qml_bridge
 import ui_controls_basic
 import ui_core
@@ -79,7 +79,7 @@ test "guide_bash_md_toc_clean_and_unescaped"
 test "guide_page_toolbar_fits_960px_without_clipping"
   ui_controls_basic.init ()
   qml_bridge.register_tessera ()
-  qml.qml_registry.register_all ()
+  ui.qml_registry.register_all ()
   ctrl = ui_core.create "Controller" (ui_core.root_ctx ()) -1
   assert (ctrl >= 0)
   win = ui_core.create "Window" (ui_core.root_ctx ()) -1
@@ -138,7 +138,7 @@ test "finish_close_and_save_layout_guarded_before_startup_done"
   env.remove_var "TESSERA_NO_RESTORE"
   ui_controls_basic.init ()
   qml_bridge.register_tessera ()
-  qml.qml_registry.register_all ()
+  ui.qml_registry.register_all ()
   win = ui_core.create "Main" (ui_core.root_ctx ()) -1
   assert (win >= 0)
   # Force pre-startup state: startupDone=false, tabs=[]
