@@ -55,7 +55,7 @@ def _proc_env -> Dict[String, String]
   d
 
 def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
-  mut cur = _proc_env ()
+  mut cur = _proc_env
   for k in cur.keys
     if not (env_map.contains_key k)
       _ = cmd.env_remove k
@@ -323,14 +323,14 @@ impl Zmtp
   ## The same, with a DEALER identity: the shell and stdin sockets share
   ## one, so the kernel's input requests come to the stdin socket.
   pub def connect_as port:u16 socket_type:String wait:i64 identity:Array[u8] -> Result[Zmtp, String]
-    mut start = os_monotonic_ms ()
+    mut start = os_monotonic_ms
     mut match_result = None
     while true
       match TcpStream.connect "127.0.0.1:$port"
         Ok(mut s) ->
           match_result = Some (s)
           break
-        Err(e) if ((os_monotonic_ms ()) - start) < wait ->
+        Err(e) if (os_monotonic_ms - start) < wait ->
           e
           sync.sleep_ms 100
         Err(e) -> return Err e
@@ -460,7 +460,7 @@ def random_hex bytes:i64 -> String
     return ""
   if let Ok(bs) = crypto.random_bytes bytes
     return crypto.hex_encode bs
-  crypto.sha256 "${os_monotonic_ms ()}"[:(bytes * 2)]
+  crypto.sha256 "${os_monotonic_ms}"[:(bytes * 2)]
 
 ## Now as ISO 8601 (UTC), the way Jupyter dates its messages.
 def iso_now -> String
@@ -513,7 +513,7 @@ impl Signer
   ## A message in answer to another (its header as the parent).
   def reply self msg_type:String content:json.Json parent_header:Array[u8] -> (String, Array[Array[u8]])
     mut id = random_hex 16
-    mut hdr_j = json.from_entries [("msg_id", json.from_str id), ("username", json.from_str "tessera"), ("session", json.from_str self.session), ("date", json.from_str (iso_now ())), ("msg_type", json.from_str msg_type), ("version", json.from_str "5.3")]
+    mut hdr_j = json.from_entries [("msg_id", json.from_str id), ("username", json.from_str "tessera"), ("session", json.from_str self.session), ("date", json.from_str iso_now), ("msg_type", json.from_str msg_type), ("version", json.from_str "5.3")]
     mut r_header = _bytes_of_str (json.stringify hdr_j)
     mut parent = parent_header
     mut meta: Array[u8] = [123, 125]
@@ -632,13 +632,13 @@ def _empty_kernels_map -> Dict[String, Kernel] = Dict {}
 
 ## Python packages the Nix kernel comes with.
 pub const NIX_PYTHON_PACKAGES: String = "ipykernel numpy pandas matplotlib"
-static mut _JUPYTER_SPECS_CACHE: Mutex[Option[(i64, Array[Spec])]] = Mutex.new (_empty_specs_cache ())
+static mut _JUPYTER_SPECS_CACHE: Mutex[Option[(i64, Array[Spec])]] = Mutex.new _empty_specs_cache
 
 ## Every kernel there is: installed kernelspecs, then Python with ipykernel
 ## (when no spec names it), then Python from Nix (fetched the first time).
 pub def specs -> Array[Spec]
   if let Some((mut at, mut v)) = _JUPYTER_SPECS_CACHE.get
-    if ((os_monotonic_ms ()) - at) < (30 * 1000)
+    if (os_monotonic_ms - at) < (30 * 1000)
       return v
   mut out: Array[Spec] = []
   for d in data_dirs
@@ -680,7 +680,7 @@ pub def specs -> Array[Spec]
         []
     if not argv.is_empty
       out.push (Spec { name: "bensh", display: "bensh", language: "bensh", argv: argv, env: Dict {}, interrupt_message: false })
-  _JUPYTER_SPECS_CACHE.set (Some (os_monotonic_ms (), out))
+  _JUPYTER_SPECS_CACHE.set (Some (os_monotonic_ms, out))
   out
 
 ## How a fetched kernel starts.
@@ -874,7 +874,7 @@ pub def nix_cached argv:Array[String] status:fn (String) -> () -> Option[(Array[
       _ = ns_c.args ["--add-root", "$root", "--realise", p]
       _ = ns_c.stdout 2
       _ = ns_c.stderr 2
-      _ = ns_c.status ()
+      _ = ns_c.status
     (fs.write_text list paths).is_ok
   build = helper
   helper_2 = fn (list:Path) -> Option[Array[String]]
@@ -1043,7 +1043,7 @@ struct KernelPorts
 def KernelPorts _0:Array[u16] -> KernelPorts
   KernelPorts { _0 }
 
-static mut PORTS: Mutex[Array[u16]] = Mutex.new (_empty_ports_u16 ())
+static mut PORTS: Mutex[Array[u16]] = Mutex.new _empty_ports_u16
 impl KernelPorts
   def reserve -> Result[(KernelPorts, Array[TcpListener]), String]
     lock = PORTS
@@ -1142,7 +1142,7 @@ impl Kernel
         for ep in pairs
           lua_env.insert ep.0 ep.1
       else
-        lua_env = _proc_env ()
+        lua_env = _proc_env
       for sk in spec_env.keys
         lua_env.insert sk ((spec_env.get sk) ?? "")
       mut interpreter = "lua"
@@ -1209,12 +1209,12 @@ impl Kernel
       for ep in pairs
         sync_map.insert ep.0 ep.1
     else
-      sync_map = _proc_env ()
-    mut kernel = Kernel { signer: signer, shell: Mutex.new (_empty_zmtp_opt ()), control: Mutex.new (_empty_zmtp_opt ()), stdin: Mutex.new (_empty_zmtp_opt ()), answered: Mutex.new (_empty_str_arr ()), sink: sink, state: Mutex.new "starting", state_at: Mutex.new (os_monotonic_ms ()), unacked: Mutex.new (_empty_unacked_map ()), ports: ports, _port_lease: port_lease, started: os_monotonic_ms (), asking: Mutex.new (_empty_bytes_opt ()), asked: Mutex.new (_empty_json_opt ()), running: running, child: Mutex.new (Some child), pending: Mutex.new (_empty_str_map ()), spec: spec, conn_file: conn_file, gone: sync.AtomicBool.new false, ready: sync.AtomicBool.new false, seen: Mutex.new (_empty_seen_opt ()), looking: sync.AtomicBool.new false, synced: Mutex.new (sync_map, cwd), pane_pid: sync.AtomicUsize.new 0, context: Mutex.new (0, cwd), requested_cwd: Mutex.new cwd, cells: Mutex.new (_empty_cells_arr ()), executing: sync.AtomicBool.new false }
+      sync_map = _proc_env
+    mut kernel = Kernel { signer: signer, shell: Mutex.new _empty_zmtp_opt, control: Mutex.new _empty_zmtp_opt, stdin: Mutex.new _empty_zmtp_opt, answered: Mutex.new _empty_str_arr, sink: sink, state: Mutex.new "starting", state_at: Mutex.new os_monotonic_ms, unacked: Mutex.new _empty_unacked_map, ports: ports, _port_lease: port_lease, started: os_monotonic_ms, asking: Mutex.new _empty_bytes_opt, asked: Mutex.new _empty_json_opt, running: running, child: Mutex.new (Some child), pending: Mutex.new _empty_str_map, spec: spec, conn_file: conn_file, gone: sync.AtomicBool.new false, ready: sync.AtomicBool.new false, seen: Mutex.new _empty_seen_opt, looking: sync.AtomicBool.new false, synced: Mutex.new (sync_map, cwd), pane_pid: sync.AtomicUsize.new 0, context: Mutex.new (0, cwd), requested_cwd: Mutex.new cwd, cells: Mutex.new _empty_cells_arr, executing: sync.AtomicBool.new false }
     k = kernel
     task_2 = fn ()
       mut wait = (if (k.spec.name.starts_with "tessera-") == true then 1800 else 120) * 1000
-      mut start = os_monotonic_ms ()
+      mut start = os_monotonic_ms
       mut identity = _bytes_of_str "tessera-${random_hex 8}"
       helper = fn (port:u16, ty:String) -> Result[Zmtp, String]
         while true
@@ -1225,7 +1225,7 @@ impl Kernel
               return Err "The kernel quit ($st).\n${stderr_tail.with_lock (fn (guard) = guard.trim)}"
           match Zmtp.connect_as port ty 500 identity
             Ok(mut z) -> return Ok z
-            Err(_) if ((os_monotonic_ms ()) - start) < wait -> continue
+            Err(_) if (os_monotonic_ms - start) < wait -> continue
             Err(e) -> return Err "Couldn't reach the kernel: $e"
         ()
       mut connect = helper
@@ -1364,7 +1364,7 @@ impl Kernel
             mut st = c["execution_state"].as_str ?? ""
             if (st == "idle") or (st == "busy")
               k.state.set st
-              k.state_at.set (os_monotonic_ms ())
+              k.state_at.set os_monotonic_ms
               if k.ready.load 0
                 s2 (json.from_entries [("type", json.from_str "status"), ("state", json.from_str st)])
           "execute_input" ->
@@ -1464,7 +1464,7 @@ impl Kernel
     mut content = json.from_entries fields
     mut id = self.send_shell_id "execute_request" content cell
     if let Some(mut id) = id
-      self.unacked.with_lock (fn (guard) = guard.insert id (cell, code, os_monotonic_ms (), 0))
+      self.unacked.with_lock (fn (guard) = guard.insert id (cell, code, os_monotonic_ms, 0))
     id.is_some
 
   ## Cells it's sat on (see `unacked`): once it has been idle 2 s with one
@@ -1472,7 +1472,7 @@ impl Kernel
   ## up the waiting request then; the answers come back as usual), up to
   ## three times; still nothing, the cell's given up on.
   def wake_if_stuck self -> ()
-    mut idle_for = if (self.state.get == "idle") == true then ((os_monotonic_ms ()) - self.state_at.get) else 0
+    mut idle_for = if (self.state.get == "idle") == true then (os_monotonic_ms - self.state_at.get) else 0
     if idle_for < (2 * 1000)
       return ()
     mut give_up = []
@@ -1488,13 +1488,13 @@ impl Kernel
     for key in entries.keys
       mut id = key
       mut v = entries[key]
-      if ((os_monotonic_ms ()) - v.2) < (2 * 1000)
+      if (os_monotonic_ms - v.2) < (2 * 1000)
         continue
       if v.3 >= 3
         give_up.push (id, v.0)
       else
         v.3 += 1
-        v.2 = os_monotonic_ms ()
+        v.2 = os_monotonic_ms
         wake = true
     for entry in give_up
       mut id = entry.0
@@ -1517,7 +1517,7 @@ impl Kernel
     for (mut id, mut cell) in give_up
       self.pending.with_lock (fn (guard) = (fn (_rk) = (fn (_rv) = (fn (_) = _rv) (guard.remove _rk)) (guard.get _rk)) id)
       self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", json.from_entries [("output_type", json.from_str "error"), ("ename", json.from_str "No answer"), ("evalue", json.from_str ""), ("traceback", json.from_array [json.from_str "The kernel never started this: run it again, or restart the kernel."])])])
-      self.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val ()), ("exit", json.from_i64 0)])
+      self.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val), ("exit", json.from_i64 0)])
 
   pub def execute self cell:String code:String -> bool
     if (self.gone.load 0) or (self.shell.with_lock (fn (guard) = guard.is_none))
@@ -1586,11 +1586,11 @@ impl Kernel
         _mtx_sy.raw_store sy
         _mtx_sy.unlock
         mut warning = "This kernel could not change directory to $requested. It remains in $actual; the cell was not run."
-        k.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val ()), ("directory_mode", json.from_str "blocked"), ("directory_warning", json.from_str warning)])
+        k.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val), ("directory_mode", json.from_str "blocked"), ("directory_warning", json.from_str warning)])
         return ()
       k.running.set cell
       if not (k.send_execute cell code)
-        k.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val ()), ("exit", json.from_i64 0)])
+        k.finish_cell (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "error"), ("count", json.null_val), ("exit", json.from_i64 0)])
         ()
       else
         ()
@@ -1666,7 +1666,7 @@ impl Kernel
         write_apply pid set unset cd
       if (((done.get "cwd").and_then (fn (v) = v.as_str)) ?? "").is_empty
         done.set "cwd" (json.from_str before.1)
-      done.set "cwd_after" (if pwd.is_empty then (json.null_val ()) else (json.from_str pwd))
+      done.set "cwd_after" (if pwd.is_empty then json.null_val else (json.from_str pwd))
       done.set "directory_mode" (json.from_str mode)
       if not blocked
         done.set "directory_warning" (json.from_str (directory_warning mode pwd k.requested_cwd.get))
@@ -1685,7 +1685,7 @@ impl Kernel
         while not queue.is_empty
           mut item = queue.remove 0
           mut cell = item.0
-          k.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "aborted"), ("count", json.null_val ())])
+          k.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str cell), ("status", json.from_str "aborted"), ("count", json.null_val)])
       if lock_held_2
         lock_2.raw_store queue
         lock_2.unlock
@@ -1752,8 +1752,8 @@ impl Kernel
     _mtx_c.unlock
     if let Some(c_in) = taken_c
       mut c = c_in
-      mut deadline = (os_monotonic_ms ()) + 1500
-      while (os_monotonic_ms ()) < deadline
+      mut deadline = os_monotonic_ms + 1500
+      while os_monotonic_ms < deadline
         if let Ok(Some(_)) = c.try_wait
           break
         sync.sleep_ms 50
@@ -1867,7 +1867,7 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
       mut u_arr = unset.map (fn (u:String) = json.from_str u)
       mut cd_j = match cd
         Some(c) -> json.from_str c
-        None -> json.null_val ()
+        None -> json.null_val
       mut a = json.from_entries [("set", json.from_entries env_entries), ("unset", json.from_array u_arr), ("cd", cd_j)]
       formatted = encoding.URL_SAFE.encode_str (json.stringify a)
       out.push "__tessh__.apply_env '$formatted'"
@@ -1878,7 +1878,7 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
       mut u_arr = unset.map (fn (u:String) = json.from_str u)
       mut cd_j = match cd
         Some(c) -> json.from_str c
-        None -> json.null_val ()
+        None -> json.null_val
       mut a = json.from_entries [("set", json.from_entries env_entries), ("unset", json.from_array u_arr), ("cd", cd_j)]
       formatted_2 = encoding.URL_SAFE.encode_str (json.stringify a)
       out.push "__tessh__.apply_env '$formatted_2'"
@@ -2221,7 +2221,7 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
       return None
   Some (out.join "\n")
 
-static mut KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels_map ())
+static mut KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels_map
 ## Start a kernel for `key` in `cwd`, with a shell's environment (its pid;
 ## 0: Tessera's own).
 pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
@@ -2389,7 +2389,7 @@ pub def cwd_probe_code language:String file:String -> Option[String]
     _ -> return None
   Some match_val
 
-static mut _LUA_MODULES: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
+static mut _LUA_MODULES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
 
 ## Lua has no chdir in its core library. Supply LuaFileSystem for the
 ## interpreter's exact ABI, so Lua and Fennel use a real in-process chdir.
@@ -2455,8 +2455,8 @@ def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String]
   mut request = (k.execute_quiet_id code)?
   mut k = k
   Some fn ()
-    mut start = os_monotonic_ms ()
-    while ((not (k.answered.with_lock (fn (guard) = guard.contains request))) and (not (k.gone.load 0))) and (((os_monotonic_ms ()) - start) < (20 * 1000))
+    mut start = os_monotonic_ms
+    while ((not (k.answered.with_lock (fn (guard) = guard.contains request))) and (not (k.gone.load 0))) and ((os_monotonic_ms - start) < (20 * 1000))
       sync.sleep_ms 10
     mut got_env = fs.read_bytes envf
     mut got_pwd = fs.read_text pwdf
@@ -2492,8 +2492,8 @@ pub def export_to_shell key:String pid:u32 -> ()
   let Some(look) = look_at k "after" else
     return ()
   task = fn ()
-    mut start = os_monotonic_ms ()
-    while (k.looking.load 0) and (((os_monotonic_ms ()) - start) < (20 * 1000))
+    mut start = os_monotonic_ms
+    while (k.looking.load 0) and ((os_monotonic_ms - start) < (20 * 1000))
       sync.sleep_ms 30
     let Some((mut now, mut pwd)) = look () else
       return ()
@@ -2577,7 +2577,7 @@ pub def running -> String
           for tok in ch_txt.split_whitespace
             if let Some(cp) = tok.parse[u32]
               stack.push cp
-      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str k.spec.name), ("display", json.from_str k.spec.display), ("language", json.from_str k.spec.language), ("state", json.from_str k.state.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 total), ("seconds", json.from_i64 (((os_monotonic_ms ()) - k.started) / 1000))])
+      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str k.spec.name), ("display", json.from_str k.spec.display), ("language", json.from_str k.spec.language), ("state", json.from_str k.state.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 total), ("seconds", json.from_i64 ((os_monotonic_ms - k.started) / 1000))])
   out.sort_by (fn (a, b) = if (a["display"].as_str < b["display"].as_str) == true then -1 else (if (a["display"].as_str > b["display"].as_str) == true then 1 else 0))
   json.stringify (json.from_array out)
 
@@ -2797,7 +2797,7 @@ test "ansi_html"
 
 @test
 def test_dates -> ()
-  mut d = iso_now ()
+  mut d = iso_now
   assert_eq d.length 27
   assert ((d.starts_with "20") and (d.ends_with "Z"))
 

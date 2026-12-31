@@ -25,7 +25,7 @@ def _setup_env td:String -> (String, String, String, String, String, String)
   _ = fs.mkdir_p crash_dir
   _ = fs.mkdir_p out_dir
   _ = fs.mkdir_p "$work_dir/sub_dir"
-  _ = fs.mkdir_p (_proof_dir ())
+  _ = fs.mkdir_p _proof_dir
 
   sample_json = """{
   "zeta": 42,
@@ -51,7 +51,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
   _ = cmd.arg "35"
-  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg _tessera_bin
   _ = cmd.arg "--working-directory"
   _ = cmd.arg work_dir
   _ = cmd.current_dir work_dir
@@ -73,7 +73,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
 
 def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
-  dst = "${_proof_dir ()}/$name.png"
+  dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
     Ok bs ->
       _ = fs.write_bytes dst bs

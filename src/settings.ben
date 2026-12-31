@@ -406,7 +406,7 @@ impl AiSettings
 pub def config_dir -> Path
   call_res = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".config")
-  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
+  (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera"
 
 def settings_path -> Path
   config_dir.join "settings.json"
@@ -511,7 +511,7 @@ pub def save_arrangements m:Map[String, json.Json] -> Result[(), String]
 pub def state_dir -> Path
   call_res = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/state")
-  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
+  (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera"
 
 ## The layout to bring back at the next start (state, not a preference).
 def last_layout_path -> Path
@@ -671,7 +671,7 @@ pub def all_themes -> Array[Theme]
 pub def download_pack -> Result[i64, String]
   call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  mut cache = ((if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera").join "iTerm2-Color-Schemes"
+  mut cache = ((if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera").join "iTerm2-Color-Schemes"
   mut ok = do
     if (cache.join ".git").exists
       ((((process.Command.new "git").arg "-C").arg cache).args ["pull", "-q", "--depth", "1"]).status

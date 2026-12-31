@@ -103,7 +103,7 @@ def _hooks_tbl -> i64
   p
 
 def _sym idx:i64 -> i64
-  t = _hooks_tbl ()
+  t = _hooks_tbl
   if t == 0
     return 0
   _tget t idx
@@ -269,7 +269,7 @@ def _cb_xtversion _term:i64 _userdata:i64 -> String
 pub def tessera_vt_alloc_slot term_h:i64 cols:i64 rows:i64 cw:i64 ch:i64 -> i64
   if term_h == 0
     return 0
-  t = _hooks_tbl ()
+  t = _hooks_tbl
   if t == 0
     return 0
   fn_init = _tget t 0
@@ -415,7 +415,7 @@ pub def tessera_vt_copy_clipboard slot_h:i64 dst:i64 max_len:i64 -> ()
 pub def tessera_vt_set_theme_colors term_h:i64 has_fg:i64 fg_rgb:i64 has_bg:i64 bg_rgb:i64 has_cur:i64 cur_rgb:i64 ansi_rgb16_ptr:i64 ansi_mask16:i64 -> i64
   if term_h == 0
     return -1
-  t = _hooks_tbl ()
+  t = _hooks_tbl
   if t == 0
     return -1
   fn_tset = _tget t 5
@@ -520,7 +520,7 @@ pub def tessera_fd_read_nb fd:i64 buf_ptr:i64 cap:i64 -> i64
     n = ffi.call3 fn_read fd buf_ptr cap
   if n >= 0
     return n
-  err = _get_errno ()
+  err = _get_errno
   if err == 11     ## EAGAIN / EWOULDBLOCK
     return -1
   if err == 4      ## EINTR
@@ -540,7 +540,7 @@ pub def tessera_fd_write_nb fd:i64 buf_ptr:i64 len:i64 -> i64
     n = ffi.call4 fn_send fd buf_ptr len 16384   ## MSG_NOSIGNAL
   if n >= 0
     return n
-  err = _get_errno ()
+  err = _get_errno
   if err == 11     ## EAGAIN / EWOULDBLOCK
     return -1
   if err == 4      ## EINTR

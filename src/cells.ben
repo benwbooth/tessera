@@ -401,7 +401,7 @@ impl Cells
           if (id > max_val) == true then id else max_val
         None -> self.next + 1
     self.next = match_val
-    self.list.push (Cell { id: self.next, command: command, cwd: cwd, started: now_ms (), duration_ms: 0, status: 0, done: false, raw: [], kind: "", image: None, truncated: false, screen: false, exec: None })
+    self.list.push (Cell { id: self.next, command: command, cwd: cwd, started: now_ms, duration_ms: 0, status: 0, done: false, raw: [], kind: "", image: None, truncated: false, screen: false, exec: None })
     while self.list.length > MAX_CELLS
       _ = self.list.remove 0
     mut total: i64 = 0
@@ -451,7 +451,7 @@ impl Cells
     c.done = true
     c.status = status
     lhs_val = c.started
-    _n_ms = now_ms ()
+    _n_ms = now_ms
     c.duration_ms = if (_n_ms > lhs_val) == true then (_n_ms - lhs_val) else 0
     c.kind = kind
     cid = c.id
@@ -500,10 +500,10 @@ pub def notebook_path session:String -> Path
 
 def cell_line c:Cell -> String
   mut b = encoding.STANDARD
-  mut img_j = json.null_val ()
+  mut img_j = json.null_val
   if let Some(im) = c.image
     img_j = json.from_str (b.encode im)
-  mut ex_j = json.null_val ()
+  mut ex_j = json.null_val
   if let Some(ex) = c.exec
     ex_j = ex.to_json
   mut obj = json.from_entries [
@@ -731,7 +731,7 @@ pub def to_html raw:Array[u8] cols:u16 -> String
   let Ok(mut t) = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb }) else
     return ""
   t.vt_write (strip_prompt_sp raw)
-  mut opts = FormatterOptions { emit: Format.Html, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: true, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
+  mut opts = FormatterOptions { emit: Format.Html, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: true, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel }
   let Ok(mut f) = Formatter.new t opts else
     t.free
     return ""
@@ -748,7 +748,7 @@ pub def render_text raw:Array[u8] cols:u16 -> String
   let Ok(mut t) = Terminal.new (ghostty_vt.TerminalOptions { cols: use_cols, rows: 4, max_scrollback: sb }) else
     return images.plain_text raw
   t.vt_write (strip_prompt_sp raw)
-  mut opts = FormatterOptions { emit: Format.Plain, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel () }
+  mut opts = FormatterOptions { emit: Format.Plain, unwrap: true, trim: true, palette: false, modes: false, scrolling_region: false, tabstops: false, pwd: false, keyboard: false, cursor: false, style: false, hyperlink: false, protection: false, kitty_keyboard: false, charsets: false, has_sel: false, sel: _empty_sel }
   let Ok(mut f) = Formatter.new t opts else
     t.free
     return images.plain_text raw
@@ -1055,7 +1055,7 @@ def example_tabs md:String -> String
 
 @test
 def test_bensh_advanced_manual -> ()
-  mut m = bensh_advanced_manual_html ()
+  mut m = bensh_advanced_manual_html
   assert (((m.starts_with "<nav>") and (m.contains "<main>")) and (m.contains "Sha-Bang"))
   assert (((m.contains "<pre class='bensh'><code>") and (m.contains "<pre class='output'>")) and (not (m.contains "<!-- help:")))
   assert ((((m.split "<div class='ex-tabs'>").length - 1) > 300) and (not (m.contains "<!--ex-")))
@@ -1080,7 +1080,7 @@ test "example_tabs_group"
 
 @test
 def test_bensh_manual -> ()
-  mut m = bensh_manual_html ()
+  mut m = bensh_manual_html
   assert ((m.starts_with "<nav>") and (m.contains "<main>"))
   assert ((m.contains "href='#threading'") and (m.contains "<h2 id='threading'>"))
   assert ((m.contains "<pre class='bensh'><code>") and (m.contains "<span class=\"t-"))
@@ -1112,13 +1112,13 @@ test "bat_frame_with_an_error"
 def test_cells_kept_on_disk -> ()
   mut dir = env.temp_dir.join "tessera-cells-${process.id}"
   env.set_var "XDG_STATE_HOME" "$dir"
-  mut c = Cells.default_val ()
+  mut c = Cells.default_val
   mut id = c.start "echo hi" "/tmp"
   mut b_out: Array[u8] = [104, 105, 13, 10]
   c.output b_out
   _ = c.finish 0 ""
   c.persist "old" id
-  mut n = Cells.default_val ()
+  mut n = Cells.default_val
   assert (n.restore "old" "new")
   assert_eq n.list.length 1
   assert_eq n.list[0].raw b_out
@@ -1138,7 +1138,7 @@ def test_exec_reports -> ()
   mut raw2: Array[u8] = [114, 111, 111, 116, 0, 105, 100, 0, 65, 61, 49, 10, 66, 61, 50, 10]
   mut one = b.encode raw1
   mut two = b.encode raw2
-  mut s = ExecScan.default_val ()
+  mut s = ExecScan.default_val
   mut data = "\x1b]1337;TesseraExec=$one\x07\x1b]133;C\x07out\x1b]133;D;0\x07\x1b]1337;TesseraExec=$two\x07\x1b]133;C\x07"
   s.feed (_bytes_of_str data)
   mut c1 = (data.find "\x1b]133;C").unwrap
@@ -1166,7 +1166,7 @@ test "exec_reports"
 
 @test
 def test_cells_and_html -> ()
-  mut c = Cells.default_val ()
+  mut c = Cells.default_val
   mut id = c.start "ls" "/tmp"
   mut out_b: Array[u8] = [27, 91, 51, 49, 109, 114, 101, 100, 27, 91, 48, 109, 32, 112, 108, 97, 105, 110, 13, 10]
   c.output out_b
@@ -1286,7 +1286,7 @@ impl RunningCell
       args.push (_str_of_bytes cur)
     mut command = args.join " "
     mut cwd = ((fs.read_link "/proc/$tpgid/cwd").map (fn (p) = "$p")) ?? ""
-    Some (RunningCell { id: 0, command: command, cwd: cwd, started: now_ms (), screen: false })
+    Some (RunningCell { id: 0, command: command, cwd: cwd, started: now_ms, screen: false })
 
 
 ## tesserad's side of the cells: it reads every byte the shell prints, so
@@ -1309,7 +1309,7 @@ pub struct Recorder
 
 impl Recorder
   pub def new session:String pid:u32 -> Recorder
-    mut cells = Cells.default_val ()
+    mut cells = Cells.default_val
     mut max_id: u64 = 0
     for l in str_lines (load_text session)
       if let Ok(v) = json.try_parse l
@@ -1317,14 +1317,14 @@ impl Recorder
           if id > max_id
             max_id = id
     cells.next = max_id
-    Recorder { session: session, cells: cells, pending_command: "", command_buf: None, cmd_out: None, cmd_outer: [], cwd: "", osc7_buf: None, pid: pid, execs: ExecScan.default_val () }
+    Recorder { session: session, cells: cells, pending_command: "", command_buf: None, cmd_out: None, cmd_outer: [], cwd: "", osc7_buf: None, pid: pid, execs: ExecScan.default_val }
 
   ## Takes `from`'s cells and notebook (a session that's gone, its screen
   ## brought back in this one).
   pub def adopt inout self r_from:String -> ()
     if r_from.is_empty or (r_from == self.session)
       return ()
-    mut c = Cells.default_val ()
+    mut c = Cells.default_val
     if c.restore r_from self.session
       max_val = self.cells.next
       max_val_2 = c.next

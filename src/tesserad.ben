@@ -92,7 +92,7 @@ def main -> ()
       match remote.connect host
         Ok(_) ->
           print "${(remote.local_socket host).display}"
-          if (env.args ()).any (fn (a:String) = a == "--wait")
+          if env.args.any (fn (a:String) = a == "--wait")
             while true
               sync.sleep_ms 60000
         Err(mut e) ->
@@ -104,7 +104,7 @@ def main -> ()
         process.exit 1
     "start" ->
       match client.ensure_daemon
-        Ok(()) -> print "${(proto.socket_path ()).display}"
+        Ok(()) -> print "${proto.socket_path.display}"
         Err(e) ->
           eprint "tesserad: $e"
           process.exit 1

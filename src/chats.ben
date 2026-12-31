@@ -80,7 +80,7 @@ pub def save id:String messages:Array[json.Json] -> Result[(), String]
     return Ok ()
   call_res = ((fs.read_bytes p).ok.and_then (fn (b:Array[u8]) = (json.try_parse b).ok)).and_then fn (v)
     (v.get "created").and_then (fn (_jv:json.Json) = _jv.as_u64)
-  mut created = if (call_res.is_some) == true then call_res.unwrap else (now ())
+  mut created = if (call_res.is_some) == true then call_res.unwrap else now
   mut doc = Dict { "id": id, "title": title_of messages, "created": created, "updated": now, "messages": messages }
   ((fs.mkdir_p dir).map_err (fn (e) = e))?
   mut tmp = p.with_extension "json.tmp"

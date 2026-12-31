@@ -79,7 +79,7 @@ pub def info cwd:String pid:u32 -> String
       lock.raw_store c
       lock.unlock
   if let Some((mut t, mut v)) = c.and_then (fn (m) = m.get cwd)
-    if ((os_monotonic_ms ()) - t) < 900
+    if (os_monotonic_ms - t) < 900
       return "$v"
   mut v = git cwd
   mut user = ((env.var "USER").or_else (fn (_) = env.var "USERNAME")) ?? ""
@@ -95,7 +95,7 @@ pub def info cwd:String pid:u32 -> String
     if lock_held_2
       lock_2.raw_store c
       lock_2.unlock
-  (c.get_or_insert_with (fn () = Dict {})).insert cwd (os_monotonic_ms (), v)
+  (c.get_or_insert_with (fn () = Dict {})).insert cwd (os_monotonic_ms, v)
   "$v"
 
 def git cwd:String -> json.Json

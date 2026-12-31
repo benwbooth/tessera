@@ -30,7 +30,7 @@ def _proc_env -> Dict[String, String]
   d
 
 def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
-  mut cur = _proc_env ()
+  mut cur = _proc_env
   for k in cur.keys
     if not (env_map.contains_key k)
       cmd.rm_envs.push k
@@ -325,7 +325,7 @@ def _empty_kernels -> Dict[String, Kernel]
   mut d: Dict[String, Kernel] = Dict {}
   d
 
-static mut _SHELLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels ())
+static mut _SHELLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels
 def kernels -> Mutex[Dict[String, Kernel]]
   _SHELLK_KERNELS
 
@@ -355,13 +355,13 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
       for p in pairs
         env_map.insert p.0 p.1
     else
-      env_map = _proc_env ()
+      env_map = _proc_env
     call_res = (_ben_utf8_chars key).map fn (c:String)
       ch = c
       if ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) == true then c else "_"
     mut tag: String = call_res.string.join ""
     opt_val_2 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-    mut dir = ((if (opt_val_2.is_some) == true then opt_val_2.unwrap else (env.temp_dir ())).join "tessera-shellk").join "${process.id}-$tag"
+    mut dir = ((if (opt_val_2.is_some) == true then opt_val_2.unwrap else env.temp_dir).join "tessera-shellk").join "${process.id}-$tag"
     fs.remove_dir_all dir
     if (fs.mkdir_p dir).is_err
       sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Couldn't make its folder.")])
@@ -369,7 +369,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
     mut no_child: Option[process.Child] = None
     mut no_feed: Option[process.ChildPipe] = None
     mut no_runs: Array[Run] = []
-    mut k = Kernel { shell: shell, display: display, prog: prog, dir: dir, child: Mutex.new no_child, feed: Mutex.new no_feed, runs: Mutex.new no_runs, executing: sync.AtomicBool.new false, state: Mutex.new (env_map, cwd), given: Mutex.new (env_map, cwd), pane_pid: Mutex.new pid, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms (), sink: sink }
+    mut k = Kernel { shell: shell, display: display, prog: prog, dir: dir, child: Mutex.new no_child, feed: Mutex.new no_feed, runs: Mutex.new no_runs, executing: sync.AtomicBool.new false, state: Mutex.new (env_map, cwd), given: Mutex.new (env_map, cwd), pane_pid: Mutex.new pid, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms, sink: sink }
     if not (stateless shell)
       if let Err(mut e) = k.spawn_loop cwd
         sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
@@ -800,7 +800,7 @@ pub def interrupt key:String -> ()
     k.interrupt
 
 pub def stop key:String -> ()
-  mut _mtx_ks = kernels ()
+  mut _mtx_ks = kernels
   mut ks = _mtx_ks.raw_lock
   mut k_opt = ks.get key
   _ = ks.remove key
@@ -830,7 +830,7 @@ pub def running -> Array[json.Json]
             if let Some(col1) = l.split_whitespace.nth 1
               rss = col1.parse[i64] ?? 0
             break
-      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-sh-${k.shell}"), ("display", json.from_str k.display), ("language", json.from_str k.shell), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 (((os_monotonic_ms ()) - k.started) / 1000))])
+      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-sh-${k.shell}"), ("display", json.from_str k.display), ("language", json.from_str k.shell), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 ((os_monotonic_ms - k.started) / 1000))])
   out
 
 def run_in shell:String codes:Array[String] -> Array[(String, i64)]

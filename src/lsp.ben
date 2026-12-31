@@ -199,7 +199,7 @@ def _empty_listeners -> Array[Channel[(String, json.Json)]] = []
 def _empty_versions -> Dict[String, i64] = Dict {}
 def _empty_servers -> Dict[String, Server] = Dict {}
 
-static mut _SERVERS: Mutex[Dict[String, Server]] = Mutex.new (_empty_servers ())
+static mut _SERVERS: Mutex[Dict[String, Server]] = Mutex.new _empty_servers
 
 impl Server
   def send self msg:json.Json -> bool
@@ -275,7 +275,7 @@ def read_messages out_in:process.ChildPipe server:Server -> ()
       server.pending.raw_store pg
       server.pending.unlock
       if let Some(tx) = tx_opt
-        mut res_v = if msg["result"].is_null then (json.null_val ()) else msg["result"]
+        mut res_v = if msg["result"].is_null then json.null_val else msg["result"]
         _ = tx.send res_v
       continue
     if let Some(m) = msg["method"].as_str
@@ -295,7 +295,7 @@ def read_messages out_in:process.ChildPipe server:Server -> ()
         server.listeners.raw_store lg
         server.listeners.unlock
       elif not (msg["id"].is_null)
-        mut result = if m == "workspace/configuration" then (json.from_array ((msg["params"]["items"].as_array ?? []).map (fn (_:json.Json) = json.null_val ()))) else (json.null_val ())
+        mut result = if m == "workspace/configuration" then (json.from_array ((msg["params"]["items"].as_array ?? []).map (fn (_:json.Json) = json.null_val))) else json.null_val
         _ = server.send (json.from_entries [("jsonrpc", json.from_str "2.0"), ("id", msg["id"]), ("result", result)])
 
 def start lang:String root:String -> Option[Server]
@@ -320,12 +320,12 @@ def start lang:String root:String -> Option[Server]
   child.stdin = None
   stdout = child.stdout?
   child.stdout = None
-  mut server = Server { stdin: Mutex.new stdin, _child: Mutex.new child, next_id: Mutex.new 0, pending: Mutex.new (_empty_pending ()), diagnostics: Mutex.new (_empty_diags ()), listeners: Mutex.new (_empty_listeners ()), versions: Mutex.new (_empty_versions ()), dead: sync.AtomicBool.new false }
+  mut server = Server { stdin: Mutex.new stdin, _child: Mutex.new child, next_id: Mutex.new 0, pending: Mutex.new _empty_pending, diagnostics: Mutex.new _empty_diags, listeners: Mutex.new _empty_listeners, versions: Mutex.new _empty_versions, dead: sync.AtomicBool.new false }
   s = server
   spawn fn ()
     read_messages stdout s
   mut root_uri = "file://$root"
-  mut init_params = json.from_entries [("processId", json.from_i64 ((process.id ()) as i64)), ("rootUri", json.from_str root_uri), ("workspaceFolders", json.from_array [json.from_entries [("uri", json.from_str root_uri), ("name", json.from_str "shell")]]), ("capabilities", json.from_entries [("textDocument", json.from_entries [("hover", json.from_entries [("contentFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"])]), ("completion", json.from_entries [("completionItem", json.from_entries [("documentationFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"]), ("snippetSupport", json.from_bool false)])]), ("publishDiagnostics", json.from_entries [])]), ("workspace", json.from_entries [("configuration", json.from_bool true)])])]
+  mut init_params = json.from_entries [("processId", json.from_i64 (process.id as i64)), ("rootUri", json.from_str root_uri), ("workspaceFolders", json.from_array [json.from_entries [("uri", json.from_str root_uri), ("name", json.from_str "shell")]]), ("capabilities", json.from_entries [("textDocument", json.from_entries [("hover", json.from_entries [("contentFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"])]), ("completion", json.from_entries [("completionItem", json.from_entries [("documentationFormat", json.from_array [json.from_str "markdown", json.from_str "plaintext"]), ("snippetSupport", json.from_bool false)])]), ("publishDiagnostics", json.from_entries [])]), ("workspace", json.from_entries [("configuration", json.from_bool true)])])]
   _ = (server.request "initialize" init_params (20 * 1000))?
   server.notify "initialized" (json.from_entries [])
   mut sg2 = _SERVERS.raw_lock
@@ -408,8 +408,8 @@ def project_root root:String -> String
     if "$p" == s
       break
     cur = p
-  mut who = "${libc.getuid ()}"
-  mut empty = (env.temp_dir ()).join "tessera-lsp-$who"
+  mut who = "${libc.getuid}"
+  mut empty = env.temp_dir.join "tessera-lsp-$who"
   _ = fs.mkdir_p "$empty"
   "${empty.display}"
 
@@ -425,10 +425,10 @@ pub def ask lang:String root_in:String editor:String text:String what:Ask -> Opt
       server.listeners.raw_store lg
       server.listeners.unlock
       sync server lang uri text
-      mut deadline = (os_monotonic_ms ()) + (4 * 1000)
-      mut diags = json.null_val ()
+      mut deadline = os_monotonic_ms + (4 * 1000)
+      mut diags = json.null_val
       while true
-        mut left = deadline - (os_monotonic_ms ())
+        mut left = deadline - os_monotonic_ms
         if left <= 0
           break
         if let Some((u, d)) = ch.recv_timeout left
@@ -505,11 +505,11 @@ def test_positions -> ()
   assert_eq (markdown (json.from_entries [("kind", json.from_str "markdown"), ("value", json.from_str "**x**")])) "**x**"
 
 test "positions"
-  test_positions ()
+  test_positions
 
 @test
 def test_bash_server -> ()
-  mut root = "${(env.temp_dir ()).display}"
+  mut root = "${env.temp_dir.display}"
   mut text = "for f in \$(ls *.txt); do echo \$f; done"
   mut d = ask "bash" root "t" text Ask.Diagnostics
   print "diagnostics: $d"
@@ -522,5 +522,5 @@ def test_bash_server -> ()
 
 test "bash_server"
   if (env.get "TESSERA_TEST_LSP").is_some
-    test_bash_server ()
+    test_bash_server
 

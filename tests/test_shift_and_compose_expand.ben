@@ -55,8 +55,8 @@ test "terminal_lshift_rshift_press_release_and_kitty_encoding"
   mut term = (ghostty_vt.Terminal.new (ghostty_vt.TerminalOptions { cols: 80, rows: 24, max_scrollback: 100 })).unwrap
   ## Enable Kitty keyboard flags = 31 (disambiguate | report_events | report_alternates | report_all | report_text)
   term.vt_write "\x1b[>31u".bytes
-  mut enc = (ghostty_vt.KeyEncoder.new ()).unwrap
-  mut ev = (ghostty_vt.KeyEvent.new ()).unwrap
+  mut enc = ghostty_vt.KeyEncoder.new.unwrap
+  mut ev = ghostty_vt.KeyEvent.new.unwrap
   _ = enc.set_options_from_terminal term
 
   mut out_lp: Array[u8] = []
@@ -86,13 +86,13 @@ test "terminal_lshift_rshift_press_release_and_kitty_encoding"
   assert (s_rr.contains ":3")
 
   ## 3. ui_scene.dispatch_key_ex & dispatch_key_release_ex deliver scan, vkey, and is_release to custom item handler
-  ui_controls_basic.init ()
+  ui_controls_basic.init
   ui_core.register_type "MockTermView" "Item" true []
   ui_scene.register_key_handler_ex "MockTermView" _mock_term_key_ex
   G_EX_LOG = []
-  w = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  w = ui_core.create "Window" ui_core.root_ctx -1
   ci = ui_core.peek_ref w "contentItem"
-  mt = ui_core.create "MockTermView" (ui_core.root_ctx ()) ci
+  mt = ui_core.create "MockTermView" ui_core.root_ctx ci
   ui_items.set_focus mt
   ui_scene.dispatch_key_ex w 16777248 33554432 "" 50 65505
   ui_scene.dispatch_key_release_ex w 16777248 0 "" 50 65505
@@ -109,7 +109,7 @@ static mut G_EXP_SHIFT_SIDE: i64 = 0
 
 def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
   if args.length == 0
-    return ui_js.undef ()
+    return ui_js.undef
   ev = args[0]
   k = ui_js.to_i64 (ui_js.get ev "key")
   if k == 16777248
@@ -123,11 +123,11 @@ def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
       G_EXP_SHIFT_SIDE = 0
   else
     G_EXP_SHIFT_SIDE = 0
-  ui_js.undef ()
+  ui_js.undef
 
 def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
   if args.length == 0
-    return ui_js.undef ()
+    return ui_js.undef
   ev = args[0]
   k = ui_js.to_i64 (ui_js.get ev "key")
   if k == 16777248 and G_EXP_SHIFT_SIDE == 2
@@ -138,7 +138,7 @@ def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
       ui_core.set_value G_EXP_EDIT "text" (ui_js.str (cur + "\n"))
   elif k == 16777248
     G_EXP_SHIFT_SIDE = 0
-  ui_js.undef ()
+  ui_js.undef
 
 def _bind_edit_h ed_c:i64 fl_c:i64 -> ui_js.Val
   ch = ui_core.read_num ed_c "contentHeight"
@@ -152,8 +152,8 @@ def _bind_box_ih ed_c:i64 -> ui_js.Val
   ui_js.num (capped + 40.0)
 
 test "composebox_rshift_expands_deterministically_10x_first_frame"
-  ui_controls_basic.init ()
-  w = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  w = ui_core.create "Window" ui_core.root_ctx -1
   ui_core.set_value w "visible" (ui_js.bool true)
   ui_core.set_value w "width" (ui_js.num 800.0)
   ui_core.set_value w "height" (ui_js.num 600.0)
@@ -163,10 +163,10 @@ test "composebox_rshift_expands_deterministically_10x_first_frame"
   ## termHome: top=parent.top, bottom=box.top
   ## box: bottom=parent.bottom, height: implicitHeight, implicitHeight: min(max(edit.contentHeight, 18), 180) + 40
   ## edit (TextEdit): EXPLICIT width & height: max(contentHeight, flick.height)
-  term_home = ui_core.child "Item" (ui_core.root_ctx ()) ci
-  box = ui_core.child "Rectangle" (ui_core.root_ctx ()) ci
-  flick = ui_core.child "Flickable" (ui_core.root_ctx ()) box
-  edit = ui_core.child "TextEdit" (ui_core.root_ctx ()) flick
+  term_home = ui_core.child "Item" ui_core.root_ctx ci
+  box = ui_core.child "Rectangle" ui_core.root_ctx ci
+  flick = ui_core.child "Flickable" ui_core.root_ctx box
+  edit = ui_core.child "TextEdit" ui_core.root_ctx flick
   G_EXP_EDIT = edit
   G_EXP_SHIFT_SIDE = 0
 

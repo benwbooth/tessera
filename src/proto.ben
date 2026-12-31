@@ -144,7 +144,7 @@ impl FrameReader
 
 pub def admin_socket_path -> Path
   opt_val = (env.get "LOCALAPPDATA").map (fn (_p) = Path _p)
-  mut base = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
+  mut base = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   ((base.join "Tessera").join "admin").join "daemon.sock"
 
 pub def exe_identity -> String

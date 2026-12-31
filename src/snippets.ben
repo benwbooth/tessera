@@ -479,7 +479,7 @@ def complete_program lang:String code:String -> String
 
 def snippet_dir -> Path
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut base = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
+  mut base = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   base.join "tessera-snip"
 
 ## The shell command that runs `code` as `lang` (in `cwd`, for `shell`),
@@ -1018,13 +1018,13 @@ def _ignored_test_languages_run -> ()
       continue
     assert (runnable lang)
     mut cmd = command lang code "/tmp" "bash"
-    mut t = os_monotonic_ms ()
+    mut t = os_monotonic_ms
     mut out = ((process.Command.new "timeout").args ["1200", "bash", "-c", cmd]).output.unwrap
     mut text = "${out.stdout}${out.stderr}"
     mut ok = text.contains want
     formatted = if (ok) == true then "ok  " else "FAIL"
     formatted_2 = if (ok) == true then "" else (_ben_utf8_chars (((_ben_utf8_chars text).rev.take 300).string.join "")).rev
-    eprint "$formatted $lang (${_ben_fmt_float (((trunc_i64 ((os_monotonic_ms ()) - t)) as f64) / 1000.0) 0}s): $formatted_2"
+    eprint "$formatted $lang (${_ben_fmt_float (((trunc_i64 (os_monotonic_ms - t)) as f64) / 1000.0) 0}s): $formatted_2"
     if not ok
       eprint "     command: $cmd"
       failed.push lang

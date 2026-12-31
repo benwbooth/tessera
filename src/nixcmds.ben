@@ -29,7 +29,7 @@ static mut _INDEX_MODIFIED: i64 = -1
 static mut _INDEX_CACHE: Array[(String, Array[String])] = []
 ## Make sure the database and the index are there and fresh (in the background).
 pub def ensure -> ()
-  now = os_monotonic_ms ()
+  now = os_monotonic_ms
   unsafe
     if _LAST_ENSURE_MS > 0 and (now - _LAST_ENSURE_MS) < (3600 * 1000)
       return ()

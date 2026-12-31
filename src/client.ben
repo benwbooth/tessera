@@ -64,7 +64,7 @@ def _parse_frame_json payload:Array[u8] -> Result[json.Json, String]
 ## password); never set up here, so the window's thread never waits on it.
 pub def connect_to host:String -> Result[UnixStream, String]
   if host.is_empty
-    connect ()
+    connect
   else
     remote.connect_ready host
 
@@ -78,10 +78,10 @@ pub def rpc_within host:String method:String params:json.Json wait:i64 -> Result
   _ = s.set_read_timeout (Some wait)
   mut req_j = json.from_entries [("method", json.from_str method), ("params", params)]
   if let Err(e) = write_json s T_RPC req_j
-    s.close ()
+    s.close
     return Err e
   mut fr = read_frame s
-  s.close ()
+  s.close
   mut (tag, p) = fr?
   if tag == T_RPC_REPLY
     return _parse_frame_json p
@@ -95,17 +95,17 @@ pub def rpc_within host:String method:String params:json.Json wait:i64 -> Result
 ## itself for a new build ends requests it was in the middle of, and a tab
 ## that asked then came up empty. tesserad's own errors aren't retried.
 pub def rpc_read host:String method:String params:json.Json -> Result[json.Json, String]
-  mut start = os_monotonic_ms ()
+  mut start = os_monotonic_ms
   while true
     mut attempt: Result[Result[json.Json, String], String] = do
       mut s = (connect_to host)?
       _ = s.set_read_timeout (Some (120 * 1000))
       mut req_j = json.from_entries [("method", json.from_str method), ("params", params)]
       if let Err(e) = write_json s T_RPC req_j
-        s.close ()
+        s.close
         return Err e
       mut fr = read_frame s
-      s.close ()
+      s.close
       mut (tag, p) = fr?
       if tag == T_RPC_REPLY
         Ok (_parse_frame_json p)
@@ -117,21 +117,21 @@ pub def rpc_read host:String method:String params:json.Json -> Result[json.Json,
     match attempt
       Ok(answer) -> return answer
       Err(e) ->
-        if ((os_monotonic_ms ()) - start) > 8000
+        if (os_monotonic_ms - start) > 8000
           return Err "$e"
         sync.sleep_ms 250
   Err "timeout"
 
 ## tesserad on this computer, started unless it's running.
 pub def ensure_daemon -> Result[(), String]
-  mut s = (connect ())?
-  s.close ()
+  mut s = connect?
+  s.close
   Ok ()
 
 ## The tesserad to run here: the one next to this program (the window's
 ## build), this program when it's tesserad, else `tessera daemon`.
 pub def daemon_exe -> Result[Path, String]
-  mut exe = (env.current_exe ())?
+  mut exe = env.current_exe?
   mut name = "tesserad"
   if exe.file_name.is_some_and (fn (n:String) = n == name)
     return Ok exe
@@ -151,11 +151,11 @@ def _empty_deliver -> Option[Deliver] = None
 def _empty_str_map -> Dict[String, String] = Dict {}
 
 def _default_subs -> Subs
-  Subs { ids: _empty_ids (), claimed: _empty_claimed (), deliver: _empty_deliver () }
+  Subs { ids: _empty_ids, claimed: _empty_claimed, deliver: _empty_deliver }
 
-static mut _SUBS: Mutex[Subs] = Mutex.new (_default_subs ())
-static mut _SESSION_HOSTS: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
-static mut _CLIENT_HOMES: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
+static mut _SUBS: Mutex[Subs] = Mutex.new _default_subs
+static mut _SESSION_HOSTS: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+static mut _CLIENT_HOMES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
 static mut _OLD_DAEMON: AtomicBool = AtomicBool.new false
 
 ## A kernel key as the window has it: "host//key" for another host's.
@@ -207,15 +207,15 @@ pub def subscription host:String -> u64
   let Ok(mut s) = connect_to host else
     return 0
   if (write_frame s T_SUBSCRIBE []).is_err
-    s.close ()
+    s.close
     return 0
   mut fr = read_frame s
   if fr.is_err
-    s.close ()
+    s.close
     return 0
   mut (tag, p) = fr.unwrap
   if tag != T_SUBSCRIBED
-    s.close ()
+    s.close
     return 0
   mut id = trunc_u64 (((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_i64)) ?? 0)
   mut g2 = _SUBS.raw_lock
@@ -230,13 +230,13 @@ pub def subscription host:String -> u64
         Ok((rtag, rp)) ->
           if rtag != T_EVENT
             continue
-          mut v = (_parse_frame_json rp).ok ?? (json.null_val ())
-          if let (Some(d), Some(k)) = (_get_deliver (), v["key"].as_str)
+          mut v = (_parse_frame_json rp).ok ?? json.null_val
+          if let (Some(d), Some(k)) = (_get_deliver, v["key"].as_str)
             d (join_key h_copy k) v["event"]
         Err(_) ->
           break
     mut s_m = s_snap
-    s_m.close ()
+    s_m.close
     mut g3 = _SUBS.raw_lock
     _ = g3.ids.remove h_copy
     _SUBS.raw_store g3
@@ -268,12 +268,12 @@ pub def start_kernel key:String spec:String cwd:String pid:u32 session:String ->
       deliver_buffered host k v["events"]
       v
     Err(e) ->
-      if let Some(d) = _get_deliver ()
+      if let Some(d) = _get_deliver
         d key (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
-      json.null_val ()
+      json.null_val
 
 def deliver_buffered host:String key:String events:json.Json -> ()
-  mut d_opt = _get_deliver ()
+  mut d_opt = _get_deliver
   if d_opt.is_none
     return ()
   mut d = d_opt.unwrap
@@ -321,19 +321,19 @@ pub def release_kernel key:String -> ()
   _SUBS.unlock
 
 pub def connect -> Result[UnixStream, String]
-  mut path = socket_path ()
+  mut path = socket_path
   if let Ok(s) = UnixStream.connect "$path"
     return Ok s
   for scoped in [true, false]
-    if (not scoped) and (scope_runner ()).is_none
+    if (not scoped) and scope_runner.is_none
       break
     (spawn_daemon scoped)?
-    mut start = os_monotonic_ms ()
+    mut start = os_monotonic_ms
     while true
       match UnixStream.connect "$path"
         Ok(s) -> return Ok s
         Err(_) ->
-          if ((os_monotonic_ms ()) - start) > (3 * 1000)
+          if (os_monotonic_ms - start) > (3 * 1000)
             break
           sync.sleep_ms 20
   UnixStream.connect "$path"
@@ -353,10 +353,10 @@ def scope_runner -> Option[Path]
   None
 
 def spawn_daemon scoped:bool -> Result[(), String]
-  mut exe = (daemon_exe ())?
-  mut log = log_path ()
+  mut exe = daemon_exe?
+  mut log = log_path
   _ = fs.mkdir_p "${log.parent}"
-  mut runner = if scoped then (scope_runner ()) else None
+  mut runner = if scoped then scope_runner else None
   mut cmd = match runner
     Some(run) ->
       mut c = process.Command.new "$run"
@@ -365,7 +365,7 @@ def spawn_daemon scoped:bool -> Result[(), String]
       c
     None -> process.Command.new "$exe"
   if (env.get "TESSERA_REMOTE").is_none
-    for kv in session_env ()
+    for kv in session_env
       _ = cmd.env kv.0 kv.1
   _ = cmd.arg "daemon"
   _ = cmd.stdin 2
@@ -381,7 +381,7 @@ def log_path -> Path
     None ->
       match env.get "HOME"
         Some(h) -> (Path h).join ".local/state"
-        None -> env.temp_dir ()
+        None -> env.temp_dir
   mut d = base.join "tessera"
   _ = fs.mkdir_p "$d"
   d.join "daemon.log"
@@ -394,7 +394,7 @@ pub def host_home host:String -> String
   _CLIENT_HOMES.unlock
   if let Some(h) = cached
     return h
-  mut r = rpc_within host "host.info" (json.null_val ()) 5000
+  mut r = rpc_within host "host.info" json.null_val 5000
   if let Some(h) = r.ok.and_then (fn (v:json.Json) = v["home"].as_str)
     mut g2 = _CLIENT_HOMES.raw_lock
     g2[host] = h
@@ -436,17 +436,17 @@ pub def host_of id:String -> String
 def connect_for id:String -> Result[UnixStream, String]
   mut host = host_of id
   if host.is_empty
-    UnixStream.connect "${socket_path ()}"
+    UnixStream.connect "${socket_path}"
   else
     remote.connect_ready host
 
 pub def list_sessions host:String -> Result[Array[SessionInfo], String]
-  mut s = if host.is_empty then ((UnixStream.connect "${socket_path ()}")?) else ((remote.connect_ready host)?)
+  mut s = if host.is_empty then ((UnixStream.connect "${socket_path}")?) else ((remote.connect_ready host)?)
   if let Err(e) = write_frame s T_LIST []
-    s.close ()
+    s.close
     return Err e
   mut fr = read_frame s
-  s.close ()
+  s.close
   mut (tag, payload) = fr?
   if tag != T_SESSIONS
     return Ok []
@@ -460,7 +460,7 @@ pub def list_sessions host:String -> Result[Array[SessionInfo], String]
 pub def kill_session id:String -> ()
   if let Ok(s) = connect_for id
     _ = write_json s T_KILL_ID (json.from_str id)
-    s.close ()
+    s.close
 
 ## The foreground program of a session when it isn't the shell ("" if idle).
 @derive(ToJson)
@@ -492,15 +492,15 @@ pub def proc_info id:String -> Result[ProcInfo, String]
     mut s = (connect_for id)?
     _ = s.set_read_timeout (Some 500)
     if let Err(e) = write_json s T_INFO (json.from_str id)
-      s.close ()
+      s.close
       return Err e
     mut r = read_frame s
-    s.close ()
+    s.close
     if let Ok((tag, payload)) = r
       if tag == T_INFO_REPLY
         if let Ok(jv) = _parse_frame_json payload
           return Ok (ProcInfo { job: jv["job"].as_str ?? "", cwd: jv["cwd"].as_str ?? "", shell: jv["shell"].as_str ?? "", pid: trunc_u32 (jv["pid"].as_i64 ?? 0) })
-        return Ok (ProcInfo.default ())
+        return Ok ProcInfo.default
       elif tag == T_ERROR
         _OLD_DAEMON.store true 0
   Ok (ProcInfo { job: (session_job id)?, cwd: "", shell: "", pid: 0 })
@@ -509,23 +509,23 @@ pub def session_job id:String -> Result[String, String]
   mut s = (connect_for id)?
   _ = s.set_read_timeout (Some 500)
   if let Err(e) = write_json s T_JOB (json.from_str id)
-    s.close ()
+    s.close
     return Err e
   mut fr = read_frame s
-  s.close ()
+  s.close
   mut (tag, payload) = fr?
   if tag != T_JOB_REPLY
     return Ok ""
   Ok (((_parse_frame_json payload).ok.and_then (fn (v:json.Json) = v.as_str)) ?? "")
 
 def _ask_version -> Option[Result[String, ()]]
-  mut s = (UnixStream.connect "${socket_path ()}").ok?
+  mut s = (UnixStream.connect "${socket_path}").ok?
   _ = s.set_read_timeout (Some (2 * 1000))
-  if (write_json s T_VERSION (json.null_val ())).is_err
-    s.close ()
+  if (write_json s T_VERSION json.null_val).is_err
+    s.close
     return None
   mut fr = read_frame s
-  s.close ()
+  s.close
   match fr
     Ok((tag, p)) ->
       if tag == T_VERSION_REPLY
@@ -546,12 +546,12 @@ def _mtime_ns id:String -> i64
 
 ## Bring the running daemon up to this build.
 pub def sync_daemon -> String
-  mut exe_res = daemon_exe ()
+  mut exe_res = daemon_exe
   if exe_res.is_err
     return "current"
   mut exe = exe_res.unwrap
   mut mine = exe_identity_of exe
-  mut theirs = match _ask_version ()
+  mut theirs = match _ask_version
     None -> return "none"
     Some(vr) ->
       match vr
@@ -562,13 +562,13 @@ pub def sync_daemon -> String
   if (_mtime_ns theirs) > (_mtime_ns mine)
     return "newer"
   mut sent: Result[String, String] = do
-    mut s = (UnixStream.connect "${socket_path ()}")?
+    mut s = (UnixStream.connect "${socket_path}")?
     _ = s.set_read_timeout (Some (5 * 1000))
     if let Err(e) = write_json s T_UPGRADE (json.from_entries [("exe", json.from_str "${exe.display}")])
-      s.close ()
+      s.close
       return Err e
     mut fr = read_frame s
-    s.close ()
+    s.close
     mut (_, p) = fr?
     Ok (((_parse_frame_json p).ok.and_then (fn (v:json.Json) = v.as_str)) ?? "")
   match sent
@@ -576,9 +576,9 @@ pub def sync_daemon -> String
       if msg == "deferred"
         return "waiting"
     Err(_) -> return "current"
-  mut start = os_monotonic_ms ()
-  while ((os_monotonic_ms ()) - start) < 800
-    if let Some(Ok(id)) = _ask_version ()
+  mut start = os_monotonic_ms
+  while (os_monotonic_ms - start) < 800
+    if let Some(Ok(id)) = _ask_version
       if id == mine
         return "upgraded"
     sync.sleep_ms 50
@@ -586,17 +586,17 @@ pub def sync_daemon -> String
 
 ## Whether the running daemon is this build (false: another, or none).
 pub def daemon_current -> bool
-  mut exe_res = daemon_exe ()
+  mut exe_res = daemon_exe
   if exe_res.is_err
     return true
   mut exe = exe_res.unwrap
-  match _ask_version ()
+  match _ask_version
     Some(Ok(id)) -> id == (exe_identity_of exe)
     _ -> false
 
 ## End the daemon (and its shells): for a build too old to upgrade itself.
 pub def stop_daemon -> bool
-  let Ok(mut s) = UnixStream.connect "${socket_path ()}" else
+  let Ok(mut s) = UnixStream.connect "${socket_path}" else
     return false
   mut pid: i64 = 0
   unsafe
@@ -611,19 +611,19 @@ pub def stop_daemon -> bool
       ffi.free cred_b
     if len_b != 0
       ffi.free len_b
-  s.close ()
+  s.close
   if pid <= 0
     return false
   _ = libc.kill pid libc.SIGTERM
-  mut start = os_monotonic_ms ()
-  while ((os_monotonic_ms ()) - start) < 3000
-    if let Ok(chk) = UnixStream.connect "${socket_path ()}"
-      chk.close ()
+  mut start = os_monotonic_ms
+  while (os_monotonic_ms - start) < 3000
+    if let Ok(chk) = UnixStream.connect "${socket_path}"
+      chk.close
       sync.sleep_ms 50
     else
       return true
   _ = libc.kill pid libc.SIGKILL
-  _ = fs.remove_file "${socket_path ()}"
+  _ = fs.remove_file "${socket_path}"
   true
 
 def _proc_env_pairs -> Array[(String, String)]
@@ -644,7 +644,7 @@ def _proc_env_pairs -> Array[(String, String)]
 ## The desktop session's environment.
 def session_env -> Array[(String, String)]
   mut res: Array[(String, String)] = []
-  for kv in _proc_env_pairs ()
+  for kv in _proc_env_pairs
     k = kv.0
     if (["HOME", "USER", "LOGNAME", "LANG", "PATH", "DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "EDITOR", "TZ"].contains k) or (k.starts_with "LC_") or (k.starts_with "XDG_")
       res.push kv
@@ -652,7 +652,7 @@ def session_env -> Array[(String, String)]
     if let Some(v) = env.get k
       res.retain (fn (pair:(String, String)) = pair.0 != k)
       res.push (k, v)
-  if let Some(shell) = login_shell ()
+  if let Some(shell) = login_shell
     res.retain (fn (pair:(String, String)) = pair.0 != "SHELL")
     res.push ("SHELL", shell)
   res
@@ -699,7 +699,7 @@ pub def login_shell -> Option[String]
     h = ffi.dlopen ""
     fn_pw = ffi.dlsym h "getpwuid"
     if fn_pw != 0
-      pw = ffi.call1 fn_pw (libc.getuid ())
+      pw = ffi.call1 fn_pw libc.getuid
       if pw != 0
         sp = ffi.read_i64 pw 40
         if sp != 0
@@ -716,4 +716,4 @@ def test_systemd_env -> ()
   assert_eq v[2].1 "/bin:/usr/bin"
 
 test "systemd_env"
-  test_systemd_env ()
+  test_systemd_env

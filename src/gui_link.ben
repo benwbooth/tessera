@@ -62,7 +62,7 @@ pub def launch_token -> String
 
 def dir -> Path
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut base = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
+  mut base = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   base.join "tessera-gui"
 
 def own_socket -> Path

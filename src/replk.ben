@@ -362,7 +362,7 @@ def _empty_kernels -> Dict[String, Kernel]
   mut d: Dict[String, Kernel] = Dict {}
   d
 
-static mut _REPLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new (_empty_kernels ())
+static mut _REPLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels
 def kernels -> Mutex[Dict[String, Kernel]]
   _REPLK_KERNELS
 
@@ -398,7 +398,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
       for ep in pairs
         env_map.insert ep.0 ep.1
     else
-      env_map = _proc_env ()
+      env_map = _proc_env
     if l.lang == "fennel"
       mut version = ((((process.Command.new prog).args ["-e", "(print _VERSION)"]).output.ok.filter (fn (o) = o.status.success)).map (fn (o) = _ben_trim_start_matches o.stdout.trim "Lua ")) ?? ""
       match jupyter.lua_cpath version (env_map.get "LUA_CPATH")
@@ -412,7 +412,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
       if ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) == true then c else "_"
     mut tag: String = call_res.string.join ""
     opt_val_2 = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-    mut dir = ((if (opt_val_2.is_some) == true then opt_val_2.unwrap else (env.temp_dir ())).join "tessera-replk").join "${process.id}-$tag"
+    mut dir = ((if (opt_val_2.is_some) == true then opt_val_2.unwrap else env.temp_dir).join "tessera-replk").join "${process.id}-$tag"
     _ = fs.remove_dir_all dir
     if (fs.mkdir_p dir).is_err
       sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str "Couldn't make its folder.")])
@@ -423,7 +423,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
     mut b0: Array[u8] = []
     mut b1: Array[u8] = []
     mut init_kept: (Array[String], (Array[u8], Array[u8])) = (no_kept_s, (b0, b1))
-    mut k = Kernel { lang: l, prog: prog, dir: dir, replay_base: Mutex.new cwd, requested_cwd: Mutex.new cwd, cwd: Mutex.new (if ((Path cwd).is_dir) == true then cwd else ((env.get "HOME") ?? "")), pane_pid: sync.AtomicUsize.new pid, executing: sync.AtomicBool.new false, directory_blocked: sync.AtomicBool.new false, env: env_map, child_pid: Mutex.new 0, feed: Mutex.new no_feed, runs: Mutex.new no_runs, kept: Mutex.new init_kept, replay_pid: Mutex.new 0, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms (), sink: sink }
+    mut k = Kernel { lang: l, prog: prog, dir: dir, replay_base: Mutex.new cwd, requested_cwd: Mutex.new cwd, cwd: Mutex.new (if ((Path cwd).is_dir) == true then cwd else ((env.get "HOME") ?? "")), pane_pid: sync.AtomicUsize.new pid, executing: sync.AtomicBool.new false, directory_blocked: sync.AtomicBool.new false, env: env_map, child_pid: Mutex.new 0, feed: Mutex.new no_feed, runs: Mutex.new no_runs, kept: Mutex.new init_kept, replay_pid: Mutex.new 0, count: Mutex.new 0, busy: Mutex.new "idle", started: os_monotonic_ms, sink: sink }
     if not replay
       if let Err(mut e) = k.spawn
         sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
@@ -438,7 +438,7 @@ impl Kernel
   def command self program:String args:Array[String] -> process.Command
     mut cmd = process.Command.new program
     _ = cmd.args args
-    mut cur = _proc_env ()
+    mut cur = _proc_env
     for k in cur.keys
       if not (self.env.contains_key k)
         _ = cmd.env_remove k
@@ -565,7 +565,7 @@ impl Kernel
       jupyter.write_apply pid [] [] (Some pwd)
     mut requested = self.requested_cwd.get
     mut warning = jupyter.directory_warning mode pwd requested
-    mut cwd_after_j = if (observed) == true then json.from_str pwd else json.null_val ()
+    mut cwd_after_j = if (observed) == true then json.from_str pwd else json.null_val
     self.sink (json.from_entries [("type", json.from_str "done"), ("cell", json.from_str run.cell), ("status", json.from_str (if (status == 0) == true then "ok" else "error")), ("exit", json.from_i64 status), ("count", json.from_i64 n), ("cwd", json.from_str run.cwd), ("cwd_after", cwd_after_j), ("directory_mode", json.from_str mode), ("directory_warning", json.from_str warning)])
     if self.runs.with_lock (fn (guard_2) = guard_2.is_empty)
       self.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
@@ -913,7 +913,7 @@ pub def interrupt key:String -> ()
     k.interrupt
 
 pub def stop key:String -> ()
-  mut _mtx_ks = kernels ()
+  mut _mtx_ks = kernels
   mut ks = _mtx_ks.raw_lock
   mut k_opt = ks.get key
   _ = ks.remove key
@@ -937,7 +937,7 @@ pub def running -> Array[json.Json]
             if let Some(col1) = l.split_whitespace.nth 1
               rss = col1.parse[i64] ?? 0
             break
-      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-repl-${k.lang.lang}"), ("display", json.from_str k.lang.display), ("language", json.from_str k.lang.lang), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 (((os_monotonic_ms ()) - k.started) / 1000))])
+      out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-repl-${k.lang.lang}"), ("display", json.from_str k.lang.display), ("language", json.from_str k.lang.lang), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 ((os_monotonic_ms - k.started) / 1000))])
   out
 
 const PERL: String = "use MIME::Base64;\nuse Cwd ();\nbinmode STDOUT, ':utf8';\n\$| = 1; select(STDERR); \$| = 1; select(STDOUT);\nwhile (my \$__tessera_l = <STDIN>) {\n  my \$__tessera_c = decode_base64(\$__tessera_l);\n  utf8::decode(\$__tessera_c);\n  my \$__tessera_s = 0;\n  { no strict; no warnings; package main; eval \$__tessera_c; }\n  if (\$@) { print \"\\e[31m\$@\\e[0m\"; \$__tessera_s = 1 }\n  if (open(my \$f, '>', \$ENV{TESSERA_CWD_FILE})) { print \$f Cwd::getcwd(); close(\$f); }\n  print \"\\e]7777;tessera-done;\$__tessera_s\\a\";\n}\n"

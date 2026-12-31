@@ -38,7 +38,7 @@ def _setup_env td:String -> (String, String, String, String, String, String, Str
   _ = fs.mkdir_p out_dir
   _ = fs.mkdir_p work_dir
   _ = fs.mkdir_p home_dir
-  _ = fs.mkdir_p (_proof_dir ())
+  _ = fs.mkdir_p _proof_dir
 
   ## Seed 40 files (f01.txt..f40.txt) so `ls -l` is capped and renders its `ls_sb` scrollbar
   mut i: i64 = 1
@@ -59,7 +59,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
   _ = cmd.arg "90"
-  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg _tessera_bin
   _ = cmd.arg "--working-directory"
   _ = cmd.arg work_dir
   _ = cmd.current_dir work_dir
@@ -95,7 +95,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
 
 def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
-  dst = "${_proof_dir ()}/$name.png"
+  dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
     Ok bs ->
       _ = fs.write_bytes dst bs
@@ -452,12 +452,12 @@ test "benshell_scroll_and_drag_live_e2e"
   assert_eq crashes.length 0
 
   ## All 9 proof screenshots saved
-  assert (fs.path_exists "${_proof_dir ()}/01_ls_details_top.png")
-  assert (fs.path_exists "${_proof_dir ()}/02_ls_scrolled_down.png")
-  assert (fs.path_exists "${_proof_dir ()}/03_ls_yield_scrollback.png")
-  assert (fs.path_exists "${_proof_dir ()}/04_ls_sb_dragged_down.png")
-  assert (fs.path_exists "${_proof_dir ()}/05_ls_sb_dragged_up.png")
-  assert (fs.path_exists "${_proof_dir ()}/06_term_sbar_dragged_up.png")
-  assert (fs.path_exists "${_proof_dir ()}/07_term_sbar_dragged_bottom.png")
-  assert (fs.path_exists "${_proof_dir ()}/08_popup_before_sb_drag.png")
-  assert (fs.path_exists "${_proof_dir ()}/09_popup_after_sb_drag.png")
+  assert (fs.path_exists "${_proof_dir}/01_ls_details_top.png")
+  assert (fs.path_exists "${_proof_dir}/02_ls_scrolled_down.png")
+  assert (fs.path_exists "${_proof_dir}/03_ls_yield_scrollback.png")
+  assert (fs.path_exists "${_proof_dir}/04_ls_sb_dragged_down.png")
+  assert (fs.path_exists "${_proof_dir}/05_ls_sb_dragged_up.png")
+  assert (fs.path_exists "${_proof_dir}/06_term_sbar_dragged_up.png")
+  assert (fs.path_exists "${_proof_dir}/07_term_sbar_dragged_bottom.png")
+  assert (fs.path_exists "${_proof_dir}/08_popup_before_sb_drag.png")
+  assert (fs.path_exists "${_proof_dir}/09_popup_after_sb_drag.png")

@@ -404,7 +404,7 @@ pub def session_open attach_id:String cwd:String cols:u16 rows:u16 cell_w:u32 ce
     _ = libc.set_nonblocking rfd true
     _ = libc.set_nonblocking wfd true
     (net.UnixStream { fd: rfd }, net.UnixStream { fd: wfd })
-  mut s = Session { backend: backend, term: term, rs: (RenderState.new.map_err e)?, rows_it: (RowIterator.new.map_err e)?, cells_it: (CellIterator.new.map_err e)?, key_enc: (ghostty_vt.KeyEncoder.new.map_err e)?, key_ev: (ghostty_vt.KeyEvent.new.map_err e)?, mouse_enc: (ghostty_vt.MouseEncoder.new.map_err e)?, mouse_ev: (ghostty_vt.MouseEvent.new.map_err e)?, gesture: (Gesture.new.map_err e)?, press: press, release: (ReleaseEvent.new.map_err e)?, drag: (DragEvent.new.map_err e)?, autotick: (AutoscrollTickEvent.new.map_err e)?, selecting: false, buttons: 0, last_motion: [], sync_held: None, vt_slot: vt_slot, events: [], mark: 0, mark_tail: [], command_started: None, alias_buf: None, file_buf: None, raw_image: None, output_starts: false, cmd_out: None, cmd_outer: [], last_rich: ("", ""), cells: Cells.default_val, cell_cache: None, cells_from: None, cells_coming: None, wake: block_val, pending_command: "", command_buf: None, execs: ExecScan.default_val, cell_image: None, exited: false, last_cursor_row: None, last_cursor_x: None, last_full_size: (0, 0), selected: "", t0: os_monotonic_ms (), sel_bg: None, sel_fg: None, force_full: true, opts: Options2.default_val, selected_html: "", selected_vt: "", log: None, rec: None, clipboard: None, find: None, taken: false, contrast_cache: Dict {}, ph_rows: [], triggers: [], trigger_row: 0, highlights: [], cur_size: (cols, rows, cell_w, cell_h) }
+  mut s = Session { backend: backend, term: term, rs: (RenderState.new.map_err e)?, rows_it: (RowIterator.new.map_err e)?, cells_it: (CellIterator.new.map_err e)?, key_enc: (ghostty_vt.KeyEncoder.new.map_err e)?, key_ev: (ghostty_vt.KeyEvent.new.map_err e)?, mouse_enc: (ghostty_vt.MouseEncoder.new.map_err e)?, mouse_ev: (ghostty_vt.MouseEvent.new.map_err e)?, gesture: (Gesture.new.map_err e)?, press: press, release: (ReleaseEvent.new.map_err e)?, drag: (DragEvent.new.map_err e)?, autotick: (AutoscrollTickEvent.new.map_err e)?, selecting: false, buttons: 0, last_motion: [], sync_held: None, vt_slot: vt_slot, events: [], mark: 0, mark_tail: [], command_started: None, alias_buf: None, file_buf: None, raw_image: None, output_starts: false, cmd_out: None, cmd_outer: [], last_rich: ("", ""), cells: Cells.default_val, cell_cache: None, cells_from: None, cells_coming: None, wake: block_val, pending_command: "", command_buf: None, execs: ExecScan.default_val, cell_image: None, exited: false, last_cursor_row: None, last_cursor_x: None, last_full_size: (0, 0), selected: "", t0: os_monotonic_ms, sel_bg: None, sel_fg: None, force_full: true, opts: Options2.default_val, selected_html: "", selected_vt: "", log: None, rec: None, clipboard: None, find: None, taken: false, contrast_cache: Dict {}, ph_rows: [], triggers: [], trigger_row: 0, highlights: [], cur_size: (cols, rows, cell_w, cell_h) }
   Ok s
 
 ## Write one frame to a non-blocking socket, waiting out short stalls.
@@ -416,7 +416,7 @@ pub def write_blocking inout stream:UnixStream tag:u8 payload:Array[u8] -> ()
   buf.push tag
   buf.extend_from_slice payload
   mut off: i64 = 0
-  mut start = os_monotonic_ms ()
+  mut start = os_monotonic_ms
   unsafe
     total = buf.length
     tmp = ffi.alloc (if total > 0 then total else 1)
@@ -430,7 +430,7 @@ pub def write_blocking inout stream:UnixStream tag:u8 payload:Array[u8] -> ()
         if w > 0
           off += w
         elif w == -1 or w == -2
-          if ((os_monotonic_ms ()) - start) > 2000
+          if (os_monotonic_ms - start) > 2000
             break
           sync.sleep_ms 1
         else
@@ -602,8 +602,8 @@ impl Session
       sig = (sig | SIG_EVENTS)
     if ((sig & SIG_DIRTY) != 0) and (not self.exited)
       if (self.term.mode Mode.SYNC_OUTPUT) ?? false
-        mut since = self.sync_held.get_or_insert_with (os_monotonic_ms ())
-        if ((os_monotonic_ms ()) - since) < 150
+        mut since = self.sync_held.get_or_insert_with os_monotonic_ms
+        if (os_monotonic_ms - since) < 150
           sig = (sig & (not SIG_DIRTY))
         else
           self.sync_held = None
@@ -624,7 +624,7 @@ impl Session
         break
       match hay[at]
         67 ->
-          self.command_started = Some (os_monotonic_ms ())
+          self.command_started = Some os_monotonic_ms
           last = Some 67
         68 ->
           mut d_i = at + 1
@@ -636,7 +636,7 @@ impl Session
             d_i += 1
           if let Some(t) = self.command_started.take
             parsed = status.parse[i64]
-            self.events.push (Dict { "type": "command", "status": parsed ?? 0, "ms": trunc_u64 ((os_monotonic_ms ()) - t) })
+            self.events.push (Dict { "type": "command", "status": parsed ?? 0, "ms": trunc_u64 (os_monotonic_ms - t) })
           last = Some 68
         65 ->
           last = Some hay[at]
@@ -1058,6 +1058,11 @@ impl Session
       Err(_) ->
         self.term.scroll_viewport (ScrollViewport.Row (trunc_i64 row))
 
+  pub def viewport_at_bottom self -> bool
+    match self.term.scrollbar
+      Ok(sb) -> sb.offset + sb.len >= sb.total
+      Err(_) -> true
+
   pub def scrolls_locally self qt_mods:u32 -> bool
     mut cond = (not (self.wants_mouse qt_mods))
     if cond
@@ -1071,7 +1076,7 @@ impl Session
   pub def mouse_event inout self action:u8 button:u8 x:f32 y:f32 qt_mods:u32 width:u32 height:u32 cell_w:u32 cell_h:u32 pad:u32 -> bool
     mut mods = keymap.mods qt_mods
     mut tracking = self.opts.mouse_reporting and (self.term.is_mouse_tracking ?? false)
-    mut report = tracking and (not (keeps_mouse mods))
+    mut report = tracking and self.viewport_at_bottom and (not self.selecting) and (not (keeps_mouse mods))
     mut matched = false
     if not matched
       if (action == 0)
@@ -1160,7 +1165,7 @@ impl Session
         mut sel: Result[Option[Selection], String] = match self.press.set_repeat_distance ((trunc_i64 cell_w) as f64)
           Ok(p0) ->
             mut pm0 = p0
-            match pm0.set_time ((os_monotonic_ms ()) - self.t0)
+            match pm0.set_time (os_monotonic_ms - self.t0)
               Ok(p1) ->
                 mut pm1 = p1
                 match pm1.set_position (x as f64) (y as f64)
@@ -1409,6 +1414,9 @@ impl Session
         p
 
   pub def focus inout self focused:bool -> ()
+    if not focused
+      self.buttons = 0
+      self.selecting = false
     if (self.term.mode Mode.FOCUS_EVENT) ?? false
       self.write_input (if (focused) == true then [27, 91, 73] else [27, 91, 79])
 
@@ -1429,14 +1437,14 @@ impl Session
       Backend.Daemon(stream, reader, bid, bh) ->
         mut s = stream
         if s.fd >= 0
-          s.close ()
+          s.close
         self.backend = Backend.Daemon (UnixStream { fd: -1 }) reader bid bh
     if self.wake.0.fd >= 0
       mut w0 = self.wake.0
-      w0.close ()
+      w0.close
     if self.wake.1.fd >= 0
       mut w1 = self.wake.1
-      w1.close ()
+      w1.close
     self.wake = (UnixStream { fd: -1 }, UnixStream { fd: -1 })
 
   ## Start or update a search. Returns the number of matches, or -1 when
@@ -1830,7 +1838,7 @@ impl Session
     self.prompt_rows.last.is_none_or (fn (p) = row >= p)
 
   pub def wants_mouse self qt_mods:u32 -> bool
-    (self.opts.mouse_reporting and (self.term.is_mouse_tracking ?? false)) and (not (keeps_mouse (keymap.mods qt_mods)))
+    (self.opts.mouse_reporting and (self.term.is_mouse_tracking ?? false)) and self.viewport_at_bottom and (not self.selecting) and (not (keeps_mouse (keymap.mods qt_mods)))
 
   ## Fill `out` with the rows that changed. Returns false when nothing did.
   pub def frame inout self inout out:Frame force_full:bool -> bool
@@ -2042,6 +2050,53 @@ def test_keeps_at_least_the_configured_lines -> ()
 
 test "keeps_at_least_the_configured_lines"
   test_keeps_at_least_the_configured_lines
+
+def test_dummy_session cols:u16 rows:u16 -> (Session, i64)
+  pfds = libc.pipe
+  rfd = pfds[0]
+  wfd = pfds[1]
+  _ = libc.set_nonblocking rfd true
+  _ = libc.set_nonblocking wfd true
+  backend = Backend.Daemon (net.UnixStream { fd: wfd }) FrameReader.default_val "test" ""
+  mut term = (Terminal.new (Options { cols: cols, rows: rows, max_scrollback: scrollback_bytes 200 })).unwrap
+  _ = term.resize cols rows 8 16
+  mut press = PressEvent.new.unwrap
+  mut s = Session { backend: backend, term: term, rs: RenderState.new.unwrap, rows_it: RowIterator.new.unwrap, cells_it: CellIterator.new.unwrap, key_enc: ghostty_vt.KeyEncoder.new.unwrap, key_ev: ghostty_vt.KeyEvent.new.unwrap, mouse_enc: ghostty_vt.MouseEncoder.new.unwrap, mouse_ev: ghostty_vt.MouseEvent.new.unwrap, gesture: Gesture.new.unwrap, press: press, release: ReleaseEvent.new.unwrap, drag: DragEvent.new.unwrap, autotick: AutoscrollTickEvent.new.unwrap, selecting: false, buttons: 0, last_motion: [], sync_held: None, vt_slot: -1, events: [], mark: 0, mark_tail: [], command_started: None, alias_buf: None, file_buf: None, raw_image: None, output_starts: false, cmd_out: None, cmd_outer: [], last_rich: ("", ""), cells: Cells.default_val, cell_cache: None, cells_from: None, cells_coming: None, wake: (net.UnixStream { fd: -1 }, net.UnixStream { fd: -1 }), pending_command: "", command_buf: None, execs: ExecScan.default_val, cell_image: None, exited: false, last_cursor_row: None, last_cursor_x: None, last_full_size: (0, 0), selected: "", t0: os_monotonic_ms, sel_bg: None, sel_fg: None, force_full: true, opts: Options2.default_val, selected_html: "", selected_vt: "", log: None, rec: None, clipboard: None, find: None, taken: false, contrast_cache: Dict {}, ph_rows: [], triggers: [], trigger_row: 0, highlights: [], cur_size: (cols, rows, 8, 16) }
+  (s, rfd)
+
+@test
+def test_viewport_mouse_and_focus_recovery -> ()
+  mut (s, rfd) = test_dummy_session 80 24
+  for i in 0..60
+    s.term.vt_write "line $i\r\n".bytes
+  ## Enable X10/normal mouse tracking (?1000h) and focus events (?1004h)
+  s.term.vt_write [27, 91, 63, 49, 48, 48, 48, 104, 27, 91, 63, 49, 48, 48, 52, 104]
+  assert s.viewport_at_bottom
+  assert (s.wants_mouse 0)
+  assert (not (s.scrolls_locally 0))
+  ## Scrolling up into scrollback disables mouse forwarding and keeps scroll local
+  s.scroll_lines -5
+  assert (not s.viewport_at_bottom)
+  assert (not (s.wants_mouse 0))
+  assert (s.scrolls_locally 0)
+  ## Scrolling back to the bottom re-enables mouse forwarding
+  s.scroll_lines 5
+  assert s.viewport_at_bottom
+  assert (s.wants_mouse 0)
+  assert (not (s.scrolls_locally 0))
+  ## Losing focus clears stuck button/selection state
+  s.buttons = 2
+  s.selecting = true
+  s.focus false
+  assert (s.buttons == 0)
+  assert (not s.selecting)
+  assert (s.wants_mouse 0)
+  s.detach
+  if rfd >= 0
+    _ = libc.close rfd
+
+test "viewport_mouse_and_focus_recovery"
+  test_viewport_mouse_and_focus_recovery
 
 def r_path r:Option[Recorder] -> String
   (r.map (fn (r:Recorder) = r.path)) ?? ""

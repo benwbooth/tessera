@@ -234,14 +234,14 @@ pub def start p:json.Json -> json.Json
     Ok(c) -> c
     Err(e) -> return json.from_entries [("error", json.from_str "$prog: $e")]
   mut pid = child.id
-  mut exec = json.from_entries [("command", json.from_str command), ("argv", json.from_array [json.from_str prog, json.from_str "-c", json.from_str command]), ("cwd", json.from_str cwd), ("user", json.from_str (user_name ())), ("env", json.from_array (env_pairs.map (fn (pair:(String, String)) = json.from_str "${pair.0}=${pair.1}"))), ("pid", json.from_i64 (pid as i64))]
+  mut exec = json.from_entries [("command", json.from_str command), ("argv", json.from_array [json.from_str prog, json.from_str "-c", json.from_str command]), ("cwd", json.from_str cwd), ("user", json.from_str user_name), ("env", json.from_array (env_pairs.map (fn (pair:(String, String)) = json.from_str "${pair.0}=${pair.1}"))), ("pid", json.from_i64 (pid as i64))]
   mut id: u64 = 0
   mut js = _JOBS_MUTEX.raw_lock
   js.next += 1
   id = js.next
   arg_val_2 = p["owner"].as_str ?? ""
   arg_val_3 = p["cell"].as_str ?? ""
-  mut job = Mutex.new (Job { id: id, owner: arg_val_2, cell: arg_val_3, command: command, pid: pid, started: now_ms (), ended: 0, status: None, out: [], total: 0, dropped: 0, exec: exec, tty: false, text: "" })
+  mut job = Mutex.new (Job { id: id, owner: arg_val_2, cell: arg_val_3, command: command, pid: pid, started: now_ms, ended: 0, status: None, out: [], total: 0, dropped: 0, exec: exec, tty: false, text: "" })
   js.list.push job
   mut done_ids: Array[u64] = []
   for j in js.list
@@ -275,14 +275,14 @@ pub def start p:json.Json -> json.Json
   child_snap = child
   spawn fn ()
     mut child_m = child_snap
-    mut st = child_m.wait ()
+    mut st = child_m.wait
     mut code: i32 = match st
       Ok(s) -> s.code ?? (if s.raw_code != 0 then s.raw_code else 1)
       Err(_) -> 1
     sync.sleep_ms 50
     mut j = j2.raw_lock
     j.status = Some code
-    j.ended = now_ms ()
+    j.ended = now_ms
     j2.raw_store j
     j2.unlock
   json.from_entries [("id", json.from_i64 (trunc_i64 id)), ("pid", json.from_i64 (pid as i64)), ("exec", exec)]
@@ -291,7 +291,7 @@ def facts j:Job -> json.Json
   mut fg = (j.tty and j.status.is_none) and (daemon.job_fg j.id)
   mut st_j = match j.status
     Some(c) -> json.from_i64 (c as i64)
-    None -> json.null_val ()
+    None -> json.null_val
   json.from_entries [("id", json.from_i64 (trunc_i64 j.id)), ("owner", json.from_str j.owner), ("cell", json.from_str j.cell), ("command", json.from_str j.command), ("pid", json.from_i64 (j.pid as i64)), ("started", json.from_i64 (trunc_i64 j.started)), ("ended", json.from_i64 (trunc_i64 j.ended)), ("running", json.from_bool j.status.is_none), ("status", st_j), ("size", json.from_i64 (trunc_i64 j.total)), ("tty", json.from_bool j.tty), ("fg", json.from_bool fg)]
 
 ## A pane's running command (in `session`, the pane's tesserad session) to
@@ -305,7 +305,7 @@ pub def adopt p:json.Json -> json.Json
   arg_val_2 = p["cell"].as_str ?? ""
   mut empty_st: Option[i32] = None
   mut empty_out: Array[(u8, String)] = []
-  mut job = Mutex.new (Job { id: id, owner: arg_val, cell: arg_val_2, command: "", pid: 0, started: now_ms (), ended: 0, status: empty_st, out: empty_out, total: 0, dropped: 0, exec: json.null_val (), tty: true, text: "" })
+  mut job = Mutex.new (Job { id: id, owner: arg_val, cell: arg_val_2, command: "", pid: 0, started: now_ms, ended: 0, status: empty_st, out: empty_out, total: 0, dropped: 0, exec: json.null_val, tty: true, text: "" })
   js.list.push job
   _JOBS_MUTEX.raw_store js
   _JOBS_MUTEX.unlock
@@ -347,7 +347,7 @@ pub def tty_ended id:u64 status:i32 text:String -> ()
     mut j = job.raw_lock
     if j.status.is_none
       j.status = Some status
-      j.ended = now_ms ()
+      j.ended = now_ms
     j.text = text
     job.raw_store j
     job.unlock
@@ -525,7 +525,7 @@ def wait_done id:u64 -> json.Json
       return v
     sync.sleep_ms 20
   panic "job $id didn't end"
-  json.null_val ()
+  json.null_val
 
 @test
 def test_runs_and_keeps_output -> ()
@@ -550,7 +550,7 @@ def test_runs_and_keeps_output -> ()
   assert (output id 0 false)["gone"].as_bool.unwrap
 
 test "runs_and_keeps_output"
-  test_runs_and_keeps_output ()
+  test_runs_and_keeps_output
 
 @test
 def test_stops -> ()
@@ -561,5 +561,5 @@ def test_stops -> ()
   assert_eq v["status"].as_i64 (Some (128 + 15))
 
 test "stops"
-  test_stops ()
+  test_stops
 

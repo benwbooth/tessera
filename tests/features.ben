@@ -375,7 +375,7 @@ def check_probe_health st:SuiteState pr:ProbeResult check_new_js:bool -> String
   ""
 
 def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
-  dt = fmt_secs ((os_monotonic_ms ()) - t0_ms)
+  dt = fmt_secs (os_monotonic_ms - t0_ms)
   if ok
     st.passed += 1
     print "  [PASS] $name ($dt) — $detail"
@@ -386,7 +386,7 @@ def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 
   ()
 
 def main -> ()
-  suite_t0 = os_monotonic_ms ()
+  suite_t0 = os_monotonic_ms
   repo = env.get_env_or "TESSERA_REPO" REPO_DIR
   bin = resolve_binary repo
   if bin.is_empty
@@ -403,12 +403,12 @@ def main -> ()
       process.exit 1
 
   ## ── 1. Manifest & Entry Sanity ───────────────────────────────────────────
-  t1 = os_monotonic_ms ()
+  t1 = os_monotonic_ms
   has_manifest = (path.new "$repo/Build.toml").is_file and (path.new "$repo/src/main.ben").is_file and (path.new bin).is_file
   record_test st "manifest_and_entry" has_manifest "Build.toml, src/main.ben, and binary present" t1
 
   ## ── 2. CLI --guide-html (bensh & bash file + /dev/stdout parity claims) ──
-  t2a = os_monotonic_ms ()
+  t2a = os_monotonic_ms
   bensh_out = "$td/guide_bensh.html"
   r_gb = run_cli bin ["--guide-html", "bensh", bensh_out] td "guide_bensh" 20
   html_bensh = (fs.read_text bensh_out) ?? ""
@@ -416,7 +416,7 @@ def main -> ()
   det_gb = if ok_gb then "rc=0, ${html_bensh.length}B, <nav>+Contents verified, crashes=0" else "rc=${r_gb.0.rc}, crashes=${r_gb.1.length}, bytes=${html_bensh.length}, stderr=${tail_text r_gb.0.stderr 160}"
   record_test st "cli_guide_html_bensh" ok_gb det_gb t2a
 
-  t2b = os_monotonic_ms ()
+  t2b = os_monotonic_ms
   bash_out = "$td/guide_bash.html"
   r_ba = run_cli bin ["--guide-html", "bash", bash_out] td "guide_bash" 20
   html_bash = (fs.read_text bash_out) ?? ""
@@ -424,7 +424,7 @@ def main -> ()
   det_ba = if ok_ba then "rc=0, ${html_bash.length}B, <nav>+Contents+Bash verified, crashes=0" else "rc=${r_ba.0.rc}, crashes=${r_ba.1.length}, bytes=${html_bash.length}, stderr=${tail_text r_ba.0.stderr 160}"
   record_test st "cli_guide_html_bash" ok_ba det_ba t2b
 
-  t2c = os_monotonic_ms ()
+  t2c = os_monotonic_ms
   r_gbs = run_cli bin ["--guide-html", "bensh", "/dev/stdout"] td "guide_bensh_stdout" 20
   r_bas = run_cli bin ["--guide-html", "bash", "/dev/stdout"] td "guide_bash_stdout" 20
   ok_gbs = r_gbs.0.rc == 0 and r_gbs.1.is_empty and (r_gbs.0.stdout.contains "<nav>") and (r_gbs.0.stdout.contains "Contents")
@@ -434,13 +434,13 @@ def main -> ()
   record_test st "cli_guide_html_stdout_claims" ok_stdout_claims det_stdout t2c
 
   ## ── 3. Completion Regressions (unit test + UI `if tr` check) ─────────────
-  t3a = os_monotonic_ms ()
+  t3a = os_monotonic_ms
   r_comp_u = run_ben_test repo "tests/test_complete_regression.ben" td "unit_complete" 60
   ok_comp_u = r_comp_u.rc == 0 and (r_comp_u.stdout.contains "3 passed, 0 failed")
   det_comp_u = if ok_comp_u then "3 passed, 0 failed" else "rc=${r_comp_u.rc}: ${tail_text r_comp_u.stdout 160} ${tail_text r_comp_u.stderr 160}"
   record_test st "complete_regressions_unit" ok_comp_u det_comp_u t3a
 
-  t3b = os_monotonic_ms ()
+  t3b = os_monotonic_ms
   td_comp = "$td/suite_comp"
   _ = fs.mkdir_p td_comp
   p_dc = run_probe bin td_comp "discover_comp" [
@@ -489,13 +489,13 @@ def main -> ()
           record_test st "complete_regressions_ui_if_tr" ok_iftr det_iftr t3b
 
   ## ── 4. SyntaxHighlighter, CtrlTap, Shift+Return, Tab Close (×) & Prompt ──
-  t4a = os_monotonic_ms ()
+  t4a = os_monotonic_ms
   r_syn_u = run_ben_test repo "tests/test_syntax_and_ctrltap.ben" td "unit_syntax" 180
   ok_syn_u = r_syn_u.rc == 0 and (r_syn_u.stdout.contains "2 passed, 0 failed")
   det_syn_u = if ok_syn_u then "2 passed, 0 failed" else "rc=${r_syn_u.rc}: ${tail_text r_syn_u.stdout 160} ${tail_text r_syn_u.stderr 160}"
   record_test st "syntax_and_ctrltap_unit" ok_syn_u det_syn_u t4a
 
-  t4b = os_monotonic_ms ()
+  t4b = os_monotonic_ms
   td_ux = "$td/suite_ux"
   _ = fs.mkdir_p td_ux
   p_dux = run_probe bin td_ux "discover_ux" [
@@ -586,7 +586,7 @@ def main -> ()
         record_test st "ux_syntax_multiline_tabclose" ok_ux det_ux t4b
 
   ## ── 5. Interactive Features (PTY, scroll, drag, NotebookView, tabs, AppMenu) ──
-  t5_disc = os_monotonic_ms ()
+  t5_disc = os_monotonic_ms
   td_feat = "$td/suite_feat"
   _ = fs.mkdir_p td_feat
   p_disc = run_probe bin td_feat "discover" [
@@ -638,7 +638,7 @@ def main -> ()
     record_test st "interactive_discover_controls" disc_ok det_disc t5_disc
 
   if disc_ok
-    t5_run = os_monotonic_ms ()
+    t5_run = os_monotonic_ms
     pty_marker = "$td_feat/pty_feat_ok.txt"
     drag_x2 = title_pt.x + 80
     drag_y2 = title_pt.y + 25
@@ -705,7 +705,7 @@ def main -> ()
       od = p_feat.out_dir
 
       ## Assert 1: Live PTY execution produced feat_ok AND changed rendered terminal pixels
-      t_pty = os_monotonic_ms ()
+      t_pty = os_monotonic_ms
       marker_exists = (path.new pty_marker).is_file
       marker_txt = ((fs.read_text pty_marker) ?? "").trim
       p_bef = "$od/s0_before_pty.png"
@@ -719,7 +719,7 @@ def main -> ()
       record_test st "interactive_pty_execution" ok_pty det_pty t_pty
 
       ## Assert 2: Scrolling changed rendered viewport pixels and scrolled back
-      t_scr = os_monotonic_ms ()
+      t_scr = os_monotonic_ms
       p_up = "$od/s2_scroll_up.png"
       p_dn = "$od/s2_scroll_down.png"
       chk_up = check_png p_up 1000
@@ -731,7 +731,7 @@ def main -> ()
       record_test st "interactive_terminal_scrolling" ok_scr det_scr t_scr
 
       ## Assert 3: Titlebar drag kept window alive and intact
-      t_drg = os_monotonic_ms ()
+      t_drg = os_monotonic_ms
       d_drag = load_json_file "$od/s3_after_drag.json"
       mut drag_w: f64 = 0.0
       mut drag_h: f64 = 0.0
@@ -743,7 +743,7 @@ def main -> ()
       record_test st "interactive_titlebar_drag" ok_drg "window intact (${trunc_i64 drag_w}x${trunc_i64 drag_h})" t_drg
 
       ## Assert 4: Lazy NotebookView instantiated and Notebook toolbar appeared
-      t_nb = os_monotonic_ms ()
+      t_nb = os_monotonic_ms
       d_nb = load_json_file "$od/s4_notebook.json"
       mut nb_views: i64 = 0
       mut nb_texts: Array[String] = []
@@ -760,7 +760,7 @@ def main -> ()
       record_test st "interactive_lazy_notebook_view" ok_nb det_nb t_nb
 
       ## Assert 5: Tabs created & switched
-      t_tab = os_monotonic_ms ()
+      t_tab = os_monotonic_ms
       d_init = load_json_file "$od/s0_init.json"
       d_tab0 = load_json_file "$od/s5_tab0.json"
       d_tab3 = load_json_file "$od/s6_tab3.json"
@@ -773,7 +773,7 @@ def main -> ()
       record_test st "interactive_tabs_create_and_switch" ok_tab det_tab t_tab
 
       ## Assert 6: AppMenu opened with top-level items AND Shell submenu opened
-      t_mnu = os_monotonic_ms ()
+      t_mnu = os_monotonic_ms
       c_menu = load_json_file "$od/c7_menu.json"
       c_sub = load_json_file "$od/c8_submenu.json"
       menu_labels = collect_menu_labels c_menu
@@ -793,7 +793,7 @@ def main -> ()
   _ = fs.remove_tree td
 
   total = st.passed + st.failed
-  elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)
+  elapsed = fmt_secs (os_monotonic_ms - suite_t0)
   print ""
   print "Elapsed: $elapsed"
   print "Summary: ${st.passed}/${total} feature tests passed"

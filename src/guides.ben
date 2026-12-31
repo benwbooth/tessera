@@ -158,8 +158,8 @@ def _empty_chapter_map -> Dict[i64, String] = Dict {}
 
 static mut _ARCHIVE_SLOTS: Mutex[i64] = Mutex.new 0
 static mut _TIDY_ONCE: AtomicBool = AtomicBool.new false
-static mut _PROGRESS_MAP: Mutex[Dict[String, String]] = Mutex.new (_empty_str_map ())
-static mut _REFRESH_BUSY: Mutex[Array[String]] = Mutex.new (_empty_str_arr ())
+static mut _PROGRESS_MAP: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+static mut _REFRESH_BUSY: Mutex[Array[String]] = Mutex.new _empty_str_arr
 
 def _html_escape s:String -> String
   (((s.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;").replace "\"" "&quot;"
@@ -677,7 +677,7 @@ pub def choices_json lang:String -> String
   mut arr: Array[json.Json] = []
   for g in GUIDES
     if g.langs.contains lang_norm
-      arr.push (json.from_array [json.from_str (g.key ()), json.from_str g.title])
+      arr.push (json.from_array [json.from_str g.key, json.from_str g.title])
   json.stringify (json.from_array arr)
 
 def cache_dir -> Path
@@ -734,8 +734,8 @@ def page_html_of g:Guide refresh:bool -> Result[String, String]
     mut newer = false
     if let Ok(ma) = fs.metadata body_path
       if let Ok(mb) = fs.metadata path
-        if let Ok(ta) = ma.modified ()
-          if let Ok(tb) = mb.modified ()
+        if let Ok(ta) = ma.modified
+          if let Ok(tb) = mb.modified
             newer = ta > 0 and tb > 0 and ta >= tb
     if newer
       if let Ok(b) = fs.read_text body_path
@@ -818,7 +818,7 @@ def tidy_once -> ()
         names.push l
   names.push "bensh"
   names.push BENSH_ADVANCED
-  mut cdir = cache_dir ()
+  mut cdir = cache_dir
   for name in fs.list_dir "$cdir"
     mut parts = name.split "."
     mut stem = if parts.length > 0 then parts[0] else ""
@@ -840,7 +840,7 @@ pub def download_all progress:fn (i64, i64, i64) -> () -> (i64, Array[String])
   total = todo.length
   next = sync.AtomicUsize.new 0
   done = sync.AtomicUsize.new 0
-  mut failed: Mutex[Array[String]] = Mutex.new (_empty_str_arr ())
+  mut failed: Mutex[Array[String]] = Mutex.new _empty_str_arr
   progress 0 total 0
   mut stasks_val: Array[Task[()]] = []
   for _ in 0..4
@@ -931,7 +931,7 @@ pub def page_file lang:String refresh:bool head:String -> Result[String, String]
     set_progress (((find_guide lang).map (fn (g:Guide) = g.key)) ?? lang) ""
     return res
   mut body = res.unwrap
-  mut dir = cache_dir ()
+  mut dir = cache_dir
   ((fs.mkdir_p dir).map_err (fn (e) = e))?
   mut name = _ascii_slug lang
   mut path = dir.join "$name.page.html"
@@ -971,7 +971,7 @@ def demote md:String -> String
 
 ## Today's date (UTC), for the note at the top of a guide.
 def today -> String
-  mut secs = (datetime.now_unix_secs_nanos ())[0]
+  mut secs = datetime.now_unix_secs_nanos[0]
   mut days = secs / 86400
   mut z = days + 719468
   mut era = if z >= 0 then z / 146097 else (z - 146096) / 146097
@@ -999,7 +999,7 @@ def get_any urls:String -> Result[String, String]
   mut errs: Array[String] = []
   mut i: i64 = 0
   while i < url_list.length
-    if let Some(r) = ch.recv ()
+    if let Some(r) = ch.recv
       match r
         Ok(t) -> return Ok t
         Err(e) -> errs.push e
@@ -1026,7 +1026,7 @@ def get_or_archived urls:String -> Result[(String, Option[String]), String]
   mut errs: Array[String] = []
   mut pending: i64 = 1
   while true
-    mut got = if archive_asked then (ch.recv ()) else (ch.recv_timeout (5 * 1000))
+    mut got = if archive_asked then ch.recv else (ch.recv_timeout (5 * 1000))
     match got
       Some((from_archive, res)) ->
         match res
@@ -1054,9 +1054,9 @@ def get_or_archived urls:String -> Result[(String, Option[String]), String]
 ## The archive's copy, and the day it was saved. (Two at a time, and
 ## asked again after a pause when it refuses: it turns away bursts.)
 def get_archived url:String -> Result[(String, String), String]
-  _acquire_archive_slot ()
+  _acquire_archive_slot
   defer
-    _release_archive_slot ()
+    _release_archive_slot
   mut wait: i64 = 2
   while true
     match get_archived_once url
@@ -1074,8 +1074,8 @@ def _ua_header -> String
 
 def get_archived_once url:String -> Result[(String, String), String]
   mut agent = ((ureq.builder.timeout_connect (10 * 1000)).timeout_read (120 * 1000)).build
-  mut req = (agent.get (archive_url url)).set "User-Agent" (_ua_header ())
-  mut r = (req.call.map_err (fn (e:ureq.Error) = e.to_string ()))?
+  mut req = (agent.get (archive_url url)).set "User-Agent" _ua_header
+  mut r = (req.call.map_err (fn (e:ureq.Error) = e.to_string))?
   mut at = ""
   if let Some(u) = r.header "content-location"
     mut segs = u.split "/web/"
@@ -1091,8 +1091,8 @@ def get_archived_once url:String -> Result[(String, String), String]
 
 def get url:String -> Result[String, String]
   mut agent = ((ureq.builder.timeout_connect (8 * 1000)).timeout_read (90 * 1000)).build
-  mut req = (agent.get url).set "User-Agent" (_ua_header ())
-  mut r = (req.call.map_err (fn (e:ureq.Error) = "$url: ${e.to_string ()}"))?
+  mut req = (agent.get url).set "User-Agent" _ua_header
+  mut r = (req.call.map_err (fn (e:ureq.Error) = "$url: ${e.to_string}"))?
   Ok (libc.bytes_to_string r.body_bytes_val)
 
 ## An address relative to a page, made whole.
@@ -1148,7 +1148,7 @@ def strip_fragment u:String -> String
 ## where it's from and its license at the top.
 pub def fetch_markdown g:Guide -> Result[String, String]
   mut urls: Array[String] = g.pages.map (fn (s:String) = s)
-  mut chapter_at: Dict[i64, String] = _empty_chapter_map ()
+  mut chapter_at: Dict[i64, String] = _empty_chapter_map
   if let Some((mut index, mut links)) = g.index
     mut (html, _) = (get_or_archived index)?
     mut doc = scraper.Html.parse_document html
@@ -1189,8 +1189,8 @@ pub def fetch_markdown g:Guide -> Result[String, String]
   mut home_host = if home_segs.length > 2 then home_segs[2] else home
   formatted = if (home.starts_with "https://raw.githubusercontent.com/") == true then "github.com" else home_host
   formatted_2 = ((home.replace "raw.githubusercontent.com" "github.com").replacen "/main/" "/blob/main/" 1).replacen "/master/" "/blob/master/" 1
-  out += "> **${g.title}**, from [$formatted]($formatted_2), converted to Markdown by Tessera on ${today ()}. License: [${g.license}](${g.license_url}).\n\n"
-  key = g.key ()
+  out += "> **${g.title}**, from [$formatted]($formatted_2), converted to Markdown by Tessera on ${today}. License: [${g.license}](${g.license_url}).\n\n"
+  key = g.key
   n = urls.length
   next = sync.AtomicUsize.new 0
   done = sync.AtomicUsize.new 0
@@ -1280,7 +1280,7 @@ def expand_includes md:String page:String -> String
   if (not (md3.contains "[!code-")) and (not (md3.contains ":::code"))
     return md3
   mut root = _splitn_slash_6 page
-  mut files: Dict[String, Option[String]] = _empty_str_opt_map ()
+  mut files: Dict[String, Option[String]] = _empty_str_opt_map
   mut attr_val = fn (a:String, name:String) -> Option[String]
     (Regex.new "\\b$name=\"([^\"]*)\"").ok.and_then (fn (r) = (r.captures a).map (fn (c) = "${c[1]}"))
   mut out = String.with_capacity md3.length
@@ -1348,7 +1348,7 @@ def liquid_data md:String page:String -> String
     return md
   mut root = _splitn_slash_6 page
   mut re = (Regex.new r"\{%-?\s*data\s+(variables|reusables)\.([A-Za-z0-9_.-]+)\s*-?%\}").unwrap
-  mut vars: Dict[String, Dict[String, String]] = _empty_var_map ()
+  mut vars: Dict[String, Dict[String, String]] = _empty_var_map
   mut out = md
   for _ in 0..3
     if not (re.is_match out)
@@ -1364,7 +1364,7 @@ def liquid_data md:String page:String -> String
       mut file = p[:dot]
       mut key = p[(dot + 1):]
       if not (vars.contains_key file)
-        mut table: Dict[String, String] = _empty_str_map ()
+        mut table: Dict[String, String] = _empty_str_map
         if let Ok(y) = get "${root}data/variables/$file.yml"
           for l in str_lines y
             if (not (l.starts_with " ")) and (not (l.starts_with "#"))
@@ -1897,8 +1897,8 @@ def test_cpp_has_two_guides -> ()
       keys.push ((row[0].as_str) ?? "")
   assert_eq keys ["learncpp", "cppreference"]
   assert_eq (choices_json "c++") (choices_json "cppreference")
-  assert_eq ((find_guide "cpp").unwrap.key ()) "learncpp"
-  assert_eq ((find_guide "cppreference").unwrap.key ()) "cppreference"
+  assert_eq ((find_guide "cpp").unwrap.key) "learncpp"
+  assert_eq ((find_guide "cppreference").unwrap.key) "cppreference"
   assert_eq ((json.try_parse (choices_json "python")).unwrap.as_array ?? []).length 1
 
 test "cpp_has_two_guides"
@@ -1972,24 +1972,24 @@ def test_fetch_all -> ()
 
 test "fetch_all"
   if (env.var "TESSERA_TEST_NET").is_some
-    test_fetch_all ()
+    test_fetch_all
 
 ## download_all into $XDG_STATE_HOME, and the tidying of stale files
 ## (`TESSERA_TEST_NET=1` to run).
 @test
 def test_all -> ()
-  mut dir = cache_dir ()
+  mut dir = cache_dir
   (fs.mkdir_p dir).unwrap
   (fs.write_text (dir.join "cpp.md") "old").unwrap
   (fs.write_text (dir.join "gone-language.md") "old").unwrap
-  mut t = os_monotonic_ms ()
+  mut t = os_monotonic_ms
   call_res = download_all fn (d:i64, n:i64, bad:i64)
     if ((d % 20) == 0) or (d == n)
       eprint "$d of $n ($bad failed)"
     else
       ()
   mut (got, failed) = call_res
-  eprint "fetched $got, failed ${failed.length}, in ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 0}s"
+  eprint "fetched $got, failed ${failed.length}, in ${_ben_fmt_float ((os_monotonic_ms - t) as f64 / 1000.0) 0}s"
   assert ((not (dir.join "cpp.md").exists) and (not (dir.join "gone-language.md").exists))
   mut (again, _) = download_all (fn (_:i64, _:i64, _:i64) = ())
   eprint "second run fetched $again"
@@ -1997,14 +1997,14 @@ def test_all -> ()
 
 test "all"
   if (env.var "TESSERA_TEST_NET").is_some
-    test_all ()
+    test_all
 
 ## Every guide fetched, converted and drawn as the app does, into
 ## $XDG_STATE_HOME/tessera/guides, four at a time.
 @test
 def test_sweep -> ()
   mut only = (env.var "SWEEP_ONLY") ?? ""
-  list: Array[Guide] = GUIDES.filter (fn (g:Guide) = only.is_empty or ((only.split ",").any (fn (o:String) = (o == (g.key ())) or (g.langs.contains o))))
+  list: Array[Guide] = GUIDES.filter (fn (g:Guide) = only.is_empty or ((only.split ",").any (fn (o:String) = (o == g.key) or (g.langs.contains o))))
   next = sync.AtomicUsize.new 0
   mut stasks_val: Array[Task[()]] = []
   for _ in 0..4
@@ -2013,9 +2013,9 @@ def test_sweep -> ()
         mut i = next.fetch_add 1 0
         let Some(mut g) = list.get i else
           break
-        key = g.key ()
+        key = g.key
         mut ch = make_chan[Result[String, String]] 1
-        mut t = os_monotonic_ms ()
+        mut t = os_monotonic_ms
         task_2 = fn ()
           _ = ch.send (page_html key true)
           ()
@@ -2027,9 +2027,9 @@ def test_sweep -> ()
             match res
               Err(e) ->
                 formatted = (_ben_arr_take_str (_ben_utf8_chars e) (300 as i64)).join ""
-                line = "FLAG $key ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 1}s failed: $formatted"
+                line = "FLAG $key ${_ben_fmt_float ((os_monotonic_ms - t) as f64 / 1000.0) 1}s failed: $formatted"
               Ok(h) ->
-                mut secs = (((os_monotonic_ms ()) - t) as f64) / 1000.0
+                mut secs = ((os_monotonic_ms - t) as f64) / 1000.0
                 mut parts = _count_sub h "<a class='part'"
                 mut topics = ((((h.split "<nav>").nth 1).and_then (fn (n:String) = (n.split "</nav>").first)).map (fn (n:String) = _count_sub n "<a href=")) ?? 0
                 mut blocks = _count_sub h "<pre"
@@ -2065,7 +2065,7 @@ def test_sweep -> ()
 
 test "sweep"
   if (env.var "TESSERA_TEST_NET").is_some
-    test_sweep ()
+    test_sweep
 
 ## A kept guide drawn ($PROBE_LANG, from $XDG_STATE_HOME/tessera/guides), with what it's doing each second.
 @test
@@ -2078,14 +2078,14 @@ def test_probe -> ()
     while true
       sync.sleep_ms (1 * 1000)
       eprint "  … ${progress l2}"
-  mut t = os_monotonic_ms ()
+  mut t = os_monotonic_ms
   mut r = page_html lang false
   mut r_txt = match r
     Ok(h) -> "${h.length}"
     Err(e) -> e
-  eprint "done in ${_ben_fmt_float (((os_monotonic_ms ()) - t) as f64 / 1000.0) 1}s: $r_txt"
+  eprint "done in ${_ben_fmt_float ((os_monotonic_ms - t) as f64 / 1000.0) 1}s: $r_txt"
 
 test "probe"
   if (env.var "PROBE_LANG").is_some
-    test_probe ()
+    test_probe
 

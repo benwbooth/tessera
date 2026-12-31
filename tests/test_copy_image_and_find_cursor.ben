@@ -9,9 +9,9 @@ import ui_core
 import ui_js
 
 test "copy_image_file_validates_image_and_handles_file_uri"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  tv = ui_core.create "TerminalView" ui_core.root_ctx -1
   assert (tv >= 0)
 
   ## Non-existent file -> false
@@ -38,18 +38,18 @@ test "copy_image_file_validates_image_and_handles_file_uri"
   if not old_wl.is_empty
     env.set_env "WAYLAND_DISPLAY" old_wl
   assert (ui_js.truthy r_png)
-  assert_eq (qml_bridge.last_copied_image ()) png_path
-  assert_eq (ui.clipboard_get ()) "file://$png_path"
+  assert_eq qml_bridge.last_copied_image png_path
+  assert_eq ui.clipboard_get "file://$png_path"
   _ = fs.remove_file png_path
 
 test "find_cursor_activates_900ms_highlight_and_expires_in_step_frame"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  tv = ui_core.create "TerminalView" ui_core.root_ctx -1
   assert (tv >= 0)
   assert_eq (qml_bridge.find_cursor_until_for tv) 0
 
-  before_ms = os_monotonic_ms ()
+  before_ms = os_monotonic_ms
   _ = ui_core.call_method tv "findCursor" []
   until_ms = qml_bridge.find_cursor_until_for tv
   assert (until_ms >= before_ms + 850)

@@ -15,9 +15,9 @@ def _assert_valid_json label:String s:String -> json.Json
   r.unwrap
 
 test "monospace_families_returns_valid_sorted_deduped_json"
-  t0 = os_monotonic_ms ()
-  s1 = bridge.tessera_monospace_families ()
-  dt1 = (os_monotonic_ms ()) - t0
+  t0 = os_monotonic_ms
+  s1 = bridge.tessera_monospace_families
+  dt1 = os_monotonic_ms - t0
   v1 = _assert_valid_json "monospace_families" s1
   arr = v1.as_array ?? []
   assert (arr.length > 0)
@@ -38,9 +38,9 @@ test "monospace_families_returns_valid_sorted_deduped_json"
   js_v = ui_js.json_parse s1
   assert (ui_js.is_arr js_v)
   # Second call is cached and identical
-  t1 = os_monotonic_ms ()
-  s2 = bridge.tessera_monospace_families ()
-  dt2 = (os_monotonic_ms ()) - t1
+  t1 = os_monotonic_ms
+  s2 = bridge.tessera_monospace_families
+  dt2 = os_monotonic_ms - t1
   assert (s1 == s2)
   assert (dt2 <= 5)
   print "monospace_families: count=${arr.length} first_ms=$dt1 cached_ms=$dt2"
@@ -66,9 +66,9 @@ test "controller_sync_methods_return_valid_json"
   _ = _assert_valid_json "launchers" c.launchers
 
 test "qml_bridge_terminal_view_colors_and_signals"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  tv = ui_core.create "TerminalView" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  tv = ui_core.create "TerminalView" ui_core.root_ctx -1
   assert (tv >= 0)
   bg = ui_core.peek tv "background"
   mc = ui_core.peek tv "markColor"

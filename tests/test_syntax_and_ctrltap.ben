@@ -8,10 +8,10 @@ import ui_js
 import ui_scene
 
 test "syntax_highlighter_sets_spans_overlays_and_errors"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  ed = ui_core.create "TextEdit" (ui_core.root_ctx ()) -1
-  hl = ui_core.create "SyntaxHighlighter" (ui_core.root_ctx ()) ed
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  ed = ui_core.create "TextEdit" ui_core.root_ctx -1
+  hl = ui_core.create "SyntaxHighlighter" ui_core.root_ctx ed
   cmd = "if true; then echo \"hi\"; fi"
   ui_core.write_raw ed "text" (ui_js.str cmd)
   ui_core.notify ed "text"
@@ -59,22 +59,22 @@ def _on_ctrl_tapped c:ui_js.Call -> ui_js.Val
   ui_js.Val.Undef
 
 test "ctrl_tap_hook_lctrl_rctrl_and_cancel"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
+  ui_controls_basic.init
+  qml_bridge.register_tessera
   G_TAPS = []
-  win = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  win = ui_core.create "Window" ui_core.root_ctx -1
   ui_core.declare_method win "ctrlTapped" _on_ctrl_tapped
   ## 1. Lone LCtrl tap (scancode 37) -> ctrlTapped(false)
   ui_scene.dispatch_key_ex win 16777249 67108864 "" 37 0
   ui_scene.dispatch_key_release_ex win 16777249 0 "" 37 0
   sync.sleep_ms 140
-  qml_bridge.pump ()
+  qml_bridge.pump
   assert (G_TAPS.length == 1 and G_TAPS[0] == false)
   ## 2. Lone RCtrl tap (scancode 105) -> ctrlTapped(true)
   ui_scene.dispatch_key_ex win 16777249 67108864 "" 105 0
   ui_scene.dispatch_key_release_ex win 16777249 0 "" 105 0
   sync.sleep_ms 140
-  qml_bridge.pump ()
+  qml_bridge.pump
   assert (G_TAPS.length == 2 and G_TAPS[1] == true)
   ## 3. Ctrl+A must NOT trigger ctrlTapped
   ui_scene.dispatch_key_ex win 16777249 67108864 "" 37 0
@@ -82,11 +82,11 @@ test "ctrl_tap_hook_lctrl_rctrl_and_cancel"
   ui_scene.dispatch_key_release_ex win 65 67108864 "" 38 0
   ui_scene.dispatch_key_release_ex win 16777249 0 "" 37 0
   sync.sleep_ms 140
-  qml_bridge.pump ()
+  qml_bridge.pump
   assert (G_TAPS.length == 2)
   ## 4. Ctrl+Shift must NOT trigger ctrlTapped
   ui_scene.dispatch_key_ex win 16777249 (67108864 | 33554432) "" 37 0
   ui_scene.dispatch_key_release_ex win 16777249 33554432 "" 37 0
   sync.sleep_ms 140
-  qml_bridge.pump ()
+  qml_bridge.pump
   assert (G_TAPS.length == 2)

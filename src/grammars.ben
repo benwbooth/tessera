@@ -91,7 +91,7 @@ def grammar_file name:String -> Option[Path]
 def own_dir -> Path
   call_res = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
-  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera/helix-runtime"
+  (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera/helix-runtime"
 
 ## Every language Helix has a grammar for (whether it's here yet or not).
 pub def known -> Array[String]
@@ -176,7 +176,7 @@ pub def count -> i64
 def cache_dir -> Path
   call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  (if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera"
+  (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera"
 
 ## Helix's release archive for this computer, fetched once and kept.
 def archive -> Result[Path, String]
@@ -580,13 +580,13 @@ def trial name:String -> bool
   _ = cmd.args [CHECK_ARG, name]
   let Ok(mut child) = (((cmd.stdin 2).stdout 2).stderr 2).spawn else
     return false
-  mut r_end = (os_monotonic_ms ()) + (10 * 1000)
+  mut r_end = os_monotonic_ms + (10 * 1000)
   while true
     scrutinee = child.try_wait
     if (scrutinee.is_ok) and ((scrutinee.unwrap).is_some)
       mut status = ((scrutinee.unwrap).unwrap)
       return status.success
-    if (scrutinee.is_ok) and ((scrutinee.unwrap).is_none) and ((os_monotonic_ms ()) < r_end)
+    if (scrutinee.is_ok) and ((scrutinee.unwrap).is_none) and (os_monotonic_ms < r_end)
       sync.sleep_ms 20
       continue
     _ = child.kill

@@ -4,10 +4,10 @@ import ui_items
 import ui_js
 
 def _q_env_root -> Arc[ui_js.JsObj]
-  ui_js.new_obj ()
+  ui_js.new_obj
 
 def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
-  _q_e = ui_js.new_obj ()
+  _q_e = ui_js.new_obj
   ui_js.obj_put _q_e "@p" (ui_js.Val.Obj _q_p)
   _q_e
 
@@ -48,12 +48,12 @@ def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_a
 def _q_fn_1 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t0 = ui_js.new_obj ()
+  _q_t0 = ui_js.new_obj
   ui_js.obj_put _q_t0 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
   (ui_js.Val.Obj _q_t0)
 
 def _q_hdl_0 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
   _ = (_q_env_set _q_ctx _q_scope _q_env "endsWithNewline" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "t") "endsWith" [(ui_js.str "\n")]))
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "endsWithNewline")
@@ -67,7 +67,7 @@ def _q_fn_3 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")
 
 def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "cursorLine" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "col" (ui_js.arg _q_args 1)
   mut _q_t1 = ui_js.Val.Undef
@@ -166,7 +166,7 @@ def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   _ = (_q_env_set _q_ctx _q_scope _q_env "undoing" (ui_js.bool true))
   if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "undoSteps") "length")
     ui_js.obj_put _q_env "n" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "undoSteps") (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "undoSteps") "length") (ui_js.num 1.0)))
@@ -191,7 +191,7 @@ def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   _ = (_q_env_set _q_ctx _q_scope _q_env "undoing" (ui_js.bool true))
   if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "redoSteps") "length")
     ui_js.obj_put _q_env "n" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "redoSteps") (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "redoSteps") "length") (ui_js.num 1.0)))
@@ -215,18 +215,18 @@ def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_6 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   return (ui_js.sub (ui_js.get (ui_js.call_method (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(ui_js.num 0.0), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")]) "split" [(ui_js.str "\n")]) "length") (ui_js.num 1.0))
   ui_js.Val.Undef
 
 def _q_hdl_7 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
   return (ui_js.sub (ui_js.get (ui_js.call_method (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(ui_js.num 0.0), (_q_env_get _q_ctx _q_scope _q_env "p")]) "split" [(ui_js.str "\n")]) "length") (ui_js.num 1.0))
   ui_js.Val.Undef
 
 def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "pat" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "flags" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "ic" (_q_env_get _q_ctx _q_scope _q_env "ignoreCase")
@@ -334,7 +334,7 @@ def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_9 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "args" (ui_js.arg _q_args 0)
   mut _q_t48 = (ui_js.seq (ui_js.typeof (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "args") (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "args") "length") (ui_js.num 1.0)))) (ui_js.str "object"))
   if ui_js.truthy _q_t48
@@ -373,7 +373,7 @@ def _q_fn_11 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   ui_js.Val.Undef
 
 def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "rep" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "m" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "out" (ui_js.str "")
@@ -452,7 +452,7 @@ def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_12 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "i" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "d" (ui_js.arg _q_args 2)
@@ -508,7 +508,7 @@ def _q_hdl_12 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "i" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "cur" (ui_js.arg _q_args 2)
@@ -647,7 +647,7 @@ def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "k" (ui_js.arg _q_args 0)
   mut _q_t109 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "k") (ui_js.str "<"))
   if not (ui_js.truthy _q_t109)
@@ -671,12 +671,12 @@ def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "cur" (ui_js.arg _q_args 1)
   _ = (_q_env_set _q_ctx _q_scope _q_env "s" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "replace" [(ui_js.new_regexp "^[\\s:]+" ""), (ui_js.str "")]))
   if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "s") "startsWith" [(ui_js.str "%")])
-    _q_t112 = ui_js.new_obj ()
+    _q_t112 = ui_js.new_obj
     ui_js.obj_put _q_t112 "a" (ui_js.num 0.0)
     ui_js.obj_put _q_t112 "b" (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0))
     ui_js.obj_put _q_t112 "given" (ui_js.bool true)
@@ -688,7 +688,7 @@ def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 0.0))
       _ = ui_js.throw (ui_js.str "E20: Mark not set")
       return ui_js.Val.Undef
-    _q_t113 = ui_js.new_obj ()
+    _q_t113 = ui_js.new_obj
     ui_js.obj_put _q_t113 "a" (_q_env_get _q_ctx _q_scope _q_env "a")
     ui_js.obj_put _q_t113 "b" (_q_env_get _q_ctx _q_scope _q_env "b")
     ui_js.obj_put _q_t113 "given" (ui_js.bool true)
@@ -727,7 +727,7 @@ def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     ui_js.obj_put _q_env "x" (_q_env_get _q_ctx _q_scope _q_env "a")
     _ = (_q_env_set _q_ctx _q_scope _q_env "a" (_q_env_get _q_ctx _q_scope _q_env "b"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "b" (_q_env_get _q_ctx _q_scope _q_env "x"))
-  _q_t118 = ui_js.new_obj ()
+  _q_t118 = ui_js.new_obj
   ui_js.obj_put _q_t118 "a" (_q_env_get _q_ctx _q_scope _q_env "a")
   ui_js.obj_put _q_t118 "b" (_q_env_get _q_ctx _q_scope _q_env "b")
   ui_js.obj_put _q_t118 "given" (_q_env_get _q_ctx _q_scope _q_env "given")
@@ -736,7 +736,7 @@ def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_16 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "r" (ui_js.arg _q_args 0)
   mut _q_t119 = (ui_js.lt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "a") (ui_js.num 0.0))
   if not (ui_js.truthy _q_t119)
@@ -747,7 +747,7 @@ def _q_hdl_16 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_17 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "pat" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "back" (ui_js.arg _q_args 1)
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "pat") (ui_js.str ""))
@@ -775,7 +775,7 @@ def _q_fn_21 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "x") (_q_env_get _q_ctx _q_scope _q_env "p"))
 
 def _q_hdl_18 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "reverse" (ui_js.arg _q_args 0)
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "lastSearch") (ui_js.str ""))
     return (ui_js.str "E35: No previous regular expression")
@@ -783,8 +783,8 @@ def _q_hdl_18 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "@try_ft" (ui_js.bool false)
   _q_t120 = _q_try_19 _q_ctx _q_scope _q_env
   mut _q_t121 = false
-  if ui_js.throwing ()
-    _q_t122 = ui_js.catch_value ()
+  if ui_js.throwing
+    _q_t122 = ui_js.catch_value
     ui_js.obj_put _q_env "x" _q_t122
     return (ui_js.str "E383: Invalid search string")
   elif not (ui_js.truthy (ui_js.obj_get _q_env "@try_ft"))
@@ -845,7 +845,7 @@ def _q_hdl_18 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_22 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "n" (ui_js.arg _q_args 0)
   mut _q_t132 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "n") (ui_js.num 1.0))
@@ -856,7 +856,7 @@ def _q_hdl_22 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_23 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "a" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "b" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "nums" (ui_js.arg _q_args 2)
@@ -903,7 +903,7 @@ def _q_try_25 _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_24 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "line" (ui_js.arg _q_args 0)
   _ = (_q_env_set _q_ctx _q_scope _q_env "error" (ui_js.bool false))
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "edit"))
@@ -917,8 +917,8 @@ def _q_hdl_24 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "@try_ft" (ui_js.bool false)
   _q_t140 = _q_try_25 _q_ctx _q_scope _q_env
   mut _q_t141 = false
-  if ui_js.throwing ()
-    _q_t142 = ui_js.catch_value ()
+  if ui_js.throwing
+    _q_t142 = ui_js.catch_value
     ui_js.obj_put _q_env "e" _q_t142
     _ = (_q_env_set _q_ctx _q_scope _q_env "error" (ui_js.bool true))
     if ui_js.truthy (ui_js.instance_of (_q_env_get _q_ctx _q_scope _q_env "e") (_q_env_get _q_ctx _q_scope _q_env "Error"))
@@ -959,14 +959,14 @@ def _q_fn_30 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_31 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t179 = ui_js.new_obj ()
+  _q_t179 = ui_js.new_obj
   ui_js.obj_put _q_t179 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
   (ui_js.Val.Obj _q_t179)
 
 def _q_fn_32 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "o" (ui_js.arg _q_args 0)
-  _q_t187 = ui_js.new_obj ()
+  _q_t187 = ui_js.new_obj
   ui_js.obj_put _q_t187 "s" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")
   (ui_js.Val.Obj _q_t187)
 
@@ -1057,12 +1057,12 @@ def _q_fn_37 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_38 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t275 = ui_js.new_obj ()
+  _q_t275 = ui_js.new_obj
   ui_js.obj_put _q_t275 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
   (ui_js.Val.Obj _q_t275)
 
 def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "line" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "cur" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "inG" (ui_js.arg _q_args 2)
@@ -1223,7 +1223,7 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_call _q_ctx _q_scope _q_env "putRegister" [(_q_env_get _q_ctx _q_scope _q_env "reg"), (_q_env_get _q_ctx _q_scope _q_env "cut")])
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ln") "splice" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a")) (ui_js.num 1.0))])
     if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 0.0))
-      _q_t169 = ui_js.new_obj ()
+      _q_t169 = ui_js.new_obj
       ui_js.obj_put _q_t169 "s" (ui_js.str "")
       _ = (_q_env_set _q_ctx _q_scope _q_env "ln" (ui_js.arr [(ui_js.Val.Obj _q_t169)]))
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "inG"))
@@ -1597,17 +1597,17 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     if ui_js.truthy (ui_js.lnot (ui_js.call_method (ui_js.new_regexp "^[a-zA-Z'`]\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "k")]))
       _ = ui_js.throw (ui_js.str "E191: Argument must be a letter")
       return ui_js.Val.Undef
-    _q_t247 = ui_js.new_obj ()
+    _q_t247 = ui_js.new_obj
     ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t247), (_q_env_get _q_ctx _q_scope _q_env "marks")])
     _ = (ui_js.set_idx (_q_env_get _q_ctx _q_scope _q_env "mm") (_q_env_get _q_ctx _q_scope _q_env "k") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (_q_env_get _q_ctx _q_scope _q_env "mm"))
     return (ui_js.str "")
   if ui_js.truthy (_q_env_call _q_ctx _q_scope _q_env "is" [(ui_js.str "delm"), (ui_js.str "delmarks")])
     if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "bang")
-      _q_t248 = ui_js.new_obj ()
+      _q_t248 = ui_js.new_obj
       _ = (_q_env_set _q_ctx _q_scope _q_env "marks" (ui_js.Val.Obj _q_t248))
       return (ui_js.str "")
-    _q_t249 = ui_js.new_obj ()
+    _q_t249 = ui_js.new_obj
     ui_js.obj_put _q_env "mm" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t249), (_q_env_get _q_ctx _q_scope _q_env "marks")])
     for _q_t250 in ui_js.for_of_values (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "arg") "split" [(ui_js.new_regexp "\\s+" "")])
       ui_js.obj_put _q_env "part" _q_t250
@@ -1799,7 +1799,7 @@ def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_39 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
   _ = (_q_env_set _q_ctx _q_scope _q_env "p" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "p") "replace" [(ui_js.new_regexp "^~(?=\\/|\$)" ""), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "folder") "replace" [(ui_js.new_regexp "^(\\/home\\/[^\\/]+|\\/Users\\/[^\\/]+|\\/root).*\$" ""), (ui_js.str "\$1")])]))
   mut _q_t280 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "p") "startsWith" [(ui_js.str "/")])
@@ -1814,7 +1814,7 @@ def _q_hdl_39 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_40 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "reg" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "text" (ui_js.arg _q_args 1)
   if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "_"))
@@ -1823,7 +1823,7 @@ def _q_hdl_40 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy _q_t282
     _q_t282 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "reg") (ui_js.str "\""))
   if ui_js.truthy _q_t282
-    _q_t283 = ui_js.new_obj ()
+    _q_t283 = ui_js.new_obj
     ui_js.obj_put _q_env "rr" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "assign" [(ui_js.Val.Obj _q_t283), (_q_env_get _q_ctx _q_scope _q_env "registers")])
     ui_js.obj_put _q_env "k" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "reg") "toLowerCase" [])
     mut _q_t284 = ui_js.Val.Undef
@@ -1873,7 +1873,7 @@ def _q_fn_44 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_45 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  _q_t305 = ui_js.new_obj ()
+  _q_t305 = ui_js.new_obj
   ui_js.obj_put _q_t305 "s" (_q_env_get _q_ctx _q_scope _q_env "s")
   (ui_js.Val.Obj _q_t305)
 
@@ -1890,12 +1890,12 @@ def _q_fn_46 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
 def _q_fn_47 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_new _q_penv
   ui_js.obj_put _q_env "x" (ui_js.arg _q_args 0)
-  _q_t316 = ui_js.new_obj ()
+  _q_t316 = ui_js.new_obj
   ui_js.obj_put _q_t316 "s" (_q_env_get _q_ctx _q_scope _q_env "x")
   (ui_js.Val.Obj _q_t316)
 
 def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "r" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "args" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "inG" (ui_js.arg _q_args 2)
@@ -1965,7 +1965,7 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "fm")
     _ = (_q_env_set _q_ctx _q_scope _q_env "flags" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "fm") (ui_js.num 1.0)))
     _ = (_q_env_set _q_ctx _q_scope _q_env "count" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "fm") (ui_js.num 2.0)))
-  _q_t296 = ui_js.new_obj ()
+  _q_t296 = ui_js.new_obj
   ui_js.obj_put _q_t296 "pat" (_q_env_get _q_ctx _q_scope _q_env "pat")
   ui_js.obj_put _q_t296 "rep" (_q_env_get _q_ctx _q_scope _q_env "rep")
   ui_js.obj_put _q_t296 "flags" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "flags") "replace" [(ui_js.new_regexp "&" "g"), (ui_js.str "")])
@@ -1977,7 +1977,7 @@ def _q_hdl_41 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "count") (ui_js.str ""))
     _ = (_q_env_set _q_ctx _q_scope _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b"))
     _ = (_q_env_set _q_ctx _q_scope _q_env "b" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ln") "length") (ui_js.num 1.0)), (ui_js.sub (ui_js.add (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "r") "b") (_q_env_call _q_ctx _q_scope _q_env "Number" [(_q_env_get _q_ctx _q_scope _q_env "count")])) (ui_js.num 1.0))]))
-  _q_t298 = ui_js.new_obj ()
+  _q_t298 = ui_js.new_obj
   ui_js.obj_put _q_t298 "a" (_q_env_get _q_ctx _q_scope _q_env "a")
   ui_js.obj_put _q_t298 "b" (_q_env_get _q_ctx _q_scope _q_env "b")
   _ = (_q_env_call _q_ctx _q_scope _q_env "checkRange" [(ui_js.Val.Obj _q_t298)])
@@ -2088,7 +2088,7 @@ def _q_fn_49 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   (ui_js.sne (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "re") "test" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s")]) (_q_env_get _q_ctx _q_scope _q_env "invert"))
 
 def _q_hdl_48 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "r" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "args" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "invert" (ui_js.arg _q_args 2)
@@ -2151,7 +2151,7 @@ def _q_hdl_48 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_hdl_50 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "c" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "out" (ui_js.arr [])
   ui_js.obj_put _q_env "cur" (ui_js.str "")
@@ -2199,7 +2199,7 @@ def _q_fn_52 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   _q_t346
 
 def _q_hdl_51 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "line" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "m" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "line") "match" [(ui_js.new_regexp "^((?:[\\s\\d.\$%,;+\\-:]|'[a-zA-Z<>])*)([a-zA-Z]*|[<>=#&~]*)\$" "")])
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "m"))
@@ -2232,7 +2232,7 @@ def _q_hdl_51 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
         _q_t344 = (ui_js.call_method (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0)) "startsWith" [(_q_env_get _q_ctx _q_scope _q_env "w")])
       _q_t341 = _q_t344
     if ui_js.truthy _q_t341
-      _q_t345 = ui_js.new_obj ()
+      _q_t345 = ui_js.new_obj
       ui_js.obj_put _q_t345 "name" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 0.0))
       ui_js.obj_put _q_t345 "short" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 1.0))
       ui_js.obj_put _q_t345 "help" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.num 2.0))
@@ -2248,7 +2248,7 @@ def _q_fn_54 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "x") "s") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "o") "s"))
 
 def _q_hdl_53 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "a" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "b" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "keys" (ui_js.arg _q_args 2)
@@ -2266,7 +2266,7 @@ def _q_hdl_53 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "viKeys") "viPending" (ui_js.str ""))
     for _q_t348 in ui_js.for_of_values (_q_env_get _q_ctx _q_scope _q_env "keys")
       ui_js.obj_put _q_env "c" _q_t348
-      _q_t349 = ui_js.new_obj ()
+      _q_t349 = ui_js.new_obj
       mut _q_t350 = ui_js.Val.Undef
       if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str ""))
         _q_t350 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Escape")
@@ -2300,7 +2300,7 @@ def _q_fn_56 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   _q_t357
 
 def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   ui_js.obj_put _q_env "arg" (ui_js.arg _q_args 0)
   mut _q_t352 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "arg") (ui_js.str ""))
   if not (ui_js.truthy _q_t352)
@@ -2320,7 +2320,7 @@ def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _q_t354 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 3.0)) (ui_js.str "!"))
     ui_js.obj_put _q_env "inv" _q_t354
     ui_js.obj_put _q_env "ask" (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "m") (ui_js.num 3.0)) (ui_js.str "?"))
-    _q_t356 = ui_js.new_obj ()
+    _q_t356 = ui_js.new_obj
     ui_js.obj_put _q_t356 "ic" (ui_js.str "ignorecase")
     ui_js.obj_put _q_t356 "scs" (ui_js.str "smartcase")
     ui_js.obj_put _q_t356 "sw" (ui_js.str "shiftwidth")
@@ -2493,37 +2493,37 @@ def _q_hdl_55 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_bind_57 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
-  _q_t370 = ui_js.new_obj ()
+  _q_env = _q_env_root
+  _q_t370 = ui_js.new_obj
   (ui_js.Val.Obj _q_t370)
 
 def _q_bind_58 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
-  _q_t371 = ui_js.new_obj ()
+  _q_env = _q_env_root
+  _q_t371 = ui_js.new_obj
   (ui_js.Val.Obj _q_t371)
 
 def _q_bind_59 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.arr [])
 
 def _q_bind_60 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.arr [])
 
 def _q_bind_61 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.arr [])
 
 def _q_bind_62 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.arr [])
 
 def _q_bind_63 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "edit")
 
 def _q_hdl_64 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   mut _q_t372 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "storing"))
   if ui_js.truthy _q_t372
     _q_t372 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ex") "undoing"))
@@ -2533,12 +2533,12 @@ def _q_hdl_64 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.Val.Undef
 
 def _q_bind_65 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
+  _q_env = _q_env_root
   (ui_js.arr [(ui_js.arr [(ui_js.str "substitute"), (ui_js.str "s"), (ui_js.str "s/pat/rep/[g i I n] — replace in the range (default: this line)")]), (ui_js.arr [(ui_js.str "global"), (ui_js.str "g"), (ui_js.str "g/pat/cmd — run cmd on each line matching (default cmd: print)")]), (ui_js.arr [(ui_js.str "vglobal"), (ui_js.str "v"), (ui_js.str "v/pat/cmd — run cmd on each line NOT matching")]), (ui_js.arr [(ui_js.str "delete"), (ui_js.str "d"), (ui_js.str "delete the range's lines [into register x] [count]")]), (ui_js.arr [(ui_js.str "yank"), (ui_js.str "y"), (ui_js.str "copy the range's lines [into register x]")]), (ui_js.arr [(ui_js.str "put"), (ui_js.str "pu"), (ui_js.str "put the register's lines after the line (put! before)")]), (ui_js.arr [(ui_js.str "move"), (ui_js.str "m"), (ui_js.str "move the range below line {address} (0: to the top)")]), (ui_js.arr [(ui_js.str "copy"), (ui_js.str "co"), (ui_js.str "copy the range below line {address} (same as :t)")]), (ui_js.arr [(ui_js.str "t"), (ui_js.str "t"), (ui_js.str "copy the range below line {address}")]), (ui_js.arr [(ui_js.str "join"), (ui_js.str "j"), (ui_js.str "join the range's lines (join! without spaces)")]), (ui_js.arr [(ui_js.str ">"), (ui_js.str ">"), (ui_js.str "indent the range (>> twice)")]), (ui_js.arr [(ui_js.str "<"), (ui_js.str "<"), (ui_js.str "unindent the range")]), (ui_js.arr [(ui_js.str "normal"), (ui_js.str "norm"), (ui_js.str "normal {keys} — run vi keys on each line of the range")]), (ui_js.arr [(ui_js.str "sort"), (ui_js.str "sor"), (ui_js.str "sort the range (all lines): ! reverse, i any case, n numbers, u unique, /pat/")]), (ui_js.arr [(ui_js.str "retab"), (ui_js.str "ret"), (ui_js.str "tabs to spaces [tabstop]")]), (ui_js.arr [(ui_js.str "left"), (ui_js.str "le"), (ui_js.str "align the range left [indent]")]), (ui_js.arr [(ui_js.str "right"), (ui_js.str "ri"), (ui_js.str "align the range right [width]")]), (ui_js.arr [(ui_js.str "center"), (ui_js.str "ce"), (ui_js.str "center the range [width]")]), (ui_js.arr [(ui_js.str "mark"), (ui_js.str "ma"), (ui_js.str "mark {a-z} — set a mark on the line (use as 'a)")]), (ui_js.arr [(ui_js.str "k"), (ui_js.str "k"), (ui_js.str "k{a-z} — set a mark on the line")]), (ui_js.arr [(ui_js.str "delmarks"), (ui_js.str "delm"), (ui_js.str "delete marks (delm! all)")]), (ui_js.arr [(ui_js.str "marks"), (ui_js.str "marks"), (ui_js.str "list the marks")]), (ui_js.arr [(ui_js.str "registers"), (ui_js.str "reg"), (ui_js.str "list the registers")]), (ui_js.arr [(ui_js.str "display"), (ui_js.str "di"), (ui_js.str "list the registers")]), (ui_js.arr [(ui_js.str "print"), (ui_js.str "p"), (ui_js.str "show the range's lines")]), (ui_js.arr [(ui_js.str "number"), (ui_js.str "nu"), (ui_js.str "show the range's lines with numbers")]), (ui_js.arr [(ui_js.str "#"), (ui_js.str "#"), (ui_js.str "show the range's lines with numbers")]), (ui_js.arr [(ui_js.str "list"), (ui_js.str "l"), (ui_js.str "show the range's lines with tabs and ends")]), (ui_js.arr [(ui_js.str "="), (ui_js.str "="), (ui_js.str "the last line's number (or the range's)")]), (ui_js.arr [(ui_js.str "file"), (ui_js.str "f"), (ui_js.str "the file's name, lines and where you are")]), (ui_js.arr [(ui_js.str "undo"), (ui_js.str "u"), (ui_js.str "undo")]), (ui_js.arr [(ui_js.str "redo"), (ui_js.str "red"), (ui_js.str "redo")]), (ui_js.arr [(ui_js.str "nohlsearch"), (ui_js.str "noh"), (ui_js.str "clear the search highlight")]), (ui_js.arr [(ui_js.str "set"), (ui_js.str "se"), (ui_js.str "set ic scs sw=N ts=N et wrap nu (no…, …!, …?)")]), (ui_js.arr [(ui_js.str "echo"), (ui_js.str "ec"), (ui_js.str "show the text")]), (ui_js.arr [(ui_js.str "write"), (ui_js.str "w"), (ui_js.str "save (w {file}: save a copy there; w!: even if unchanged)")]), (ui_js.arr [(ui_js.str "update"), (ui_js.str "up"), (ui_js.str "save if changed")]), (ui_js.arr [(ui_js.str "saveas"), (ui_js.str "sav"), (ui_js.str "save as {file}, and edit that")]), (ui_js.arr [(ui_js.str "wq"), (ui_js.str "wq"), (ui_js.str "save and close the editor")]), (ui_js.arr [(ui_js.str "xit"), (ui_js.str "x"), (ui_js.str "save if changed and close the editor")]), (ui_js.arr [(ui_js.str "exit"), (ui_js.str "exi"), (ui_js.str "save if changed and close the editor")]), (ui_js.arr [(ui_js.str "wall"), (ui_js.str "wa"), (ui_js.str "save")]), (ui_js.arr [(ui_js.str "wqall"), (ui_js.str "wqa"), (ui_js.str "save and close")]), (ui_js.arr [(ui_js.str "xall"), (ui_js.str "xa"), (ui_js.str "save and close")]), (ui_js.arr [(ui_js.str "quit"), (ui_js.str "q"), (ui_js.str "close the editor (q! drops the changes)")]), (ui_js.arr [(ui_js.str "qall"), (ui_js.str "qa"), (ui_js.str "close the editor")]), (ui_js.arr [(ui_js.str "close"), (ui_js.str "clo"), (ui_js.str "close the editor")]), (ui_js.arr [(ui_js.str "edit"), (ui_js.str "e"), (ui_js.str "e! drops the changes and reads the file again; e {file} opens one")]), (ui_js.arr [(ui_js.str "read"), (ui_js.str "r"), (ui_js.str "r {file} — put a file's lines after the line")]), (ui_js.arr [(ui_js.str "pwd"), (ui_js.str "pw"), (ui_js.str "the file's folder")])])
 
 def _q_bind_66 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root ()
-  _q_t373 = ui_js.new_obj ()
+  _q_env = _q_env_root
+  _q_t373 = ui_js.new_obj
   (ui_js.Val.Obj _q_t373)
 
 def build_ExCommands _q_req:ui_core.BuildReq -> i64
@@ -2606,7 +2606,7 @@ def build_ExCommands _q_req:ui_core.BuildReq -> i64
   ui_core.declare_method _q_o0 "completions" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_51 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "normal" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_53 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "setOptions" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_55 _q_ctx _q_o0 _q_call.args)
-  ui_core.defer_bindings_begin ()
+  ui_core.defer_bindings_begin
   ui_core.set_value _q_o0 "edit" (ui_js.Val.Null)
   ui_core.set_value _q_o0 "indentUnit" (ui_js.str "    ")
   ui_core.set_value _q_o0 "ignoreCase" (ui_js.bool true)
@@ -2636,9 +2636,9 @@ def build_ExCommands _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o0 "error" (ui_js.bool false)
   ui_core.bind _q_o0 "commandList" (fn () -> ui_js.Val = _q_bind_65 _q_ctx _q_o0)
   ui_core.bind _q_o0 "helpFor" (fn () -> ui_js.Val = _q_bind_66 _q_ctx _q_o0)
-  ui_core.defer_bindings_end ()
+  ui_core.defer_bindings_end
   _q_o0
 
 pub def register -> ()
-  ui_items.init ()
+  ui_items.init
   ui_core.register_component "ExCommands" "QtObject" build_ExCommands

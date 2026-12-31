@@ -100,11 +100,11 @@ pub def complete args:Array[String] cwd:String -> Option[Array[Value]]
     _ = stdout_m.read_to_string b
     b
   mut reader = spawn task
-  mut start = os_monotonic_ms ()
+  mut start = os_monotonic_ms
   while true
     match child.try_wait
       Ok(Some(_)) -> break
-      Ok(None) if ((os_monotonic_ms ()) - start) < (1 * 1000) -> sync.sleep_ms 2
+      Ok(None) if (os_monotonic_ms - start) < (1 * 1000) -> sync.sleep_ms 2
       _ ->
         _ = child.kill
         _ = child.wait

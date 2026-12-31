@@ -268,7 +268,7 @@ pub def tessera_monospace_families -> String
   mut families: Array[String] = []
   mut seen: Dict[String, bool] = Dict {}
   unsafe
-    fc = _find_fontconfig_lib ()
+    fc = _find_fontconfig_lib
     if fc != 0
       fn_init = ffi.dlsym fc "FcInit"
       fn_pat_create = ffi.dlsym fc "FcPatternCreate"
@@ -730,8 +730,8 @@ impl Controller
         sync.sleep_ms (4 * 1000)
         ts_val = Dict { "ok": true }
         return "$ts_val"
-      mut start = os_monotonic_ms ()
-      while ((os_monotonic_ms ()) - start) < (20 * 1000)
+      mut start = os_monotonic_ms
+      while (os_monotonic_ms - start) < (20 * 1000)
         if client.daemon_current
           ts_val_2 = Dict { "ok": true }
           return "$ts_val_2"
@@ -1553,7 +1553,7 @@ impl Controller
     cwd_s = local_path cwd
     qt = self.qt_thread
     ckey = "$host|$cwd_s|$status|$width"
-    now_ms = os_monotonic_ms ()
+    now_ms = os_monotonic_ms
     mut cached_json = ""
     _ = _STARSHIP_CACHE_MTX.raw_lock
     if _STARSHIP_CACHE.contains ckey
@@ -1579,7 +1579,7 @@ impl Controller
       if json.is_empty
         json = "{}"
       _ = _STARSHIP_CACHE_MTX.raw_lock
-      _STARSHIP_CACHE[ckey] = (os_monotonic_ms (), json)
+      _STARSHIP_CACHE[ckey] = (os_monotonic_ms, json)
       _STARSHIP_CACHE_MTX.unlock
       qt.queue (fn (c) = c.starship_ready (qs key) (qs json))
       ()
@@ -1741,7 +1741,7 @@ impl Controller
   pub def new_window_with_tab self tab:String -> ()
     mut N: sync.AtomicUsize = sync.AtomicUsize.new 0
     opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-    mut dir = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
+    mut dir = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
     mut file = dir.join "tessera-tab-${process.id}-${N.fetch_add 1 0}.json"
     if (fs.write_text file tab).is_err
       return ()

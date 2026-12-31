@@ -617,9 +617,9 @@ impl TermView
     false
 
   pub def pump_startup inout self max_ms:i64=900 -> ()
-    t0 = os_monotonic_ms ()
+    t0 = os_monotonic_ms
     mut first_seen_ms: i64 = 0
-    while ((os_monotonic_ms ()) - t0) < max_ms
+    while (os_monotonic_ms - t0) < max_ms
       _ = self.poll
       sidx = self.session_idx
       if sidx < 0 or sidx >= SESSIONS.length
@@ -631,8 +631,8 @@ impl TermView
         self.force_full = false
       if self._has_visible_runs
         if first_seen_ms == 0
-          first_seen_ms = os_monotonic_ms ()
-        elif ((os_monotonic_ms ()) - first_seen_ms) >= 150
+          first_seen_ms = os_monotonic_ms
+        elif (os_monotonic_ms - first_seen_ms) >= 150
           return ()
       _ = libc.sleep_ms 15
 
@@ -807,7 +807,7 @@ impl TermView
               ffi.free ptr
     ## Pass 5: find-cursor highlight overlay (900ms beacon around cursor cell)
     if self.find_cursor_until > 0
-      now_ms = os_monotonic_ms ()
+      now_ms = os_monotonic_ms
       if now_ms < self.find_cursor_until and self.cursor_x >= 0 and self.cursor_y >= 0
         cx0 = x0 + (self.cursor_x * self.cw)
         cy0 = oy + self.pad + (self.cursor_y * self.ch)

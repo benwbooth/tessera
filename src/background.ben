@@ -7,7 +7,7 @@ def _empty_lanes -> Dict[String, Channel[Job]]
   mut d: Dict[String, Channel[Job]] = Dict {}
   d
 
-static mut _LANES_MTX: Mutex[Dict[String, Channel[Job]]] = Mutex.new (_empty_lanes ())
+static mut _LANES_MTX: Mutex[Dict[String, Channel[Job]]] = Mutex.new _empty_lanes
 
 ## Run `f` on its own thread.
 pub def spawn f:fn () -> () -> ()
@@ -26,7 +26,7 @@ pub def in_order_on lane:String f:fn () -> () -> ()
       ch = make_chan[Job] 0
       rx = ch
       _ = (sync.ThreadBuilder.new.name "tessera-$lane").spawn fn ()
-        while let Some(job) = rx.recv ()
+        while let Some(job) = rx.recv
           job ()
         ()
       l.insert lane ch
@@ -46,13 +46,13 @@ pub def drain limit:i64 -> ()
   mut names: Array[String] = l.keys
   _LANES_MTX.raw_store l
   _LANES_MTX.unlock
-  mut r_end = (os_monotonic_ms ()) + limit
+  mut r_end = os_monotonic_ms + limit
   for lane in names
     mut done_ch = make_chan[i64] 1
     in_order_on lane fn ()
       _ = done_ch.send 1
       ()
-    now = os_monotonic_ms ()
+    now = os_monotonic_ms
     rem = if r_end > now then (r_end - now) else 0
     _ = done_ch.recv_timeout rem
 

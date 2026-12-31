@@ -12,9 +12,9 @@ def _on_focus_changed _c:ui_js.Call -> ui_js.Val
   ui_js.Val.Undef
 
 test "property_changed_signal_connect_fires_on_focus"
-  ui_controls_basic.init ()
+  ui_controls_basic.init
   G_FOCUS_EVENTS = 0
-  it = ui_core.create "Item" (ui_core.root_ctx ()) -1
+  it = ui_core.create "Item" ui_core.root_ctx -1
   sig = ui_js.get (ui_js.Val.Ref it) "activeFocusChanged"
   assert (ui_js.is_obj sig)
   _ = ui_js.call_method sig "connect" [ui_js.fun "cb" _on_focus_changed]

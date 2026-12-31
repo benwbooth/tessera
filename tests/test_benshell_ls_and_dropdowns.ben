@@ -26,7 +26,7 @@ def _setup_env td:String -> (String, String, String, String, String, String)
   _ = fs.mkdir_p out_dir
   _ = fs.mkdir_p "$work_dir/alpha_dir"
   _ = fs.mkdir_p "$work_dir/beta_dir"
-  _ = fs.mkdir_p (_proof_dir ())
+  _ = fs.mkdir_p _proof_dir
 
   ## Seed working directory with 2+ subdirectories (with files inside) + top-level files + hidden file
   _ = fs.write "$work_dir/alpha_dir/inside_alpha.txt" "hello from alpha_dir\n"
@@ -47,7 +47,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
   _ = cmd.arg "30"
-  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg _tessera_bin
   _ = cmd.arg "--working-directory"
   _ = cmd.arg work_dir
   _ = cmd.current_dir work_dir
@@ -69,7 +69,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
 
 def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
-  dst = "${_proof_dir ()}/$name.png"
+  dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
     Ok bs ->
       _ = fs.write_bytes dst bs

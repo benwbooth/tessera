@@ -221,7 +221,7 @@ const BUILTINS: Array[(String, String)] = [("cd", "change the current folder"), 
 ## Executables on PATH (cached for a minute).
 def path_commands -> Array[String]
   unsafe
-    if _PATH_CACHE_TS > 0 and (((os_monotonic_ms ()) - _PATH_CACHE_TS) / 1000) < 60
+    if _PATH_CACHE_TS > 0 and ((os_monotonic_ms - _PATH_CACHE_TS) / 1000) < 60
       mut cached: Array[String] = []
       for item in _PATH_CACHE_VAL
         cached.push item
@@ -245,7 +245,7 @@ def path_commands -> Array[String]
   for item in v
     out.push item
   unsafe
-    _PATH_CACHE_TS = os_monotonic_ms ()
+    _PATH_CACHE_TS = os_monotonic_ms
     _PATH_CACHE_VAL = v
   out
 
@@ -295,7 +295,7 @@ def fish_dirs -> Array[Path]
 pub def fish_download_dir -> Path
   call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
-  ((if (call_res.is_some) == true then call_res.unwrap else (env.temp_dir ())).join "tessera").join "fish-shell"
+  ((if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera").join "fish-shell"
 
 ## Fetch fish's completion files (only that folder of its repository).
 ## Returns how many commands they cover.
@@ -949,7 +949,7 @@ def tilde p:String -> String
 ## where cd commands went). Highest first.
 pub def frecent_dirs -> Array[(String, f64)]
   unsafe
-    if _FREC_CACHE_TS > 0 and ((os_monotonic_ms ()) - _FREC_CACHE_TS) < 20000
+    if _FREC_CACHE_TS > 0 and (os_monotonic_ms - _FREC_CACHE_TS) < 20000
       mut cached: Array[(String, f64)] = []
       for item in _FREC_CACHE_VAL
         cached.push (item.0, item.1)
@@ -1037,7 +1037,7 @@ pub def frecent_dirs -> Array[(String, f64)]
   for item in v
     out.push (item.0, item.1)
   unsafe
-    _FREC_CACHE_TS = os_monotonic_ms ()
+    _FREC_CACHE_TS = os_monotonic_ms
     _FREC_CACHE_VAL = v
   out
 

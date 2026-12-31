@@ -116,17 +116,17 @@ def _call_node_bool fn_p:i64 nd:Node -> bool
     (res & 255) != 0
 
 def _node_is_error nd:Node -> bool
-  _ensure_syn_ffi ()
+  _ensure_syn_ffi
   unsafe
     _call_node_bool _SYN_FN_IS_ERR nd
 
 def _node_is_missing nd:Node -> bool
-  _ensure_syn_ffi ()
+  _ensure_syn_ffi
   unsafe
     _call_node_bool _SYN_FN_IS_MISS nd
 
 def _node_child_by_field nd:Node name:String -> Option[Node]
-  _ensure_syn_ffi ()
+  _ensure_syn_ffi
   unsafe
     if _SYN_FN_FIELD == 0 or _SYN_THUNK_CHILD == 0 or nd.id == 0
       return None
@@ -157,14 +157,14 @@ def _node_child_by_field nd:Node name:String -> Option[Node]
     Some ch
 
 def _query_pattern_count q:Query -> i64
-  _ensure_syn_ffi ()
+  _ensure_syn_ffi
   unsafe
     if _SYN_FN_QPC == 0 or q.handle == 0
       return 0
     (ffi.call1 _SYN_FN_QPC q.handle) & 4294967295
 
 def _parser_set_timeout p:Parser micros:i64 -> ()
-  _ensure_syn_ffi ()
+  _ensure_syn_ffi
   unsafe
     if _SYN_FN_TMO != 0 and p.inner.handle != 0
       _ = ffi.call2 _SYN_FN_TMO p.inner.handle micros
@@ -594,8 +594,8 @@ def make name:String -> Option[Lang]
   mut language = Language { ptr: 0 }
   mut query_src = ""
   if canon == "bensh"
-    language = Language.from_raw (tree_sitter_tessh ())
-    query_src = _bensh_query_src ()
+    language = Language.from_raw tree_sitter_tessh
+    query_src = _bensh_query_src
   else
     l_opt = if (is_builtin canon) then grammars.ensure_and_load canon else grammars.load canon
     if l_opt.is_none
@@ -851,7 +851,7 @@ pub def highlight_html lang_name:String text:String -> String
   mut p = Parser.new
   if (p.set_language l.language).is_err
     return _escape_html text
-  deadline = (os_monotonic_ms ()) + 300
+  deadline = os_monotonic_ms + 300
   t_opt = parse p text (Some deadline)
   if t_opt.is_none
     return _escape_html text
@@ -921,7 +921,7 @@ pub def analyze lang_name:String text:String -> String
   mut p = Parser.new
   if (p.set_language l.language).is_err
     return "{\"spans\":[],\"errors\":[]}"
-  t_opt = parse p text (Some ((os_monotonic_ms ()) + 2000))
+  t_opt = parse p text (Some (os_monotonic_ms + 2000))
   if t_opt.is_none
     return "{\"spans\":[],\"errors\":[]}"
   tree = t_opt.unwrap
@@ -958,7 +958,7 @@ pub def analyze lang_name:String text:String -> String
 ## don't stall) and bounded timeout.
 def parse inout p:Parser text:String deadline:Option[i64] -> Option[Tree]
   if let Some(dl) = deadline
-    now = os_monotonic_ms ()
+    now = os_monotonic_ms
     rem = if dl > now then (dl - now) * 1000 else 1000
     _parser_set_timeout p rem
   else
@@ -971,7 +971,7 @@ def byte_spans lang_name:String text:String -> Option[Array[(i64, i64, String)]]
   l = (lang lang_name)?
   mut p = Parser.new
   (p.set_language l.language).ok?
-  tree = (parse p text (Some ((os_monotonic_ms ()) + 2000)))?
+  tree = (parse p text (Some (os_monotonic_ms + 2000)))?
   mut out: Array[(i64, i64, String)] = []
   for sp in capture_spans lang_name l tree.root_node text
     if KINDS.contains sp.2
@@ -989,7 +989,7 @@ def capture_spans_within lang_name:String l:Lang root:Node text:String deadline:
   mut caps = cursor.captures l.query root source
   while let Some(pair) = caps.next
     if let Some(dl) = deadline
-      if (os_monotonic_ms ()) > dl
+      if os_monotonic_ms > dl
         return None
     m = pair.0
     i = pair.1
@@ -1420,7 +1420,7 @@ pub def has_errors lang_name:String text:String -> bool
   mut p = Parser.new
   if (p.set_language l_opt.unwrap.language).is_err
     return false
-  (parse p text (Some ((os_monotonic_ms ()) + 2000))).is_some_and (fn (t:Tree) = t.root_node.has_error)
+  (parse p text (Some (os_monotonic_ms + 2000))).is_some_and (fn (t:Tree) = t.root_node.has_error)
 
 ## The shell's own syntax check (`zsh -n`, `bash -n`, `fish -n`): JSON
 ## [[start, length, message]] in UTF-16 units.
@@ -1649,9 +1649,9 @@ def test_perl_number_literals -> ()
   if (lang "perl").is_none or (not (grammars.available.contains "perl"))
     return ()
   code = "0\n12345\n4_294_967_296       # underscore for legibility\n0xff                # hex\n0Xdead_beef         # more hex\n0b01_1011           # binary\n0B110               # more binary\n0377                # octal (begins with 0 not followed by [bBxX])\n0o12_345            # alternative octal (introduced in Perl 5.33.5)"
-  t = os_monotonic_ms ()
+  t = os_monotonic_ms
   h = highlight_html "perl" code
-  assert (((os_monotonic_ms ()) - t) < 2000)
+  assert ((os_monotonic_ms - t) < 2000)
   assert (((h.contains "0xff") and (h.ends_with "5.33.5)</span>")) or (h.ends_with "5.33.5)"))
 
 test "perl_number_literals"

@@ -43,7 +43,7 @@ pub def inject inout cmd:CommandBuilder -> ()
     return ()
   let Some(mut base) = write_auto_scripts else
     return ()
-  if let Some(mut app) = app_binary ()
+  if let Some(mut app) = app_binary
     cmd.env "TESSERA_COMMAND_NOT_FOUND" "${app.display}"
   mut zdot = base.join "zsh"
   if let Some(mut old) = env.get "ZDOTDIR"

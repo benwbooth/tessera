@@ -222,13 +222,13 @@ def local_mode -> Option[Path]
   is_shot = (env.get "BENUI_SCREENSHOT").is_some or (env.get "TESSERA_SCREENSHOT").is_some or (env.get "UIPROBE_SCRIPT").is_some
   if is_shot
     _sdir = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-    mut dir = if (_sdir.is_some) == true then _sdir.unwrap else (env.temp_dir ())
+    mut dir = if (_sdir.is_some) == true then _sdir.unwrap else env.temp_dir
     return Some (dir.join "tessera-shot-${process.id}.sock")
   mut asked = (env.var "TESSERA_LOCAL").map (fn (v:String) = (v != "0") and (not v.is_empty))
   if not (asked ?? settings.load.local_mode)
     return None
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
-  mut dir = if (opt_val.is_some) == true then opt_val.unwrap else (env.temp_dir ())
+  mut dir = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   Some (dir.join "tessera-local-${process.id}.sock")
 
 ## Sets an environment variable Qt reads while starting, noting what it was

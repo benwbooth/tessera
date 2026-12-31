@@ -73,7 +73,7 @@ impl Recorder
     if not dir.is_empty
       _ = fs.mkdir_p dir
     mut f = (fs.File.create path).ok?
-    mut r = Recorder { file: f, start: os_monotonic_ms (), carry: [], path: path }
+    mut r = Recorder { file: f, start: os_monotonic_ms, carry: [], path: path }
     mut now = ((datetime.now_utc.timestamp_millis - 0) / 1000)
     mut env_obj = json.from_entries [("TERM", json.from_str "xterm-256color"), ("SHELL", json.from_str ((env.var "SHELL") ?? ""))]
     mut r_header = json.from_entries [("version", json.from_i64 2), ("width", json.from_i64 (cols as i64)), ("height", json.from_i64 (rows as i64)), ("timestamp", json.from_i64 now), ("env", env_obj), ("title", json.from_str "Tessera")]
@@ -83,7 +83,7 @@ impl Recorder
     Some r
 
   def event inout self kind:String text:String -> ()
-    mut t = (((os_monotonic_ms ()) - self.start) as f64) / 1000.0
+    mut t = ((os_monotonic_ms - self.start) as f64) / 1000.0
     _ = self.file.write_all ("[${_ben_fmt_float t 6}, ${json.stringify (json.from_str kind)}, ${json.stringify (json.from_str text)}]\n".bytes)
 
   ## Output from the shell.

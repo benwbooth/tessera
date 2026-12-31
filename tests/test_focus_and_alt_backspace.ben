@@ -21,11 +21,11 @@ def _cl_cb c:ui_js.Call -> ui_js.Val
   ui_js.Val.Undef
 
 test "textinput_remove_insert_and_alt_backspace"
-  ui_controls_basic.init ()
-  win = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  win = ui_core.create "Window" ui_core.root_ctx -1
   ui_core.write_raw win "width" (ui_js.num 400.0)
   ui_core.write_raw win "height" (ui_js.num 200.0)
-  te = ui_core.create "TextEdit" (ui_core.root_ctx ()) win
+  te = ui_core.create "TextEdit" ui_core.root_ctx win
   ui_core.write_raw te "text" (ui_js.str "echo hello world")
   ui_core.write_raw te "cursorPosition" (ui_js.num 16.0)
   ui_items.set_focus te
@@ -45,11 +45,11 @@ test "textinput_remove_insert_and_alt_backspace"
   assert ((ui_js.to_i64 (ui_core.peek te "cursorPosition")) == 11)
 
 test "qt_call_later_forwards_args"
-  ui_controls_basic.init ()
+  ui_controls_basic.init
   G_CL_SUM = 0
   qt = ui_js.global "Qt"
   _ = ui_js.call_method qt "callLater" [ui_js.fun "cb" _cl_cb, ui_js.num 19.0, ui_js.num 23.0]
-  _ = ui_items.step_timers ()
+  _ = ui_items.step_timers
   assert (G_CL_SUM == 42)
 
 test "breeze_icon_mono_detection"

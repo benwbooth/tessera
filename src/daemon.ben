@@ -70,7 +70,7 @@ def _shutdown_fd fd:i64 -> ()
 def _dup_cloexec fd:i64 -> Result[i64, String]
   d = libc.fcntl fd 1030 0
   if d < 0
-    return Err (libc.strerror (libc.errno ()))
+    return Err (libc.strerror libc.errno)
   Ok d
 
 def _set_cloexec fd:i64 on:bool -> ()
@@ -116,7 +116,7 @@ def _waitpid_raw pid:i64 opts:i64 -> Result[(i64, i64), String]
     st = ffi.read_i32 sbuf 0
     ffi.free sbuf
   if rc < 0
-    return Err (libc.strerror (libc.errno ()))
+    return Err (libc.strerror libc.errno)
   Ok (rc, st)
 
 def _wait_exit_code pid:i64 -> i32
@@ -327,7 +327,7 @@ def _empty_opt_job -> Option[JobLink] = None
 def _empty_opt_reg -> Option[Registry] = None
 
 def _new_registry -> Registry
-  Mutex.new (_empty_registry_dict ())
+  Mutex.new _empty_registry_dict
 
 ## The elevated daemon's folder: owned by Administrators and open only to
 ## them and SYSTEM, so a program running without elevation can't connect and
@@ -343,7 +343,7 @@ static mut CONNECTIONS: AtomicUsize = AtomicUsize.new 0
 ## ticks (its version check, before it asks for a shell) still counts.
 static mut ACCEPTED: AtomicUsize = AtomicUsize.new 0
 ## A build to swap in once no kernel runs (T_UPGRADE while one did).
-static mut PENDING_UPGRADE: Mutex[Option[String]] = Mutex.new (_empty_opt_str ())
+static mut PENDING_UPGRADE: Mutex[Option[String]] = Mutex.new _empty_opt_str
 ## This daemon's build (see proto::exe_identity), fixed at startup.
 static mut IDENTITY: Mutex[String] = Mutex.new ""
 ## Where this build was started from: a rebuild (devloop, a package
@@ -353,7 +353,7 @@ static mut START_EXE: Mutex[String] = Mutex.new ""
 static mut LISTENER_FD: AtomicUsize = AtomicUsize.new -1
 ## Local mode: this backend runs inside the window's process (no tesserad).
 static mut IN_PROCESS: AtomicBool = AtomicBool.new false
-static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new (_empty_opt_reg ())
+static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new _empty_opt_reg
 static mut ID_SEQ: AtomicUsize = AtomicUsize.new 0
 static mut GEN: AtomicUsize = AtomicUsize.new 1
 static mut G_REC_POOL_MU: Mutex[i64] = Mutex.new 0
@@ -371,7 +371,7 @@ def _alloc_rec rec:Recorder -> i64
 def _identity -> String
   mut g = IDENTITY.raw_lock
   if g.is_empty
-    g = exe_identity ()
+    g = exe_identity
     IDENTITY.raw_store g
   IDENTITY.unlock
   g
@@ -379,7 +379,7 @@ def _identity -> String
 def start_exe -> String
   mut g = START_EXE.raw_lock
   if g.is_empty
-    g = ((env.current_exe ()).map (fn (p:Path) = _ben_trim_end_matches "${p.display}" " (deleted)")) ?? ""
+    g = (env.current_exe.map (fn (p:Path) = _ben_trim_end_matches "${p.display}" " (deleted)")) ?? ""
     START_EXE.raw_store g
   START_EXE.unlock
   g
@@ -394,13 +394,13 @@ pub def upgrade_pending -> bool
 
 ## What the windows are told while a newer build waits: what's in its way.
 pub def upgrade_event -> json.Json
-  json.from_entries [("type", json.from_str "daemon.update"), ("kernels", json.from_i64 (rpc.kernel_count ())), ("jobs", json.from_i64 (jobs.running_count ()))]
+  json.from_entries [("type", json.from_str "daemon.update"), ("kernels", json.from_i64 rpc.kernel_count), ("jobs", json.from_i64 jobs.running_count)]
 
 pub def run -> Result[(), String]
-  _ = _identity ()
-  _ = start_exe ()
-  mut path = socket_path ()
-  mut args = env.args ()
+  _ = _identity
+  _ = start_exe
+  mut path = socket_path
+  mut args = env.args
   mut resume_state: Option[String] = None
   mut ai: i64 = 0
   while ai + 1 < args.length
@@ -409,7 +409,7 @@ pub def run -> Result[(), String]
       break
     ai += 1
   if let Some(state) = resume_state
-    mut registry = _new_registry ()
+    mut registry = _new_registry
     mut listener = (resume state registry)?
     return serve listener registry path
   if (env.get "TESSERA_ADMIN").is_some
@@ -422,7 +422,7 @@ pub def run -> Result[(), String]
   listener = (UnixListener.bind "$path")?
   _ = fs.chmod "$path" 0o600
   eprint "tessera daemon: listening at ${path.display}"
-  serve listener (_new_registry ()) path
+  serve listener _new_registry path
 
 pub def in_process -> bool
   IN_PROCESS.load 0
@@ -430,21 +430,21 @@ pub def in_process -> bool
 ## Local mode: serve `path` (only this window's) from a thread of this
 ## process. Returns once it's listening.
 pub def run_in_process path:Path -> Result[(), String]
-  _warm_statics ()
+  _warm_statics
   IN_PROCESS.store true 0
-  _ = _identity ()
+  _ = _identity
   _ = fs.remove_file "$path"
   listener = (UnixListener.bind "$path")?
   _ = fs.chmod "$path" 0o600
   spawn fn ()
-    if let Err(e) = serve listener (_new_registry ()) path
+    if let Err(e) = serve listener _new_registry path
       eprint "tessera: local backend: $e"
   Ok ()
 
 ## Local mode, the window closing: its kernels and the socket go (its
 ## shells end with the process: their terminals close).
 pub def end_in_process path:Path -> ()
-  rpc.stop_all_kernels ()
+  rpc.stop_all_kernels
   _ = fs.remove_file "$path"
 
 def _get_registry -> Option[Registry]
@@ -464,7 +464,7 @@ def _set_registry reg:Registry -> ()
 ## screen was brought back from the saved layout in this new shell).
 pub def adopt_cells id:String r_from:String -> ()
   mut s_opt: Option[DSession] = None
-  if let Some(reg_mtx) = _get_registry ()
+  if let Some(reg_mtx) = _get_registry
     mut rg = reg_mtx.raw_lock
     s_opt = rg.get id
     reg_mtx.raw_store rg
@@ -488,7 +488,7 @@ def own_scope -> ()
     return ()
   if not ((Path ((env.get "XDG_RUNTIME_DIR") ?? "")).join "bus").exists
     return ()
-  mut pids: Array[u32] = [process.id ()]
+  mut pids: Array[u32] = [process.id]
   mut i: i64 = 0
   while i < pids.length
     mut p = pids[i]
@@ -501,7 +501,7 @@ def own_scope -> ()
               if not (pids.contains kp)
                 pids.push kp
     i += 1
-  mut unit = "tesserad-${process.id ()}.scope"
+  mut unit = "tesserad-${process.id}.scope"
   conn = dbus.connect (dbus.BUS_SESSION)
   if conn == 0
     eprint "tesserad: couldn't move into a scope of its own: no session bus"
@@ -567,12 +567,12 @@ def _warm_statics -> ()
   PENDING_UPGRADE.unlock
 
 def serve listener:UnixListener registry:Registry path:Path -> Result[(), String]
-  _warm_statics ()
+  _warm_statics
   _set_registry registry
-  if not (in_process ())
-    own_scope ()
+  if not in_process
+    own_scope
   LISTENER_FD.store listener.fd 0
-  if not (in_process ())
+  if not in_process
     spawn fn ()
       mut idle: i64 = 0
       mut accepted = ACCEPTED.load 0
@@ -586,16 +586,16 @@ def serve listener:UnixListener registry:Registry path:Path -> Result[(), String
         mut reg_empty = rg.is_empty
         registry.raw_store rg
         registry.unlock
-        mut empty = reg_empty and ((CONNECTIONS.load 0) == 0) and (now_accepted == accepted) and (not (rpc.kernels_running ()))
+        mut empty = reg_empty and ((CONNECTIONS.load 0) == 0) and (now_accepted == accepted) and (not rpc.kernels_running)
         accepted = now_accepted
         idle = if empty then (idle + 1) else 0
-        mut disk = exe_identity_of (Path (start_exe ()))
-        mut mine = _identity ()
+        mut disk = exe_identity_of (Path start_exe)
+        mut mine = _identity
         if (not disk.is_empty) and (not mine.is_empty) and (disk == seen) and (disk != mine) and (disk != failed) and ((_mtime_ns_from_id disk) > (_mtime_ns_from_id mine))
           mut p = PENDING_UPGRADE.raw_lock
           if p.is_none
-            eprint "tesserad: a newer build is at ${start_exe ()}"
-            p = Some (start_exe ())
+            eprint "tesserad: a newer build is at ${start_exe}"
+            p = Some start_exe
           PENDING_UPGRADE.raw_store p
           PENDING_UPGRADE.unlock
         seen = disk
@@ -604,7 +604,7 @@ def serve listener:UnixListener registry:Registry path:Path -> Result[(), String
         PENDING_UPGRADE.raw_store pu_g
         PENDING_UPGRADE.unlock
         if let Some(exe) = pending
-          if (not (rpc.kernels_running ())) and (not (jobs.any_running ()))
+          if (not rpc.kernels_running) and (not jobs.any_running)
             mut pu_t = PENDING_UPGRADE.raw_lock
             pu_t = None
             PENDING_UPGRADE.raw_store pu_t
@@ -616,12 +616,12 @@ def serve listener:UnixListener registry:Registry path:Path -> Result[(), String
             mut id = exe_identity_of (Path exe)
             if id != told
               told = id
-              rpc.broadcast (upgrade_event ())
-        if (idle >= 5) and (not (connection_waiting ()))
+              rpc.broadcast upgrade_event
+        if (idle >= 5) and (not connection_waiting)
           _ = fs.remove_file "$path"
           process.exit 0
   while true
-    match listener.accept ()
+    match listener.accept
       Ok(stream) ->
         CONNECTIONS.fetch_add 1 0
         ACCEPTED.fetch_add 1 0
@@ -638,7 +638,7 @@ def now -> u64
 
 def new_id -> String
   mut n = ID_SEQ.fetch_add 1 0
-  "${_ben_fmt_hex ((now ()) as i64) 0 false}-${process.id ()}-$n"
+  "${_ben_fmt_hex (now as i64) 0 false}-${process.id}-$n"
 
 def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String]
   mut r_rows = if c.rows > 1 then (c.rows as i64) else 1
@@ -647,11 +647,11 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
   mut prog = ""
   mut args: Array[String] = []
   if c.command.trim.is_empty
-    mut shell = (client.login_shell ()).or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
+    mut shell = client.login_shell.or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
     prog = shell
     args = ["-l"]
   else
-    mut shell = (client.login_shell ()).or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
+    mut shell = client.login_shell.or_else (fn () = (env.var "SHELL").ok) ?? "/bin/sh"
     prog = shell
     args = ["-l", "-c", c.command]
   mut fallback_home = (env.var "HOME").ok ?? "/"
@@ -696,7 +696,7 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
   lines = if c.scrollback > 0 then c.scrollback else 10000
   spawn fn ()
     emulate emu_tx e_cols e_rows lines
-  mut id = new_id ()
+  mut id = new_id
   mut rec = Recorder.new (sp.rec_session ?? id) child_pid
   rec.skip_ids sp.next_cell
   mut key = sp.key ?? id
@@ -707,11 +707,11 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
   s = DSession
     rec_id: rec_id
     rec_mu: Mutex.new 0
-    job: Mutex.new (_empty_opt_job ())
+    job: Mutex.new _empty_opt_job
     hidden: AtomicBool.new false
     id: id
     shell_pid: shell_pid
-    created: now ()
+    created: now
     master: Mutex.new master
     write_fd: Mutex.new write_fd
     child: Mutex.new (PtyProc { pid: child_pid })
@@ -761,7 +761,7 @@ def _read_pty_blocking fd:i64 max_len:i64 -> Array[u8]
       elif n == 0
         break
       else
-        err = libc.errno ()
+        err = libc.errno
         if err == 4    ## EINTR
           continue
         break
@@ -866,7 +866,7 @@ def pump_output s:DSession read_fd:i64 registry:Registry -> ()
   if let Some(c) = sh2.client
     _ = write_json c T_EXITED (json.from_i64 (code as i64))
     _shutdown_fd c.fd
-    c.close ()
+    c.close
   sh2.client = None
   s.shared.raw_store sh2
   s.shared.unlock
@@ -908,7 +908,7 @@ def end_job_pty s:DSession -> ()
     signal_group p (libc.SIGHUP)
     _ = libc.kill (p as i64) (libc.SIGHUP)
   mut cg = s.child.raw_lock
-  cg.kill ()
+  cg.kill
   s.child.raw_store cg
   s.child.unlock
 
@@ -988,7 +988,7 @@ def find_job registry:Registry job:u64 -> Option[(DSession, JobLink)]
 ## folder with the same exports, the window still attached. Gives {key, tid,
 ## pid, command, cwd, exec}.
 pub def split pane:String job:u64 -> Result[json.Json, String]
-  mut reg_opt = _get_registry ()
+  mut reg_opt = _get_registry
   if reg_opt.is_none
     return Err "tesserad keeps no sessions here"
   mut registry = reg_opt.unwrap
@@ -1011,7 +1011,7 @@ pub def split pane:String job:u64 -> Result[json.Json, String]
   _ = o.rec_mu.raw_lock
   mut ri_opt: Option[(u64, String, String, String)] = None
   unsafe
-    ri_opt = G_REC_POOL[o.rec_id].running_info ()
+    ri_opt = G_REC_POOL[o.rec_id].running_info
   o.rec_mu.unlock
   if ri_opt.is_none
     return Err "the pane's shell didn't say what it runs (no shell integration?)"
@@ -1029,7 +1029,7 @@ pub def split pane:String job:u64 -> Result[json.Json, String]
     if ep.0 == "TERM"
       term = ep.1
       break
-  mut key = new_id ()
+  mut key = new_id
   mut sh1 = o.shared.raw_lock
   mut r_gen = sh1.client_gen
   mut taken_client: Option[(UnixStream, u64)] = None
@@ -1081,7 +1081,7 @@ pub def split pane:String job:u64 -> Result[json.Json, String]
 ## Job `job` back in its pane: the pane's PTY again (its shell set aside
 ## until the command ends), a terminal app's screen as it is now.
 pub def foreground job:u64 -> Result[(), String]
-  mut reg_opt = _get_registry ()
+  mut reg_opt = _get_registry
   if reg_opt.is_none
     return Err "tesserad keeps no sessions here"
   mut registry = reg_opt.unwrap
@@ -1146,7 +1146,7 @@ pub def foreground job:u64 -> Result[(), String]
 ## Job `job`, brought to the foreground, back out of its pane: the pane's
 ## own shell (set aside meanwhile) has it again.
 pub def background job:u64 -> Result[(), String]
-  mut reg_opt = _get_registry ()
+  mut reg_opt = _get_registry
   if reg_opt.is_none
     return Err "tesserad keeps no sessions here"
   mut registry = reg_opt.unwrap
@@ -1187,14 +1187,14 @@ pub def background job:u64 -> Result[(), String]
 
 ## Whether job `job` is in its pane now.
 pub def job_fg job:u64 -> bool
-  if let Some(r) = _get_registry ()
+  if let Some(r) = _get_registry
     if let Some(p) = find_job r job
       return p.1.fg
   false
 
 ## Job `job`'s output so far: (text, on the alternate screen, in the foreground).
 pub def job_text job:u64 -> Option[(String, bool, bool)]
-  mut registry = (_get_registry ())?
+  mut registry = _get_registry?
   mut (o, l) = (find_job registry job)?
   _ = o.rec_mu.raw_lock
   mut c_opt: Option[(String, bool)] = None
@@ -1288,7 +1288,7 @@ def host_command cmd:pty.CommandBuilder -> pty.CommandBuilder
 ## The terminal's foreground process group.
 def foreground_pgid s:DSession -> Option[u32]
   mut mg = s.master.raw_lock
-  res = mg.process_group_leader ()
+  res = mg.process_group_leader
   s.master.raw_store mg
   s.master.unlock
   res
@@ -1300,7 +1300,7 @@ def emulate rx:Channel[Emu] cols:u16 rows:u16 lines:u32 -> ()
     return ()
   mut term = term_res.unwrap
   images.enable term
-  while let Some(msg) = rx.recv ()
+  while let Some(msg) = rx.recv
     match msg
       Emu.Output(b) ->
         term.vt_write b
@@ -1371,12 +1371,12 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
     registry.unlock
     if let Some(s) = s_opt
       mut cg = s.child.raw_lock
-      cg.kill ()
+      cg.kill
       s.child.raw_store cg
       s.child.unlock
     return Ok ()
   elif tag == T_VERSION
-    return write_json stream T_VERSION_REPLY (json.from_str (_identity ()))
+    return write_json stream T_VERSION_REPLY (json.from_str _identity)
   elif tag == T_RPC
     return rpc.handle stream payload
   elif tag == T_SUBSCRIBE
@@ -1384,9 +1384,9 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
   elif tag == T_UPGRADE
     mut jv = (_parse_json_bytes payload)?
     mut exe = jv["exe"].as_str ?? ""
-    if in_process ()
+    if in_process
       return write_json stream T_UPGRADE_REPLY (json.from_str "deferred")
-    if (rpc.kernels_running ()) or (jobs.any_running ())
+    if rpc.kernels_running or jobs.any_running
       mut p = PENDING_UPGRADE.raw_lock
       p = Some exe
       PENDING_UPGRADE.raw_store p
@@ -1405,7 +1405,7 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
     registry.unlock
     mut out_j = match s_opt
       Some(s) -> _proc_info_to_json (proc_info s)
-      None -> _proc_info_to_json (ProcInfo.default ())
+      None -> _proc_info_to_json ProcInfo.default
     return write_json stream T_INFO_REPLY out_j
   elif tag == T_JOB
     mut jv = (_parse_json_bytes payload)?
@@ -1428,7 +1428,7 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
       term: jv["term"].as_str ?? ""
       input: jv["input"].as_str ?? ""
       scrollback: trunc_u32 (jv["scrollback"].as_i64 ?? 10000)
-    mut s = (spawn_session c registry (Spawn.default_val ()))?
+    mut s = (spawn_session c registry Spawn.default_val)?
     key = s.id
     session_opt = Some s
   elif tag == T_ATTACH
@@ -1459,8 +1459,8 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
   if let Some(old) = old_opt
     _ = write_frame old T_TAKEN []
     _shutdown_fd old.fd
-    old.close ()
-  mut out = (stream.try_clone ())?
+    old.close
+  mut out = stream.try_clone?
   (write_json out T_ATTACHED (json.from_str key))?
   if reattach
     mut reply_ch = make_chan[Array[u8]] 1
@@ -1510,7 +1510,7 @@ def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -
         resize session rcols rrows
     elif tag == T_KILL
       mut cg = session.child.raw_lock
-      cg.kill ()
+      cg.kill
       session.child.raw_store cg
       session.child.unlock
       break
@@ -1524,7 +1524,7 @@ def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -
       sh.client = None
     session.shared.raw_store sh
     session.shared.unlock
-  stream.close ()
+  stream.close
 
 ## Upgrading a running daemon to a new build without ending any shell: the
 ## old one hands its listening socket, every PTY and every attached window's
@@ -1545,15 +1545,15 @@ struct SessionState
 def _session_state_to_json s:SessionState -> json.Json
   mut pid_j = match s.pid
     Some(p) -> json.from_i64 (p as i64)
-    None -> json.null_val ()
+    None -> json.null_val
   mut cfd_j = match s.client_fd
     Some(c) -> json.from_i64 c
-    None -> json.null_val ()
+    None -> json.null_val
   mut entries: Array[(String, json.Json)] = [("id", json.from_str s.id), ("fd", json.from_i64 s.fd), ("pid", pid_j), ("created", json.from_i64 (trunc_i64 s.created)), ("cols", json.from_i64 (s.cols as i64)), ("rows", json.from_i64 (s.rows as i64)), ("lines", json.from_i64 (s.lines as i64)), ("snapshot", json.from_str s.snapshot), ("client_fd", cfd_j)]
   if let Some(r) = s.running
     entries.push ("running", json.from_entries [("id", json.from_i64 (trunc_i64 r.id)), ("command", json.from_str r.command), ("cwd", json.from_str r.cwd), ("started", json.from_i64 (trunc_i64 r.started)), ("screen", json.from_bool r.screen)])
   else
-    entries.push ("running", json.null_val ())
+    entries.push ("running", json.null_val)
   json.from_entries entries
 
 ## Hands everything to `exe` and execs it. Returns only on failure.
@@ -1609,7 +1609,7 @@ pub def exec_new_build registry:Registry exe:String -> String
     _ = s.rec_mu.raw_lock
     mut running: Option[u64] = None
     unsafe
-      running = G_REC_POOL[s.rec_id].running_cell ()
+      running = G_REC_POOL[s.rec_id].running_cell
     s.rec_mu.unlock
     states.push (SessionState { running: running, id: key, fd: fd, pid: s.shell_pid, created: s.created, cols: cols, rows: rows, lines: s.lines, snapshot: "${snap_path.display}", client_fd: client_fd })
   mut listener_fd = LISTENER_FD.load 0
@@ -1684,7 +1684,7 @@ pub def resume state_path:String registry:Registry -> Result[UnixListener, Strin
       rec.resume_running r
     s = DSession
       rec: Mutex.new rec
-      job: Mutex.new (_empty_opt_job ())
+      job: Mutex.new _empty_opt_job
       hidden: AtomicBool.new false
       id: id
       shell_pid: pid_opt
@@ -1701,7 +1701,7 @@ pub def resume state_path:String registry:Registry -> Result[UnixListener, Strin
     registry.raw_store rg
     registry.unlock
     if let Some(c) = cl_opt
-      if let Ok(input) = c.try_clone ()
+      if let Ok(input) = c.try_clone
         key2 = s.id
         CONNECTIONS.fetch_add 1 0
         spawn fn ()

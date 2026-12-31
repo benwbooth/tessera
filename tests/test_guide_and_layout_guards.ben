@@ -77,23 +77,23 @@ test "guide_bash_md_toc_clean_and_unescaped"
   _ = process.run_sh "rm -rf $td"
 
 test "guide_page_toolbar_fits_960px_without_clipping"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  ui.qml_registry.register_all ()
-  ctrl = ui_core.create "Controller" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  ui.qml_registry.register_all
+  ctrl = ui_core.create "Controller" ui_core.root_ctx -1
   assert (ctrl >= 0)
-  win = ui_core.create "Window" (ui_core.root_ctx ()) -1
+  win = ui_core.create "Window" ui_core.root_ctx -1
   ui_core.set_value win "width" (ui_js.num 960.0)
   ui_core.set_value win "height" (ui_js.num 1024.0)
   ci = ui_core.peek_ref win "contentItem"
-  gp = ui_core.create "GuidePage" (ui_core.root_ctx ()) ci
+  gp = ui_core.create "GuidePage" ui_core.root_ctx ci
   assert (gp >= 0)
   ui_core.set_value gp "width" (ui_js.num 960.0)
   ui_core.set_value gp "height" (ui_js.num 1024.0)
   ui_core.set_value gp "backend" (ui_js.ref ctrl)
   ui_core.set_value gp "lang" (ui_js.str "bash")
-  ui_items.polish_all ()
-  ui_items.polish_all ()
+  ui_items.polish_all
+  ui_items.polish_all
   assert_eq (ui_core.peek_str gp "title") "Bash Reference Manual"
   ff = _find_by_type_and_prop gp "TextField" "placeholderText" "Find in the guide (Enter: next)"
   assert (ff >= 0)
@@ -136,10 +136,10 @@ test "finish_close_and_save_layout_guarded_before_startup_done"
   orig_no_restore = env.get "TESSERA_NO_RESTORE"
   env.set_var "XDG_STATE_HOME" td
   env.remove_var "TESSERA_NO_RESTORE"
-  ui_controls_basic.init ()
-  qml_bridge.register_tessera ()
-  ui.qml_registry.register_all ()
-  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  ui_controls_basic.init
+  qml_bridge.register_tessera
+  ui.qml_registry.register_all
+  win = ui_core.create "Main" ui_core.root_ctx -1
   assert (win >= 0)
   # Force pre-startup state: startupDone=false, tabs=[]
   ui_core.set_value win "startupDone" (ui_js.bool false)

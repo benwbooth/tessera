@@ -109,7 +109,7 @@ def _stat_full path_s:String follow:bool -> Result[StatFull, String]
           mtime: ffi.read_i64 buf 88
           ctime: ffi.read_i64 buf 104
       else
-        err_no = libc.errno ()
+        err_no = libc.errno
     if cp != 0
       ffi.free cp
     if buf != 0
@@ -129,7 +129,7 @@ def _chmod_raw path_s:String mode_v:i64 -> Result[(), String]
     if cp != 0
       rc = libc.c_i32 (ffi.call2 fn_cm cp mode_v)
       if rc != 0
-        err_no = libc.errno ()
+        err_no = libc.errno
       ffi.free cp
   if rc != 0
     return Err (libc.strerror err_no)
@@ -177,7 +177,7 @@ def names file:String -> Dict[u32, String]
   mut mtx = if (file == "/etc/passwd") == true then _USERS_MAP else _GROUPS_MAP
   if let Some(d) = mtx.get
     return d
-  mut d = _empty_id_map ()
+  mut d = _empty_id_map
   for l in str_lines ((fs.read_text file) ?? "")
     mut f: Array[String] = l.split ":"
     if f.length >= 3
@@ -243,7 +243,7 @@ def _empty_indexes -> Dict[String, Mutex[LineIndex]]
   mut d: Dict[String, Mutex[LineIndex]] = Dict {}
   d
 
-static mut _FILES_INDEXES: Mutex[Dict[String, Mutex[LineIndex]]] = Mutex.new (_empty_indexes ())
+static mut _FILES_INDEXES: Mutex[Dict[String, Mutex[LineIndex]]] = Mutex.new _empty_indexes
 def indexes -> Mutex[Dict[String, Mutex[LineIndex]]]
   _FILES_INDEXES
 
@@ -283,7 +283,7 @@ pub def line_index path:String -> String
       mtime = Some m.mtime
     Err(e) ->
       return json.stringify (json.from_entries [("lines", json.from_i64 0), ("done", json.from_bool true), ("size", json.from_i64 0), ("error", json.from_str "$e")])
-  mut lock = indexes ()
+  mut lock = indexes
   mut all = lock.raw_lock
   mut fresh = false
   if let Some(existing_ix) = all.get path
@@ -302,7 +302,7 @@ pub def line_index path:String -> String
       if fd < 0
         mut _mtx_e = i2
         mut i_e = _mtx_e.raw_lock
-        i_e.error = libc.strerror (libc.errno ())
+        i_e.error = libc.strerror libc.errno
         i_e.done = true
         _mtx_e.raw_store i_e
         _mtx_e.unlock
@@ -356,7 +356,7 @@ pub def line_index path:String -> String
 ## Lines start .. start+count of a file (counted by line_index), as text.
 ## (A very long line is cut, so a part never gets huge.)
 pub def read_lines path:String start:i64 count:i64 -> String
-  mut _mtx_idx = indexes ()
+  mut _mtx_idx = indexes
   mut all = _mtx_idx.raw_lock
   mut ix_opt = all.get path
   _mtx_idx.raw_store all
@@ -450,7 +450,7 @@ pub def save_edited path:String text:String crlf:bool -> String
   mut body = if (crlf) == true then (text.replace "\n" "\r\n") else text
   mut fd = libc.open path ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_TRUNC)) 420
   if fd < 0
-    return libc.strerror (libc.errno ())
+    return libc.strerror libc.errno
   mut wn = libc.write_str fd body
   _ = libc.close fd
   if wn < 0
@@ -619,14 +619,14 @@ def mimeapps_lists -> Array[Path]
   for d in dirs.split ":"
     if not d.is_empty
       v.push ((Path d).join "mimeapps.list")
-  for d in app_dirs ()
+  for d in app_dirs
     v.push (d.join "mimeapps.list")
   v
 
 ## The default app's desktop id for `mime` (`xdg-mime query default`):
 ## the first [Default Applications] entry naming an installed app.
 def default_app mime:String -> String
-  for f in mimeapps_lists ()
+  for f in mimeapps_lists
     mut text = (fs.read_text "$f") ?? ""
     mut in_defaults = false
     for l_raw in str_lines text
@@ -649,7 +649,7 @@ def default_app mime:String -> String
 
 ## `xdg-mime default ID MIME`: the user's mimeapps.list gets ID first.
 def set_default_app id:String mime:String -> Result[(), String]
-  mut lists = mimeapps_lists ()
+  mut lists = mimeapps_lists
   mut f = lists[0]
   mut text = (fs.read_text "$f") ?? ""
   mut out: Array[String] = []
@@ -694,7 +694,7 @@ def app_dirs -> Array[Path]
   out
 
 def desktop_file id:String -> Option[Path]
-  for d in app_dirs ()
+  for d in app_dirs
     mut f = d.join id
     if f.is_file
       return Some f
@@ -737,7 +737,7 @@ pub def apps_for path:String -> String
   mut xc = (env.var "XDG_CONFIG_HOME").ok.map (fn (_p) = Path _p)
   mut config = xc ?? ((Path home).join ".config")
   mut lists: Array[Path] = [config.join "mimeapps.list"]
-  for d in app_dirs ()
+  for d in app_dirs
     lists.push (d.join "mimeapps.list")
   for f in lists
     mut text = (fs.read_text "$f") ?? ""
@@ -755,7 +755,7 @@ pub def apps_for path:String -> String
           if mimes.contains k
             for x in v.split ";"
               _add_id x
-  for d in app_dirs ()
+  for d in app_dirs
     mut text = (fs.read_text "${d.join "mimeinfo.cache"}") ?? ""
     for l in str_lines text
       eq = str_index_of l "="
@@ -966,7 +966,7 @@ pub def action op:String path:String arg:String -> String
       mut dest = "$trash_files/$base"
       mut info_p = "$trash_info/$base.trashinfo"
       if (fs.path_exists dest)
-        ts = os_monotonic_ms ()
+        ts = os_monotonic_ms
         dest = "$trash_files/${base}.$ts"
         info_p = "$trash_info/${base}.${ts}.trashinfo"
       _ = fs.write_text info_p "[Trash Info]\nPath=$path\n"
@@ -1303,7 +1303,7 @@ pub def write_text path:String text:String -> String
   mut p = Path path
   call_res = ((env.get "XDG_STATE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/state")
-  mut state = (call_res ?? (env.temp_dir ())).join "tessera"
+  mut state = (call_res ?? env.temp_dir).join "tessera"
   if p.starts_with state
     _ = fs.mkdir_p "${p.parent}"
   mut tmp = "$p.tmp"

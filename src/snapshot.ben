@@ -24,7 +24,7 @@ def _empty_sel -> Selection
     rectangle: false
 
 pub def snapshot term:Terminal -> Array[u8]
-  mut opts = FormatterOptions { emit: Format.Vt, unwrap: false, trim: true, palette: false, modes: true, scrolling_region: true, tabstops: false, pwd: true, keyboard: true, cursor: true, style: true, hyperlink: true, protection: true, kitty_keyboard: true, charsets: true, has_sel: false, sel: _empty_sel () }
+  mut opts = FormatterOptions { emit: Format.Vt, unwrap: false, trim: true, palette: false, modes: true, scrolling_region: true, tabstops: false, pwd: true, keyboard: true, cursor: true, style: true, hyperlink: true, protection: true, kitty_keyboard: true, charsets: true, has_sel: false, sel: _empty_sel }
   let Ok(mut f) = Formatter.new term opts else
     mut empty_b: Array[u8] = []
     return empty_b
@@ -58,9 +58,9 @@ test "round_trip"
   test_round_trip
 
 def _drain_pty_into t:Terminal rx:Channel[Array[u8]] ms:i64 -> ()
-  mut r_end = (os_monotonic_ms ()) + ms
+  mut r_end = os_monotonic_ms + ms
   while true
-    mut now = os_monotonic_ms ()
+    mut now = os_monotonic_ms
     if now >= r_end
       break
     mut left = r_end - now

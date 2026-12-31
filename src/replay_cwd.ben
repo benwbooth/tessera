@@ -484,7 +484,7 @@ test "delivers_program_signals"
 
 @test
 def test_detached_child_does_not_hold_cell_open -> ()
-  mut t = os_monotonic_ms ()
+  mut t = os_monotonic_ms
   mut (out, dir) = run "sleep 30 </dev/null >/dev/null 2>&1 & echo \$!; cd /tmp"
   mut s = ""
   for b in out.stdout
@@ -493,7 +493,7 @@ def test_detached_child_does_not_hold_cell_open -> ()
   mut alive = (libc.kill pid 0) == 0
   _ = libc.kill pid libc.SIGKILL
   assert alive
-  assert ((((os_monotonic_ms ()) - t) / 1000) < 10)
+  assert (((os_monotonic_ms - t) / 1000) < 10)
   assert_eq dir (Some "/tmp")
 
 test "detached_child_does_not_hold_cell_open"

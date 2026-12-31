@@ -611,7 +611,7 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
     a.push text
   (c.args a).stdin (if (p.id == "opencode") == true then 2 else 1)
   opt_val = opts.cwd.filter (fn (d:Path) = d.is_dir)
-  mut cwd = if (opt_val.is_some) == true then opt_val.unwrap else (home ())
+  mut cwd = if (opt_val.is_some) == true then opt_val.unwrap else home
   c.current_dir cwd
   mut child = (c.spawn.map_err (fn (e) = "${p.name}: $e"))?
   if let Some(si) = child.stdin.take
@@ -645,11 +645,11 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
   mut said = ""
   mut failure = ""
   mut limit = if (opts.timeout.is_zero) == true then (600 * 1000) else opts.timeout
-  mut start = os_monotonic_ms ()
+  mut start = os_monotonic_ms
   mut full = ""
   mut sent: i64 = 0
   while true
-    if (cancel.load 0) or (((os_monotonic_ms ()) - start) > limit)
+    if (cancel.load 0) or ((os_monotonic_ms - start) > limit)
       _ = child.kill
       _ = child.wait
       _ = fs.remove_file "$out_file"
@@ -1184,12 +1184,12 @@ def _ignored_test_ollama_stream -> ()
   mut cancel = sync.AtomicBool.new false
   mut ctx = Dict { "cwd": "/home/ben/src/tessera", "shell": "zsh" }
   for (mut task, mut text) in [("inline", "git comm"), ("command", "find rust files changed in the last day"), ("check", "rm -rf \$DIR/")]
-    mut t = os_monotonic_ms ()
+    mut t = os_monotonic_ms
     mut msgs = [Dict { "role": "system", "content": system_prompt task ctx }, Dict { "role": "user", "content": text }]
     mut n = 0
     mut r = chat p m msgs (Options { max_tokens: 80, temperature: 0.2, timeout: 0, cwd: None }) cancel fn (_)
       n += 1
-    print "$task: $r ($n pieces, ${(os_monotonic_ms ()) - t})"
+    print "$task: $r ($n pieces, ${os_monotonic_ms - t})"
   print "models: ${models p}"
   print "autodetect: ${autodetect.map (fn (a:(Provider, String, String)) = (a.1, a.2))}"
 

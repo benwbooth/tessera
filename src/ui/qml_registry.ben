@@ -54,56 +54,56 @@ import Async
 import Theme
 
 pub def register_all -> ()
-  AppMenu.register ()
-  AssistantPanel.register ()
-  BarButton.register ()
-  BlockSelect.register ()
-  CapShape.register ()
-  Chip.register ()
-  ChromeButtons.register ()
-  ChromeResizeEdges.register ()
-  ChromeTitleArea.register ()
-  ComposeBox.register ()
-  CsvTable.register ()
-  EditKeys.register ()
-  ExCommands.register ()
-  ExLine.register ()
-  FileBrowser.register ()
-  FilePreview.register ()
-  FileView.register ()
-  FindBar.register ()
-  GuidePage.register ()
-  MacComboBox.register ()
-  MacComboItem.register ()
-  MacComboPopup.register ()
-  MacMenu.register ()
-  MacMenuBackground.register ()
-  MacMenuButton.register ()
-  MacMenuIcon.register ()
-  MacMenuItem.register ()
-  MacMenuSeparator.register ()
-  MacMenuStyle.register ()
-  Main.register ()
-  MomentumWheel.register ()
-  NixHelp.register ()
-  NotebookView.register ()
-  PaneSplit.register ()
-  Preferences.register ()
-  PromptBar.register ()
-  QuickMenu.register ()
-  RichViewer.register ()
-  Sheet.register ()
-  SlimCombo.register ()
-  SlimMenu.register ()
-  SlimMenuItem.register ()
-  SplitButton.register ()
-  StarshipLine.register ()
-  TabButtonX.register ()
-  TerminalPane.register ()
-  ThemeBar.register ()
-  ValueTree.register ()
-  ViBlock.register ()
-  ViKeys.register ()
-  WindowControls.register ()
-  Async.register ()
-  Theme.register ()
+  AppMenu.register
+  AssistantPanel.register
+  BarButton.register
+  BlockSelect.register
+  CapShape.register
+  Chip.register
+  ChromeButtons.register
+  ChromeResizeEdges.register
+  ChromeTitleArea.register
+  ComposeBox.register
+  CsvTable.register
+  EditKeys.register
+  ExCommands.register
+  ExLine.register
+  FileBrowser.register
+  FilePreview.register
+  FileView.register
+  FindBar.register
+  GuidePage.register
+  MacComboBox.register
+  MacComboItem.register
+  MacComboPopup.register
+  MacMenu.register
+  MacMenuBackground.register
+  MacMenuButton.register
+  MacMenuIcon.register
+  MacMenuItem.register
+  MacMenuSeparator.register
+  MacMenuStyle.register
+  Main.register
+  MomentumWheel.register
+  NixHelp.register
+  NotebookView.register
+  PaneSplit.register
+  Preferences.register
+  PromptBar.register
+  QuickMenu.register
+  RichViewer.register
+  Sheet.register
+  SlimCombo.register
+  SlimMenu.register
+  SlimMenuItem.register
+  SplitButton.register
+  StarshipLine.register
+  TabButtonX.register
+  TerminalPane.register
+  ThemeBar.register
+  ValueTree.register
+  ViBlock.register
+  ViKeys.register
+  WindowControls.register
+  Async.register
+  Theme.register
