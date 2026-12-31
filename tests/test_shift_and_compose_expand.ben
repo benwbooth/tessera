@@ -439,3 +439,191 @@ test "e2e_rshift_compose_expand_terminal_shift_and_notebook_mode"
   ## Verify zero crash reports generated
   crashes = (fs.read_dir crash_dir) ?? []
   assert_eq crashes.length 0
+
+test "e2e_ben_in_terminal_lshift_rshift_and_keyd_burst"
+  bin = "/home/ben/.local/bin/tessera"
+  td = "/tmp/tessera_test_ben_shift_e2e"
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p work_dir
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+
+  ## Pass 1: discover TerminalView & ComposeBox coordinates
+  disc_script = "$td/disc.txt"
+  _ = fs.write disc_script "wait 1500\ndump 00_init\nquit\n"
+  mut cmd1 = process.Command.new "timeout"
+  _ = cmd1.arg "30"
+  _ = cmd1.arg bin
+  _ = cmd1.arg "--working-directory"
+  _ = cmd1.arg work_dir
+  _ = cmd1.current_dir work_dir
+  _ = cmd1.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd1.env "XDG_DATA_HOME" data_dir
+  _ = cmd1.env "XDG_STATE_HOME" state_dir
+  _ = cmd1.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd1.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd1.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd1.env "UIPROBE_SCRIPT" disc_script
+  _ = cmd1.env "UIPROBE_OUT" out_dir
+  r1 = cmd1.output
+  assert r1.is_ok
+  o1 = r1.unwrap
+  assert o1.status.success
+
+  j1 = (json.try_parse ((fs.read_to_string "$out_dir/00_init.json").unwrap)).unwrap
+  root1 = j1.items[0].get "root"
+  term1 = (_find_node_by_type root1 "TerminalView").unwrap
+  box1 = (_find_node_by_type root1 "ComposeBox").unwrap
+  edit1 = (_find_node_by_id box1 "edit").unwrap
+  tm_x = trunc_i64 ((term1.get "x").to_f64 + 120.0)
+  tm_y = trunc_i64 ((term1.get "y").to_f64 + 120.0)
+  ed_x = trunc_i64 ((edit1.get "x").to_f64 + 40.0)
+  ed_y = trunc_i64 ((edit1.get "y").to_f64 + 8.0)
+
+  ## Pass 2: Full E2E for live `ben` inside TerminalView:
+  ## - Focus stays in TerminalView (no bounce to ComposeBox)
+  ## - RShift tap inserts newline and executes both lines (`touch rshift1` + `touch rshift2`)
+  ## - LShift tap accepts autosuggestion ghost (`touch lshiftghost12345`) and executes it
+  ## - keyd 4-event burst (`keytap Shift_L` + `keytap Shift_R`, 0ms gap) in `ben` suppresses LShift ghost and fires RShift newline
+  ## - keyd 4-event burst (`keytap Shift_L` + `keytap Shift_R`, 0ms gap) in ComposeBox suppresses LShift ghost and fires RShift newline
+  e2e_script = "$td/ben_shift_e2e.txt"
+  lines = [
+    "wait 1800",
+    "click $tm_x $tm_y",
+    "wait 350",
+    "type touch rshift1",
+    "wait 150",
+    "keytap Shift_R",
+    "wait 250",
+    "type touch rshift2",
+    "wait 150",
+    "dump 01_ben_rshift_multiline",
+    "shot 01_ben_rshift_multiline",
+    "key Return",
+    "wait 700",
+    "shot 02_ben_rshift_exec",
+    "type touch lshiftghost12345",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type rm lshiftghost12345",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type touch lshiftgh",
+    "wait 250",
+    "shot 03_ben_before_lshift",
+    "keytap Shift_L",
+    "wait 250",
+    "shot 04_ben_after_lshift",
+    "key Return",
+    "wait 700",
+    "shot 05_ben_lshift_exec",
+    "type touch keydghost9999",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type rm keydghost9999",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type touch keyd",
+    "wait 250",
+    "keytap Shift_L",
+    "keytap Shift_R",
+    "wait 250",
+    "type touch keydline2",
+    "wait 150",
+    "shot 06_ben_keyd_burst",
+    "key Return",
+    "wait 700",
+    "shot 07_ben_keyd_exec",
+    "click $ed_x $ed_y",
+    "wait 250",
+    "type touch cbkeydghost9999",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type rm cbkeydghost9999",
+    "wait 150",
+    "key Return",
+    "wait 700",
+    "type touch cbkeyd",
+    "wait 250",
+    "keytap Shift_L",
+    "keytap Shift_R",
+    "wait 300",
+    "type touch cbkeydline2",
+    "wait 200",
+    "dump 08_cb_keyd_burst",
+    "shot 08_cb_keyd_burst",
+    "key Return",
+    "wait 900",
+    "shot 09_cb_keyd_exec",
+    "quit"
+  ]
+  _ = fs.write e2e_script ((lines.join "\n") + "\n")
+  mut cmd2 = process.Command.new "timeout"
+  _ = cmd2.arg "40"
+  _ = cmd2.arg bin
+  _ = cmd2.arg "--working-directory"
+  _ = cmd2.arg work_dir
+  _ = cmd2.current_dir work_dir
+  _ = cmd2.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd2.env "XDG_DATA_HOME" data_dir
+  _ = cmd2.env "XDG_STATE_HOME" state_dir
+  _ = cmd2.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd2.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd2.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd2.env "UIPROBE_SCRIPT" e2e_script
+  _ = cmd2.env "UIPROBE_OUT" out_dir
+  r2 = cmd2.output
+  assert r2.is_ok
+  o2 = r2.unwrap
+  assert o2.status.success
+
+  ## 1. TerminalView stayed focused during `ben` editing (ComposeBox edit stayed empty & unfocused)
+  j_r = (json.try_parse ((fs.read_to_string "$out_dir/01_ben_rshift_multiline.json").unwrap)).unwrap
+  box_r = (_find_node_by_type (j_r.items[0].get "root") "ComposeBox").unwrap
+  edit_r = (_find_node_by_id box_r "edit").unwrap
+  assert_eq (edit_r.get "text").to_str ""
+  assert (not (edit_r.get "focus").is_truthy)
+
+  ## 2. RShift tap in `ben` inserted newline & executed BOTH lines
+  assert (fs.path_exists "$work_dir/rshift1")
+  assert (fs.path_exists "$work_dir/rshift2")
+
+  ## 3. LShift tap in `ben` accepted ghost suggestion `touch lshiftghost12345` & executed it
+  assert (fs.path_exists "$work_dir/lshiftghost12345")
+  assert (not (fs.path_exists "$work_dir/lshiftgh"))
+
+  ## 4. keyd 4-event burst in `ben` suppressed LShift ghost & inserted newline via RShift
+  assert (fs.path_exists "$work_dir/keyd")
+  assert (fs.path_exists "$work_dir/keydline2")
+  assert (not (fs.path_exists "$work_dir/keydghost9999"))
+
+  ## 5. keyd 4-event burst in ComposeBox suppressed LShift ghost & inserted newline via RShift,
+  ##    and pressing Return submitted via bracketed paste and executed BOTH lines in `ben`!
+  j_cb = (json.try_parse ((fs.read_to_string "$out_dir/08_cb_keyd_burst.json").unwrap)).unwrap
+  box_cb = (_find_node_by_type (j_cb.items[0].get "root") "ComposeBox").unwrap
+  edit_cb = (_find_node_by_id box_cb "edit").unwrap
+  assert_eq (edit_cb.get "text").to_str "touch cbkeyd\ntouch cbkeydline2"
+  assert (fs.path_exists "$work_dir/cbkeyd")
+  assert (fs.path_exists "$work_dir/cbkeydline2")
+  assert (not (fs.path_exists "$work_dir/cbkeydghost9999"))
+
+  ## 6. Zero crash reports generated
+  crashes = (fs.read_dir crash_dir) ?? []
+  assert_eq crashes.length 0

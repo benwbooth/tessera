@@ -713,7 +713,7 @@ pub def line_index path:String -> String
       _mtx35.raw_store i
       _mtx35.unlock
       ()
-    spawn _sp38
+    _ = (sync.ThreadBuilder.new.name "tessera-line-idx").spawn _sp38
   mut ix = (all.get path).unwrap
   _mtx21.raw_store all
   _mtx21.unlock
@@ -931,7 +931,7 @@ def copy_tree r_from:Path to:Path -> Result[(), String]
   else
     (fs.copy_file "$r_from" "$to").map_err (fn (e) = "$e")
 
-def spawn prog:String args:Array[String] -> Result[(), String]
+def _spawn_cmd prog:String args:Array[String] -> Result[(), String]
   mut c = process.Command.new prog
   _ = c.args args
   _ = c.stdin 2
@@ -1304,7 +1304,7 @@ def open_with id:String path_in:String -> Result[(), String]
   if (e.get "Terminal") == (Some "true")
     mut me = (env.current_exe.map (fn (p:Path) = "$p")).ok ?? "tessera"
     argv = [me, "--new-window", "--run", (argv.map (fn (a:String) = sh_quote a)).join " "]
-  spawn argv[0] argv[1:]
+  _spawn_cmd argv[0] argv[1:]
 
 def on_path name:String -> bool
   (env.get "PATH").is_some_and fn (p)
@@ -1331,18 +1331,18 @@ pub def action op:String path:String arg:String -> String
   match op
     "open" ->
       mut abs = (fs.canonicalize path).ok ?? path
-      res = spawn "xdg-open" [abs]
+      res = _spawn_cmd "xdg-open" [abs]
     "gif" ->
       mut gif = p.with_extension "gif"
       mut agg = if (on_path "agg") == true then "agg" else "nix run nixpkgs#agg --"
       if (not (on_path "agg")) and (not (on_path "nix"))
         res = Err "needs-nix:agg"
       else
-        res = spawn "sh" ["-c", "$agg ${sh_quote path} ${sh_quote "$gif"} && xdg-open ${sh_quote "$gif"}"]
+        res = _spawn_cmd "sh" ["-c", "$agg ${sh_quote path} ${sh_quote "$gif"} && xdg-open ${sh_quote "$gif"}"]
     "reveal" | "reveal_uri" ->
       mut uri = if (op == "reveal_uri") == true then path else "file://$path"
       mut ok = dbus.dbus_open_file_in_manager uri
-      res = if ok then (Ok ()) else (spawn "xdg-open" ["$parent"])
+      res = if ok then (Ok ()) else (_spawn_cmd "xdg-open" ["$parent"])
     "trash" ->
       mut data_home = (env.get "XDG_DATA_HOME") ?? (((env.get "HOME") ?? "/tmp") + "/.local/share")
       mut trash_files = "$data_home/Trash/files"

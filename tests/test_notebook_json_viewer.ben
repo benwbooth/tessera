@@ -1,0 +1,421 @@
+## Regression test for Notebook `ls` -> click `.json` file -> FileView display & pretty toggle.
+## Guards against the FileView `rev` property shadowing SIGSEGV recursion in NotebookView.ben
+## and verifies both raw and `{ } Pretty` JSON rendering end-to-end.
+
+import files
+import fs
+import json
+import process
+import sync
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/tessera-json-viewer-proof"
+
+def _setup_env td:String -> (String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p "$work_dir/sub_dir"
+  _ = fs.mkdir_p (_proof_dir ())
+
+  sample_json = """{
+  "zeta": 42,
+  "alpha": [10, 20, 30],
+  "nested": {
+    "ok": true,
+    "label": "tessera-json-viewer-test"
+  }
+}
+"""
+  minified_json = """{"omega":1,"beta":["x","y"],"meta":{"source":"minified-json-probe","empty":{}}}"""
+  _ = fs.write "$work_dir/sample.json" sample_json
+  _ = fs.write "$work_dir/minified.json" minified_json
+  _ = fs.write "$work_dir/hello.txt" "plain text file\n"
+  _ = fs.write "$work_dir/sub_dir/inside.json" "{\"inside\":true}\n"
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "35"
+  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir ()}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "WARN: failed to copy proof screenshot $src: $e"
+
+def _check_no_crashes crash_dir:String stderr:String label:String -> ()
+  crashes = (fs.read_dir crash_dir) ?? []
+  if crashes.length > 0
+    print "FAIL [$label]: found ${crashes.length} crash report(s) in $crash_dir"
+  assert_eq crashes.length 0
+  for ln in stderr.lines
+    if ln.contains "TypeError:" or ln.contains "ReferenceError:"
+      print "STDERR_QML [$label]: $ln"
+  assert (not (stderr.contains "nbFileRev"))
+  assert (not (stderr.contains "fileJsonPretty"))
+  assert (not (stderr.contains "fileLines"))
+  assert (not (stderr.contains "ReferenceError:"))
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+  if (j.get "id").to_str == id_name
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_id child id_name
+    if r.is_some
+      return r
+  None
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+def _find_by_text_contains j:json.Json sub:String -> Option[json.Json]
+  t = (j.get "text").to_str
+  if (not t.is_empty) and (t.contains sub)
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_text_contains child sub
+    if r.is_some
+      return r
+  None
+
+def _collect_texts j:json.Json inout out:Array[String] -> ()
+  t = (j.get "text").to_str
+  if not t.is_empty
+    out.push t
+  for child in (j.get "c").items
+    _collect_texts child out
+
+def _center n:json.Json -> (i64, i64)
+  cx = trunc_i64 ((n.get "x").to_f64 + ((n.get "w").to_f64 / 2.0))
+  cy = trunc_i64 ((n.get "y").to_f64 + ((n.get "h").to_f64 / 2.0))
+  (cx, cy)
+
+test "unit_files_json_pretty_preserves_key_order"
+  td = "/tmp/tessera_test_json_pretty_unit"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p td
+  p = "$td/min.json"
+  _ = fs.write p "{\"omega\":1,\"beta\":[\"x\",\"y\"],\"meta\":{\"source\":\"minified-json-probe\",\"empty\":{}}}"
+  raw = files.json_pretty p
+  parsed = (json.try_parse raw).unwrap
+  txt = (parsed.get "text").to_str
+  assert (not txt.is_empty)
+  assert (txt.contains "\"omega\": 1")
+  assert (txt.contains "\"source\": \"minified-json-probe\"")
+  assert (txt.contains "\"empty\": {}")
+  assert (txt.contains "\n")
+  _ = fs.remove_dir_all td
+
+test "unit_files_line_index_and_read_lines_imported"
+  td = "/tmp/tessera_test_line_index_imported"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p td
+  p = "$td/sample.json"
+  _ = fs.write p "{\n  \"zeta\": 42,\n  \"label\": \"tessera-json-viewer-test\"\n}\n"
+  mut r = files.line_index p
+  mut tries: i64 = 0
+  while tries < 40 and (not (r.contains "\"done\":true"))
+    sync.sleep_ms 25
+    r = files.line_index p
+    tries += 1
+  assert (r.contains "\"done\":true")
+  assert (r.contains "\"lines\":4")
+  body = files.read_lines p 0 10
+  assert (body.contains "\"zeta\": 42")
+  assert (body.contains "tessera-json-viewer-test")
+  _ = fs.remove_dir_all td
+
+test "e2e_notebook_ben_ls_click_json_opens_fileview_and_pretty_toggles"
+  td = "/tmp/tessera_e2e_nb_json_ben"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover notebookPane button
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o1.stderr "p1_disc"
+  (_, _, r1) = _parse_dump out_dir "01_init"
+  (nb_x, nb_y) = _center ((_find_by_id r1 "notebookPane").unwrap)
+
+  ## Pass 2: open Notebook and locate bottom ComposeBox edit area
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_nb" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "dump 02_nb",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o2.stderr "p2_nb"
+  (_, _, r2) = _parse_dump out_dir "02_nb"
+  cbox = (_find_by_type r2 "ComposeBox").unwrap
+  ed = (_find_by_id cbox "edit").unwrap
+  cb_x = trunc_i64 ((ed.get "x").to_f64 + 40.0)
+  cb_y = trunc_i64 ((ed.get "y").to_f64 + 8.0)
+
+  ## Pass 3: run `ls` in Notebook and find `minified.json` row in FileBrowser/LsPane
+  o3 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p3_ls" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $cb_x $cb_y",
+    "wait 400",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 2000",
+    "dump 03_ls",
+    "shot 03_ls",
+    "quit"
+  ]
+  _copy_proof out_dir "03_ls"
+  _check_no_crashes crash_dir o3.stderr "p3_ls"
+  (_, _, r3) = _parse_dump out_dir "03_ls"
+  ls_pane = match _find_by_type r3 "NotebookView__LsPane"
+    Some n -> n
+    None -> (_find_by_type r3 "FileBrowser").unwrap
+  min_node = (_find_by_text_contains ls_pane "minified.json").unwrap
+  (mj_x, mj_y) = _center min_node
+  print "ben ls: minified.json center=($mj_x, $mj_y)"
+
+  ## Pass 4: run `ls`, click `minified.json` -> verify ZERO crash & FileView renders JSON content!
+  o4 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p4_click_json" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $cb_x $cb_y",
+    "wait 400",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 2000",
+    "click $mj_x $mj_y",
+    "wait 1500",
+    "dump 04_json_raw",
+    "shot 04_json_raw",
+    "quit"
+  ]
+  _copy_proof out_dir "04_json_raw"
+  _check_no_crashes crash_dir o4.stderr "p4_click_json"
+
+  (_, _, r4) = _parse_dump out_dir "04_json_raw"
+  fv_opt = _find_by_type r4 "FileView"
+  assert fv_opt.is_some
+  fv = fv_opt.unwrap
+  assert ((fv.get "w").to_f64 > 100.0)
+  assert ((fv.get "h").to_f64 > 20.0)
+  mut fv_texts: Array[String] = []
+  _collect_texts fv fv_texts
+  fv_joined = fv_texts.join " | "
+  print "FileView raw texts: $fv_joined"
+  assert (fv_joined.contains "minified-json-probe")
+  assert (fv_joined.contains "omega")
+
+  ## Locate `{ } As written → Pretty` toggle button in the file card header
+  pretty_btn_opt = _find_by_text_contains r4 "As written"
+  assert pretty_btn_opt.is_some
+  (pb_x, pb_y) = _center pretty_btn_opt.unwrap
+  print "Pretty toggle button center=($pb_x, $pb_y)"
+
+  ## Pass 5: click `minified.json`, then click `{ } As written → Pretty` -> verify pretty JSON!
+  o5 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p5_pretty_json" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $cb_x $cb_y",
+    "wait 400",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 2000",
+    "click $mj_x $mj_y",
+    "wait 1500",
+    "click $pb_x $pb_y",
+    "wait 1000",
+    "dump 05_json_pretty",
+    "shot 05_json_pretty",
+    "quit"
+  ]
+  _copy_proof out_dir "05_json_pretty"
+  _check_no_crashes crash_dir o5.stderr "p5_pretty_json"
+
+  (_, _, r5) = _parse_dump out_dir "05_json_pretty"
+  fv5 = (_find_by_type r5 "FileView").unwrap
+  assert ((fv5.get "h").to_f64 > 80.0)
+  mut fv5_texts: Array[String] = []
+  _collect_texts fv5 fv5_texts
+  fv5_joined = fv5_texts.join " | "
+  print "FileView pretty texts: $fv5_joined"
+  assert (fv5_joined.contains "minified-json-probe")
+  assert (fv5_joined.contains "\"omega\": 1")
+  assert (_find_by_text_contains r5 "Pretty → As written").is_some
+
+test "e2e_notebook_pane_shell_ls_click_json_opens_fileview"
+  td = "/tmp/tessera_e2e_nb_json_shell"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 01_init",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o1.stderr "s_p1"
+  (_, _, r1) = _parse_dump out_dir "01_init"
+  (nb_x, nb_y) = _center ((_find_by_id r1 "notebookPane").unwrap)
+
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_nb" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "dump 02_nb",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o2.stderr "s_p2"
+  (_, _, r2) = _parse_dump out_dir "02_nb"
+  kbox = match _find_by_id r2 "kernelBox"
+    Some n -> n
+    None -> (_find_by_type r2 "SlimCombo").unwrap
+  (kb_x, kb_y) = _center kbox
+  cbox = (_find_by_type r2 "ComposeBox").unwrap
+  ed = (_find_by_id cbox "edit").unwrap
+  cb_x = trunc_i64 ((ed.get "x").to_f64 + 40.0)
+  cb_y = trunc_i64 ((ed.get "y").to_f64 + 8.0)
+
+  pop_x = kb_x
+  pop_y = kb_y + 120
+  o3 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p3_kpop" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "dump 03_kpop",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o3.stderr "s_p3"
+  (_, _, r3) = _parse_dump out_dir "03_kpop"
+  (sh_x, sh_y) = _center ((_find_by_text_contains r3 "This pane's shell").unwrap)
+
+  o4 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p4_shell_ls" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "click $sh_x $sh_y",
+    "wait 500",
+    "click $cb_x $cb_y",
+    "wait 400",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 2000",
+    "dump 04_shell_ls",
+    "quit"
+  ]
+  _check_no_crashes crash_dir o4.stderr "s_p4"
+  (_, _, r4) = _parse_dump out_dir "04_shell_ls"
+  ls_pane = match _find_by_type r4 "NotebookView__LsPane"
+    Some n -> n
+    None -> (_find_by_type r4 "FileBrowser").unwrap
+  sample_node = (_find_by_text_contains ls_pane "sample.json").unwrap
+  (sj_x, sj_y) = _center sample_node
+
+  o5 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p5_shell_click_json" [
+    "wait 1500",
+    "click $nb_x $nb_y",
+    "wait 1200",
+    "click $kb_x $kb_y",
+    "wait 350",
+    "wheel $pop_x $pop_y 1200",
+    "wait 200",
+    "wheel $pop_x $pop_y 1200",
+    "wait 250",
+    "click $sh_x $sh_y",
+    "wait 500",
+    "click $cb_x $cb_y",
+    "wait 400",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 2000",
+    "click $sj_x $sj_y",
+    "wait 1500",
+    "dump 05_shell_json_opened",
+    "shot 05_shell_json_opened",
+    "quit"
+  ]
+  _copy_proof out_dir "05_shell_json_opened"
+  _check_no_crashes crash_dir o5.stderr "s_p5"
+
+  (_, _, r5) = _parse_dump out_dir "05_shell_json_opened"
+  fv5 = (_find_by_type r5 "FileView").unwrap
+  assert ((fv5.get "w").to_f64 > 100.0)
+  assert ((fv5.get "h").to_f64 > 60.0)
+  mut fv5_texts: Array[String] = []
+  _collect_texts fv5 fv5_texts
+  fv5_joined = fv5_texts.join " | "
+  print "Shell FileView sample.json texts: $fv5_joined"
+  assert (fv5_joined.contains "tessera-json-viewer-test")
+  assert (fv5_joined.contains "zeta")

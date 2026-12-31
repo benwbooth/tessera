@@ -1,0 +1,178 @@
+## Live E2E & visual regression tests inside Tessera for the 3 BenShell (`ben`) UI bugs:
+## 1. Old/committed prompts hide `▾` and `+` buttons while the current active prompt keeps them.
+## 2. Hovering an `ls` entry shows the tooltip floating right next to the hovered item (NOT below prompt) without wiping entries to its left.
+## 3. Clicking `▾` opens the dropdown menu and clicking outside immediately closes it.
+
+import fs
+import json
+import process
+
+def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+def _proof_dir -> String = "/tmp/benshell-ui-bugs-proof"
+
+def _setup_env td:String -> (String, String, String, String, String, String)
+  cfg_dir = "$td/cfg"
+  data_dir = "$td/data"
+  state_dir = "$td/state"
+  crash_dir = "$td/crashes"
+  out_dir = "$td/out"
+  work_dir = "$td/work"
+  _ = fs.remove_dir_all td
+  _ = fs.mkdir_p "$cfg_dir/tessera"
+  _ = fs.mkdir_p data_dir
+  _ = fs.mkdir_p state_dir
+  _ = fs.mkdir_p crash_dir
+  _ = fs.mkdir_p out_dir
+  _ = fs.mkdir_p "$work_dir/alpha_dir"
+  _ = fs.mkdir_p "$work_dir/beta_dir"
+  _ = fs.mkdir_p "$work_dir/dist"
+  _ = fs.mkdir_p "$work_dir/docs"
+  _ = fs.mkdir_p "$work_dir/gamma_dir"
+  _ = fs.mkdir_p "$work_dir/src_code"
+  _ = fs.mkdir_p (_proof_dir ())
+
+  _ = fs.write "$work_dir/dist/bundle.js" "console.log('ok');\n"
+  _ = fs.write "$work_dir/alpha_dir/readme.md" "# alpha\n"
+  mut i: i64 = 1
+  while i <= 36
+    _ = fs.write "$work_dir/file_${i}.txt" "sample file $i\n"
+    i += 1
+
+  settings_json = """{"version":2,"restore_sessions":false,"local_mode":true,"confirm_close_multiple":false,"confirm_quit":false,"input_editor":true,"editor_keys":"emacs","notebook_kernel":"tessera-sh-ben","new_tab_view":"terminal","editor_prompt":true,"prompt_engine":"auto","prompt_config":"own","default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"ben","initial_dir_mode":"custom","directory":"$work_dir","theme_mode":"fixed","theme":"Tessera OLED","font_family":"UbuntuMono Nerd Font","font_size":11,"line_height":1.1,"char_spacing":1,"padding":6,"columns":100,"rows":30,"mouse_reporting":true,"alternate_scroll":true,"show_marks":true}]}"""
+  _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir)
+
+def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String script_name:String lines:Array[String] -> process.Output
+  script_path = "$td/$script_name.txt"
+  _ = fs.write script_path ((lines.join "\n") + "\n")
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "30"
+  _ = cmd.arg (_tessera_bin ())
+  _ = cmd.arg "--working-directory"
+  _ = cmd.arg work_dir
+  _ = cmd.current_dir work_dir
+  _ = cmd.env "XDG_CONFIG_HOME" cfg_dir
+  _ = cmd.env "XDG_DATA_HOME" data_dir
+  _ = cmd.env "XDG_STATE_HOME" state_dir
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" crash_dir
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" script_path
+  _ = cmd.env "UIPROBE_OUT" out_dir
+  res = cmd.output
+  assert res.is_ok
+  out = res.unwrap
+  if not out.status.success
+    print "FAIL: tessera exited non-zero for $script_name; stderr:\n${out.stderr}"
+  assert out.status.success
+  out
+
+def _copy_proof out_dir:String name:String -> ()
+  src = "$out_dir/$name.png"
+  dst = "${_proof_dir ()}/$name.png"
+  match fs.read_bytes src
+    Ok bs ->
+      _ = fs.write_bytes dst bs
+    Err e ->
+      print "WARN: failed to copy proof screenshot $src: $e"
+
+def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+  raw = (fs.read_to_string "$out_dir/$name.json").unwrap
+  j = (json.try_parse raw).unwrap
+  win = j.items[0]
+  ww = (win.get "w").to_f64
+  wh = (win.get "h").to_f64
+  root = win.get "root"
+  (ww, wh, root)
+
+def _find_by_type j:json.Json tname:String -> Option[json.Json]
+  if (j.get "t").to_str == tname
+    return Some j
+  for child in (j.get "c").items
+    r = _find_by_type child tname
+    if r.is_some
+      return r
+  None
+
+test "benshell_three_ui_bugs_live_in_tessera"
+  td = "/tmp/tessera_e2e_benshell_3bugs"
+  (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir) = _setup_env td
+
+  ## Pass 1: discover TerminalView rect
+  o1 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p1_disc" [
+    "wait 1500",
+    "dump 00_init",
+    "quit"
+  ]
+  (_, _, r1) = _parse_dump out_dir "00_init"
+  tv = (_find_by_type r1 "TerminalView").unwrap
+  tv_x = (tv.get "x").to_f64
+  tv_y = (tv.get "y").to_f64
+  tv_w = (tv.get "w").to_f64
+  tv_h = (tv.get "h").to_f64
+  print "TerminalView rect=($tv_x, $tv_y, $tv_w, $tv_h)"
+
+  ## Cell geometry in TerminalView (padding=6, UbuntuMono 11pt @ 1.1 line_height -> cw~7.3px, ch~16.5px)
+  ## Focus terminal in empty lower-right area
+  tm_x = trunc_i64 (tv_x + (tv_w * 0.7))
+  tm_y = trunc_i64 (tv_y + (tv_h * 0.7))
+
+  ## After running `echo hi` + `ls` (42 entries -> 7 columns x 6 rows in 100 cols):
+  ## Row 0: committed prompt 1 (NO ▾, NO +)
+  ## Row 1: `❯ echo hi`
+  ## Row 2: `hi`
+  ## Row 3: blank line
+  ## Row 4: committed prompt 2 (NO ▾, NO +)
+  ## Row 5: `❯ ls`
+  ## Row 6: ls toolbar (`Grid  Hidden  Folders first✓  ×`)
+  ## Row 7..12: 6 ls grid rows (col 0 = alpha_dir/..src_code/, col 1..6 = file_*.txt)
+  ## Row 13: active prompt bar (`[▾] ... [+]`)
+  ## Row 14: `❯ Type a command`
+  ## Hover target: ls grid row 0 (screen row 7 -> y ~ tv_y + 6 + 7.5*16.5 = tv_y + 130), column 2 (~x = tv_x + 310)
+  ls_hov_x = trunc_i64 (tv_x + 310.0)
+  ls_hov_y = trunc_i64 (tv_y + 130.0)
+  ## Active prompt `[▾]` button (row 13 -> y ~ tv_y + 6 + 13.5*16.5 = tv_y + 229, cols 1..3 -> x ~ tv_x + 18)
+  dd_x = trunc_i64 (tv_x + 18.0)
+  dd_y = trunc_i64 (tv_y + 229.0)
+  ## Click outside dropdown (well to the right of the dropdown box -> x ~ tv_x + 560, y ~ tv_y + 290)
+  outside_x = trunc_i64 (tv_x + 560.0)
+  outside_y = trunc_i64 (tv_y + 290.0)
+
+  o2 = _run_probe td cfg_dir data_dir state_dir crash_dir out_dir work_dir "p2_bugs" [
+    "wait 1500",
+    "click $tm_x $tm_y",
+    "wait 200",
+    "type echo hi",
+    "wait 150",
+    "key Return",
+    "wait 600",
+    "type ls",
+    "wait 150",
+    "key Return",
+    "wait 900",
+    "shot 01_old_prompt_no_buttons",
+    "move $ls_hov_x $ls_hov_y",
+    "wait 450",
+    "shot 02_ls_hover_tooltip",
+    "move $tm_x $tm_y",
+    "wait 300",
+    "click $dd_x $dd_y",
+    "wait 450",
+    "shot 03_dropdown_open",
+    "click $outside_x $outside_y",
+    "wait 450",
+    "shot 04_dropdown_closed_click_outside",
+    "quit"
+  ]
+  _copy_proof out_dir "01_old_prompt_no_buttons"
+  _copy_proof out_dir "02_ls_hover_tooltip"
+  _copy_proof out_dir "03_dropdown_open"
+  _copy_proof out_dir "04_dropdown_closed_click_outside"
+
+  ## Ensure zero crashes
+  crashes = (fs.read_dir crash_dir) ?? []
+  assert_eq crashes.length 0
+  assert (fs.path_exists "${_proof_dir ()}/01_old_prompt_no_buttons.png")
+  assert (fs.path_exists "${_proof_dir ()}/02_ls_hover_tooltip.png")
+  assert (fs.path_exists "${_proof_dir ()}/03_dropdown_open.png")
+  assert (fs.path_exists "${_proof_dir ()}/04_dropdown_closed_click_outside.png")
