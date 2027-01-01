@@ -1,537 +1,476 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, call_method, get, lookup, seq, str
+from ui_values import truthy, lnot, undefined, assign, bool, Call, childScope, arg
+from ui_values import invoke, add, new_regexp, fun, num, set, get_idx, sne
+from ui_values import arr, Object, nullValue, mul, gt, band, lt, destr_idx
+from ui_values import ge
 
 
-pub def searchAll context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "q" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "findField") "text") "trim" [])
-  mut _q_t0 = (dataValue.seq (dataValue.lookup context scopeObject locals "q") (dataValue.str ""))
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.lnot (dataValue.lookup context scopeObject locals "backend"))
-  if dataValue.truthy _q_t0
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "showingSearch" (dataValue.bool true))
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "k" (dataValue.arg inputs1.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope1 "backend") "guidesSearch" [(dataValue.lookup context scopeObject callbackScope1 "k"), (dataValue.lookup context scopeObject callbackScope1 "q")])
-  onResult2 = fn (inputs2:dataValue.Call) -> dataValue.Value
-    callbackScope2 = dataValue.childScope locals
-    dataValue.obj_put callbackScope2 "html" (dataValue.arg inputs2.args 0)
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope2 "web") "loadHtml" [(dataValue.invoke context scopeObject callbackScope2 "shell" [(dataValue.add (dataValue.add (dataValue.add (dataValue.str "<nav><div class='title'>Search</div><a class='part' href='tessera-guide:back'>← Back to ") (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "page") "title") "replace" [(dataValue.new_regexp "<" "g"), (dataValue.str "&lt;")])) (dataValue.str "</a></nav>")) (dataValue.lookup context scopeObject callbackScope2 "html"))]), (dataValue.str "about:blank")])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "backend"), (dataValue.fun "" onResult1), (dataValue.fun "" onResult2)])
-  dataValue.undefined
+pub def searchAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "q" (call_method (get (lookup context scopeObject locals "findField") "text") "trim" [])
+  mut value0 = (seq (lookup context scopeObject locals "q") (str ""))
+  if not (truthy value0)
+    value0 = (lnot (lookup context scopeObject locals "backend"))
+  if truthy value0
+    return undefined
+  assign context scopeObject locals "showingSearch" (bool true)
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "k" (arg inputs1.args 0)
+    (call_method (lookup context scopeObject callbackScope1 "backend") "guidesSearch" [(lookup context scopeObject callbackScope1 "k"), (lookup context scopeObject callbackScope1 "q")])
+  onResult2 = fn (inputs2:Call) -> Value
+    callbackScope2 = childScope locals
+    obj_put callbackScope2 "html" (arg inputs2.args 0)
+    call_method (lookup context scopeObject callbackScope2 "web") "loadHtml" [(invoke context scopeObject callbackScope2 "shell" [(add (add (add (str "<nav><div class='title'>Search</div><a class='part' href='tessera-guide:back'>← Back to ") (call_method (get (lookup context scopeObject callbackScope2 "page") "title") "replace" [(new_regexp "<" "g"), (str "&lt;")])) (str "</a></nav>")) (lookup context scopeObject callbackScope2 "html"))]), (str "about:blank")]
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "backend"), (fun "" onResult1), (fun "" onResult2)]
+  undefined
 
-pub def setNavWidth context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "w" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "backend")
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "backend") "setSetting" [(dataValue.str "guide_contents_width"), (dataValue.invoke context scopeObject locals "String" [(dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 140.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 700.0), (dataValue.lookup context scopeObject locals "w")])])])])])
-  dataValue.undefined
+pub def setNavWidth context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "w" (arg arguments 0)
+  if truthy (lookup context scopeObject locals "backend")
+    call_method (lookup context scopeObject locals "backend") "setSetting" [(str "guide_contents_width"), (invoke context scopeObject locals "String" [(call_method (lookup context scopeObject locals "Math") "round" [(call_method (lookup context scopeObject locals "Math") "max" [(num 140.0), (call_method (lookup context scopeObject locals "Math") "min" [(num 700.0), (lookup context scopeObject locals "w")])])])])]
+  undefined
 
-pub def find context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "text" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "findField") "text" (dataValue.lookup context scopeObject locals "text"))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "findField") "forceActiveFocus" [])
-  dataValue.undefined
+pub def find context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "text" (arg arguments 0)
+  set (lookup context scopeObject locals "findField") "text" (lookup context scopeObject locals "text")
+  call_method (lookup context scopeObject locals "findField") "forceActiveFocus" []
+  undefined
 
-pub def focusFind context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "findField") "forceActiveFocus" [])
-  dataValue.undefined
+pub def focusFind context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  call_method (lookup context scopeObject locals "findField") "forceActiveFocus" []
+  undefined
 
-pub def testWheel context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "runJavaScript" [(dataValue.add (dataValue.str "(()=>{const m=document.querySelector('main');const y0=m.scrollTop;let n=0;const t=setInterval(()=>{m.dispatchEvent(new WheelEvent('wheel',{deltaY:30,deltaMode:0,bubbles:true,cancelable:true}));") (dataValue.str "if(++n===10){clearInterval(t);const y1=m.scrollTop;setTimeout(()=>console.log('tessera-wheel-test: swipe '+(y1-y0)+' px, after glide '+(m.scrollTop-y0)+' px'),1500)}},16)})()"))])
-  dataValue.undefined
+pub def testWheel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  call_method (lookup context scopeObject locals "web") "runJavaScript" [(add (str "(()=>{const m=document.querySelector('main');const y0=m.scrollTop;let n=0;const t=setInterval(()=>{m.dispatchEvent(new WheelEvent('wheel',{deltaY:30,deltaMode:0,bubbles:true,cancelable:true}));") (str "if(++n===10){clearInterval(t);const y1=m.scrollTop;setTimeout(()=>console.log('tessera-wheel-test: swipe '+(y1-y0)+' px, after glide '+(m.scrollTop-y0)+' px'),1500)}},16)})()"))]
+  undefined
 
-pub def css context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  onResult3 = fn (inputs3:dataValue.Call) -> dataValue.Value
-    callbackScope3 = dataValue.childScope locals
-    dataValue.obj_put callbackScope3 "x" (dataValue.arg inputs3.args 0)
-    (dataValue.invoke context scopeObject callbackScope3 "String" [(dataValue.lookup context scopeObject callbackScope3 "x")])
-  dataValue.obj_put locals "c" (dataValue.fun "" onResult3)
-  dataValue.obj_put locals "a" (dataValue.lookup context scopeObject locals "ansi")
-  onResult4 = fn (inputs4:dataValue.Call) -> dataValue.Value
-    callbackScope4 = dataValue.childScope locals
-    dataValue.obj_put callbackScope4 "n" (dataValue.arg inputs4.args 0)
-    dataValue.obj_put callbackScope4 "d" (dataValue.arg inputs4.args 1)
-    mut _q_t1 = (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope4 "a") (dataValue.lookup context scopeObject callbackScope4 "n"))
-    if not (dataValue.truthy _q_t1)
-      _q_t1 = (dataValue.lookup context scopeObject callbackScope4 "d")
-    (dataValue.invoke context scopeObject callbackScope4 "c" [_q_t1])
-  dataValue.obj_put locals "col" (dataValue.fun "" onResult4)
-  return (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "body{background:") (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "bg")])) (dataValue.str ";color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "text")])) (dataValue.str ";font:14px/1.6 'Noto Sans','Segoe UI',system-ui,sans-serif;margin:0;display:flex;height:100vh;overflow:hidden}")) (dataValue.str "a{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")])) (dataValue.str "}h1,h2{border-bottom:1px solid ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";padding-bottom:.25em}")) (dataValue.str "h1{font-size:1.8em}h2{font-size:1.4em}h1,h2,h3,h4{margin:1.1em 0 .5em;line-height:1.25}")) (dataValue.str "code{font-family:")) (dataValue.lookup context scopeObject locals "fontFamily")) (dataValue.str ",monospace;font-size:.88em;background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "field")])) (dataValue.str ";padding:.15em .35em;border-radius:5px}")) (dataValue.str "pre{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "field")])) (dataValue.str ";padding:10px 12px;border-radius:7px;overflow:auto}pre code{background:none;padding:0}")) (dataValue.str "table{border-collapse:collapse}th,td{border:1px solid ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";padding:5px 10px}th{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "field")])) (dataValue.str "}")) (dataValue.str "::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";border-radius:5px}")) (dataValue.str "nav{width:")) (dataValue.get (dataValue.lookup context scopeObject locals "page") "navWidth")) (dataValue.str "px;flex:none;overflow:auto;padding:14px 10px 30px 14px;border-right:1px solid ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";font-size:13px;line-height:1.35}")) (dataValue.str "nav .title{font-weight:bold;font-size:15px;margin-bottom:10px;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "fg")])) (dataValue.str "}")) (dataValue.str "nav a{display:block;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "text")])) (dataValue.str ";text-decoration:none;padding:2px 6px;border-radius:5px}")) (dataValue.str "nav a:hover{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "field")])) (dataValue.str "}")) (dataValue.str "nav a.part{font-weight:bold;margin-top:10px;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "fg")])) (dataValue.str "}")) (dataValue.str "nav .topics a{padding-left:14px;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str "}")) (dataValue.str "main{flex:1;overflow:auto;padding:16px 28px 60px}main>*{max-width:860px}")) (dataValue.str "main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}")) (dataValue.str "pre.bensh,pre.tessh{border-left:3px solid ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")])) (dataValue.str "}")) (dataValue.str "#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2}")) (dataValue.str "#navsplit:hover,#navsplit.on{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")])) (dataValue.str ";opacity:.5}")) (dataValue.str ".ex-tabs{margin:.9em 0;position:relative}.ex-tabs>input{position:absolute;opacity:0;pointer-events:none}")) (dataValue.str ".ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str "}")) (dataValue.str ".ex-tabs>label:hover{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "text")])) (dataValue.str "}")) (dataValue.str ".ex-tabs>input:checked+label{background:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "field")])) (dataValue.str ";color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "fg")])) (dataValue.str ";font-weight:bold}")) (dataValue.str ".ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block}")) (dataValue.str ".ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0}")) (dataValue.str "pre.output{background:transparent;border:1px dashed ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str ";margin-top:-6px}")) (dataValue.str "pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px}")) (dataValue.str ".t-keyword{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 5.0), (dataValue.str "#c678dd")])) (dataValue.str "}.t-string{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 2.0), (dataValue.str "#98c379")])) (dataValue.str "}")) (dataValue.str ".t-number,.t-constant,.t-attribute{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 3.0), (dataValue.str "#e5c07b")])) (dataValue.str "}.t-function{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 4.0), (dataValue.str "#61afef")])) (dataValue.str "}")) (dataValue.str ".t-comment{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 8.0), (dataValue.str "#5c6370")])) (dataValue.str ";font-style:italic}.t-operator,.t-property{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 6.0), (dataValue.str "#56b6c2")])) (dataValue.str "}")) (dataValue.str ".t-variable{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 1.0), (dataValue.str "#e06c75")])) (dataValue.str "}.t-punctuation{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str "}")) (dataValue.str ".t-embedded{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 13.0), (dataValue.str "#c678dd")])) (dataValue.str ";font-weight:bold}.t-escape{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 6.0), (dataValue.str "#56b6c2")])) (dataValue.str "}")) (dataValue.str ".t-type,.t-constructor,.t-tag,.t-label,.t-namespace,.t-module{color:")) (dataValue.invoke context scopeObject locals "col" [(dataValue.num 3.0), (dataValue.str "#e5c07b")])) (dataValue.str "}")) (dataValue.str "main li{margin:.5em 0}.hit{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str ";font-size:13px}.note{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str "}")) (dataValue.str "img{max-width:100%}blockquote{margin:.6em 0;padding:.2em 1em;border-left:3px solid ")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")])) (dataValue.str ";color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str "}")) (dataValue.str "main>blockquote:first-child{border-left-color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")])) (dataValue.str ";font-size:12.5px}")) (dataValue.str ".msg{margin:40px auto;max-width:520px;color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")])) (dataValue.str ";font-size:15px;text-align:center}")) (dataValue.str "h1:target,h2:target,h3:target{color:")) (dataValue.invoke context scopeObject locals "c" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")])) (dataValue.str "}"))
-  dataValue.undefined
+pub def css context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  onResult3 = fn (inputs3:Call) -> Value
+    callbackScope3 = childScope locals
+    obj_put callbackScope3 "x" (arg inputs3.args 0)
+    (invoke context scopeObject callbackScope3 "String" [(lookup context scopeObject callbackScope3 "x")])
+  obj_put locals "c" (fun "" onResult3)
+  obj_put locals "a" (lookup context scopeObject locals "ansi")
+  onResult4 = fn (inputs4:Call) -> Value
+    callbackScope4 = childScope locals
+    obj_put callbackScope4 "n" (arg inputs4.args 0)
+    obj_put callbackScope4 "d" (arg inputs4.args 1)
+    mut value1 = (get_idx (lookup context scopeObject callbackScope4 "a") (lookup context scopeObject callbackScope4 "n"))
+    if not (truthy value1)
+      value1 = (lookup context scopeObject callbackScope4 "d")
+    (invoke context scopeObject callbackScope4 "c" [value1])
+  obj_put locals "col" (fun "" onResult4)
+  return (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (str "body{background:") (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "bg")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str ";font:14px/1.6 'Noto Sans','Segoe UI',system-ui,sans-serif;margin:0;display:flex;height:100vh;overflow:hidden}")) (str "a{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}h1,h2{border-bottom:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";padding-bottom:.25em}")) (str "h1{font-size:1.8em}h2{font-size:1.4em}h1,h2,h3,h4{margin:1.1em 0 .5em;line-height:1.25}")) (str "code{font-family:")) (lookup context scopeObject locals "fontFamily")) (str ",monospace;font-size:.88em;background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";padding:.15em .35em;border-radius:5px}")) (str "pre{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";padding:10px 12px;border-radius:7px;overflow:auto}pre code{background:none;padding:0}")) (str "table{border-collapse:collapse}th,td{border:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";padding:5px 10px}th{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str "}")) (str "::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";border-radius:5px}")) (str "nav{width:")) (get (lookup context scopeObject locals "page") "navWidth")) (str "px;flex:none;overflow:auto;padding:14px 10px 30px 14px;border-right:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";font-size:13px;line-height:1.35}")) (str "nav .title{font-weight:bold;font-size:15px;margin-bottom:10px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str "}")) (str "nav a{display:block;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str ";text-decoration:none;padding:2px 6px;border-radius:5px}")) (str "nav a:hover{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str "}")) (str "nav a.part{font-weight:bold;margin-top:10px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str "}")) (str "nav .topics a{padding-left:14px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "main{flex:1;overflow:auto;padding:16px 28px 60px}main>*{max-width:860px}")) (str "main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}")) (str "pre.bensh,pre.tessh{border-left:3px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}")) (str "#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2}")) (str "#navsplit:hover,#navsplit.on{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str ";opacity:.5}")) (str ".ex-tabs{margin:.9em 0;position:relative}.ex-tabs>input{position:absolute;opacity:0;pointer-events:none}")) (str ".ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str ".ex-tabs>label:hover{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str "}")) (str ".ex-tabs>input:checked+label{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str ";font-weight:bold}")) (str ".ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block}")) (str ".ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0}")) (str "pre.output{background:transparent;border:1px dashed ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";margin-top:-6px}")) (str "pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px}")) (str ".t-keyword{color:")) (invoke context scopeObject locals "col" [(num 5.0), (str "#c678dd")])) (str "}.t-string{color:")) (invoke context scopeObject locals "col" [(num 2.0), (str "#98c379")])) (str "}")) (str ".t-number,.t-constant,.t-attribute{color:")) (invoke context scopeObject locals "col" [(num 3.0), (str "#e5c07b")])) (str "}.t-function{color:")) (invoke context scopeObject locals "col" [(num 4.0), (str "#61afef")])) (str "}")) (str ".t-comment{color:")) (invoke context scopeObject locals "col" [(num 8.0), (str "#5c6370")])) (str ";font-style:italic}.t-operator,.t-property{color:")) (invoke context scopeObject locals "col" [(num 6.0), (str "#56b6c2")])) (str "}")) (str ".t-variable{color:")) (invoke context scopeObject locals "col" [(num 1.0), (str "#e06c75")])) (str "}.t-punctuation{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str ".t-embedded{color:")) (invoke context scopeObject locals "col" [(num 13.0), (str "#c678dd")])) (str ";font-weight:bold}.t-escape{color:")) (invoke context scopeObject locals "col" [(num 6.0), (str "#56b6c2")])) (str "}")) (str ".t-type,.t-constructor,.t-tag,.t-label,.t-namespace,.t-module{color:")) (invoke context scopeObject locals "col" [(num 3.0), (str "#e5c07b")])) (str "}")) (str "main li{margin:.5em 0}.hit{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";font-size:13px}.note{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "img{max-width:100%}blockquote{margin:.6em 0;padding:.2em 1em;border-left:3px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "main>blockquote:first-child{border-left-color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str ";font-size:12.5px}")) (str ".msg{margin:40px auto;max-width:520px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";font-size:15px;text-align:center}")) (str "h1:target,h2:target,h3:target{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}"))
+  undefined
 
-pub def head context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  return (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "<style id='tessera-theme'>") (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "css" [])) (dataValue.str "</style>")) (dataValue.str "<script>document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;const h=a.getAttribute('href');e.preventDefault();")) (dataValue.str "if(h.startsWith('#')){const t=document.getElementById(decodeURIComponent(h.slice(1)));if(t)t.scrollIntoView({block:'start'})}else if(/^(https?|mailto|tessera-guide):/.test(h))window.open(h)})</script>")) (dataValue.str "<script>")) (dataValue.lookup context scopeObject locals "momentum")) (dataValue.str "</script>")) (dataValue.str "<script>")) (dataValue.lookup context scopeObject locals "navSplit")) (dataValue.str "</script>")) (dataValue.str "<script>")) (dataValue.lookup context scopeObject locals "tabSync")) (dataValue.str "</script>"))
-  dataValue.undefined
+pub def head context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  return (add (add (add (add (add (add (add (add (add (add (add (add (add (str "<style id='tessera-theme'>") (call_method (lookup context scopeObject locals "page") "css" [])) (str "</style>")) (str "<script>document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;const h=a.getAttribute('href');e.preventDefault();")) (str "if(h.startsWith('#')){const t=document.getElementById(decodeURIComponent(h.slice(1)));if(t)t.scrollIntoView({block:'start'})}else if(/^(https?|mailto|tessera-guide):/.test(h))window.open(h)})</script>")) (str "<script>")) (lookup context scopeObject locals "momentum")) (str "</script>")) (str "<script>")) (lookup context scopeObject locals "navSplit")) (str "</script>")) (str "<script>")) (lookup context scopeObject locals "tabSync")) (str "</script>"))
+  undefined
 
-pub def shell context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "body" (dataValue.arg arguments 0)
-  return (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "<!doctype html><html><head><meta charset='utf-8'>") (dataValue.invoke context scopeObject locals "head" [])) (dataValue.str "</head><body>")) (dataValue.lookup context scopeObject locals "body")) (dataValue.str "</body></html>"))
-  dataValue.undefined
+pub def shell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "body" (arg arguments 0)
+  return (add (add (add (add (str "<!doctype html><html><head><meta charset='utf-8'>") (invoke context scopeObject locals "head" [])) (str "</head><body>")) (lookup context scopeObject locals "body")) (str "</body></html>"))
+  undefined
 
-pub def load context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "refresh" (dataValue.arg arguments 0)
-  mut _q_t3 = (dataValue.lnot (dataValue.lookup context scopeObject locals "backend"))
-  if not (dataValue.truthy _q_t3)
-    _q_t3 = (dataValue.lookup context scopeObject locals "busy")
-  mut _q_t2 = _q_t3
-  if not (dataValue.truthy _q_t2)
-    mut _q_t4 = (dataValue.lookup context scopeObject locals "asked")
-    if dataValue.truthy _q_t4
-      _q_t4 = (dataValue.lnot (dataValue.lookup context scopeObject locals "refresh"))
-    _q_t2 = _q_t4
-  if dataValue.truthy _q_t2
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "asked" (dataValue.bool true))
-  _ = (dataValue.assign context scopeObject locals "loadingKey" (dataValue.lookup context scopeObject locals "key"))
-  _ = (dataValue.assign context scopeObject locals "busy" (dataValue.bool true))
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-  mut _q_t5 = (dataValue.sne (dataValue.lookup context scopeObject locals "lang") (dataValue.str "bensh"))
-  if dataValue.truthy _q_t5
-    _q_t5 = (dataValue.sne (dataValue.lookup context scopeObject locals "lang") (dataValue.str "tessh"))
-  if dataValue.truthy _q_t5
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "loadHtml" [(dataValue.invoke context scopeObject locals "shell" [(dataValue.add (dataValue.add (dataValue.str "<div class='msg'>Fetching <b>") (dataValue.get (dataValue.lookup context scopeObject locals "page") "title")) (dataValue.str "</b> from its official site and converting it to Markdown…<br><br><span id='prog'></span><br><br>It's kept for next time (and offline).</div>"))]), (dataValue.str "about:blank")])
-  onResult5 = fn (inputs5:dataValue.Call) -> dataValue.Value
-    callbackScope5 = dataValue.childScope locals
-    dataValue.obj_put callbackScope5 "k" (dataValue.arg inputs5.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope5 "backend") "guidePage" [(dataValue.lookup context scopeObject callbackScope5 "k"), (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "page") "key"), (dataValue.lnot (dataValue.lnot (dataValue.lookup context scopeObject callbackScope5 "refresh"))), (dataValue.invoke context scopeObject callbackScope5 "head" [])])
-  onResult6 = fn (inputs6:dataValue.Call) -> dataValue.Value
-    callbackScope6 = dataValue.childScope locals
-    dataValue.obj_put callbackScope6 "url" (dataValue.arg inputs6.args 0)
-    _ = (dataValue.assign context scopeObject callbackScope6 "busy" (dataValue.bool false))
-    _ = (dataValue.assign context scopeObject callbackScope6 "progress" (dataValue.str ""))
-    if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject callbackScope6 "loadingKey") (dataValue.lookup context scopeObject callbackScope6 "key"))
-      _ = (dataValue.assign context scopeObject callbackScope6 "asked" (dataValue.bool false))
-      _ = (dataValue.invoke context scopeObject callbackScope6 "load" [])
-      return dataValue.undefined
-    if dataValue.truthy (dataValue.call_method (dataValue.lookup context scopeObject callbackScope6 "url") "startsWith" [(dataValue.str "error: ")])
-      _ = (dataValue.assign context scopeObject callbackScope6 "error" (dataValue.call_method (dataValue.lookup context scopeObject callbackScope6 "url") "slice" [(dataValue.num 7.0)]))
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope6 "web") "loadHtml" [(dataValue.invoke context scopeObject callbackScope6 "shell" [(dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "<div class='msg'>The ") (dataValue.get (dataValue.lookup context scopeObject callbackScope6 "page") "title")) (dataValue.str " couldn't be fetched:<br><br><code>")) (dataValue.call_method (dataValue.call_method (dataValue.lookup context scopeObject callbackScope6 "error") "replace" [(dataValue.new_regexp "&" "g"), (dataValue.str "&amp;")]) "replace" [(dataValue.new_regexp "<" "g"), (dataValue.str "&lt;")])) (dataValue.str "</code><br><br>Check the connection, then Retry.</div>"))]), (dataValue.str "about:blank")])
-      return dataValue.undefined
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope6 "web") "url" (dataValue.add (dataValue.add (dataValue.lookup context scopeObject callbackScope6 "url") (dataValue.str "?v=")) (dataValue.call_method (dataValue.lookup context scopeObject callbackScope6 "Date") "now" [])))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "backend"), (dataValue.fun "" onResult5), (dataValue.fun "" onResult6)])
-  dataValue.undefined
+pub def load context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "refresh" (arg arguments 0)
+  mut value3 = (lnot (lookup context scopeObject locals "backend"))
+  if not (truthy value3)
+    value3 = (lookup context scopeObject locals "busy")
+  mut value2 = value3
+  if not (truthy value2)
+    mut value4 = (lookup context scopeObject locals "asked")
+    if truthy value4
+      value4 = (lnot (lookup context scopeObject locals "refresh"))
+    value2 = value4
+  if truthy value2
+    return undefined
+  assign context scopeObject locals "asked" (bool true)
+  assign context scopeObject locals "loadingKey" (lookup context scopeObject locals "key")
+  assign context scopeObject locals "busy" (bool true)
+  assign context scopeObject locals "error" (str "")
+  mut value5 = (sne (lookup context scopeObject locals "lang") (str "bensh"))
+  if truthy value5
+    value5 = (sne (lookup context scopeObject locals "lang") (str "tessh"))
+  if truthy value5
+    call_method (lookup context scopeObject locals "web") "loadHtml" [(invoke context scopeObject locals "shell" [(add (add (str "<div class='msg'>Fetching <b>") (get (lookup context scopeObject locals "page") "title")) (str "</b> from its official site and converting it to Markdown…<br><br><span id='prog'></span><br><br>It's kept for next time (and offline).</div>"))]), (str "about:blank")]
+  onResult5 = fn (inputs5:Call) -> Value
+    callbackScope5 = childScope locals
+    obj_put callbackScope5 "k" (arg inputs5.args 0)
+    (call_method (lookup context scopeObject callbackScope5 "backend") "guidePage" [(lookup context scopeObject callbackScope5 "k"), (get (lookup context scopeObject callbackScope5 "page") "key"), (lnot (lnot (lookup context scopeObject callbackScope5 "refresh"))), (invoke context scopeObject callbackScope5 "head" [])])
+  onResult6 = fn (inputs6:Call) -> Value
+    callbackScope6 = childScope locals
+    obj_put callbackScope6 "url" (arg inputs6.args 0)
+    assign context scopeObject callbackScope6 "busy" (bool false)
+    assign context scopeObject callbackScope6 "progress" (str "")
+    if truthy (sne (lookup context scopeObject callbackScope6 "loadingKey") (lookup context scopeObject callbackScope6 "key"))
+      assign context scopeObject callbackScope6 "asked" (bool false)
+      invoke context scopeObject callbackScope6 "load" []
+      return undefined
+    if truthy (call_method (lookup context scopeObject callbackScope6 "url") "startsWith" [(str "error: ")])
+      assign context scopeObject callbackScope6 "error" (call_method (lookup context scopeObject callbackScope6 "url") "slice" [(num 7.0)])
+      call_method (lookup context scopeObject callbackScope6 "web") "loadHtml" [(invoke context scopeObject callbackScope6 "shell" [(add (add (add (add (str "<div class='msg'>The ") (get (lookup context scopeObject callbackScope6 "page") "title")) (str " couldn't be fetched:<br><br><code>")) (call_method (call_method (lookup context scopeObject callbackScope6 "error") "replace" [(new_regexp "&" "g"), (str "&amp;")]) "replace" [(new_regexp "<" "g"), (str "&lt;")])) (str "</code><br><br>Check the connection, then Retry.</div>"))]), (str "about:blank")]
+      return undefined
+    set (lookup context scopeObject callbackScope6 "web") "url" (add (add (lookup context scopeObject callbackScope6 "url") (str "?v=")) (call_method (lookup context scopeObject callbackScope6 "Date") "now" []))
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "backend"), (fun "" onResult5), (fun "" onResult6)]
+  undefined
 
-pub def Chip_value_current context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t6 = (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject locals "modelData") (dataValue.num 0.0)) (dataValue.get (dataValue.lookup context scopeObject locals "page") "key"))
-  if not (dataValue.truthy _q_t6)
-    mut _q_t7 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "page") "guideId") (dataValue.str ""))
-    if dataValue.truthy _q_t7
-      _q_t7 = (dataValue.seq (dataValue.lookup context scopeObject locals "index") (dataValue.num 0.0))
-    _q_t6 = _q_t7
-  _q_t6
+pub def Chip_value_current context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value6 = (seq (get_idx (lookup context scopeObject locals "modelData") (num 0.0)) (get (lookup context scopeObject locals "page") "key"))
+  if not (truthy value6)
+    mut value7 = (seq (get (lookup context scopeObject locals "page") "guideId") (str ""))
+    if truthy value7
+      value7 = (seq (lookup context scopeObject locals "index") (num 0.0))
+    value6 = value7
+  value6
 
-pub def Chip_value_base context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t8 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "current")
-    _q_t8 = (dataValue.call_method (dataValue.lookup context scopeObject locals "Theme") "mix" [(dataValue.get (dataValue.lookup context scopeObject locals "Theme") "panel"), (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent"), (dataValue.num 0.35)])
-  else
-    _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "panel")
-  _q_t8
+pub def Chip_value_base context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value8 = if truthy (lookup context scopeObject locals "current") then (call_method (lookup context scopeObject locals "Theme") "mix" [(get (lookup context scopeObject locals "Theme") "panel"), (get (lookup context scopeObject locals "Theme") "accent"), (num 0.35)]) else (get (lookup context scopeObject locals "Theme") "panel")
+  value8
 
-pub def Chip_value_tip context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t9 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "current")
-    _q_t9 = (dataValue.str "The guide shown")
-  else
-    _q_t9 = (dataValue.add (dataValue.add (dataValue.str "Show ") (dataValue.get_idx (dataValue.lookup context scopeObject locals "modelData") (dataValue.num 1.0))) (dataValue.str " instead (kept apart: each is fetched once)"))
-  _q_t9
+pub def Chip_value_tip context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value9 = if truthy (lookup context scopeObject locals "current") then (str "The guide shown") else (add (add (str "Show ") (get_idx (lookup context scopeObject locals "modelData") (num 1.0))) (str " instead (kept apart: each is fetched once)"))
+  value9
 
-pub def Chip_clicked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "current"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "chose" [(dataValue.get_idx (dataValue.lookup context scopeObject locals "modelData") (dataValue.num 0.0)), (dataValue.get_idx (dataValue.lookup context scopeObject locals "modelData") (dataValue.num 1.0))])
-  dataValue.undefined
+pub def Chip_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lnot (lookup context scopeObject locals "current"))
+    call_method (lookup context scopeObject locals "page") "chose" [(get_idx (lookup context scopeObject locals "modelData") (num 0.0)), (get_idx (lookup context scopeObject locals "modelData") (num 1.0))]
+  undefined
 
 pub def buildChip_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Chip"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.readonly "current" "bool" (dataValue.bool false)
+  Chip
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    @readonly current: bool = (bool false)
     ui.bind "current" Chip_value_current
     ui.bind "base" Chip_value_base
-    ui.live "label" (fn (s:ui.Scope) -> ui.Value = dataValue.get_idx (ui.lookup s "modelData") (dataValue.num 1.0))
+    label: get_idx (ui.lookup s "modelData") (num 1.0)
     ui.bind "tip" Chip_value_tip
     ui.on "clicked" Chip_clicked
 
-pub def page_value_key context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t10 = dataValue.undefined
-  if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject locals "guideId") (dataValue.str ""))
-    _q_t10 = (dataValue.lookup context scopeObject locals "guideId")
-  else
-    _q_t10 = (dataValue.lookup context scopeObject locals "lang")
-  _q_t10
+pub def page_value_key context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value10 = if truthy (sne (lookup context scopeObject locals "guideId") (str "")) then (lookup context scopeObject locals "guideId") else (lookup context scopeObject locals "lang")
+  value10
 
-pub def page_value_choices context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t11 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "backend")
-    mut _q_t12 = (dataValue.call_method (dataValue.lookup context scopeObject locals "backend") "guideChoices" [(dataValue.lookup context scopeObject locals "lang")])
-    if not (dataValue.truthy _q_t12)
-      _q_t12 = (dataValue.str "[]")
-    _q_t11 = (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [_q_t12])
+pub def page_value_choices context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value11 = undefined
+  if truthy (lookup context scopeObject locals "backend")
+    value12 = orDefault (call_method (lookup context scopeObject locals "backend") "guideChoices" [(lookup context scopeObject locals "lang")]) (str "[]")
+    value11 = (call_method (lookup context scopeObject locals "JSON") "parse" [value12])
   else
-    _q_t11 = (dataValue.arr [])
-  _q_t11
+    value11 = (arr [])
+  value11
 
-pub def page_value_fallbackTitle context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t13 = (dataValue.seq (dataValue.lookup context scopeObject locals "lang") (dataValue.str "bensh"))
-  if not (dataValue.truthy _q_t13)
-    _q_t13 = (dataValue.seq (dataValue.lookup context scopeObject locals "lang") (dataValue.str "tessh"))
-  mut _q_t14 = dataValue.undefined
-  if dataValue.truthy _q_t13
-    _q_t14 = (dataValue.str "bensh guide")
-  else
-    _q_t14 = (dataValue.add (dataValue.lookup context scopeObject locals "lang") (dataValue.str " guide"))
-  _q_t14
+pub def page_value_fallbackTitle context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value13 = (seq (lookup context scopeObject locals "lang") (str "bensh"))
+  if not (truthy value13)
+    value13 = (seq (lookup context scopeObject locals "lang") (str "tessh"))
+  value14 = if truthy value13 then (str "bensh guide") else (add (lookup context scopeObject locals "lang") (str " guide"))
+  value14
 
-pub def bind_title_25Callback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  onResult7 = fn (inputs7:dataValue.Call) -> dataValue.Value
-    callbackScope7 = dataValue.childScope locals
-    dataValue.obj_put callbackScope7 "x" (dataValue.arg inputs7.args 0)
-    (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope7 "x") (dataValue.num 0.0)) (dataValue.lookup context scopeObject callbackScope7 "key"))
-  mut _q_t15 = (dataValue.call_method (dataValue.lookup context scopeObject locals "choices") "find" [(dataValue.fun "" onResult7)])
-  if not (dataValue.truthy _q_t15)
-    mut _q_t16 = (dataValue.seq (dataValue.lookup context scopeObject locals "guideId") (dataValue.str ""))
-    if dataValue.truthy _q_t16
-      _q_t16 = (dataValue.get (dataValue.lookup context scopeObject locals "choices") "length")
-    mut _q_t17 = dataValue.undefined
-    if dataValue.truthy _q_t16
-      _q_t17 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "choices") (dataValue.num 0.0))
-    else
-      _q_t17 = dataValue.nullValue
-    _q_t15 = _q_t17
-  dataValue.obj_put locals "c" _q_t15
-  mut _q_t18 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "c")
-    _q_t18 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "c") (dataValue.num 1.0))
-  else
-    _q_t18 = (dataValue.lookup context scopeObject locals "fallbackTitle")
-  return _q_t18
-  dataValue.undefined
+pub def bind_title_25Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  onResult7 = fn (inputs7:Call) -> Value
+    callbackScope7 = childScope locals
+    obj_put callbackScope7 "x" (arg inputs7.args 0)
+    (seq (get_idx (lookup context scopeObject callbackScope7 "x") (num 0.0)) (lookup context scopeObject callbackScope7 "key"))
+  mut value15 = (call_method (lookup context scopeObject locals "choices") "find" [(fun "" onResult7)])
+  if not (truthy value15)
+    mut value16 = (seq (lookup context scopeObject locals "guideId") (str ""))
+    if truthy value16
+      value16 = (get (lookup context scopeObject locals "choices") "length")
+    value17 = if truthy value16 then (get_idx (lookup context scopeObject locals "choices") (num 0.0)) else nullValue
+    value15 = value17
+  obj_put locals "c" value15
+  value18 = if truthy (lookup context scopeObject locals "c") then (get_idx (lookup context scopeObject locals "c") (num 1.0)) else (lookup context scopeObject locals "fallbackTitle")
+  return value18
+  undefined
 
-pub def page_value_title context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
+pub def page_value_title context:i64 scopeObject:i64 -> Value
+  locals = rootScope
   (bind_title_25Callback context scopeObject locals [])
 
-pub def bind_navWidth_28Callback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "w" (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "page") "Window") "window")
-  mut _q_t19 = (dataValue.lookup context scopeObject locals "w")
-  if dataValue.truthy _q_t19
-    _q_t19 = (dataValue.get (dataValue.lookup context scopeObject locals "w") "settings")
-  mut _q_t20 = dataValue.undefined
-  if dataValue.truthy _q_t19
-    _q_t20 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "w") "settings") "guide_contents_width")
-  else
-    _q_t20 = (dataValue.num 230.0)
-  dataValue.obj_put locals "v" _q_t20
-  mut _q_t21 = (dataValue.lookup context scopeObject locals "v")
-  if not (dataValue.truthy _q_t21)
-    _q_t21 = (dataValue.num 230.0)
-  return (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 140.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 700.0), _q_t21])])
-  dataValue.undefined
+pub def bind_navWidth_28Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "w" (get (get (lookup context scopeObject locals "page") "Window") "window")
+  mut value19 = (lookup context scopeObject locals "w")
+  if truthy value19
+    value19 = (get (lookup context scopeObject locals "w") "settings")
+  value20 = if truthy value19 then (get (get (lookup context scopeObject locals "w") "settings") "guide_contents_width") else (num 230.0)
+  obj_put locals "v" value20
+  value21 = orDefault (lookup context scopeObject locals "v") (num 230.0)
+  return (call_method (lookup context scopeObject locals "Math") "max" [(num 140.0), (call_method (lookup context scopeObject locals "Math") "min" [(num 700.0), value21])])
+  undefined
 
-pub def page_value_navWidth context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
+pub def page_value_navWidth context:i64 scopeObject:i64 -> Value
+  locals = rootScope
   (bind_navWidth_28Callback context scopeObject locals [])
 
-pub def page_value_tabSync context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "let exY=null;document.addEventListener('pointerdown',e=>{const l=e.target.closest('.ex-tabs>label');exY=l?l.parentElement.getBoundingClientRect().top:null},true);") (dataValue.str "document.addEventListener('change',e=>{const t=e.target;if(!t.matches('.ex-tabs>input'))return;")) (dataValue.str "const box=t.closest('.ex-tabs'),y=exY!==null?exY:box.getBoundingClientRect().top;exY=null;")) (dataValue.str "document.querySelectorAll('.ex-tabs>input.'+t.className).forEach(i=>{if(i!==t)i.checked=true});")) (dataValue.str "let sc=box.parentElement;while(sc&&!(sc.scrollHeight>sc.clientHeight&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;")) (dataValue.str "(sc||document.scrollingElement).scrollTop+=box.getBoundingClientRect().top-y;console.log('tessera-tabs:'+t.className)})"))
+pub def page_value_tabSync context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (add (add (add (add (str "let exY=null;document.addEventListener('pointerdown',e=>{const l=e.target.closest('.ex-tabs>label');exY=l?l.parentElement.getBoundingClientRect().top:null},true);") (str "document.addEventListener('change',e=>{const t=e.target;if(!t.matches('.ex-tabs>input'))return;")) (str "const box=t.closest('.ex-tabs'),y=exY!==null?exY:box.getBoundingClientRect().top;exY=null;")) (str "document.querySelectorAll('.ex-tabs>input.'+t.className).forEach(i=>{if(i!==t)i.checked=true});")) (str "let sc=box.parentElement;while(sc&&!(sc.scrollHeight>sc.clientHeight&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;")) (str "(sc||document.scrollingElement).scrollTop+=box.getBoundingClientRect().top-y;console.log('tessera-tabs:'+t.className)})"))
 
-pub def page_value_navSplit context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "document.addEventListener('DOMContentLoaded',()=>{const nav=document.querySelector('nav');if(!nav)return;") (dataValue.str "const sp=document.createElement('div');sp.id='navsplit';sp.title='Drag to resize the contents';nav.after(sp);")) (dataValue.str "sp.addEventListener('mousedown',ev=>{if(ev.button!==0)return;ev.preventDefault();const x0=ev.clientX,w0=nav.getBoundingClientRect().width;sp.classList.add('on');")) (dataValue.str "document.body.style.cursor='col-resize';document.body.style.userSelect='none';")) (dataValue.str "const mv=e=>{nav.style.width=Math.max(140,Math.min(700,w0+e.clientX-x0))+'px'};")) (dataValue.str "const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);sp.classList.remove('on');document.body.style.cursor='';document.body.style.userSelect='';")) (dataValue.str "console.log('tessera-navw:'+Math.round(nav.getBoundingClientRect().width))};")) (dataValue.str "addEventListener('mousemove',mv);addEventListener('mouseup',up)});")) (dataValue.str "sp.addEventListener('dblclick',()=>{nav.style.width='230px';console.log('tessera-navw:230')})})"))
+pub def page_value_navSplit context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (add (add (add (add (add (add (add (str "document.addEventListener('DOMContentLoaded',()=>{const nav=document.querySelector('nav');if(!nav)return;") (str "const sp=document.createElement('div');sp.id='navsplit';sp.title='Drag to resize the contents';nav.after(sp);")) (str "sp.addEventListener('mousedown',ev=>{if(ev.button!==0)return;ev.preventDefault();const x0=ev.clientX,w0=nav.getBoundingClientRect().width;sp.classList.add('on');")) (str "document.body.style.cursor='col-resize';document.body.style.userSelect='none';")) (str "const mv=e=>{nav.style.width=Math.max(140,Math.min(700,w0+e.clientX-x0))+'px'};")) (str "const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);sp.classList.remove('on');document.body.style.cursor='';document.body.style.userSelect='';")) (str "console.log('tessera-navw:'+Math.round(nav.getBoundingClientRect().width))};")) (str "addEventListener('mousemove',mv);addEventListener('mouseup',up)});")) (str "sp.addEventListener('dblclick',()=>{nav.style.width='230px';console.log('tessera-navw:230')})})"))
 
-pub def page_value_momentum context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "(()=>{const S=new Map(),DEC=2300,MAXV=9000;") (dataValue.str "function box(t){for(let e=t instanceof Element?t:t.parentElement;e;e=e.parentElement){const cs=getComputedStyle(e);if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+1)return e}return document.scrollingElement}")) (dataValue.str "function st(e){let s=S.get(e);if(!s){s={pos:e.scrollTop,v:0,anim:false,target:0,start:0,v0:0,t:0,dur:.2,last:0,pv:0,raf:0,pad:0};S.set(e,s)}return s}")) (dataValue.str "function hi(e){return Math.max(0,e.scrollHeight-e.clientHeight)}")) (dataValue.str "function put(e,s,y){s.pos=Math.max(0,Math.min(hi(e),y));e.scrollTop=s.pos}")) (dataValue.str "function stop(s){s.v=0;s.anim=false;cancelAnimationFrame(s.raf);s.raf=0;clearTimeout(s.pad);s.last=0;s.pv=0}")) (dataValue.str "function run(e,s){if(s.raf)return;let prev=performance.now();const f=now=>{const dt=(now-prev)/1000;prev=now;s.raf=0;if(step(e,s,dt))s.raf=requestAnimationFrame(f)};s.raf=requestAnimationFrame(f)}")) (dataValue.str "function step(e,s,dt){if(s.anim){s.t+=Math.max(0,dt);const p=Math.min(1,s.t/s.dur),t2=p*p,t3=t2*p,span=s.target-s.start,v0=s.v0*s.dur;")) (dataValue.str "put(e,s,s.start+v0*(t3-2*t2+p)+span*(3*t2-2*t3));s.v=p>=1?0:(v0*(3*t2-4*p+1)+span*(6*p-6*t2))/s.dur;if(p>=1||s.pos<=0||s.pos>=hi(e)){stop(s);return false}return true}")) (dataValue.str "dt=Math.min(.05,dt);if(dt<=0)return true;const want=s.pos+s.v*dt;put(e,s,want);const sp=Math.max(0,Math.abs(s.v)-DEC*dt);s.v=Math.sign(s.v)*sp;")) (dataValue.str "if(sp<1||s.pos!==want){stop(s);return false}return true}")) (dataValue.str "function notches(e,s,steps){const d=-steps*120,cur=s.pos,pend=s.anim?s.target-cur:0,origin=pend*d>0?s.target:cur;")) (dataValue.str "s.target=Math.max(0,Math.min(hi(e),origin+d));clearTimeout(s.pad);s.last=0;s.pv=0;if(s.target===cur){stop(s);return}")) (dataValue.str "const dist=Math.abs(s.target-cur);s.dur=Math.max(6,Math.min(12,14-dist/60))/60;s.v0=s.anim&&s.v*(s.target-cur)>0?s.v:0;s.start=cur;s.t=0;s.anim=true;run(e,s)}")) (dataValue.str "function pixels(e,s,dy){const now=performance.now(),el=s.last>0?(now-s.last)/1000:0;cancelAnimationFrame(s.raf);s.raf=0;s.anim=false;s.v=0;put(e,s,s.pos+dy);")) (dataValue.str "if(el>=.004&&el<=.08){const v=dy/el;s.pv=s.pv===0?v:s.pv*.65+v*.35}else s.pv=dy*60;s.pv=Math.max(-MAXV,Math.min(MAXV,s.pv));s.last=now;")) (dataValue.str "clearTimeout(s.pad);s.pad=setTimeout(()=>{s.last=0;s.v=s.pv;s.pv=0;if(Math.abs(s.v)<40){stop(s);return}run(e,s)},60)}")) (dataValue.str "addEventListener('wheel',ev=>{if(ev.ctrlKey||Math.abs(ev.deltaX)>Math.abs(ev.deltaY))return;const e=box(ev.target);if(!e||hi(e)<=0)return;ev.preventDefault();const s=st(e);")) (dataValue.str "if(!s.anim&&!s.raf&&!s.last)s.pos=e.scrollTop;")) (dataValue.str "const w=ev.wheelDeltaY||0;if(ev.deltaMode===0&&w!==0&&w%120===0)notches(e,s,w/120);else pixels(e,s,ev.deltaMode===1?ev.deltaY*40:ev.deltaY)},{passive:false});")) (dataValue.str "addEventListener('keydown',()=>S.forEach(stop));addEventListener('mousedown',()=>S.forEach(s=>{stop(s)}))})();"))
+pub def page_value_momentum context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (str "(()=>{const S=new Map(),DEC=2300,MAXV=9000;") (str "function box(t){for(let e=t instanceof Element?t:t.parentElement;e;e=e.parentElement){const cs=getComputedStyle(e);if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+1)return e}return document.scrollingElement}")) (str "function st(e){let s=S.get(e);if(!s){s={pos:e.scrollTop,v:0,anim:false,target:0,start:0,v0:0,t:0,dur:.2,last:0,pv:0,raf:0,pad:0};S.set(e,s)}return s}")) (str "function hi(e){return Math.max(0,e.scrollHeight-e.clientHeight)}")) (str "function put(e,s,y){s.pos=Math.max(0,Math.min(hi(e),y));e.scrollTop=s.pos}")) (str "function stop(s){s.v=0;s.anim=false;cancelAnimationFrame(s.raf);s.raf=0;clearTimeout(s.pad);s.last=0;s.pv=0}")) (str "function run(e,s){if(s.raf)return;let prev=performance.now();const f=now=>{const dt=(now-prev)/1000;prev=now;s.raf=0;if(step(e,s,dt))s.raf=requestAnimationFrame(f)};s.raf=requestAnimationFrame(f)}")) (str "function step(e,s,dt){if(s.anim){s.t+=Math.max(0,dt);const p=Math.min(1,s.t/s.dur),t2=p*p,t3=t2*p,span=s.target-s.start,v0=s.v0*s.dur;")) (str "put(e,s,s.start+v0*(t3-2*t2+p)+span*(3*t2-2*t3));s.v=p>=1?0:(v0*(3*t2-4*p+1)+span*(6*p-6*t2))/s.dur;if(p>=1||s.pos<=0||s.pos>=hi(e)){stop(s);return false}return true}")) (str "dt=Math.min(.05,dt);if(dt<=0)return true;const want=s.pos+s.v*dt;put(e,s,want);const sp=Math.max(0,Math.abs(s.v)-DEC*dt);s.v=Math.sign(s.v)*sp;")) (str "if(sp<1||s.pos!==want){stop(s);return false}return true}")) (str "function notches(e,s,steps){const d=-steps*120,cur=s.pos,pend=s.anim?s.target-cur:0,origin=pend*d>0?s.target:cur;")) (str "s.target=Math.max(0,Math.min(hi(e),origin+d));clearTimeout(s.pad);s.last=0;s.pv=0;if(s.target===cur){stop(s);return}")) (str "const dist=Math.abs(s.target-cur);s.dur=Math.max(6,Math.min(12,14-dist/60))/60;s.v0=s.anim&&s.v*(s.target-cur)>0?s.v:0;s.start=cur;s.t=0;s.anim=true;run(e,s)}")) (str "function pixels(e,s,dy){const now=performance.now(),el=s.last>0?(now-s.last)/1000:0;cancelAnimationFrame(s.raf);s.raf=0;s.anim=false;s.v=0;put(e,s,s.pos+dy);")) (str "if(el>=.004&&el<=.08){const v=dy/el;s.pv=s.pv===0?v:s.pv*.65+v*.35}else s.pv=dy*60;s.pv=Math.max(-MAXV,Math.min(MAXV,s.pv));s.last=now;")) (str "clearTimeout(s.pad);s.pad=setTimeout(()=>{s.last=0;s.v=s.pv;s.pv=0;if(Math.abs(s.v)<40){stop(s);return}run(e,s)},60)}")) (str "addEventListener('wheel',ev=>{if(ev.ctrlKey||Math.abs(ev.deltaX)>Math.abs(ev.deltaY))return;const e=box(ev.target);if(!e||hi(e)<=0)return;ev.preventDefault();const s=st(e);")) (str "if(!s.anim&&!s.raf&&!s.last)s.pos=e.scrollTop;")) (str "const w=ev.wheelDeltaY||0;if(ev.deltaMode===0&&w!==0&&w%120===0)notches(e,s,w/120);else pixels(e,s,ev.deltaMode===1?ev.deltaY*40:ev.deltaY)},{passive:false});")) (str "addEventListener('keydown',()=>S.forEach(stop));addEventListener('mousedown',()=>S.forEach(s=>{stop(s)}))})();"))
 
-pub def page_value_liveCss context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.invoke context scopeObject locals "css" [])
+pub def page_value_liveCss context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (invoke context scopeObject locals "css" [])
 
-pub def page_liveCssChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "runJavaScript" [(dataValue.add (dataValue.add (dataValue.str "(()=>{const s=document.getElementById('tessera-theme');if(s)s.textContent=") (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "stringify" [(dataValue.lookup context scopeObject locals "liveCss")])) (dataValue.str "})()"))])
-  dataValue.undefined
+pub def page_liveCssChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  call_method (lookup context scopeObject locals "web") "runJavaScript" [(add (add (str "(()=>{const s=document.getElementById('tessera-theme');if(s)s.textContent=") (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "liveCss")])) (str "})()"))]
+  undefined
 
-pub def page_keyChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "asked")
-    _ = (dataValue.assign context scopeObject locals "asked" (dataValue.bool false))
-    _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-    if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "busy"))
-      _ = (dataValue.invoke context scopeObject locals "load" [])
-  dataValue.undefined
+pub def page_keyChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lookup context scopeObject locals "asked")
+    assign context scopeObject locals "asked" (bool false)
+    assign context scopeObject locals "error" (str "")
+    if truthy (lnot (lookup context scopeObject locals "busy"))
+      invoke context scopeObject locals "load" []
+  undefined
 
-pub def Timer_value_running context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t23 = (dataValue.get (dataValue.lookup context scopeObject locals "page") "busy")
-  if dataValue.truthy _q_t23
-    _q_t23 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "bensh"))
-  mut _q_t22 = _q_t23
-  if dataValue.truthy _q_t22
-    _q_t22 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "tessh"))
-  _q_t22
+pub def Timer_value_running context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value23 = (get (lookup context scopeObject locals "page") "busy")
+  if truthy value23
+    value23 = (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
+  mut value22 = value23
+  if truthy value22
+    value22 = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
+  value22
 
-pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t24 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "page") "backend")
-    _q_t24 = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "page") "backend") "guideProgress" [(dataValue.get (dataValue.lookup context scopeObject locals "page") "key")])
+pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  value24 = if truthy (get (lookup context scopeObject locals "page") "backend") then (call_method (get (lookup context scopeObject locals "page") "backend") "guideProgress" [(get (lookup context scopeObject locals "page") "key")]) else (str "")
+  obj_put locals "p" value24
+  if truthy (seq (lookup context scopeObject locals "p") (get (lookup context scopeObject locals "page") "progress"))
+    return undefined
+  set (lookup context scopeObject locals "page") "progress" (lookup context scopeObject locals "p")
+  call_method (lookup context scopeObject locals "web") "runJavaScript" [(add (add (str "(()=>{const e=document.getElementById('prog');if(e)e.textContent=") (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "p")])) (str "})()"))]
+  undefined
+
+pub def subText_value_elide context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (get (lookup context scopeObject locals "Text") "ElideRight")
+
+pub def subText_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value27 = (seq (get (lookup context scopeObject locals "page") "key") (str "bensh-advanced"))
+  if not (truthy value27)
+    value27 = (seq (get (lookup context scopeObject locals "page") "key") (str "tessh-advanced"))
+  mut value28 = undefined
+  if truthy value27
+    value28 = (str "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it")
   else
-    _q_t24 = (dataValue.str "")
-  dataValue.obj_put locals "p" _q_t24
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "p") (dataValue.get (dataValue.lookup context scopeObject locals "page") "progress"))
-    return dataValue.undefined
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "page") "progress" (dataValue.lookup context scopeObject locals "p"))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "runJavaScript" [(dataValue.add (dataValue.add (dataValue.str "(()=>{const e=document.getElementById('prog');if(e)e.textContent=") (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "stringify" [(dataValue.lookup context scopeObject locals "p")])) (dataValue.str "})()"))])
-  dataValue.undefined
-
-pub def subText_value_elide context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.get (dataValue.lookup context scopeObject locals "Text") "ElideRight")
-
-pub def subText_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t27 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "page") "key") (dataValue.str "bensh-advanced"))
-  if not (dataValue.truthy _q_t27)
-    _q_t27 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "page") "key") (dataValue.str "tessh-advanced"))
-  mut _q_t28 = dataValue.undefined
-  if dataValue.truthy _q_t27
-    _q_t28 = (dataValue.str "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it")
-  else
-    mut _q_t29 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "bensh"))
-    if not (dataValue.truthy _q_t29)
-      _q_t29 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "tessh"))
-    mut _q_t30 = dataValue.undefined
-    if dataValue.truthy _q_t29
-      _q_t30 = (dataValue.str "help TOPIC in bensh shows one part")
+    mut value29 = (seq (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
+    if not (truthy value29)
+      value29 = (seq (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
+    mut value30 = undefined
+    if truthy value29
+      value30 = (str "help TOPIC in bensh shows one part")
     else
-      mut _q_t31 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "page") "busy")
-        mut _q_t32 = (dataValue.get (dataValue.lookup context scopeObject locals "page") "progress")
-        if not (dataValue.truthy _q_t32)
-          _q_t32 = (dataValue.str "Fetching…")
-        _q_t31 = _q_t32
+      mut value31 = undefined
+      if truthy (get (lookup context scopeObject locals "page") "busy")
+        value32 = orDefault (get (lookup context scopeObject locals "page") "progress") (str "Fetching…")
+        value31 = value32
       else
-        _q_t31 = (dataValue.str "From the language's own documentation; source and license at the top")
-      _q_t30 = _q_t31
-    _q_t28 = _q_t30
-  _q_t28
+        value31 = (str "From the language's own documentation; source and license at the top")
+      value30 = value31
+    value28 = value30
+  value28
 
-pub def subText_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_st = (dataValue.get (dataValue.lookup context scopeObject locals "subHover") "hovered")
-  if dataValue.truthy _q_st
-    _q_st = (dataValue.get (dataValue.lookup context scopeObject locals "subText") "truncated")
-  _q_st
+pub def subText_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut local_st = (get (lookup context scopeObject locals "subHover") "hovered")
+  if truthy local_st
+    local_st = (get (lookup context scopeObject locals "subText") "truncated")
+  local_st
 
-pub def findField_value_preferredWidth context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 220.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 140.0), (dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "page") "width") (dataValue.num 0.25))])])
+pub def findField_value_preferredWidth context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "min" [(num 220.0), (call_method (lookup context scopeObject locals "Math") "max" [(num 140.0), (mul (get (lookup context scopeObject locals "page") "width") (num 0.25))])])
 
-pub def Repeater_value_model context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t34 = dataValue.undefined
-  if dataValue.truthy (dataValue.gt (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "page") "choices") "length") (dataValue.num 1.0))
-    _q_t34 = (dataValue.get (dataValue.lookup context scopeObject locals "page") "choices")
+pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value34 = if truthy (gt (get (get (lookup context scopeObject locals "page") "choices") "length") (num 1.0)) then (get (lookup context scopeObject locals "page") "choices") else (arr [])
+  value34
+
+pub def Chip_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value35 = (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
+  if truthy value35
+    value35 = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
+  value35
+
+pub def Chip_value_label context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value36 = if truthy (sne (get (lookup context scopeObject locals "page") "error") (str "")) then (str "Retry") else (str "↻ Refresh")
+  value36
+
+pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value38 = if truthy (get (lookup context scopeObject locals "findField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value38
+
+pub def findField_returnPressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "e" (arg arguments 0)
+  if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "ControlModifier"))
+    call_method (lookup context scopeObject locals "page") "searchAll" []
   else
-    _q_t34 = (dataValue.arr [])
-  _q_t34
+    value39 = if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "ShiftModifier")) then (get (lookup context scopeObject locals "WebEngineView") "FindBackward") else (num 0.0)
+    call_method (lookup context scopeObject locals "web") "findText" [(lookup context scopeObject locals "text"), value39]
+  undefined
 
-pub def Chip_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t35 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "bensh"))
-  if dataValue.truthy _q_t35
-    _q_t35 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang") (dataValue.str "tessh"))
-  _q_t35
+pub def findField_escapePressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "text" (str "")
+  call_method (lookup context scopeObject locals "web") "forceActiveFocus" []
+  undefined
 
-pub def Chip_value_label context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t36 = dataValue.undefined
-  if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "error") (dataValue.str ""))
-    _q_t36 = (dataValue.str "Retry")
+pub def web_newWindowRequested context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "req" (arg arguments 0)
+  obj_put locals "u" (call_method (get (lookup context scopeObject locals "req") "requestedUrl") "toString" [])
+  if truthy (seq (lookup context scopeObject locals "u") (str "tessera-guide:back"))
+    set (lookup context scopeObject locals "page") "showingSearch" (bool false)
+    set (lookup context scopeObject locals "page") "asked" (bool false)
+    call_method (lookup context scopeObject locals "page") "load" []
   else
-    _q_t36 = (dataValue.str "↻ Refresh")
-  _q_t36
-
-pub def Rectangle_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t38 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "findField") "activeFocus")
-    _q_t38 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
-  else
-    _q_t38 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t38
-
-pub def findField_returnPressed context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "e" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.band (dataValue.get (dataValue.lookup context scopeObject locals "e") "modifiers") (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "ControlModifier"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "searchAll" [])
-  else
-    mut _q_t39 = dataValue.undefined
-    if dataValue.truthy (dataValue.band (dataValue.get (dataValue.lookup context scopeObject locals "e") "modifiers") (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "ShiftModifier"))
-      _q_t39 = (dataValue.get (dataValue.lookup context scopeObject locals "WebEngineView") "FindBackward")
+    if truthy (call_method (lookup context scopeObject locals "u") "startsWith" [(str "tessera-guide:")])
+      obj_put locals "rest" (call_method (lookup context scopeObject locals "u") "slice" [(num 14.0)])
+      obj_put locals "i" (call_method (lookup context scopeObject locals "rest") "indexOf" [(str "?q=")])
+      value44 = if truthy (lt (lookup context scopeObject locals "i") (num 0.0)) then (lookup context scopeObject locals "rest") else (call_method (lookup context scopeObject locals "rest") "slice" [(num 0.0), (lookup context scopeObject locals "i")])
+      obj_put locals "target" value44
+      value45 = if truthy (lt (lookup context scopeObject locals "i") (num 0.0)) then (str "") else (invoke context scopeObject locals "decodeURIComponent" [(call_method (lookup context scopeObject locals "rest") "slice" [(add (lookup context scopeObject locals "i") (num 3.0))])])
+      obj_put locals "q" value45
+      value46 = (call_method (lookup context scopeObject locals "target") "split" [(str "/")])
+      obj_put locals "l" (destr_idx value46 0)
+      obj_put locals "id" (destr_idx value46 1)
+      mut value47 = undefined
+      if truthy (sne (get (lookup context scopeObject locals "page") "guideId") (str ""))
+        value47 = (get (lookup context scopeObject locals "page") "guideId")
+      else
+        value48 = if truthy (get (get (lookup context scopeObject locals "page") "choices") "length") then (get_idx (get_idx (get (lookup context scopeObject locals "page") "choices") (num 0.0)) (num 0.0)) else (get (lookup context scopeObject locals "page") "lang")
+        value47 = value48
+      obj_put locals "shown" value47
+      mut value49 = (seq (lookup context scopeObject locals "l") (get (lookup context scopeObject locals "page") "lang"))
+      if truthy value49
+        mut value50 = (lookup context scopeObject locals "id")
+        if not (truthy value50)
+          value50 = (lookup context scopeObject locals "shown")
+        value49 = (seq value50 (lookup context scopeObject locals "shown"))
+      if truthy value49
+        set (lookup context scopeObject locals "page") "showingSearch" (bool false)
+        set (lookup context scopeObject locals "page") "asked" (bool false)
+        call_method (lookup context scopeObject locals "page") "load" []
+        call_method (lookup context scopeObject locals "page") "find" [(lookup context scopeObject locals "q")]
+      else
+        call_method (lookup context scopeObject locals "page") "openOther" [(lookup context scopeObject locals "target"), (lookup context scopeObject locals "q")]
     else
-      _q_t39 = (dataValue.num 0.0)
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "findText" [(dataValue.lookup context scopeObject locals "text"), _q_t39])
-  dataValue.undefined
+      call_method (lookup context scopeObject locals "Qt") "openUrlExternally" [(get (lookup context scopeObject locals "req") "requestedUrl")]
+  undefined
 
-pub def findField_escapePressed context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "text" (dataValue.str ""))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "web") "forceActiveFocus" [])
-  dataValue.undefined
+pub def web_contextMenuRequested context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "req" (arg arguments 0)
+  set (lookup context scopeObject locals "req") "accepted" (bool true)
+  assign context scopeObject locals "menuSelection" (get (lookup context scopeObject locals "req") "selectedText")
+  assign context scopeObject locals "menuLink" (call_method (get (lookup context scopeObject locals "req") "linkUrl") "toString" [])
+  call_method (lookup context scopeObject locals "guideMenu") "popup" [(lookup context scopeObject locals "web"), (get (get (lookup context scopeObject locals "req") "position") "x"), (get (get (lookup context scopeObject locals "req") "position") "y")]
+  undefined
 
-pub def web_newWindowRequested context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "req" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "u" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "req") "requestedUrl") "toString" [])
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "u") (dataValue.str "tessera-guide:back"))
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "page") "showingSearch" (dataValue.bool false))
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "page") "asked" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "load" [])
-  else
-    if dataValue.truthy (dataValue.call_method (dataValue.lookup context scopeObject locals "u") "startsWith" [(dataValue.str "tessera-guide:")])
-      dataValue.obj_put locals "rest" (dataValue.call_method (dataValue.lookup context scopeObject locals "u") "slice" [(dataValue.num 14.0)])
-      dataValue.obj_put locals "i" (dataValue.call_method (dataValue.lookup context scopeObject locals "rest") "indexOf" [(dataValue.str "?q=")])
-      mut _q_t44 = dataValue.undefined
-      if dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.num 0.0))
-        _q_t44 = (dataValue.lookup context scopeObject locals "rest")
-      else
-        _q_t44 = (dataValue.call_method (dataValue.lookup context scopeObject locals "rest") "slice" [(dataValue.num 0.0), (dataValue.lookup context scopeObject locals "i")])
-      dataValue.obj_put locals "target" _q_t44
-      mut _q_t45 = dataValue.undefined
-      if dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.num 0.0))
-        _q_t45 = (dataValue.str "")
-      else
-        _q_t45 = (dataValue.invoke context scopeObject locals "decodeURIComponent" [(dataValue.call_method (dataValue.lookup context scopeObject locals "rest") "slice" [(dataValue.add (dataValue.lookup context scopeObject locals "i") (dataValue.num 3.0))])])
-      dataValue.obj_put locals "q" _q_t45
-      _q_t46 = (dataValue.call_method (dataValue.lookup context scopeObject locals "target") "split" [(dataValue.str "/")])
-      dataValue.obj_put locals "l" (dataValue.destr_idx _q_t46 0)
-      dataValue.obj_put locals "id" (dataValue.destr_idx _q_t46 1)
-      mut _q_t47 = dataValue.undefined
-      if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "page") "guideId") (dataValue.str ""))
-        _q_t47 = (dataValue.get (dataValue.lookup context scopeObject locals "page") "guideId")
-      else
-        mut _q_t48 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "page") "choices") "length")
-          _q_t48 = (dataValue.get_idx (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "page") "choices") (dataValue.num 0.0)) (dataValue.num 0.0))
-        else
-          _q_t48 = (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang")
-        _q_t47 = _q_t48
-      dataValue.obj_put locals "shown" _q_t47
-      mut _q_t49 = (dataValue.seq (dataValue.lookup context scopeObject locals "l") (dataValue.get (dataValue.lookup context scopeObject locals "page") "lang"))
-      if dataValue.truthy _q_t49
-        mut _q_t50 = (dataValue.lookup context scopeObject locals "id")
-        if not (dataValue.truthy _q_t50)
-          _q_t50 = (dataValue.lookup context scopeObject locals "shown")
-        _q_t49 = (dataValue.seq _q_t50 (dataValue.lookup context scopeObject locals "shown"))
-      if dataValue.truthy _q_t49
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "page") "showingSearch" (dataValue.bool false))
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "page") "asked" (dataValue.bool false))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "load" [])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "find" [(dataValue.lookup context scopeObject locals "q")])
-      else
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "openOther" [(dataValue.lookup context scopeObject locals "target"), (dataValue.lookup context scopeObject locals "q")])
-    else
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "openUrlExternally" [(dataValue.get (dataValue.lookup context scopeObject locals "req") "requestedUrl")])
-  dataValue.undefined
+pub def web_javaScriptConsoleMessage context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "level" (arg arguments 0)
+  obj_put locals "message" (arg arguments 1)
+  if truthy (call_method (lookup context scopeObject locals "message") "startsWith" [(str "tessera-navw:")])
+    call_method (lookup context scopeObject locals "page") "setNavWidth" [(invoke context scopeObject locals "Number" [(call_method (lookup context scopeObject locals "message") "slice" [(num 13.0)])])]
+    return undefined
+  if truthy (call_method (lookup context scopeObject locals "message") "startsWith" [(str "tessera-")])
+    call_method (lookup context scopeObject locals "console") "log" [(lookup context scopeObject locals "message")]
+  undefined
 
-pub def web_contextMenuRequested context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "req" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "req") "accepted" (dataValue.bool true))
-  _ = (dataValue.assign context scopeObject locals "menuSelection" (dataValue.get (dataValue.lookup context scopeObject locals "req") "selectedText"))
-  _ = (dataValue.assign context scopeObject locals "menuLink" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "req") "linkUrl") "toString" []))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "guideMenu") "popup" [(dataValue.lookup context scopeObject locals "web"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "req") "position") "x"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "req") "position") "y")])
-  dataValue.undefined
+pub def web_navigationRequested context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "req" (arg arguments 0)
+  if truthy (seq (get (lookup context scopeObject locals "req") "navigationType") (get (lookup context scopeObject locals "WebEngineNavigationRequest") "LinkClickedNavigation"))
+    call_method (lookup context scopeObject locals "req") "reject" []
+    call_method (lookup context scopeObject locals "Qt") "openUrlExternally" [(get (lookup context scopeObject locals "req") "url")]
+  undefined
 
-pub def web_javaScriptConsoleMessage context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "level" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "message" (dataValue.arg arguments 1)
-  if dataValue.truthy (dataValue.call_method (dataValue.lookup context scopeObject locals "message") "startsWith" [(dataValue.str "tessera-navw:")])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "page") "setNavWidth" [(dataValue.invoke context scopeObject locals "Number" [(dataValue.call_method (dataValue.lookup context scopeObject locals "message") "slice" [(dataValue.num 13.0)])])])
-    return dataValue.undefined
-  if dataValue.truthy (dataValue.call_method (dataValue.lookup context scopeObject locals "message") "startsWith" [(dataValue.str "tessera-")])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "console") "log" [(dataValue.lookup context scopeObject locals "message")])
-  dataValue.undefined
+pub def web_loadingChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "r" (arg arguments 0)
+  mut value51 = (seq (get (lookup context scopeObject locals "r") "status") (get (lookup context scopeObject locals "WebEngineView") "LoadSucceededStatus"))
+  if truthy value51
+    value51 = (sne (get (lookup context scopeObject locals "findField") "text") (str ""))
+  if truthy value51
+    invoke context scopeObject locals "findText" [(get (lookup context scopeObject locals "findField") "text")]
+  undefined
 
-pub def web_navigationRequested context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "req" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "req") "navigationType") (dataValue.get (dataValue.lookup context scopeObject locals "WebEngineNavigationRequest") "LinkClickedNavigation"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "req") "reject" [])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "openUrlExternally" [(dataValue.get (dataValue.lookup context scopeObject locals "req") "url")])
-  dataValue.undefined
-
-pub def web_loadingChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  mut _q_t51 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "r") "status") (dataValue.get (dataValue.lookup context scopeObject locals "WebEngineView") "LoadSucceededStatus"))
-  if dataValue.truthy _q_t51
-    _q_t51 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "findField") "text") (dataValue.str ""))
-  if dataValue.truthy _q_t51
-    _ = (dataValue.invoke context scopeObject locals "findText" [(dataValue.get (dataValue.lookup context scopeObject locals "findField") "text")])
-  dataValue.undefined
-
-pub def SlimMenuItem_value_enabled context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "web") "menuSelection") (dataValue.str ""))
+pub def SlimMenuItem_value_enabled context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (sne (get (lookup context scopeObject locals "web") "menuSelection") (str ""))
 
 pub def build_GuidePage buildRequest:ui_core.BuildReq -> i64
   ui.mount "GuidePage" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "page"
-    ui.property "backend" "var" (dataValue.undefined)
-    ui.property "ansi" "var" (dataValue.undefined)
-    ui.property "fontFamily" "string" (dataValue.str "")
-    ui.property "lang" "string" (dataValue.str "")
-    ui.property "guideId" "string" (dataValue.str "")
-    ui.readonly "key" "string" (dataValue.str "")
-    ui.readonly "choices" "var" (dataValue.undefined)
-    ui.property "showingSearch" "bool" (dataValue.bool false)
-    ui.property "fallbackTitle" "string" (dataValue.str "")
-    ui.readonly "title" "string" (dataValue.str "")
-    ui.readonly "navWidth" "int" (dataValue.num 0.0)
-    ui.property "asked" "bool" (dataValue.bool false)
-    ui.property "busy" "bool" (dataValue.bool false)
-    ui.property "error" "string" (dataValue.str "")
-    ui.property "progress" "string" (dataValue.str "")
-    ui.readonly "tabSync" "string" (dataValue.str "")
-    ui.readonly "navSplit" "string" (dataValue.str "")
-    ui.readonly "momentum" "string" (dataValue.str "")
-    ui.readonly "liveCss" "string" (dataValue.str "")
-    ui.property "loadingKey" "string" (dataValue.str "")
+  Rectangle
+    @id page
+    @property backend: var = (undefined)
+    @property ansi: var = (undefined)
+    @property fontFamily: string = (str "")
+    @property lang: string = (str "")
+    @property guideId: string = (str "")
+    @readonly key: string = (str "")
+    @readonly choices: var = (undefined)
+    @property showingSearch: bool = (bool false)
+    @property fallbackTitle: string = (str "")
+    @readonly title: string = (str "")
+    @readonly navWidth: int = (num 0.0)
+    @property asked: bool = (bool false)
+    @property busy: bool = (bool false)
+    @property error: string = (str "")
+    @property progress: string = (str "")
+    @readonly tabSync: string = (str "")
+    @readonly navSplit: string = (str "")
+    @readonly momentum: string = (str "")
+    @readonly liveCss: string = (str "")
+    @property loadingKey: string = (str "")
     ui.signal "chose" ["id", "title"]
     ui.signal "openOther" ["target", "query"]
     ui.method "searchAll" searchAll
@@ -543,175 +482,173 @@ def view2 -> ui.Entry
     ui.method "head" head
     ui.method "shell" shell
     ui.method "load" load
-    ui.value "backend" (dataValue.nullValue)
-    ui.live "ansi" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "fontFamily" "monospace"
-    ui.text "lang" "bensh"
-    ui.text "guideId" ""
+    ui.value "backend" (nullValue)
+    ansi: arr []
+    fontFamily: "monospace"
+    lang: "bensh"
+    guideId: ""
     ui.bind "key" page_value_key
     ui.bind "choices" page_value_choices
-    ui.flag "showingSearch" false
+    showingSearch: false
     ui.bind "fallbackTitle" page_value_fallbackTitle
     ui.bind "title" page_value_title
     ui.bind "navWidth" page_value_navWidth
-    ui.flag "asked" false
-    ui.flag "busy" false
-    ui.text "error" ""
-    ui.text "progress" ""
+    asked: false
+    busy: false
+    error: ""
+    progress: ""
     ui.bind "tabSync" page_value_tabSync
     ui.bind "navSplit" page_value_navSplit
     ui.bind "momentum" page_value_momentum
     ui.bind "liveCss" page_value_liveCss
-    ui.text "loadingKey" ""
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
+    loadingKey: ""
+    color: get (ui.lookup s "Theme") "bg"
     ui.on "liveCssChanged" page_liveCssChanged
     ui.on "keyChanged" page_keyChanged
-    ui.action "backendChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "Qt") "callLater" [(ui.lookup s "load")]))
-    ui.action "completed" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "Qt") "callLater" [(ui.lookup s "load")]))
-    ui.Widget "Timer"
-      ui.num "interval" 300.0
-      ui.flag "repeat" true
+    ui.action "backendChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "Qt") "callLater" [(ui.lookup s "load")]))
+    ui.action "completed" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "Qt") "callLater" [(ui.lookup s "load")]))
+    Timer
+      interval: 300.0
+      repeat: true
       ui.bind "running" Timer_value_running
       ui.on "triggered" Timer_triggered
-    ui.Widget "ColumnLayout"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "spacing" 0.0
-      ui.Widget "Rectangle"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.num "implicitHeight" 40.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-        ui.Widget "RowLayout"
-          ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-          ui.value "leftMargin" (dataValue.num 14.0) "anchors"
-          ui.value "rightMargin" (dataValue.num 8.0) "anchors"
-          ui.num "spacing" 10.0
-          ui.Widget "Text"
-            ui.num "topPadding" 0.001
-            ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "page") "title")
-            ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fg")
-            ui.value "pixelSize" (dataValue.num 14.0) "font"
-            ui.value "bold" (dataValue.bool true) "font"
-            ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
+    ColumnLayout
+      anchors.fill: ui.lookup s "parent"
+      spacing: 0.0
+      Rectangle
+        @attached Layout
+          fillWidth: true
+        implicitHeight: 40.0
+        color: get (ui.lookup s "Theme") "panel"
+        RowLayout
+          anchors.fill: ui.lookup s "parent"
+          ui.value "leftMargin" (num 14.0) "anchors"
+          ui.value "rightMargin" (num 8.0) "anchors"
+          spacing: 10.0
+          Text
+            topPadding: 0.001
+            text: get (ui.lookup s "page") "title"
+            color: get (ui.lookup s "Theme") "fg"
+            ui.value "pixelSize" (num 14.0) "font"
+            ui.value "bold" (bool true) "font"
+            renderType: get (ui.lookup s "Text") "NativeRendering"
             ui.bind "elide" subText_value_elide
-            ui.Attached "Layout"
-              ui.live "maximumWidth" (fn (s:ui.Scope) -> ui.Value = dataValue.mul (dataValue.get (ui.lookup s "page") "width") (dataValue.num 0.4))
-          ui.Widget "Text"
-            ui.id "subText"
-            ui.num "topPadding" 0.001
+            @attached Layout
+              maximumWidth: mul (get (ui.lookup s "page") "width") (num 0.4)
+          Text
+            @id subText
+            topPadding: 0.001
             ui.bind "text" subText_value_text
-            ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-            ui.value "pixelSize" (dataValue.num 12.0) "font"
-            ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
+            color: get (ui.lookup s "Theme") "textDim"
+            ui.value "pixelSize" (num 12.0) "font"
+            renderType: get (ui.lookup s "Text") "NativeRendering"
             ui.bind "elide" subText_value_elide
-            ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.ge (dataValue.get (ui.lookup s "page") "width") (dataValue.num 900.0))
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.Attached "Layout"
-              ui.num "minimumWidth" 0.0
-            ui.Attached "ToolTip"
+            visible: ge (get (ui.lookup s "page") "width") (num 900.0)
+            @attached Layout
+              fillWidth: true
+            @attached Layout
+              minimumWidth: 0.0
+            @attached ToolTip
               ui.bind "visible" subText_value_visible
-            ui.Attached "ToolTip"
-              ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "subText") "text")
-            ui.Attached "ToolTip"
-              ui.num "delay" 400.0
-            ui.Widget "HoverHandler"
-              ui.id "subHover"
-          ui.Widget "Item"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lt (dataValue.get (ui.lookup s "page") "width") (dataValue.num 900.0))
-          ui.Widget "Repeater"
+            @attached ToolTip
+              text: get (ui.lookup s "subText") "text"
+            @attached ToolTip
+              delay: 400.0
+            HoverHandler
+              @id subHover
+          Item
+            @attached Layout
+              fillWidth: true
+            visible: lt (get (ui.lookup s "page") "width") (num 900.0)
+          Repeater
             ui.bind "model" Repeater_value_model
             ui.delegate "delegate" "Chip" buildChip_delegate
-          ui.Widget "Chip"
+          Chip
             ui.bind "visible" Chip_value_visible
-            ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
+            base: get (ui.lookup s "Theme") "panel"
             ui.bind "label" Chip_value_label
-            ui.text "tip" "Fetch the guide again from its site (it's kept, so it isn't fetched every time)"
-            ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "page") "load" [(dataValue.bool true)]))
-          ui.Widget "Chip"
-            ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-            ui.text "label" "All Guides"
-            ui.text "tip" "Look for the words in every kept guide, not just this one (Ctrl+Enter in the find box)"
-            ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "page") "searchAll" []))
-          ui.Widget "TextField"
-            ui.id "findField"
-            ui.Attached "Layout"
+            tip: "Fetch the guide again from its site (it's kept, so it isn't fetched every time)"
+            ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "page") "load" [(bool true)]))
+          Chip
+            base: get (ui.lookup s "Theme") "panel"
+            label: "All Guides"
+            tip: "Look for the words in every kept guide, not just this one (Ctrl+Enter in the find box)"
+            ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "page") "searchAll" []))
+          TextField
+            @id findField
+            @attached Layout
               ui.bind "preferredWidth" findField_value_preferredWidth
-            ui.text "placeholderText" "Find in the guide (Enter: next)"
-            ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-            ui.value "pixelSize" (dataValue.num 12.0) "font"
+            placeholderText: "Find in the guide (Enter: next)"
+            color: get (ui.lookup s "Theme") "text"
+            ui.value "pixelSize" (num 12.0) "font"
             ui.reference "background" 13
-            ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "web") "findText" [(ui.lookup s "text")]))
-            ui.Attached "Keys"
+            ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "web") "findText" [(ui.lookup s "text")]))
+            @attached Keys
               ui.on "returnPressed" findField_returnPressed
-            ui.Attached "Keys"
+            @attached Keys
               ui.on "escapePressed" findField_escapePressed
-            ui.Widget "Rectangle"
-              ui.num "radius" 6.0
-              ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
+            Rectangle
+              radius: 6.0
+              color: get (ui.lookup s "Theme") "field"
               ui.bind "color" Rectangle_border_color "border"
-        ui.Widget "Rectangle"
-          ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-          ui.explicit "height"
-          ui.num "height" 1.0
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider")
-      ui.Widget "WebEngineView"
-        ui.id "web"
-        ui.property "menuSelection" "string" (dataValue.str "")
-        ui.property "menuLink" "string" (dataValue.str "")
-        ui.text "menuSelection" ""
-        ui.text "menuLink" ""
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.flag "fillHeight" true
-        ui.live "backgroundColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.value "pluginsEnabled" (dataValue.bool false) "settings"
-        ui.value "localContentCanAccessFileUrls" (dataValue.bool false) "settings"
-        ui.value "localContentCanAccessRemoteUrls" (dataValue.bool true) "settings"
+        Rectangle
+          anchors.bottom: get (ui.lookup s "parent") "bottom"
+          width: get (ui.lookup s "parent") "width"
+          height: 1.0
+          color: get (ui.lookup s "Theme") "divider"
+      WebEngineView
+        @id web
+        @property menuSelection: string = (str "")
+        @property menuLink: string = (str "")
+        menuSelection: ""
+        menuLink: ""
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          fillHeight: true
+        backgroundColor: get (ui.lookup s "Theme") "bg"
+        ui.value "pluginsEnabled" (bool false) "settings"
+        ui.value "localContentCanAccessFileUrls" (bool false) "settings"
+        ui.value "localContentCanAccessRemoteUrls" (bool true) "settings"
         ui.on "newWindowRequested" web_newWindowRequested
         ui.on "contextMenuRequested" web_contextMenuRequested
         ui.on "javaScriptConsoleMessage" web_javaScriptConsoleMessage
         ui.on "navigationRequested" web_navigationRequested
         ui.on "loadingChanged" web_loadingChanged
-        ui.Widget "Connections"
-          ui.live "target" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "web") "Window") "window")
-          ui.flag "ignoreUnknownSignals" true
-          ui.connection "reexposed" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Theme") "redrawWeb" [(dataValue.lookup context scopeObject locals "web")])
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "webKick") "restart" [])
-            dataValue.undefined
-          ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t52 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "web") "Window") "window")
-            if dataValue.truthy _q_t52
-              _q_t52 = (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "web") "Window") "window") "active")
-            if dataValue.truthy _q_t52
-              _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Theme") "redrawWeb" [(dataValue.lookup context scopeObject locals "web")])
-              _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "webKick") "restart" [])
-            dataValue.undefined
-        ui.Widget "Timer"
-          ui.id "webKick"
-          ui.num "interval" 400.0
-          ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "Theme") "redrawWeb" [(ui.lookup s "web")]))
-        ui.Widget "SlimMenu"
-          ui.id "guideMenu"
-          ui.Widget "SlimMenuItem"
-            ui.text "text" "Copy"
+        Connections
+          target: get (get (ui.lookup s "web") "Window") "window"
+          ignoreUnknownSignals: true
+          ui.connection "reexposed" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+            locals = rootScope
+            call_method (lookup context scopeObject locals "Theme") "redrawWeb" [(lookup context scopeObject locals "web")]
+            call_method (lookup context scopeObject locals "webKick") "restart" []
+            undefined
+          ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+            locals = rootScope
+            mut value52 = (get (get (lookup context scopeObject locals "web") "Window") "window")
+            if truthy value52
+              value52 = (get (get (get (lookup context scopeObject locals "web") "Window") "window") "active")
+            if truthy value52
+              call_method (lookup context scopeObject locals "Theme") "redrawWeb" [(lookup context scopeObject locals "web")]
+              call_method (lookup context scopeObject locals "webKick") "restart" []
+            undefined
+        Timer
+          @id webKick
+          interval: 400.0
+          ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "Theme") "redrawWeb" [(ui.lookup s "web")]))
+        SlimMenu
+          @id guideMenu
+          SlimMenuItem
+            text: "Copy"
             ui.bind "enabled" SlimMenuItem_value_enabled
-            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "web") "triggerWebAction" [(dataValue.get (ui.lookup s "WebEngineView") "Copy")]))
-          ui.Widget "SlimMenuItem"
-            ui.text "text" "Copy Link"
-            ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "web") "menuLink") (dataValue.str ""))
-            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "web") "triggerWebAction" [(dataValue.get (ui.lookup s "WebEngineView") "CopyLinkToClipboard")]))
-          ui.Widget "SlimMenuItem"
-            ui.text "text" "Select All"
-            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "web") "triggerWebAction" [(dataValue.get (ui.lookup s "WebEngineView") "SelectAll")]))
+            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "web") "triggerWebAction" [(get (ui.lookup s "WebEngineView") "Copy")]))
+          SlimMenuItem
+            text: "Copy Link"
+            visible: sne (get (ui.lookup s "web") "menuLink") (str "")
+            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "web") "triggerWebAction" [(get (ui.lookup s "WebEngineView") "CopyLinkToClipboard")]))
+          SlimMenuItem
+            text: "Select All"
+            ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "web") "triggerWebAction" [(get (ui.lookup s "WebEngineView") "SelectAll")]))
 
 pub def register -> ()
   ui_items.init

@@ -1,1102 +1,976 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, get, lookup, truthy, arr
+from ui_values import get_idx, undefined, assign, new_obj, object, num, bool, str
+from ui_values import to_num, add, lnot, seq, invoke, Call, childScope, call_method
+from ui_values import sne, Object, throwing, catch_value, obj_get, gt, fun, set_idx
+from ui_values import mul, del, to_str, ge, lt, for_of_values, nullValue, div
+from ui_values import sub, neg, new_regexp, band, set, mod
 
 
-pub def ansi context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "n" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "d" (dataValue.arg arguments 1)
-  mut _q_t0 = (dataValue.get (dataValue.lookup context scopeObject locals "themeData") "ansi")
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.arr [])
-  dataValue.obj_put locals "a" _q_t0
-  mut _q_t1 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "a") (dataValue.lookup context scopeObject locals "n"))
-  if not (dataValue.truthy _q_t1)
-    _q_t1 = (dataValue.lookup context scopeObject locals "d")
-  return _q_t1
-  dataValue.undefined
+pub def ansi context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "n" (arg arguments 0)
+  obj_put locals "d" (arg arguments 1)
+  mut value0 = (get (lookup context scopeObject locals "themeData") "ansi")
+  if not (truthy value0)
+    value0 = (arr [])
+  obj_put locals "a" value0
+  mut value1 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "n"))
+  if not (truthy value1)
+    value1 = (lookup context scopeObject locals "d")
+  return value1
+  undefined
 
-pub def start context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "columns" (dataValue.arr []))
-  _ = (dataValue.assign context scopeObject locals "order" (dataValue.arr []))
-  _ = (dataValue.assign context scopeObject locals "sort" (dataValue.arr []))
-  _q_t2 = dataValue.new_obj
-  _ = (dataValue.assign context scopeObject locals "pages" (dataValue.object _q_t2))
-  _q_t3 = dataValue.new_obj
-  _ = (dataValue.assign context scopeObject locals "lastPages" (dataValue.object _q_t3))
-  _ = (dataValue.assign context scopeObject locals "total" (dataValue.num 0.0))
-  _ = (dataValue.assign context scopeObject locals "rows" (dataValue.num 0.0))
-  _ = (dataValue.assign context scopeObject locals "done" (dataValue.bool false))
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-  _q_t4 = dataValue.new_obj
-  _ = (dataValue.assign context scopeObject locals "widths" (dataValue.object _q_t4))
-  _q_t5 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "gen"))
-  _q_t6 = dataValue.add _q_t5 (dataValue.num 1.0)
-  _ = dataValue.assign context scopeObject locals "gen" _q_t6
-  _ = _q_t5
-  _q_t7 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "openSeq"))
-  _q_t8 = dataValue.add _q_t7 (dataValue.num 1.0)
-  _ = dataValue.assign context scopeObject locals "openSeq" _q_t8
-  _ = _q_t7
-  _ = (dataValue.assign context scopeObject locals "polling" (dataValue.bool false))
-  mut _q_t9 = (dataValue.lnot (dataValue.lookup context scopeObject locals "controller"))
-  if not (dataValue.truthy _q_t9)
-    _q_t9 = (dataValue.seq (dataValue.lookup context scopeObject locals "path") (dataValue.str ""))
-  if dataValue.truthy _q_t9
-    return dataValue.undefined
-  _ = (dataValue.invoke context scopeObject locals "poll" [])
-  dataValue.undefined
+pub def start context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "columns" (arr [])
+  assign context scopeObject locals "order" (arr [])
+  assign context scopeObject locals "sort" (arr [])
+  value2 = new_obj
+  assign context scopeObject locals "pages" (object value2)
+  value3 = new_obj
+  assign context scopeObject locals "lastPages" (object value3)
+  assign context scopeObject locals "total" (num 0.0)
+  assign context scopeObject locals "rows" (num 0.0)
+  assign context scopeObject locals "done" (bool false)
+  assign context scopeObject locals "error" (str "")
+  value4 = new_obj
+  assign context scopeObject locals "widths" (object value4)
+  value5 = num (to_num (lookup context scopeObject locals "gen"))
+  value6 = add value5 (num 1.0)
+  assign context scopeObject locals "gen" value6
+  value7 = num (to_num (lookup context scopeObject locals "openSeq"))
+  value8 = add value7 (num 1.0)
+  assign context scopeObject locals "openSeq" value8
+  assign context scopeObject locals "polling" (bool false)
+  mut value9 = (lnot (lookup context scopeObject locals "controller"))
+  if not (truthy value9)
+    value9 = (seq (lookup context scopeObject locals "path") (str ""))
+  if truthy value9
+    return undefined
+  invoke context scopeObject locals "poll" []
+  undefined
 
-pub def _q_try_5 context:i64 scopeObject:i64 locals:Arc[dataValue.Object] -> dataValue.Value
-  _ = (dataValue.assign context scopeObject locals "r" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.lookup context scopeObject locals "res")]))
-  dataValue.obj_put locals "@try_ft" (dataValue.bool true)
-  dataValue.undefined
+pub def poll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "then" (arg arguments 0)
+  mut value11 = (lnot (lookup context scopeObject locals "controller"))
+  if not (truthy value11)
+    value11 = (seq (lookup context scopeObject locals "path") (str ""))
+  mut value10 = value11
+  if not (truthy value10)
+    mut value12 = (lookup context scopeObject locals "polling")
+    if truthy value12
+      value12 = (lnot (lookup context scopeObject locals "then"))
+    value10 = value12
+  if truthy value10
+    return undefined
+  assign context scopeObject locals "polling" (bool true)
+  obj_put locals "pth" (lookup context scopeObject locals "path")
+  obj_put locals "n" (lookup context scopeObject locals "openSeq")
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "k" (arg inputs1.args 0)
+    (call_method (lookup context scopeObject callbackScope1 "controller") "tableOpen" [(lookup context scopeObject callbackScope1 "k"), (lookup context scopeObject callbackScope1 "pth")])
+  onResult2 = fn (inputs2:Call) -> Value
+    callbackScope2 = childScope locals
+    obj_put callbackScope2 "res" (arg inputs2.args 0)
+    mut value13 = (sne (lookup context scopeObject callbackScope2 "n") (lookup context scopeObject callbackScope2 "openSeq"))
+    if not (truthy value13)
+      value13 = (sne (lookup context scopeObject callbackScope2 "pth") (lookup context scopeObject callbackScope2 "path"))
+    if truthy value13
+      return undefined
+    assign context scopeObject callbackScope2 "polling" (bool false)
+    value14 = new_obj
+    obj_put callbackScope2 "r" (object value14)
+    obj_put callbackScope2 "@try_ft" (bool false)
+    attemptStage11 = fn (activeScope:Arc[Object]) -> Value
+      assign context scopeObject activeScope "r" (call_method (lookup context scopeObject activeScope "JSON") "parse" [(lookup context scopeObject activeScope "res")])
+      obj_put activeScope "@try_ft" (bool true)
+      undefined
+    value15 = attemptStage11 callbackScope2
+    mut value16 = false
+    if throwing
+      value17 = catch_value
+      obj_put callbackScope2 "e" value17
+    elif not (truthy (obj_get callbackScope2 "@try_ft"))
+      value16 = true
+    if value16
+      return value15
+    if truthy (get (lookup context scopeObject callbackScope2 "r") "error")
+      assign context scopeObject callbackScope2 "error" (get (lookup context scopeObject callbackScope2 "r") "error")
+      assign context scopeObject callbackScope2 "done" (bool true)
+      return undefined
+    mut value18 = (seq (get (lookup context scopeObject callbackScope2 "columns") "length") (num 0.0))
+    if truthy value18
+      mut value19 = (get (lookup context scopeObject callbackScope2 "r") "columns")
+      if not (truthy value19)
+        value19 = (arr [])
+      value18 = (gt (get value19 "length") (num 0.0))
+    obj_put callbackScope2 "fresh" value18
+    mut value20 = (get (lookup context scopeObject callbackScope2 "r") "columns")
+    if not (truthy value20)
+      value20 = (arr [])
+    assign context scopeObject callbackScope2 "columns" value20
+    mut value21 = (get (lookup context scopeObject callbackScope2 "r") "numeric")
+    if not (truthy value21)
+      value21 = (arr [])
+    assign context scopeObject callbackScope2 "numeric" value21
+    value22 = orDefault (get (lookup context scopeObject callbackScope2 "r") "rows") (num 0.0)
+    assign context scopeObject callbackScope2 "rows" value22
+    assign context scopeObject callbackScope2 "done" (lnot (lnot (get (lookup context scopeObject callbackScope2 "r") "done")))
+    assign context scopeObject callbackScope2 "dirty" (lnot (lnot (get (lookup context scopeObject callbackScope2 "r") "dirty")))
+    if truthy (lookup context scopeObject callbackScope2 "fresh")
+      assign context scopeObject callbackScope2 "order" (call_method (lookup context scopeObject callbackScope2 "columns") "slice" [])
+    invoke context scopeObject callbackScope2 "refresh" []
+    if truthy (lookup context scopeObject callbackScope2 "then")
+      invoke context scopeObject callbackScope2 "then" []
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult1), (fun "" onResult2)]
+  undefined
 
-pub def poll context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "then" (dataValue.arg arguments 0)
-  mut _q_t11 = (dataValue.lnot (dataValue.lookup context scopeObject locals "controller"))
-  if not (dataValue.truthy _q_t11)
-    _q_t11 = (dataValue.seq (dataValue.lookup context scopeObject locals "path") (dataValue.str ""))
-  mut _q_t10 = _q_t11
-  if not (dataValue.truthy _q_t10)
-    mut _q_t12 = (dataValue.lookup context scopeObject locals "polling")
-    if dataValue.truthy _q_t12
-      _q_t12 = (dataValue.lnot (dataValue.lookup context scopeObject locals "then"))
-    _q_t10 = _q_t12
-  if dataValue.truthy _q_t10
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "polling" (dataValue.bool true))
-  dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-  dataValue.obj_put locals "n" (dataValue.lookup context scopeObject locals "openSeq")
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "k" (dataValue.arg inputs1.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope1 "controller") "tableOpen" [(dataValue.lookup context scopeObject callbackScope1 "k"), (dataValue.lookup context scopeObject callbackScope1 "pth")])
-  onResult2 = fn (inputs2:dataValue.Call) -> dataValue.Value
-    callbackScope2 = dataValue.childScope locals
-    dataValue.obj_put callbackScope2 "res" (dataValue.arg inputs2.args 0)
-    mut _q_t13 = (dataValue.sne (dataValue.lookup context scopeObject callbackScope2 "n") (dataValue.lookup context scopeObject callbackScope2 "openSeq"))
-    if not (dataValue.truthy _q_t13)
-      _q_t13 = (dataValue.sne (dataValue.lookup context scopeObject callbackScope2 "pth") (dataValue.lookup context scopeObject callbackScope2 "path"))
-    if dataValue.truthy _q_t13
-      return dataValue.undefined
-    _ = (dataValue.assign context scopeObject callbackScope2 "polling" (dataValue.bool false))
-    _q_t14 = dataValue.new_obj
-    dataValue.obj_put callbackScope2 "r" (dataValue.object _q_t14)
-    dataValue.obj_put callbackScope2 "@try_ft" (dataValue.bool false)
-    _q_t15 = _q_try_5 context scopeObject callbackScope2
-    mut _q_t16 = false
-    if dataValue.throwing
-      _q_t17 = dataValue.catch_value
-      dataValue.obj_put callbackScope2 "e" _q_t17
-    elif not (dataValue.truthy (dataValue.obj_get callbackScope2 "@try_ft"))
-      _q_t16 = true
-    if _q_t16
-      return _q_t15
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "error")
-      _ = (dataValue.assign context scopeObject callbackScope2 "error" (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "error"))
-      _ = (dataValue.assign context scopeObject callbackScope2 "done" (dataValue.bool true))
-      return dataValue.undefined
-    mut _q_t18 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "columns") "length") (dataValue.num 0.0))
-    if dataValue.truthy _q_t18
-      mut _q_t19 = (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "columns")
-      if not (dataValue.truthy _q_t19)
-        _q_t19 = (dataValue.arr [])
-      _q_t18 = (dataValue.gt (dataValue.get _q_t19 "length") (dataValue.num 0.0))
-    dataValue.obj_put callbackScope2 "fresh" _q_t18
-    mut _q_t20 = (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "columns")
-    if not (dataValue.truthy _q_t20)
-      _q_t20 = (dataValue.arr [])
-    _ = (dataValue.assign context scopeObject callbackScope2 "columns" _q_t20)
-    mut _q_t21 = (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "numeric")
-    if not (dataValue.truthy _q_t21)
-      _q_t21 = (dataValue.arr [])
-    _ = (dataValue.assign context scopeObject callbackScope2 "numeric" _q_t21)
-    mut _q_t22 = (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "rows")
-    if not (dataValue.truthy _q_t22)
-      _q_t22 = (dataValue.num 0.0)
-    _ = (dataValue.assign context scopeObject callbackScope2 "rows" _q_t22)
-    _ = (dataValue.assign context scopeObject callbackScope2 "done" (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "done"))))
-    _ = (dataValue.assign context scopeObject callbackScope2 "dirty" (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "r") "dirty"))))
-    if dataValue.truthy (dataValue.lookup context scopeObject callbackScope2 "fresh")
-      _ = (dataValue.assign context scopeObject callbackScope2 "order" (dataValue.call_method (dataValue.lookup context scopeObject callbackScope2 "columns") "slice" []))
-    _ = (dataValue.invoke context scopeObject callbackScope2 "refresh" [])
-    if dataValue.truthy (dataValue.lookup context scopeObject callbackScope2 "then")
-      _ = (dataValue.invoke context scopeObject callbackScope2 "then" [])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" onResult1), (dataValue.fun "" onResult2)])
-  dataValue.undefined
+pub def fetch context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "page" (arg arguments 0)
+  mut value28 = (lnot (lookup context scopeObject locals "controller"))
+  if not (truthy value28)
+    value28 = (sne (get_idx (lookup context scopeObject locals "pages") (lookup context scopeObject locals "page")) undefined)
+  mut value27 = value28
+  if not (truthy value27)
+    value27 = (seq (get_idx (lookup context scopeObject locals "asking") (lookup context scopeObject locals "page")) (lookup context scopeObject locals "gen"))
+  if truthy value27
+    return undefined
+  obj_put locals "g" (lookup context scopeObject locals "gen")
+  obj_put locals "pth" (lookup context scopeObject locals "path")
+  set_idx (lookup context scopeObject locals "asking") (lookup context scopeObject locals "page") (lookup context scopeObject locals "g")
+  value29 = new_obj
+  obj_put value29 "columns" (lookup context scopeObject locals "order")
+  obj_put value29 "sort" (lookup context scopeObject locals "sort")
+  obj_put value29 "filter" (lookup context scopeObject locals "filter")
+  obj_put value29 "query" (lookup context scopeObject locals "query")
+  obj_put value29 "offset" (mul (lookup context scopeObject locals "page") (lookup context scopeObject locals "pageSize"))
+  obj_put value29 "limit" (lookup context scopeObject locals "pageSize")
+  obj_put locals "spec" (object value29)
+  onResult3 = fn (inputs3:Call) -> Value
+    callbackScope3 = childScope locals
+    obj_put callbackScope3 "k" (arg inputs3.args 0)
+    (call_method (lookup context scopeObject callbackScope3 "controller") "tableQuery" [(lookup context scopeObject callbackScope3 "k"), (lookup context scopeObject callbackScope3 "pth"), (call_method (lookup context scopeObject callbackScope3 "JSON") "stringify" [(lookup context scopeObject callbackScope3 "spec")])])
+  onResult4 = fn (inputs4:Call) -> Value
+    callbackScope4 = childScope locals
+    obj_put callbackScope4 "res" (arg inputs4.args 0)
+    if truthy (seq (get_idx (lookup context scopeObject callbackScope4 "asking") (lookup context scopeObject callbackScope4 "page")) (lookup context scopeObject callbackScope4 "g"))
+      del (lookup context scopeObject callbackScope4 "asking") (to_str (lookup context scopeObject callbackScope4 "page"))
+    mut value30 = (sne (lookup context scopeObject callbackScope4 "g") (lookup context scopeObject callbackScope4 "gen"))
+    if not (truthy value30)
+      value30 = (sne (lookup context scopeObject callbackScope4 "pth") (lookup context scopeObject callbackScope4 "path"))
+    if truthy value30
+      return undefined
+    value31 = new_obj
+    obj_put callbackScope4 "r" (object value31)
+    obj_put callbackScope4 "@try_ft" (bool false)
+    attemptStage12 = fn (activeScope:Arc[Object]) -> Value
+      assign context scopeObject activeScope "r" (call_method (lookup context scopeObject activeScope "JSON") "parse" [(lookup context scopeObject activeScope "res")])
+      obj_put activeScope "@try_ft" (bool true)
+      undefined
+    value32 = attemptStage12 callbackScope4
+    mut value33 = false
+    if throwing
+      value34 = catch_value
+      obj_put callbackScope4 "e" value34
+    elif not (truthy (obj_get callbackScope4 "@try_ft"))
+      value33 = true
+    if value33
+      return value32
+    invoke context scopeObject callbackScope4 "fill" [(lookup context scopeObject callbackScope4 "page"), (lookup context scopeObject callbackScope4 "r")]
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult3), (fun "" onResult4)]
+  undefined
 
-pub def _q_try_10 context:i64 scopeObject:i64 locals:Arc[dataValue.Object] -> dataValue.Value
-  _ = (dataValue.assign context scopeObject locals "r" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.lookup context scopeObject locals "res")]))
-  dataValue.obj_put locals "@try_ft" (dataValue.bool true)
-  dataValue.undefined
-
-pub def fetch context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "page" (dataValue.arg arguments 0)
-  mut _q_t28 = (dataValue.lnot (dataValue.lookup context scopeObject locals "controller"))
-  if not (dataValue.truthy _q_t28)
-    _q_t28 = (dataValue.sne (dataValue.get_idx (dataValue.lookup context scopeObject locals "pages") (dataValue.lookup context scopeObject locals "page")) dataValue.undefined)
-  mut _q_t27 = _q_t28
-  if not (dataValue.truthy _q_t27)
-    _q_t27 = (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject locals "asking") (dataValue.lookup context scopeObject locals "page")) (dataValue.lookup context scopeObject locals "gen"))
-  if dataValue.truthy _q_t27
-    return dataValue.undefined
-  dataValue.obj_put locals "g" (dataValue.lookup context scopeObject locals "gen")
-  dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "asking") (dataValue.lookup context scopeObject locals "page") (dataValue.lookup context scopeObject locals "g"))
-  _q_t29 = dataValue.new_obj
-  dataValue.obj_put _q_t29 "columns" (dataValue.lookup context scopeObject locals "order")
-  dataValue.obj_put _q_t29 "sort" (dataValue.lookup context scopeObject locals "sort")
-  dataValue.obj_put _q_t29 "filter" (dataValue.lookup context scopeObject locals "filter")
-  dataValue.obj_put _q_t29 "query" (dataValue.lookup context scopeObject locals "query")
-  dataValue.obj_put _q_t29 "offset" (dataValue.mul (dataValue.lookup context scopeObject locals "page") (dataValue.lookup context scopeObject locals "pageSize"))
-  dataValue.obj_put _q_t29 "limit" (dataValue.lookup context scopeObject locals "pageSize")
-  dataValue.obj_put locals "spec" (dataValue.object _q_t29)
-  onResult3 = fn (inputs3:dataValue.Call) -> dataValue.Value
-    callbackScope3 = dataValue.childScope locals
-    dataValue.obj_put callbackScope3 "k" (dataValue.arg inputs3.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope3 "controller") "tableQuery" [(dataValue.lookup context scopeObject callbackScope3 "k"), (dataValue.lookup context scopeObject callbackScope3 "pth"), (dataValue.call_method (dataValue.lookup context scopeObject callbackScope3 "JSON") "stringify" [(dataValue.lookup context scopeObject callbackScope3 "spec")])])
-  onResult4 = fn (inputs4:dataValue.Call) -> dataValue.Value
-    callbackScope4 = dataValue.childScope locals
-    dataValue.obj_put callbackScope4 "res" (dataValue.arg inputs4.args 0)
-    if dataValue.truthy (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope4 "asking") (dataValue.lookup context scopeObject callbackScope4 "page")) (dataValue.lookup context scopeObject callbackScope4 "g"))
-      _ = (dataValue.del (dataValue.lookup context scopeObject callbackScope4 "asking") (dataValue.to_str (dataValue.lookup context scopeObject callbackScope4 "page")))
-    mut _q_t30 = (dataValue.sne (dataValue.lookup context scopeObject callbackScope4 "g") (dataValue.lookup context scopeObject callbackScope4 "gen"))
-    if not (dataValue.truthy _q_t30)
-      _q_t30 = (dataValue.sne (dataValue.lookup context scopeObject callbackScope4 "pth") (dataValue.lookup context scopeObject callbackScope4 "path"))
-    if dataValue.truthy _q_t30
-      return dataValue.undefined
-    _q_t31 = dataValue.new_obj
-    dataValue.obj_put callbackScope4 "r" (dataValue.object _q_t31)
-    dataValue.obj_put callbackScope4 "@try_ft" (dataValue.bool false)
-    _q_t32 = _q_try_10 context scopeObject callbackScope4
-    mut _q_t33 = false
-    if dataValue.throwing
-      _q_t34 = dataValue.catch_value
-      dataValue.obj_put callbackScope4 "e" _q_t34
-    elif not (dataValue.truthy (dataValue.obj_get callbackScope4 "@try_ft"))
-      _q_t33 = true
-    if _q_t33
-      return _q_t32
-    _ = (dataValue.invoke context scopeObject callbackScope4 "fill" [(dataValue.lookup context scopeObject callbackScope4 "page"), (dataValue.lookup context scopeObject callbackScope4 "r")])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" onResult3), (dataValue.fun "" onResult4)])
-  dataValue.undefined
-
-pub def fill context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "page" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "r" (dataValue.arg arguments 1)
-  _q_t35 = dataValue.new_obj
-  dataValue.obj_put locals "p" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t35), (dataValue.lookup context scopeObject locals "pages")])
-  mut _q_t36 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "rows")
-  if not (dataValue.truthy _q_t36)
-    _q_t36 = (dataValue.arr [])
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "p") (dataValue.lookup context scopeObject locals "page") _q_t36)
-  _ = (dataValue.assign context scopeObject locals "pages" (dataValue.lookup context scopeObject locals "p"))
-  _q_t37 = dataValue.new_obj
-  dataValue.obj_put locals "ip" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t37), (dataValue.lookup context scopeObject locals "idPages")])
-  mut _q_t38 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "ids")
-  if not (dataValue.truthy _q_t38)
-    _q_t38 = (dataValue.arr [])
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "ip") (dataValue.lookup context scopeObject locals "page") _q_t38)
-  _ = (dataValue.assign context scopeObject locals "idPages" (dataValue.lookup context scopeObject locals "ip"))
-  _ = (dataValue.assign context scopeObject locals "editable" (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "r") "editable") (dataValue.bool false)))
-  mut _q_t39 = dataValue.undefined
-  if dataValue.truthy (dataValue.ge (dataValue.get (dataValue.lookup context scopeObject locals "r") "total") (dataValue.num 0.0))
-    _q_t39 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "total")
-  else
-    _q_t39 = (dataValue.lookup context scopeObject locals "total")
-  _ = (dataValue.assign context scopeObject locals "total" _q_t39)
-  mut _q_t40 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "error")
-  if not (dataValue.truthy _q_t40)
-    _q_t40 = (dataValue.str "")
-  _ = (dataValue.assign context scopeObject locals "error" _q_t40)
-  mut _q_t41 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "columns")
-  if dataValue.truthy _q_t41
-    _q_t41 = (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "stringify" [(dataValue.get (dataValue.lookup context scopeObject locals "r") "columns")]) (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "stringify" [(dataValue.lookup context scopeObject locals "shownCols")]))
-  if dataValue.truthy _q_t41
-    _ = (dataValue.assign context scopeObject locals "shownCols" (dataValue.get (dataValue.lookup context scopeObject locals "r") "columns"))
-  _q_t42 = dataValue.new_obj
-  dataValue.obj_put locals "w" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t42), (dataValue.lookup context scopeObject locals "widths")])
-  dataValue.obj_put locals "changed" (dataValue.bool false)
-  dataValue.obj_put locals "i" (dataValue.num 0.0)
-  mut _q_t43 = true
+pub def fill context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "page" (arg arguments 0)
+  obj_put locals "r" (arg arguments 1)
+  value35 = new_obj
+  obj_put locals "p" (call_method (lookup context scopeObject locals "Object") "assign" [(object value35), (lookup context scopeObject locals "pages")])
+  mut value36 = (get (lookup context scopeObject locals "r") "rows")
+  if not (truthy value36)
+    value36 = (arr [])
+  set_idx (lookup context scopeObject locals "p") (lookup context scopeObject locals "page") value36
+  assign context scopeObject locals "pages" (lookup context scopeObject locals "p")
+  value37 = new_obj
+  obj_put locals "ip" (call_method (lookup context scopeObject locals "Object") "assign" [(object value37), (lookup context scopeObject locals "idPages")])
+  mut value38 = (get (lookup context scopeObject locals "r") "ids")
+  if not (truthy value38)
+    value38 = (arr [])
+  set_idx (lookup context scopeObject locals "ip") (lookup context scopeObject locals "page") value38
+  assign context scopeObject locals "idPages" (lookup context scopeObject locals "ip")
+  assign context scopeObject locals "editable" (sne (get (lookup context scopeObject locals "r") "editable") (bool false))
+  value39 = if truthy (ge (get (lookup context scopeObject locals "r") "total") (num 0.0)) then (get (lookup context scopeObject locals "r") "total") else (lookup context scopeObject locals "total")
+  assign context scopeObject locals "total" value39
+  value40 = orDefault (get (lookup context scopeObject locals "r") "error") (str "")
+  assign context scopeObject locals "error" value40
+  mut value41 = (get (lookup context scopeObject locals "r") "columns")
+  if truthy value41
+    value41 = (sne (call_method (lookup context scopeObject locals "JSON") "stringify" [(get (lookup context scopeObject locals "r") "columns")]) (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "shownCols")]))
+  if truthy value41
+    assign context scopeObject locals "shownCols" (get (lookup context scopeObject locals "r") "columns")
+  value42 = new_obj
+  obj_put locals "w" (call_method (lookup context scopeObject locals "Object") "assign" [(object value42), (lookup context scopeObject locals "widths")])
+  obj_put locals "changed" (bool false)
+  obj_put locals "i" (num 0.0)
+  mut value43 = true
   while true
-    if not _q_t43
-      _q_t44 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "i"))
-      _q_t45 = dataValue.add _q_t44 (dataValue.num 1.0)
-      _ = dataValue.assign context scopeObject locals "i" _q_t45
-      _ = _q_t45
-    _q_t43 = false
-    if not (dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.get (dataValue.lookup context scopeObject locals "shownCols") "length")))
+    if not value43
+      value44 = num (to_num (lookup context scopeObject locals "i"))
+      value45 = add value44 (num 1.0)
+      assign context scopeObject locals "i" value45
+      value45
+    value43 = false
+    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "shownCols") "length")))
       break
-    dataValue.obj_put locals "c" (dataValue.get_idx (dataValue.lookup context scopeObject locals "shownCols") (dataValue.lookup context scopeObject locals "i"))
-    if dataValue.truthy (dataValue.sne (dataValue.get_idx (dataValue.lookup context scopeObject locals "w") (dataValue.lookup context scopeObject locals "c")) dataValue.undefined)
+    obj_put locals "c" (get_idx (lookup context scopeObject locals "shownCols") (lookup context scopeObject locals "i"))
+    if truthy (sne (get_idx (lookup context scopeObject locals "w") (lookup context scopeObject locals "c")) undefined)
       continue
-    dataValue.obj_put locals "n" (dataValue.get (dataValue.lookup context scopeObject locals "c") "length")
-    for _q_t46 in dataValue.for_of_values (dataValue.call_method (dataValue.get_idx (dataValue.lookup context scopeObject locals "p") (dataValue.lookup context scopeObject locals "page")) "slice" [(dataValue.num 0.0), (dataValue.num 100.0)])
-      dataValue.obj_put locals "row" _q_t46
-      mut _q_t47 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "row") (dataValue.lookup context scopeObject locals "i"))
-      if not (dataValue.truthy _q_t47)
-        _q_t47 = (dataValue.str "")
-      _ = (dataValue.assign context scopeObject locals "n" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.lookup context scopeObject locals "n"), (dataValue.get (dataValue.invoke context scopeObject locals "String" [_q_t47]) "length")]))
-    _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "w") (dataValue.lookup context scopeObject locals "c") (dataValue.add (dataValue.mul (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 40.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 4.0), (dataValue.lookup context scopeObject locals "n")])]) (dataValue.call_method (dataValue.lookup context scopeObject locals "fm") "advanceWidth" [(dataValue.str "0")])) (dataValue.num 18.0)))
-    _ = (dataValue.assign context scopeObject locals "changed" (dataValue.bool true))
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "changed")
-    _ = (dataValue.assign context scopeObject locals "widths" (dataValue.lookup context scopeObject locals "w"))
-  mut _q_t48 = (dataValue.seq (dataValue.lookup context scopeObject locals "page") (dataValue.num 0.0))
-  if dataValue.truthy _q_t48
-    _q_t48 = (dataValue.lookup context scopeObject locals "afterFirstPage")
-  if dataValue.truthy _q_t48
-    dataValue.obj_put locals "f" (dataValue.lookup context scopeObject locals "afterFirstPage")
-    _ = (dataValue.assign context scopeObject locals "afterFirstPage" dataValue.nullValue)
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "callLater" [(dataValue.lookup context scopeObject locals "f")])
-  dataValue.undefined
+    obj_put locals "n" (get (lookup context scopeObject locals "c") "length")
+    for value46 in for_of_values (call_method (get_idx (lookup context scopeObject locals "p") (lookup context scopeObject locals "page")) "slice" [(num 0.0), (num 100.0)])
+      obj_put locals "row" value46
+      value47 = orDefault (get_idx (lookup context scopeObject locals "row") (lookup context scopeObject locals "i")) (str "")
+      assign context scopeObject locals "n" (call_method (lookup context scopeObject locals "Math") "max" [(lookup context scopeObject locals "n"), (get (invoke context scopeObject locals "String" [value47]) "length")])
+    set_idx (lookup context scopeObject locals "w") (lookup context scopeObject locals "c") (add (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 40.0), (call_method (lookup context scopeObject locals "Math") "max" [(num 4.0), (lookup context scopeObject locals "n")])]) (call_method (lookup context scopeObject locals "fm") "advanceWidth" [(str "0")])) (num 18.0))
+    assign context scopeObject locals "changed" (bool true)
+  if truthy (lookup context scopeObject locals "changed")
+    assign context scopeObject locals "widths" (lookup context scopeObject locals "w")
+  mut value48 = (seq (lookup context scopeObject locals "page") (num 0.0))
+  if truthy value48
+    value48 = (lookup context scopeObject locals "afterFirstPage")
+  if truthy value48
+    obj_put locals "f" (lookup context scopeObject locals "afterFirstPage")
+    assign context scopeObject locals "afterFirstPage" nullValue
+    call_method (lookup context scopeObject locals "Qt") "callLater" [(lookup context scopeObject locals "f")]
+  undefined
 
-pub def cell context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "row" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "col" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "pg" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "floor" [(dataValue.div (dataValue.lookup context scopeObject locals "row") (dataValue.lookup context scopeObject locals "pageSize"))])
-  dataValue.obj_put locals "p" (dataValue.get_idx (dataValue.lookup context scopeObject locals "pages") (dataValue.lookup context scopeObject locals "pg"))
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "p") dataValue.undefined)
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "callLater" [(dataValue.lookup context scopeObject locals "fetch"), (dataValue.lookup context scopeObject locals "pg")])
-    _ = (dataValue.assign context scopeObject locals "p" (dataValue.get_idx (dataValue.lookup context scopeObject locals "lastPages") (dataValue.lookup context scopeObject locals "pg")))
-    if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "p") dataValue.undefined)
-      return (dataValue.str "")
-  dataValue.obj_put locals "r" (dataValue.get_idx (dataValue.lookup context scopeObject locals "p") (dataValue.sub (dataValue.lookup context scopeObject locals "row") (dataValue.mul (dataValue.lookup context scopeObject locals "pg") (dataValue.lookup context scopeObject locals "pageSize"))))
-  mut _q_t49 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "r")
-    mut _q_t50 = dataValue.undefined
-    if dataValue.truthy (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject locals "r") (dataValue.lookup context scopeObject locals "col")) dataValue.undefined)
-      _q_t50 = (dataValue.str "")
-    else
-      _q_t50 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "r") (dataValue.lookup context scopeObject locals "col"))
-    _q_t49 = _q_t50
+pub def cell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "row" (arg arguments 0)
+  obj_put locals "col" (arg arguments 1)
+  obj_put locals "pg" (call_method (lookup context scopeObject locals "Math") "floor" [(div (lookup context scopeObject locals "row") (lookup context scopeObject locals "pageSize"))])
+  obj_put locals "p" (get_idx (lookup context scopeObject locals "pages") (lookup context scopeObject locals "pg"))
+  if truthy (seq (lookup context scopeObject locals "p") undefined)
+    call_method (lookup context scopeObject locals "Qt") "callLater" [(lookup context scopeObject locals "fetch"), (lookup context scopeObject locals "pg")]
+    assign context scopeObject locals "p" (get_idx (lookup context scopeObject locals "lastPages") (lookup context scopeObject locals "pg"))
+    if truthy (seq (lookup context scopeObject locals "p") undefined)
+      return (str "")
+  obj_put locals "r" (get_idx (lookup context scopeObject locals "p") (sub (lookup context scopeObject locals "row") (mul (lookup context scopeObject locals "pg") (lookup context scopeObject locals "pageSize"))))
+  mut value49 = undefined
+  if truthy (lookup context scopeObject locals "r")
+    value50 = if truthy (seq (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col")) undefined) then (str "") else (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col"))
+    value49 = value50
   else
-    _q_t49 = (dataValue.str "")
-  return _q_t49
-  dataValue.undefined
+    value49 = (str "")
+  return value49
+  undefined
 
-pub def idOf context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "row" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "pg" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "floor" [(dataValue.div (dataValue.lookup context scopeObject locals "row") (dataValue.lookup context scopeObject locals "pageSize"))])
-  dataValue.obj_put locals "ids" (dataValue.get_idx (dataValue.lookup context scopeObject locals "idPages") (dataValue.lookup context scopeObject locals "pg"))
-  mut _q_t51 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "ids")
-    _q_t51 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "ids") (dataValue.sub (dataValue.lookup context scopeObject locals "row") (dataValue.mul (dataValue.lookup context scopeObject locals "pg") (dataValue.lookup context scopeObject locals "pageSize"))))
+pub def idOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "row" (arg arguments 0)
+  obj_put locals "pg" (call_method (lookup context scopeObject locals "Math") "floor" [(div (lookup context scopeObject locals "row") (lookup context scopeObject locals "pageSize"))])
+  obj_put locals "ids" (get_idx (lookup context scopeObject locals "idPages") (lookup context scopeObject locals "pg"))
+  value51 = if truthy (lookup context scopeObject locals "ids") then (get_idx (lookup context scopeObject locals "ids") (sub (lookup context scopeObject locals "row") (mul (lookup context scopeObject locals "pg") (lookup context scopeObject locals "pageSize")))) else undefined
+  return value51
+  undefined
+
+pub def beginEdit context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "row" (arg arguments 0)
+  obj_put locals "col" (arg arguments 1)
+  mut value52 = (lnot (lookup context scopeObject locals "editable"))
+  if not (truthy value52)
+    value52 = (seq (invoke context scopeObject locals "idOf" [(lookup context scopeObject locals "row")]) undefined)
+  if truthy value52
+    return undefined
+  assign context scopeObject locals "editRow" (lookup context scopeObject locals "row")
+  assign context scopeObject locals "editCol" (lookup context scopeObject locals "col")
+  undefined
+
+pub def commitEdit context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "text" (arg arguments 0)
+  obj_put locals "row" (lookup context scopeObject locals "editRow")
+  obj_put locals "col" (lookup context scopeObject locals "editCol")
+  assign context scopeObject locals "editRow" (neg (num 1.0))
+  assign context scopeObject locals "editCol" (neg (num 1.0))
+  mut value54 = (lt (lookup context scopeObject locals "row") (num 0.0))
+  if not (truthy value54)
+    value54 = (lt (lookup context scopeObject locals "col") (num 0.0))
+  mut value53 = value54
+  if not (truthy value53)
+    value53 = (seq (lookup context scopeObject locals "text") (invoke context scopeObject locals "cell" [(lookup context scopeObject locals "row"), (lookup context scopeObject locals "col")]))
+  if truthy value53
+    return undefined
+  obj_put locals "pg" (call_method (lookup context scopeObject locals "Math") "floor" [(div (lookup context scopeObject locals "row") (lookup context scopeObject locals "pageSize"))])
+  if truthy (seq (get_idx (lookup context scopeObject locals "pages") (lookup context scopeObject locals "pg")) undefined)
+    return undefined
+  onResult5 = fn (inputs5:Call) -> Value
+    callbackScope5 = childScope locals
+    obj_put callbackScope5 "k" (arg inputs5.args 0)
+    (call_method (lookup context scopeObject callbackScope5 "controller") "tableEditCell" [(lookup context scopeObject callbackScope5 "k"), (lookup context scopeObject callbackScope5 "path"), (invoke context scopeObject callbackScope5 "idOf" [(lookup context scopeObject callbackScope5 "row")]), (get_idx (lookup context scopeObject callbackScope5 "shownCols") (lookup context scopeObject callbackScope5 "col")), (lookup context scopeObject callbackScope5 "text")])
+  onResult6 = fn (inputs6:Call) -> Value
+    callbackScope6 = childScope locals
+    obj_put callbackScope6 "err" (arg inputs6.args 0)
+    if truthy (sne (lookup context scopeObject callbackScope6 "err") (str ""))
+      assign context scopeObject callbackScope6 "error" (lookup context scopeObject callbackScope6 "err")
+      invoke context scopeObject callbackScope6 "refresh" []
+      return undefined
+    assign context scopeObject callbackScope6 "dirty" (bool true)
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult5), (fun "" onResult6)]
+  value55 = new_obj
+  obj_put locals "p" (call_method (lookup context scopeObject locals "Object") "assign" [(object value55), (lookup context scopeObject locals "pages")])
+  obj_put locals "rows2" (call_method (get_idx (lookup context scopeObject locals "p") (lookup context scopeObject locals "pg")) "slice" [])
+  obj_put locals "r" (call_method (get_idx (lookup context scopeObject locals "rows2") (sub (lookup context scopeObject locals "row") (mul (lookup context scopeObject locals "pg") (lookup context scopeObject locals "pageSize")))) "slice" [])
+  set_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col") (lookup context scopeObject locals "text")
+  set_idx (lookup context scopeObject locals "rows2") (sub (lookup context scopeObject locals "row") (mul (lookup context scopeObject locals "pg") (lookup context scopeObject locals "pageSize"))) (lookup context scopeObject locals "r")
+  set_idx (lookup context scopeObject locals "p") (lookup context scopeObject locals "pg") (lookup context scopeObject locals "rows2")
+  assign context scopeObject locals "pages" (lookup context scopeObject locals "p")
+  undefined
+
+pub def tv_addRowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "k" (arg arguments 0)
+  (call_method (lookup context scopeObject locals "controller") "tableAddRow" [(lookup context scopeObject locals "k"), (lookup context scopeObject locals "pth")])
+
+pub def tv_addRowCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "res" (arg arguments 0)
+  if truthy (sne (lookup context scopeObject locals "pth") (lookup context scopeObject locals "path"))
+    return undefined
+  value56 = new_obj
+  obj_put locals "r" (object value56)
+  obj_put locals "@try_ft" (bool false)
+  attemptStage13 = fn (activeScope:Arc[Object]) -> Value
+    assign context scopeObject activeScope "r" (call_method (lookup context scopeObject activeScope "JSON") "parse" [(lookup context scopeObject activeScope "res")])
+    obj_put activeScope "@try_ft" (bool true)
+    undefined
+  value57 = attemptStage13 locals
+  mut value58 = false
+  if throwing
+    value59 = catch_value
+    obj_put locals "e" value59
+  elif not (truthy (obj_get locals "@try_ft"))
+    value58 = true
+  if value58
+    return value57
+  if truthy (get (lookup context scopeObject locals "r") "error")
+    assign context scopeObject locals "error" (get (lookup context scopeObject locals "r") "error")
+    return undefined
+  assign context scopeObject locals "dirty" (bool true)
+  value60 = num (to_num (lookup context scopeObject locals "rows"))
+  value61 = add value60 (num 1.0)
+  assign context scopeObject locals "rows" value61
+  onResult7 = fn (inputs7:Call) -> Value
+    callbackScope7 = childScope locals
+    call_method (lookup context scopeObject callbackScope7 "list") "positionViewAtEnd" []
+    if truthy (seq (get (lookup context scopeObject callbackScope7 "sort") "length") (num 0.0))
+      invoke context scopeObject callbackScope7 "beginEdit" [(sub (lookup context scopeObject callbackScope7 "total") (num 1.0)), (num 0.0)]
+    undefined
+  assign context scopeObject locals "afterFirstPage" (fun "" onResult7)
+  invoke context scopeObject locals "refresh" []
+  undefined
+
+pub def deleteSelected context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "id" (invoke context scopeObject locals "idOf" [(lookup context scopeObject locals "selRow")])
+  if truthy (seq (lookup context scopeObject locals "id") undefined)
+    return undefined
+  obj_put locals "pth" (lookup context scopeObject locals "path")
+  onResult8 = fn (inputs8:Call) -> Value
+    callbackScope8 = childScope locals
+    obj_put callbackScope8 "k" (arg inputs8.args 0)
+    (call_method (lookup context scopeObject callbackScope8 "controller") "tableDeleteRows" [(lookup context scopeObject callbackScope8 "k"), (lookup context scopeObject callbackScope8 "pth"), (call_method (lookup context scopeObject callbackScope8 "JSON") "stringify" [(arr [(lookup context scopeObject callbackScope8 "id")])])])
+  onResult9 = fn (inputs9:Call) -> Value
+    callbackScope9 = childScope locals
+    obj_put callbackScope9 "err" (arg inputs9.args 0)
+    if truthy (sne (lookup context scopeObject callbackScope9 "pth") (lookup context scopeObject callbackScope9 "path"))
+      return undefined
+    if truthy (sne (lookup context scopeObject callbackScope9 "err") (str ""))
+      assign context scopeObject callbackScope9 "error" (lookup context scopeObject callbackScope9 "err")
+      return undefined
+    if truthy (seq (invoke context scopeObject callbackScope9 "idOf" [(lookup context scopeObject callbackScope9 "selRow")]) (lookup context scopeObject callbackScope9 "id"))
+      assign context scopeObject callbackScope9 "selRow" (neg (num 1.0))
+    assign context scopeObject callbackScope9 "dirty" (bool true)
+    invoke context scopeObject callbackScope9 "refresh" []
+    undefined
+  call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult8), (fun "" onResult9)]
+  undefined
+
+pub def runSql context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "text" (arg arguments 0)
+  if truthy (call_method (new_regexp "^\\s*(update|insert|delete|alter|replace|create|drop)\\b" "i") "test" [(lookup context scopeObject locals "text")])
+    obj_put locals "pth" (lookup context scopeObject locals "path")
+    onResult11 = fn (inputs11:Call) -> Value
+      callbackScope11 = childScope locals
+      obj_put callbackScope11 "k" (arg inputs11.args 0)
+      (call_method (lookup context scopeObject callbackScope11 "controller") "tableExec" [(lookup context scopeObject callbackScope11 "k"), (lookup context scopeObject callbackScope11 "pth"), (lookup context scopeObject callbackScope11 "text")])
+    onResultStage14 = fn (replyStage14:Call) -> Value
+      replyScopeStage14 = childScope locals
+      obj_put replyScopeStage14 "res" (arg replyStage14.args 0)
+      if truthy (sne (lookup context scopeObject replyScopeStage14 "pth") (lookup context scopeObject replyScopeStage14 "path"))
+        return undefined
+      value62 = new_obj
+      obj_put replyScopeStage14 "r" (object value62)
+      obj_put replyScopeStage14 "@try_ft" (bool false)
+      attemptStage21 = fn (activeScope:Arc[Object]) -> Value
+        assign context scopeObject activeScope "r" (call_method (lookup context scopeObject activeScope "JSON") "parse" [(lookup context scopeObject activeScope "res")])
+        obj_put activeScope "@try_ft" (bool true)
+        undefined
+      value63 = attemptStage21 replyScopeStage14
+      mut value64 = false
+      if throwing
+        value65 = catch_value
+        obj_put replyScopeStage14 "e" value65
+      elif not (truthy (obj_get replyScopeStage14 "@try_ft"))
+        value64 = true
+      if value64
+        return value63
+      if truthy (get (lookup context scopeObject replyScopeStage14 "r") "error")
+        assign context scopeObject replyScopeStage14 "error" (get (lookup context scopeObject replyScopeStage14 "r") "error")
+        return undefined
+      assign context scopeObject replyScopeStage14 "error" (str "")
+      value66 = if truthy (seq (get (lookup context scopeObject replyScopeStage14 "r") "changed") (num 1.0)) then (str "") else (str "s")
+      assign context scopeObject replyScopeStage14 "note" (add (add (add (get (lookup context scopeObject replyScopeStage14 "r") "changed") (str " row")) value66) (str " changed"))
+      assign context scopeObject replyScopeStage14 "dirty" (bool true)
+      obj_put replyScopeStage14 "before" (lookup context scopeObject replyScopeStage14 "columns")
+      onResult10 = fn (inputs10:Call) -> Value
+        callbackScope10 = childScope replyScopeStage14
+        for value67 in for_of_values (lookup context scopeObject callbackScope10 "columns")
+          obj_put callbackScope10 "c" value67
+          mut value68 = (lt (call_method (lookup context scopeObject callbackScope10 "before") "indexOf" [(lookup context scopeObject callbackScope10 "c")]) (num 0.0))
+          if truthy value68
+            value68 = (lt (call_method (lookup context scopeObject callbackScope10 "order") "indexOf" [(lookup context scopeObject callbackScope10 "c")]) (num 0.0))
+          if truthy value68
+            obj_put callbackScope10 "o" (call_method (lookup context scopeObject callbackScope10 "order") "slice" [])
+            call_method (lookup context scopeObject callbackScope10 "o") "push" [(lookup context scopeObject callbackScope10 "c")]
+            assign context scopeObject callbackScope10 "order" (lookup context scopeObject callbackScope10 "o")
+        assign context scopeObject callbackScope10 "query" (str "")
+        value69 = new_obj
+        assign context scopeObject callbackScope10 "widths" (object value69)
+        invoke context scopeObject callbackScope10 "refresh" []
+        undefined
+      invoke context scopeObject replyScopeStage14 "poll" [(fun "" onResult10)]
+      undefined
+    call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult11), (fun "" onResultStage14)]
+    return undefined
+  assign context scopeObject locals "note" (str "")
+  assign context scopeObject locals "query" (lookup context scopeObject locals "text")
+  invoke context scopeObject locals "refresh" []
+  undefined
+
+pub def tv_saveToCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "k" (arg arguments 0)
+  value70 = orDefault (lookup context scopeObject locals "dest") (str "")
+  (call_method (lookup context scopeObject locals "controller") "tableSave" [(lookup context scopeObject locals "k"), (lookup context scopeObject locals "pth"), value70])
+
+pub def tv_saveToCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "err" (arg arguments 0)
+  if truthy (sne (lookup context scopeObject locals "pth") (lookup context scopeObject locals "path"))
+    return undefined
+  assign context scopeObject locals "error" (lookup context scopeObject locals "err")
+  mut value71 = (seq (lookup context scopeObject locals "err") (str ""))
+  if truthy value71
+    value71 = (lnot (lookup context scopeObject locals "dest"))
+  if truthy value71
+    assign context scopeObject locals "dirty" (bool false)
+  if truthy (seq (lookup context scopeObject locals "err") (str ""))
+    value72 = if truthy (lookup context scopeObject locals "dest") then (add (str "Saved as ") (lookup context scopeObject locals "dest")) else (str "Saved")
+    assign context scopeObject locals "note" value72
+  undefined
+
+pub def sortBy context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "c" (arg arguments 0)
+  obj_put locals "add" (arg arguments 1)
+  onResult12 = fn (inputs12:Call) -> Value
+    callbackScope12 = childScope locals
+    obj_put callbackScope12 "s" (arg inputs12.args 0)
+    (seq (get_idx (lookup context scopeObject callbackScope12 "s") (num 0.0)) (lookup context scopeObject callbackScope12 "c"))
+  obj_put locals "at" (call_method (lookup context scopeObject locals "sort") "findIndex" [(fun "" onResult12)])
+  value73 = if truthy (lookup context scopeObject locals "add") then (call_method (lookup context scopeObject locals "sort") "slice" []) else (arr [])
+  obj_put locals "s" value73
+  mut value74 = (ge (lookup context scopeObject locals "at") (num 0.0))
+  if truthy value74
+    value74 = (get_idx (get_idx (lookup context scopeObject locals "sort") (lookup context scopeObject locals "at")) (num 1.0))
+  if truthy value74
+    onResult13 = fn (inputs13:Call) -> Value
+      callbackScope13 = childScope locals
+      obj_put callbackScope13 "x" (arg inputs13.args 0)
+      (sne (get_idx (lookup context scopeObject callbackScope13 "x") (num 0.0)) (lookup context scopeObject callbackScope13 "c"))
+    assign context scopeObject locals "s" (call_method (lookup context scopeObject locals "s") "filter" [(fun "" onResult13)])
   else
-    _q_t51 = dataValue.undefined
-  return _q_t51
-  dataValue.undefined
-
-pub def beginEdit context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "row" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "col" (dataValue.arg arguments 1)
-  mut _q_t52 = (dataValue.lnot (dataValue.lookup context scopeObject locals "editable"))
-  if not (dataValue.truthy _q_t52)
-    _q_t52 = (dataValue.seq (dataValue.invoke context scopeObject locals "idOf" [(dataValue.lookup context scopeObject locals "row")]) dataValue.undefined)
-  if dataValue.truthy _q_t52
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "editRow" (dataValue.lookup context scopeObject locals "row"))
-  _ = (dataValue.assign context scopeObject locals "editCol" (dataValue.lookup context scopeObject locals "col"))
-  dataValue.undefined
-
-pub def commitEdit context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "text" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "row" (dataValue.lookup context scopeObject locals "editRow")
-  dataValue.obj_put locals "col" (dataValue.lookup context scopeObject locals "editCol")
-  _ = (dataValue.assign context scopeObject locals "editRow" (dataValue.neg (dataValue.num 1.0)))
-  _ = (dataValue.assign context scopeObject locals "editCol" (dataValue.neg (dataValue.num 1.0)))
-  mut _q_t54 = (dataValue.lt (dataValue.lookup context scopeObject locals "row") (dataValue.num 0.0))
-  if not (dataValue.truthy _q_t54)
-    _q_t54 = (dataValue.lt (dataValue.lookup context scopeObject locals "col") (dataValue.num 0.0))
-  mut _q_t53 = _q_t54
-  if not (dataValue.truthy _q_t53)
-    _q_t53 = (dataValue.seq (dataValue.lookup context scopeObject locals "text") (dataValue.invoke context scopeObject locals "cell" [(dataValue.lookup context scopeObject locals "row"), (dataValue.lookup context scopeObject locals "col")]))
-  if dataValue.truthy _q_t53
-    return dataValue.undefined
-  dataValue.obj_put locals "pg" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "floor" [(dataValue.div (dataValue.lookup context scopeObject locals "row") (dataValue.lookup context scopeObject locals "pageSize"))])
-  if dataValue.truthy (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject locals "pages") (dataValue.lookup context scopeObject locals "pg")) dataValue.undefined)
-    return dataValue.undefined
-  onResult5 = fn (inputs5:dataValue.Call) -> dataValue.Value
-    callbackScope5 = dataValue.childScope locals
-    dataValue.obj_put callbackScope5 "k" (dataValue.arg inputs5.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope5 "controller") "tableEditCell" [(dataValue.lookup context scopeObject callbackScope5 "k"), (dataValue.lookup context scopeObject callbackScope5 "path"), (dataValue.invoke context scopeObject callbackScope5 "idOf" [(dataValue.lookup context scopeObject callbackScope5 "row")]), (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope5 "shownCols") (dataValue.lookup context scopeObject callbackScope5 "col")), (dataValue.lookup context scopeObject callbackScope5 "text")])
-  onResult6 = fn (inputs6:dataValue.Call) -> dataValue.Value
-    callbackScope6 = dataValue.childScope locals
-    dataValue.obj_put callbackScope6 "err" (dataValue.arg inputs6.args 0)
-    if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject callbackScope6 "err") (dataValue.str ""))
-      _ = (dataValue.assign context scopeObject callbackScope6 "error" (dataValue.lookup context scopeObject callbackScope6 "err"))
-      _ = (dataValue.invoke context scopeObject callbackScope6 "refresh" [])
-      return dataValue.undefined
-    _ = (dataValue.assign context scopeObject callbackScope6 "dirty" (dataValue.bool true))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" onResult5), (dataValue.fun "" onResult6)])
-  _q_t55 = dataValue.new_obj
-  dataValue.obj_put locals "p" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t55), (dataValue.lookup context scopeObject locals "pages")])
-  dataValue.obj_put locals "rows2" (dataValue.call_method (dataValue.get_idx (dataValue.lookup context scopeObject locals "p") (dataValue.lookup context scopeObject locals "pg")) "slice" [])
-  dataValue.obj_put locals "r" (dataValue.call_method (dataValue.get_idx (dataValue.lookup context scopeObject locals "rows2") (dataValue.sub (dataValue.lookup context scopeObject locals "row") (dataValue.mul (dataValue.lookup context scopeObject locals "pg") (dataValue.lookup context scopeObject locals "pageSize")))) "slice" [])
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "r") (dataValue.lookup context scopeObject locals "col") (dataValue.lookup context scopeObject locals "text"))
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "rows2") (dataValue.sub (dataValue.lookup context scopeObject locals "row") (dataValue.mul (dataValue.lookup context scopeObject locals "pg") (dataValue.lookup context scopeObject locals "pageSize"))) (dataValue.lookup context scopeObject locals "r"))
-  _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "p") (dataValue.lookup context scopeObject locals "pg") (dataValue.lookup context scopeObject locals "rows2"))
-  _ = (dataValue.assign context scopeObject locals "pages" (dataValue.lookup context scopeObject locals "p"))
-  dataValue.undefined
-
-pub def tv_addRowCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "k" (dataValue.arg arguments 0)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "controller") "tableAddRow" [(dataValue.lookup context scopeObject locals "k"), (dataValue.lookup context scopeObject locals "pth")])
-
-pub def _q_try_21 context:i64 scopeObject:i64 locals:Arc[dataValue.Object] -> dataValue.Value
-  _ = (dataValue.assign context scopeObject locals "r" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.lookup context scopeObject locals "res")]))
-  dataValue.obj_put locals "@try_ft" (dataValue.bool true)
-  dataValue.undefined
-
-pub def tv_addRowCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "res" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject locals "pth") (dataValue.lookup context scopeObject locals "path"))
-    return dataValue.undefined
-  _q_t56 = dataValue.new_obj
-  dataValue.obj_put locals "r" (dataValue.object _q_t56)
-  dataValue.obj_put locals "@try_ft" (dataValue.bool false)
-  _q_t57 = _q_try_21 context scopeObject locals
-  mut _q_t58 = false
-  if dataValue.throwing
-    _q_t59 = dataValue.catch_value
-    dataValue.obj_put locals "e" _q_t59
-  elif not (dataValue.truthy (dataValue.obj_get locals "@try_ft"))
-    _q_t58 = true
-  if _q_t58
-    return _q_t57
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "r") "error")
-    _ = (dataValue.assign context scopeObject locals "error" (dataValue.get (dataValue.lookup context scopeObject locals "r") "error"))
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "dirty" (dataValue.bool true))
-  _q_t60 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "rows"))
-  _q_t61 = dataValue.add _q_t60 (dataValue.num 1.0)
-  _ = dataValue.assign context scopeObject locals "rows" _q_t61
-  _ = _q_t60
-  onResult7 = fn (inputs7:dataValue.Call) -> dataValue.Value
-    callbackScope7 = dataValue.childScope locals
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope7 "list") "positionViewAtEnd" [])
-    if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject callbackScope7 "sort") "length") (dataValue.num 0.0))
-      _ = (dataValue.invoke context scopeObject callbackScope7 "beginEdit" [(dataValue.sub (dataValue.lookup context scopeObject callbackScope7 "total") (dataValue.num 1.0)), (dataValue.num 0.0)])
-    dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "afterFirstPage" (dataValue.fun "" onResult7))
-  _ = (dataValue.invoke context scopeObject locals "refresh" [])
-  dataValue.undefined
-
-pub def deleteSelected context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "id" (dataValue.invoke context scopeObject locals "idOf" [(dataValue.lookup context scopeObject locals "selRow")])
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "id") dataValue.undefined)
-    return dataValue.undefined
-  dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-  onResult8 = fn (inputs8:dataValue.Call) -> dataValue.Value
-    callbackScope8 = dataValue.childScope locals
-    dataValue.obj_put callbackScope8 "k" (dataValue.arg inputs8.args 0)
-    (dataValue.call_method (dataValue.lookup context scopeObject callbackScope8 "controller") "tableDeleteRows" [(dataValue.lookup context scopeObject callbackScope8 "k"), (dataValue.lookup context scopeObject callbackScope8 "pth"), (dataValue.call_method (dataValue.lookup context scopeObject callbackScope8 "JSON") "stringify" [(dataValue.arr [(dataValue.lookup context scopeObject callbackScope8 "id")])])])
-  onResult9 = fn (inputs9:dataValue.Call) -> dataValue.Value
-    callbackScope9 = dataValue.childScope locals
-    dataValue.obj_put callbackScope9 "err" (dataValue.arg inputs9.args 0)
-    if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject callbackScope9 "pth") (dataValue.lookup context scopeObject callbackScope9 "path"))
-      return dataValue.undefined
-    if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject callbackScope9 "err") (dataValue.str ""))
-      _ = (dataValue.assign context scopeObject callbackScope9 "error" (dataValue.lookup context scopeObject callbackScope9 "err"))
-      return dataValue.undefined
-    if dataValue.truthy (dataValue.seq (dataValue.invoke context scopeObject callbackScope9 "idOf" [(dataValue.lookup context scopeObject callbackScope9 "selRow")]) (dataValue.lookup context scopeObject callbackScope9 "id"))
-      _ = (dataValue.assign context scopeObject callbackScope9 "selRow" (dataValue.neg (dataValue.num 1.0)))
-    _ = (dataValue.assign context scopeObject callbackScope9 "dirty" (dataValue.bool true))
-    _ = (dataValue.invoke context scopeObject callbackScope9 "refresh" [])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" onResult8), (dataValue.fun "" onResult9)])
-  dataValue.undefined
-
-pub def _q_try_29 context:i64 scopeObject:i64 locals:Arc[dataValue.Object] -> dataValue.Value
-  _ = (dataValue.assign context scopeObject locals "r" (dataValue.call_method (dataValue.lookup context scopeObject locals "JSON") "parse" [(dataValue.lookup context scopeObject locals "res")]))
-  dataValue.obj_put locals "@try_ft" (dataValue.bool true)
-  dataValue.undefined
-
-pub def _q_fn_28 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "res" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject locals "pth") (dataValue.lookup context scopeObject locals "path"))
-    return dataValue.undefined
-  _q_t62 = dataValue.new_obj
-  dataValue.obj_put locals "r" (dataValue.object _q_t62)
-  dataValue.obj_put locals "@try_ft" (dataValue.bool false)
-  _q_t63 = _q_try_29 context scopeObject locals
-  mut _q_t64 = false
-  if dataValue.throwing
-    _q_t65 = dataValue.catch_value
-    dataValue.obj_put locals "e" _q_t65
-  elif not (dataValue.truthy (dataValue.obj_get locals "@try_ft"))
-    _q_t64 = true
-  if _q_t64
-    return _q_t63
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "r") "error")
-    _ = (dataValue.assign context scopeObject locals "error" (dataValue.get (dataValue.lookup context scopeObject locals "r") "error"))
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-  mut _q_t66 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "r") "changed") (dataValue.num 1.0))
-    _q_t66 = (dataValue.str "")
-  else
-    _q_t66 = (dataValue.str "s")
-  _ = (dataValue.assign context scopeObject locals "note" (dataValue.add (dataValue.add (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "r") "changed") (dataValue.str " row")) _q_t66) (dataValue.str " changed")))
-  _ = (dataValue.assign context scopeObject locals "dirty" (dataValue.bool true))
-  dataValue.obj_put locals "before" (dataValue.lookup context scopeObject locals "columns")
-  onResult10 = fn (inputs10:dataValue.Call) -> dataValue.Value
-    callbackScope10 = dataValue.childScope locals
-    for _q_t67 in dataValue.for_of_values (dataValue.lookup context scopeObject callbackScope10 "columns")
-      dataValue.obj_put callbackScope10 "c" _q_t67
-      mut _q_t68 = (dataValue.lt (dataValue.call_method (dataValue.lookup context scopeObject callbackScope10 "before") "indexOf" [(dataValue.lookup context scopeObject callbackScope10 "c")]) (dataValue.num 0.0))
-      if dataValue.truthy _q_t68
-        _q_t68 = (dataValue.lt (dataValue.call_method (dataValue.lookup context scopeObject callbackScope10 "order") "indexOf" [(dataValue.lookup context scopeObject callbackScope10 "c")]) (dataValue.num 0.0))
-      if dataValue.truthy _q_t68
-        dataValue.obj_put callbackScope10 "o" (dataValue.call_method (dataValue.lookup context scopeObject callbackScope10 "order") "slice" [])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope10 "o") "push" [(dataValue.lookup context scopeObject callbackScope10 "c")])
-        _ = (dataValue.assign context scopeObject callbackScope10 "order" (dataValue.lookup context scopeObject callbackScope10 "o"))
-    _ = (dataValue.assign context scopeObject callbackScope10 "query" (dataValue.str ""))
-    _q_t69 = dataValue.new_obj
-    _ = (dataValue.assign context scopeObject callbackScope10 "widths" (dataValue.object _q_t69))
-    _ = (dataValue.invoke context scopeObject callbackScope10 "refresh" [])
-    dataValue.undefined
-  _ = (dataValue.invoke context scopeObject locals "poll" [(dataValue.fun "" onResult10)])
-  dataValue.undefined
-
-pub def runSql context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "text" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.call_method (dataValue.new_regexp "^\\s*(update|insert|delete|alter|replace|create|drop)\\b" "i") "test" [(dataValue.lookup context scopeObject locals "text")])
-    dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-    onResult11 = fn (inputs11:dataValue.Call) -> dataValue.Value
-      callbackScope11 = dataValue.childScope locals
-      dataValue.obj_put callbackScope11 "k" (dataValue.arg inputs11.args 0)
-      (dataValue.call_method (dataValue.lookup context scopeObject callbackScope11 "controller") "tableExec" [(dataValue.lookup context scopeObject callbackScope11 "k"), (dataValue.lookup context scopeObject callbackScope11 "pth"), (dataValue.lookup context scopeObject callbackScope11 "text")])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" onResult11), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = _q_fn_28 context scopeObject locals invocation.args))])
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "note" (dataValue.str ""))
-  _ = (dataValue.assign context scopeObject locals "query" (dataValue.lookup context scopeObject locals "text"))
-  _ = (dataValue.invoke context scopeObject locals "refresh" [])
-  dataValue.undefined
-
-pub def tv_saveToCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "k" (dataValue.arg arguments 0)
-  mut _q_t70 = (dataValue.lookup context scopeObject locals "dest")
-  if not (dataValue.truthy _q_t70)
-    _q_t70 = (dataValue.str "")
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "controller") "tableSave" [(dataValue.lookup context scopeObject locals "k"), (dataValue.lookup context scopeObject locals "pth"), _q_t70])
-
-pub def tv_saveToCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "err" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject locals "pth") (dataValue.lookup context scopeObject locals "path"))
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.lookup context scopeObject locals "err"))
-  mut _q_t71 = (dataValue.seq (dataValue.lookup context scopeObject locals "err") (dataValue.str ""))
-  if dataValue.truthy _q_t71
-    _q_t71 = (dataValue.lnot (dataValue.lookup context scopeObject locals "dest"))
-  if dataValue.truthy _q_t71
-    _ = (dataValue.assign context scopeObject locals "dirty" (dataValue.bool false))
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "err") (dataValue.str ""))
-    mut _q_t72 = dataValue.undefined
-    if dataValue.truthy (dataValue.lookup context scopeObject locals "dest")
-      _q_t72 = (dataValue.add (dataValue.str "Saved as ") (dataValue.lookup context scopeObject locals "dest"))
-    else
-      _q_t72 = (dataValue.str "Saved")
-    _ = (dataValue.assign context scopeObject locals "note" _q_t72)
-  dataValue.undefined
-
-pub def sortBy context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "add" (dataValue.arg arguments 1)
-  onResult12 = fn (inputs12:dataValue.Call) -> dataValue.Value
-    callbackScope12 = dataValue.childScope locals
-    dataValue.obj_put callbackScope12 "s" (dataValue.arg inputs12.args 0)
-    (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope12 "s") (dataValue.num 0.0)) (dataValue.lookup context scopeObject callbackScope12 "c"))
-  dataValue.obj_put locals "at" (dataValue.call_method (dataValue.lookup context scopeObject locals "sort") "findIndex" [(dataValue.fun "" onResult12)])
-  mut _q_t73 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "add")
-    _q_t73 = (dataValue.call_method (dataValue.lookup context scopeObject locals "sort") "slice" [])
-  else
-    _q_t73 = (dataValue.arr [])
-  dataValue.obj_put locals "s" _q_t73
-  mut _q_t74 = (dataValue.ge (dataValue.lookup context scopeObject locals "at") (dataValue.num 0.0))
-  if dataValue.truthy _q_t74
-    _q_t74 = (dataValue.get_idx (dataValue.get_idx (dataValue.lookup context scopeObject locals "sort") (dataValue.lookup context scopeObject locals "at")) (dataValue.num 1.0))
-  if dataValue.truthy _q_t74
-    onResult13 = fn (inputs13:dataValue.Call) -> dataValue.Value
-      callbackScope13 = dataValue.childScope locals
-      dataValue.obj_put callbackScope13 "x" (dataValue.arg inputs13.args 0)
-      (dataValue.sne (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope13 "x") (dataValue.num 0.0)) (dataValue.lookup context scopeObject callbackScope13 "c"))
-    _ = (dataValue.assign context scopeObject locals "s" (dataValue.call_method (dataValue.lookup context scopeObject locals "s") "filter" [(dataValue.fun "" onResult13)]))
-  else
-    if dataValue.truthy (dataValue.ge (dataValue.lookup context scopeObject locals "at") (dataValue.num 0.0))
-      mut _q_t75 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "add")
-        onResult14 = fn (inputs14:dataValue.Call) -> dataValue.Value
-          callbackScope14 = dataValue.childScope locals
-          dataValue.obj_put callbackScope14 "x" (dataValue.arg inputs14.args 0)
-          mut _q_t76 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get_idx (dataValue.lookup context scopeObject callbackScope14 "x") (dataValue.num 0.0)) (dataValue.lookup context scopeObject callbackScope14 "c"))
-            _q_t76 = (dataValue.arr [(dataValue.lookup context scopeObject callbackScope14 "c"), (dataValue.bool true)])
-          else
-            _q_t76 = (dataValue.lookup context scopeObject callbackScope14 "x")
-          _q_t76
-        _q_t75 = (dataValue.call_method (dataValue.lookup context scopeObject locals "s") "map" [(dataValue.fun "" onResult14)])
+    if truthy (ge (lookup context scopeObject locals "at") (num 0.0))
+      mut value75 = undefined
+      if truthy (lookup context scopeObject locals "add")
+        onResult14 = fn (inputs14:Call) -> Value
+          callbackScope14 = childScope locals
+          obj_put callbackScope14 "x" (arg inputs14.args 0)
+          value76 = if truthy (seq (get_idx (lookup context scopeObject callbackScope14 "x") (num 0.0)) (lookup context scopeObject callbackScope14 "c")) then (arr [(lookup context scopeObject callbackScope14 "c"), (bool true)]) else (lookup context scopeObject callbackScope14 "x")
+          value76
+        value75 = (call_method (lookup context scopeObject locals "s") "map" [(fun "" onResult14)])
       else
-        _q_t75 = (dataValue.arr [(dataValue.arr [(dataValue.lookup context scopeObject locals "c"), (dataValue.bool true)])])
-      _ = (dataValue.assign context scopeObject locals "s" _q_t75)
+        value75 = (arr [(arr [(lookup context scopeObject locals "c"), (bool true)])])
+      assign context scopeObject locals "s" value75
     else
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "s") "push" [(dataValue.arr [(dataValue.lookup context scopeObject locals "c"), (dataValue.bool false)])])
-  _ = (dataValue.assign context scopeObject locals "sort" (dataValue.lookup context scopeObject locals "s"))
-  _ = (dataValue.invoke context scopeObject locals "refresh" [])
-  dataValue.undefined
+      call_method (lookup context scopeObject locals "s") "push" [(arr [(lookup context scopeObject locals "c"), (bool false)])]
+  assign context scopeObject locals "sort" (lookup context scopeObject locals "s")
+  invoke context scopeObject locals "refresh" []
+  undefined
 
-pub def DragHandler_activeChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "active"))
-    dataValue.obj_put locals "to" (dataValue.sub (dataValue.add (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "hc") "x") (dataValue.div (dataValue.get (dataValue.lookup context scopeObject locals "hc") "width") (dataValue.num 2.0))) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "centroid") "position") "x")) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "centroid") "pressPosition") "x"))
-    dataValue.obj_put locals "acc" (dataValue.num 0.0)
-    dataValue.obj_put locals "at" (dataValue.num 0.0)
-    for _q_t82 in dataValue.for_of_values (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order")
-      dataValue.obj_put locals "c" _q_t82
-      mut _q_t83 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "tv") "widths") (dataValue.lookup context scopeObject locals "c"))
-      if not (dataValue.truthy _q_t83)
-        _q_t83 = (dataValue.num 80.0)
-      if dataValue.truthy (dataValue.gt (dataValue.add (dataValue.lookup context scopeObject locals "acc") (dataValue.div _q_t83 (dataValue.num 2.0))) (dataValue.lookup context scopeObject locals "to"))
+pub def DragHandler_activeChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lnot (lookup context scopeObject locals "active"))
+    obj_put locals "to" (sub (add (add (get (lookup context scopeObject locals "hc") "x") (div (get (lookup context scopeObject locals "hc") "width") (num 2.0))) (get (get (lookup context scopeObject locals "centroid") "position") "x")) (get (get (lookup context scopeObject locals "centroid") "pressPosition") "x"))
+    obj_put locals "acc" (num 0.0)
+    obj_put locals "at" (num 0.0)
+    for value82 in for_of_values (get (lookup context scopeObject locals "tv") "order")
+      obj_put locals "c" value82
+      value83 = orDefault (get_idx (get (lookup context scopeObject locals "tv") "widths") (lookup context scopeObject locals "c")) (num 80.0)
+      if truthy (gt (add (lookup context scopeObject locals "acc") (div value83 (num 2.0))) (lookup context scopeObject locals "to"))
         break
-      mut _q_t84 = dataValue.lookup context scopeObject locals "acc"
-      mut _q_t85 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "tv") "widths") (dataValue.lookup context scopeObject locals "c"))
-      if not (dataValue.truthy _q_t85)
-        _q_t85 = (dataValue.num 80.0)
-      _q_t84 = dataValue.assign context scopeObject locals "acc" (dataValue.add _q_t84 _q_t85)
-      _ = _q_t84
-      _q_t86 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "at"))
-      _q_t87 = dataValue.add _q_t86 (dataValue.num 1.0)
-      _ = dataValue.assign context scopeObject locals "at" _q_t87
-      _ = _q_t86
-    if dataValue.truthy (dataValue.sne (dataValue.lookup context scopeObject locals "at") (dataValue.get (dataValue.lookup context scopeObject locals "hc") "index"))
-      mut _q_t88 = dataValue.undefined
-      if dataValue.truthy (dataValue.gt (dataValue.lookup context scopeObject locals "at") (dataValue.get (dataValue.lookup context scopeObject locals "hc") "index"))
-        _q_t88 = (dataValue.sub (dataValue.lookup context scopeObject locals "at") (dataValue.num 1.0))
-      else
-        _q_t88 = (dataValue.lookup context scopeObject locals "at")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "move" [(dataValue.get (dataValue.lookup context scopeObject locals "hc") "modelData"), _q_t88])
-  dataValue.undefined
+      mut value84 = lookup context scopeObject locals "acc"
+      value85 = orDefault (get_idx (get (lookup context scopeObject locals "tv") "widths") (lookup context scopeObject locals "c")) (num 80.0)
+      value84 = assign context scopeObject locals "acc" (add value84 value85)
+      value86 = num (to_num (lookup context scopeObject locals "at"))
+      value87 = add value86 (num 1.0)
+      assign context scopeObject locals "at" value87
+      value86
+    if truthy (sne (lookup context scopeObject locals "at") (get (lookup context scopeObject locals "hc") "index"))
+      value88 = if truthy (gt (lookup context scopeObject locals "at") (get (lookup context scopeObject locals "hc") "index")) then (sub (lookup context scopeObject locals "at") (num 1.0)) else (lookup context scopeObject locals "at")
+      call_method (lookup context scopeObject locals "tv") "move" [(get (lookup context scopeObject locals "hc") "modelData"), value88]
+  undefined
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "hc"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.readonly "s" "var" (dataValue.undefined)
+  Rectangle
+    @id hc
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    @readonly s: var = (undefined)
     ui.bind "s" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "sort") "find" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.seq (dataValue.get_idx (dataValue.arg invocation.args 0) (dataValue.num 0.0)) (dataValue.lookup context scopeObject locals "modelData"))))])
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t77 = (dataValue.get_idx (dataValue.get (ui.lookup s "tv") "widths") (ui.lookup s "modelData"))
-      if not (dataValue.truthy _q_t77)
-        _q_t77 = (dataValue.num 80.0)
-      _q_t77
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "head") "height")
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t78 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "hh") "hovered")
-        _q_t78 = (dataValue.get (ui.lookup s "Theme") "tabHover")
-      else
-        _q_t78 = (dataValue.str "transparent")
-      _q_t78
-    ui.Widget "Rectangle"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.explicit "width"
-      ui.num "width" 1.0
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider")
-    ui.Widget "Text"
-      ui.num "x" 8.001
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 14.0))
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        mut _q_t79 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "hc") "s")
-          mut _q_t80 = dataValue.undefined
-          if dataValue.truthy (dataValue.get_idx (dataValue.get (ui.lookup s "hc") "s") (dataValue.num 1.0))
-            _q_t80 = (dataValue.str " ▼")
-          else
-            _q_t80 = (dataValue.str " ▲")
-          _q_t79 = _q_t80
+      locals = rootScope
+      (call_method (get (lookup context scopeObject locals "tv") "sort") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get_idx (arg invocation.args 0) (num 0.0)) (lookup context scopeObject locals "modelData"))))])
+    width:
+      value77 = orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
+      value77
+    height: get (ui.lookup s "head") "height"
+    color:
+      value78 = if truthy (get (ui.lookup s "hh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
+      value78
+    Rectangle
+      anchors.right: get (ui.lookup s "parent") "right"
+      width: 1.0
+      height: get (ui.lookup s "parent") "height"
+      color: get (ui.lookup s "Theme") "divider"
+    Text
+      x: 8.001
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      width:
+        (sub (get (ui.lookup s "parent") "width") (num 14.0))
+      elide: get (ui.lookup s "Text") "ElideRight"
+      text:
+        mut value79 = undefined
+        if truthy (get (ui.lookup s "hc") "s")
+          value80 = if truthy (get_idx (get (ui.lookup s "hc") "s") (num 1.0)) then (str " ▼") else (str " ▲")
+          value79 = value80
         else
-          _q_t79 = (dataValue.str "")
-        (dataValue.add (dataValue.get (ui.lookup s "hc") "modelData") _q_t79)
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-      ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "pointSize") "font"
-      ui.value "bold" (dataValue.bool true) "font"
-      ui.live "underline" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "hh") "hovered") "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "HoverHandler"
-      ui.id "hh"
-      ui.live "cursorShape" fn (s:ui.Scope) -> ui.Value
-        mut _q_t81 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "tv") "wholeQuery")
-          _q_t81 = (dataValue.get (ui.lookup s "Qt") "ArrowCursor")
-        else
-          _q_t81 = (dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-        _q_t81
-    ui.Widget "TapHandler"
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "tv") "wholeQuery"))
+          value79 = (str "")
+        (add (get (ui.lookup s "hc") "modelData") value79)
+      color: get (ui.lookup s "Theme") "text"
+      font.family: get (ui.lookup s "tv") "fontFamily"
+      font.pointSize: get (ui.lookup s "tv") "pointSize"
+      ui.value "bold" (bool true) "font"
+      font.underline: get (ui.lookup s "hh") "hovered"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    HoverHandler
+      @id hh
+      cursorShape:
+        value81 = if truthy (get (ui.lookup s "tv") "wholeQuery") then (get (ui.lookup s "Qt") "ArrowCursor") else (get (ui.lookup s "Qt") "PointingHandCursor")
+        value81
+    TapHandler
+      enabled: lnot (get (ui.lookup s "tv") "wholeQuery")
       ui.on "tapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "ep" (dataValue.arg arguments 0)
-        dataValue.obj_put locals "b" (dataValue.arg arguments 1)
-        (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "sortBy" [(dataValue.get (dataValue.lookup context scopeObject locals "hc") "modelData"), (dataValue.band (dataValue.get (dataValue.lookup context scopeObject locals "ep") "modifiers") (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "ShiftModifier"))])
-    ui.Widget "TapHandler"
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "tv") "wholeQuery"))
-      ui.live "acceptedButtons" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "RightButton")
+        locals = rootScope
+        obj_put locals "ep" (arg arguments 0)
+        obj_put locals "b" (arg arguments 1)
+        (call_method (lookup context scopeObject locals "tv") "sortBy" [(get (lookup context scopeObject locals "hc") "modelData"), (band (get (lookup context scopeObject locals "ep") "modifiers") (get (lookup context scopeObject locals "Qt") "ShiftModifier"))])
+    TapHandler
+      enabled: lnot (get (ui.lookup s "tv") "wholeQuery")
+      acceptedButtons: get (ui.lookup s "Qt") "RightButton"
       ui.on "tapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "colMenu") "col" (dataValue.get (dataValue.lookup context scopeObject locals "hc") "modelData"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "colMenu") "popup" [])
-        dataValue.undefined
-    ui.Widget "DragHandler"
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "tv") "wholeQuery"))
-      ui.value "target" (dataValue.nullValue)
-      ui.value "enabled" (dataValue.bool true) "xAxis"
-      ui.value "enabled" (dataValue.bool false) "yAxis"
+        locals = rootScope
+        set (lookup context scopeObject locals "colMenu") "col" (get (lookup context scopeObject locals "hc") "modelData")
+        call_method (lookup context scopeObject locals "colMenu") "popup" []
+        undefined
+    DragHandler
+      enabled: lnot (get (ui.lookup s "tv") "wholeQuery")
+      ui.value "target" (nullValue)
+      ui.value "enabled" (bool true) "xAxis"
+      ui.value "enabled" (bool false) "yAxis"
       ui.on "activeChanged" DragHandler_activeChanged
-    ui.Widget "Rectangle"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.explicit "width"
-      ui.num "width" 6.0
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-      ui.text "color" "transparent"
-      ui.Widget "HoverHandler"
-        ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "SplitHCursor")
-      ui.Widget "DragHandler"
-        ui.property "start" "real" (dataValue.num 0.0)
-        ui.num "start" 0.0
-        ui.value "target" (dataValue.nullValue)
-        ui.value "enabled" (dataValue.bool false) "yAxis"
+    Rectangle
+      anchors.right: get (ui.lookup s "parent") "right"
+      width: 6.0
+      height: get (ui.lookup s "parent") "height"
+      color: "transparent"
+      HoverHandler
+        cursorShape: get (ui.lookup s "Qt") "SplitHCursor"
+      DragHandler
+        @property start: real = (num 0.0)
+        start: 0.0
+        ui.value "target" (nullValue)
+        ui.value "enabled" (bool false) "yAxis"
         ui.on "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          if dataValue.truthy (dataValue.lookup context scopeObject locals "active")
-            mut _q_t89 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "tv") "widths") (dataValue.get (dataValue.lookup context scopeObject locals "hc") "modelData"))
-            if not (dataValue.truthy _q_t89)
-              _q_t89 = (dataValue.num 80.0)
-            _ = (dataValue.assign context scopeObject locals "start" _q_t89)
-          dataValue.undefined
+          locals = rootScope
+          if truthy (lookup context scopeObject locals "active")
+            value89 = orDefault (get_idx (get (lookup context scopeObject locals "tv") "widths") (get (lookup context scopeObject locals "hc") "modelData")) (num 80.0)
+            assign context scopeObject locals "start" value89
+          undefined
         ui.on "translationChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          if dataValue.truthy (dataValue.lookup context scopeObject locals "active")
-            _q_t90 = dataValue.new_obj
-            dataValue.obj_put locals "w" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t90), (dataValue.get (dataValue.lookup context scopeObject locals "tv") "widths")])
-            _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "w") (dataValue.get (dataValue.lookup context scopeObject locals "hc") "modelData") (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 30.0), (dataValue.add (dataValue.lookup context scopeObject locals "start") (dataValue.get (dataValue.lookup context scopeObject locals "translation") "x"))]))
-            _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "widths" (dataValue.lookup context scopeObject locals "w"))
-          dataValue.undefined
+          locals = rootScope
+          if truthy (lookup context scopeObject locals "active")
+            value90 = new_obj
+            obj_put locals "w" (call_method (lookup context scopeObject locals "Object") "assign" [(object value90), (get (lookup context scopeObject locals "tv") "widths")])
+            set_idx (lookup context scopeObject locals "w") (get (lookup context scopeObject locals "hc") "modelData") (call_method (lookup context scopeObject locals "Math") "max" [(num 30.0), (add (lookup context scopeObject locals "start") (get (lookup context scopeObject locals "translation") "x"))])
+            set (lookup context scopeObject locals "tv") "widths" (lookup context scopeObject locals "w")
+          undefined
 
 pub def buildTextField_sourceComponent buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "TextField"
-    ui.live "text" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "tv") "cell" [(dataValue.get (ui.lookup s "rowItem") "index"), (dataValue.get (ui.lookup s "cellItem") "index")])
-    ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-    ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "pointSize") "font"
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-    ui.num "padding" 2.0
-    ui.num "leftPadding" 6.0
+  TextField
+    text:
+      (call_method (ui.lookup s "tv") "cell" [(get (ui.lookup s "rowItem") "index"), (get (ui.lookup s "cellItem") "index")])
+    font.family: get (ui.lookup s "tv") "fontFamily"
+    font.pointSize: get (ui.lookup s "tv") "pointSize"
+    color: get (ui.lookup s "Theme") "text"
+    padding: 2.0
+    leftPadding: 6.0
     ui.reference "background" 1
     ui.on "completed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "forceActiveFocus" [])
-      _ = (dataValue.invoke context scopeObject locals "selectAll" [])
-      dataValue.undefined
-    ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "commitEdit" [(ui.lookup s "text")]))
-    ui.Attached "Keys"
+      locals = rootScope
+      invoke context scopeObject locals "forceActiveFocus" []
+      invoke context scopeObject locals "selectAll" []
+      undefined
+    ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "commitEdit" [(ui.lookup s "text")]))
+    @attached Keys
       ui.on "escapePressed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "editRow" (dataValue.neg (dataValue.num 1.0)))
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "editCol" (dataValue.neg (dataValue.num 1.0)))
-        dataValue.undefined
-    ui.Attached "Keys"
+        locals = rootScope
+        set (lookup context scopeObject locals "tv") "editRow" (neg (num 1.0))
+        set (lookup context scopeObject locals "tv") "editCol" (neg (num 1.0))
+        undefined
+    @attached Keys
       ui.on "tabPressed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "r" (dataValue.get (dataValue.lookup context scopeObject locals "rowItem") "index")
-        dataValue.obj_put locals "c" (dataValue.get (dataValue.lookup context scopeObject locals "cellItem") "index")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "commitEdit" [(dataValue.lookup context scopeObject locals "text")])
-        if dataValue.truthy (dataValue.lt (dataValue.add (dataValue.lookup context scopeObject locals "c") (dataValue.num 1.0)) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "tv") "shownCols") "length"))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "beginEdit" [(dataValue.lookup context scopeObject locals "r"), (dataValue.add (dataValue.lookup context scopeObject locals "c") (dataValue.num 1.0))])
+        locals = rootScope
+        obj_put locals "r" (get (lookup context scopeObject locals "rowItem") "index")
+        obj_put locals "c" (get (lookup context scopeObject locals "cellItem") "index")
+        call_method (lookup context scopeObject locals "tv") "commitEdit" [(lookup context scopeObject locals "text")]
+        if truthy (lt (add (lookup context scopeObject locals "c") (num 1.0)) (get (get (lookup context scopeObject locals "tv") "shownCols") "length"))
+          call_method (lookup context scopeObject locals "tv") "beginEdit" [(lookup context scopeObject locals "r"), (add (lookup context scopeObject locals "c") (num 1.0))]
         else
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "beginEdit" [(dataValue.add (dataValue.lookup context scopeObject locals "r") (dataValue.num 1.0)), (dataValue.num 0.0)])
-        dataValue.undefined
+          call_method (lookup context scopeObject locals "tv") "beginEdit" [(add (lookup context scopeObject locals "r") (num 1.0)), (num 0.0)]
+        undefined
     ui.on "activeFocusChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t93 = (dataValue.lnot (dataValue.lookup context scopeObject locals "activeFocus"))
-      if dataValue.truthy _q_t93
-        _q_t93 = (dataValue.get (dataValue.lookup context scopeObject locals "cellItem") "editingIt")
-      if dataValue.truthy _q_t93
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "commitEdit" [(dataValue.lookup context scopeObject locals "text")])
-      dataValue.undefined
-    ui.Widget "Rectangle"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent") "border"
+      locals = rootScope
+      mut value93 = (lnot (lookup context scopeObject locals "activeFocus"))
+      if truthy value93
+        value93 = (get (lookup context scopeObject locals "cellItem") "editingIt")
+      if truthy value93
+        call_method (lookup context scopeObject locals "tv") "commitEdit" [(lookup context scopeObject locals "text")]
+      undefined
+    Rectangle
+      color: get (ui.lookup s "Theme") "bg"
+      border.color: get (ui.lookup s "Theme") "accent"
 
-pub def Text_textCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  _ = (dataValue.get (dataValue.lookup context scopeObject locals "tv") "gen")
-  _ = (dataValue.get (dataValue.lookup context scopeObject locals "tv") "pages")
-  return (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "cell" [(dataValue.get (dataValue.lookup context scopeObject locals "rowItem") "index"), (dataValue.lookup context scopeObject locals "index")])
-  dataValue.undefined
+pub def Text_textCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  get (lookup context scopeObject locals "tv") "gen"
+  get (lookup context scopeObject locals "tv") "pages"
+  return (call_method (lookup context scopeObject locals "tv") "cell" [(get (lookup context scopeObject locals "rowItem") "index"), (lookup context scopeObject locals "index")])
+  undefined
 
 pub def buildItem_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "cellItem"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.readonly "num" "bool" (dataValue.bool false)
-    ui.readonly "editingIt" "bool" (dataValue.bool false)
-    ui.live "num" fn (s:ui.Scope) -> ui.Value
-      mut _q_t94 = (dataValue.lnot (dataValue.get (ui.lookup s "tv") "wholeQuery"))
-      if dataValue.truthy _q_t94
-        _q_t94 = (dataValue.seq (dataValue.get_idx (dataValue.get (ui.lookup s "tv") "numeric") (dataValue.call_method (dataValue.get (ui.lookup s "tv") "columns") "indexOf" [(ui.lookup s "modelData")])) (dataValue.bool true))
-      _q_t94
-    ui.live "editingIt" fn (s:ui.Scope) -> ui.Value
-      mut _q_t95 = (dataValue.seq (dataValue.get (ui.lookup s "tv") "editRow") (dataValue.get (ui.lookup s "rowItem") "index"))
-      if dataValue.truthy _q_t95
-        _q_t95 = (dataValue.seq (dataValue.get (ui.lookup s "tv") "editCol") (ui.lookup s "index"))
-      _q_t95
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t96 = (dataValue.get_idx (dataValue.get (ui.lookup s "tv") "widths") (ui.lookup s "modelData"))
-      if not (dataValue.truthy _q_t96)
-        _q_t96 = (dataValue.num 80.0)
-      _q_t96
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-    ui.Widget "TapHandler"
+  Item
+    @id cellItem
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    @readonly num: bool = (bool false)
+    @readonly editingIt: bool = (bool false)
+    num:
+      mut value94 = (lnot (get (ui.lookup s "tv") "wholeQuery"))
+      if truthy value94
+        value94 = (seq (get_idx (get (ui.lookup s "tv") "numeric") (call_method (get (ui.lookup s "tv") "columns") "indexOf" [(ui.lookup s "modelData")])) (bool true))
+      value94
+    editingIt:
+      mut value95 = (seq (get (ui.lookup s "tv") "editRow") (get (ui.lookup s "rowItem") "index"))
+      if truthy value95
+        value95 = (seq (get (ui.lookup s "tv") "editCol") (ui.lookup s "index"))
+      value95
+    width:
+      value96 = orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
+      value96
+    height: get (ui.lookup s "parent") "height"
+    TapHandler
       ui.on "doubleTapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "beginEdit" [(dataValue.get (dataValue.lookup context scopeObject locals "rowItem") "index"), (dataValue.get (dataValue.lookup context scopeObject locals "cellItem") "index")])
-        dataValue.undefined
-    ui.Widget "Loader"
-      ui.live "active" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cellItem") "editingIt")
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "z" 2.0
+        locals = rootScope
+        call_method (lookup context scopeObject locals "tv") "beginEdit" [(get (lookup context scopeObject locals "rowItem") "index"), (get (lookup context scopeObject locals "cellItem") "index")]
+        undefined
+    Loader
+      active: get (ui.lookup s "cellItem") "editingIt"
+      anchors.fill: ui.lookup s "parent"
+      z: 2.0
       ui.delegate "sourceComponent" "TextField" buildTextField_sourceComponent
-    ui.Widget "Text"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "cellItem") "editingIt"))
-      ui.num "x" 8.001
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 14.0))
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.live "horizontalAlignment" fn (s:ui.Scope) -> ui.Value
-        mut _q_t97 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "parent") "num")
-          _q_t97 = (dataValue.get (ui.lookup s "Text") "AlignRight")
-        else
-          _q_t97 = (dataValue.get (ui.lookup s "Text") "AlignLeft")
-        _q_t97
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
+    Text
+      visible: lnot (get (ui.lookup s "cellItem") "editingIt")
+      x: 8.001
+      width:
+        (sub (get (ui.lookup s "parent") "width") (num 14.0))
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      horizontalAlignment:
+        value97 = if truthy (get (ui.lookup s "parent") "num") then (get (ui.lookup s "Text") "AlignRight") else (get (ui.lookup s "Text") "AlignLeft")
+        value97
+      elide: get (ui.lookup s "Text") "ElideRight"
       ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-        locals = dataValue.rootScope
+        locals = rootScope
         (Text_textCallback context scopeObject locals [])
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t98 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "parent") "num")
-          _q_t98 = (dataValue.call_method (ui.lookup s "tv") "ansi" [(dataValue.num 3.0), (dataValue.str "#d19a66")])
-        else
-          _q_t98 = (dataValue.get (ui.lookup s "Theme") "text")
-        _q_t98
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-      ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "pointSize") "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
+      color:
+        value98 = if truthy (get (ui.lookup s "parent") "num") then (call_method (ui.lookup s "tv") "ansi" [(num 3.0), (str "#d19a66")]) else (get (ui.lookup s "Theme") "text")
+        value98
+      font.family: get (ui.lookup s "tv") "fontFamily"
+      font.pointSize: get (ui.lookup s "tv") "pointSize"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
 
 pub def buildRectangle_delegate2 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view4
 
 def view4 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "rowItem"
-    ui.property "index" "int" (dataValue.num 0.0)
+  Rectangle
+    @id rowItem
+    @property index: int = (num 0.0)
     ui.factoryId "cellItem" "Item" buildItem_delegate
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "tableWidth")
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "rowH")
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t99 = dataValue.undefined
-      if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "tv") "selRow") (ui.lookup s "index"))
-        _q_t99 = (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "bg"), (dataValue.get (ui.lookup s "Theme") "accent"), (dataValue.num 0.22)])
+    width: get (ui.lookup s "tv") "tableWidth"
+    height: get (ui.lookup s "tv") "rowH"
+    color:
+      mut value99 = undefined
+      if truthy (seq (get (ui.lookup s "tv") "selRow") (ui.lookup s "index"))
+        value99 = (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.22)])
       else
-        mut _q_t100 = dataValue.undefined
-        if dataValue.truthy (dataValue.mod (ui.lookup s "index") (dataValue.num 2.0))
-          _q_t100 = (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "bg"), (dataValue.get (ui.lookup s "Theme") "fg"), (dataValue.num 0.025)])
-        else
-          _q_t100 = (dataValue.str "transparent")
-        _q_t99 = _q_t100
-      _q_t99
-    ui.Widget "Text"
-      ui.explicit "width"
-      ui.num "width" 44.0
-      ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignRight")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.get (ui.lookup s "rowItem") "index") (dataValue.num 1.0))
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-      ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "tv") "pointSize") (dataValue.num 1.0)) "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-      ui.Widget "TapHandler"
+        value100 = if truthy (mod (ui.lookup s "index") (num 2.0)) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.025)]) else (str "transparent")
+        value99 = value100
+      value99
+    Text
+      width: 44.0
+      horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      text:
+        (add (get (ui.lookup s "rowItem") "index") (num 1.0))
+      color: get (ui.lookup s "Theme") "textDim"
+      font.family: get (ui.lookup s "tv") "fontFamily"
+      font.pointSize: sub (get (ui.lookup s "tv") "pointSize") (num 1.0)
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+      TapHandler
         ui.on "tapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          mut _q_t101 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "tv") "selRow") (dataValue.get (dataValue.lookup context scopeObject locals "rowItem") "index"))
-            _q_t101 = (dataValue.neg (dataValue.num 1.0))
-          else
-            _q_t101 = (dataValue.get (dataValue.lookup context scopeObject locals "rowItem") "index")
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "selRow" _q_t101)
-          dataValue.undefined
-      ui.Widget "HoverHandler"
-        ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-    ui.Widget "Row"
-      ui.num "x" 50.0
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-      ui.Widget "Repeater"
-        ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "shownCols")
+          locals = rootScope
+          value101 = if truthy (seq (get (lookup context scopeObject locals "tv") "selRow") (get (lookup context scopeObject locals "rowItem") "index")) then (neg (num 1.0)) else (get (lookup context scopeObject locals "rowItem") "index")
+          set (lookup context scopeObject locals "tv") "selRow" value101
+          undefined
+      HoverHandler
+        cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+    Row
+      x: 50.0
+      height: get (ui.lookup s "parent") "height"
+      Repeater
+        model: get (ui.lookup s "tv") "shownCols"
         ui.delegate "delegate" "Item" buildItem_delegate
 
 pub def buildRow_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view5
 
 def view5 -> ui.Entry
-  ui.Widget "Row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.readonly "on" "bool" (dataValue.bool false)
-    ui.live "on" fn (s:ui.Scope) -> ui.Value
-      (dataValue.ge (dataValue.call_method (dataValue.get (ui.lookup s "tv") "order") "indexOf" [(ui.lookup s "modelData")]) (dataValue.num 0.0))
-    ui.explicit "height"
-    ui.num "height" 24.0
-    ui.num "spacing" 4.0
-    ui.Widget "CheckBox"
-      ui.live "checked" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "on")
-      ui.explicit "height"
-      ui.num "height" 22.0
+  Row
+    @property modelData: var = (undefined)
+    @readonly on: bool = (bool false)
+    on:
+      (ge (call_method (get (ui.lookup s "tv") "order") "indexOf" [(ui.lookup s "modelData")]) (num 0.0))
+    height: 24.0
+    spacing: 4.0
+    CheckBox
+      checked: get (ui.lookup s "parent") "on"
+      height: 22.0
       ui.on "toggled" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        mut _q_t102 = dataValue.undefined
-        if dataValue.truthy (dataValue.lookup context scopeObject locals "checked")
-          _q_t102 = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "show" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData")])
-        else
-          _q_t102 = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "hide" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData")])
-        _ = _q_t102
-        dataValue.undefined
-    ui.Widget "Text"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.explicit "width"
-      ui.num "width" 150.0
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "modelData")
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t103 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "parent") "on")
-          _q_t103 = (dataValue.get (ui.lookup s "Theme") "text")
-        else
-          _q_t103 = (dataValue.get (ui.lookup s "Theme") "textDim")
-        _q_t103
-      ui.value "pixelSize" (dataValue.num 12.0) "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "Chip"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "on")
-      ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-      ui.text "label" "↑"
-      ui.text "tip" "Earlier"
+        locals = rootScope
+        value102 = if truthy (lookup context scopeObject locals "checked") then (call_method (lookup context scopeObject locals "tv") "show" [(get (lookup context scopeObject locals "parent") "modelData")]) else (call_method (lookup context scopeObject locals "tv") "hide" [(get (lookup context scopeObject locals "parent") "modelData")])
+        undefined
+    Text
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      width: 150.0
+      elide: get (ui.lookup s "Text") "ElideRight"
+      text: get (ui.lookup s "parent") "modelData"
+      color:
+        value103 = if truthy (get (ui.lookup s "parent") "on") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
+        value103
+      ui.value "pixelSize" (num 12.0) "font"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    Chip
+      visible: get (ui.lookup s "parent") "on"
+      base: get (ui.lookup s "Theme") "panel"
+      label: "↑"
+      tip: "Earlier"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "move" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData"), (dataValue.sub (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "indexOf" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData")]) (dataValue.num 1.0))])
-        dataValue.undefined
-    ui.Widget "Chip"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "on")
-      ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-      ui.text "label" "↓"
-      ui.text "tip" "Later"
+        locals = rootScope
+        call_method (lookup context scopeObject locals "tv") "move" [(get (lookup context scopeObject locals "parent") "modelData"), (sub (call_method (get (lookup context scopeObject locals "tv") "order") "indexOf" [(get (lookup context scopeObject locals "parent") "modelData")]) (num 1.0))]
+        undefined
+    Chip
+      visible: get (ui.lookup s "parent") "on"
+      base: get (ui.lookup s "Theme") "panel"
+      label: "↓"
+      tip: "Later"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "move" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData"), (dataValue.add (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "indexOf" [(dataValue.get (dataValue.lookup context scopeObject locals "parent") "modelData")]) (dataValue.num 1.0))])
-        dataValue.undefined
+        locals = rootScope
+        call_method (lookup context scopeObject locals "tv") "move" [(get (lookup context scopeObject locals "parent") "modelData"), (add (call_method (get (lookup context scopeObject locals "tv") "order") "indexOf" [(get (lookup context scopeObject locals "parent") "modelData")]) (num 1.0))]
+        undefined
 
-pub def tv_tableWidthCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "w" (dataValue.num 0.0)
-  for _q_t110 in dataValue.for_of_values (dataValue.lookup context scopeObject locals "shownCols")
-    dataValue.obj_put locals "c" _q_t110
-    mut _q_t111 = dataValue.lookup context scopeObject locals "w"
-    mut _q_t112 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "widths") (dataValue.lookup context scopeObject locals "c"))
-    if not (dataValue.truthy _q_t112)
-      _q_t112 = (dataValue.num 80.0)
-    _q_t111 = dataValue.assign context scopeObject locals "w" (dataValue.add _q_t111 _q_t112)
-    _ = _q_t111
-  return (dataValue.add (dataValue.lookup context scopeObject locals "w") (dataValue.num 50.0))
-  dataValue.undefined
+pub def tv_tableWidthCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "w" (num 0.0)
+  for value110 in for_of_values (lookup context scopeObject locals "shownCols")
+    obj_put locals "c" value110
+    mut value111 = lookup context scopeObject locals "w"
+    value112 = orDefault (get_idx (lookup context scopeObject locals "widths") (lookup context scopeObject locals "c")) (num 80.0)
+    value111 = assign context scopeObject locals "w" (add value111 value112)
+    value111
+  return (add (lookup context scopeObject locals "w") (num 50.0))
+  undefined
 
-pub def Rectangle_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t115 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "filterField") "activeFocus")
-    _q_t115 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
+pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value115 = if truthy (get (lookup context scopeObject locals "filterField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value115
+
+pub def Rectangle_border_color2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value116 = undefined
+  if truthy (sne (get (lookup context scopeObject locals "tv") "error") (str ""))
+    value116 = (call_method (lookup context scopeObject locals "tv") "ansi" [(num 1.0), (str "#e06c75")])
   else
-    _q_t115 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t115
+    value117 = if truthy (get (lookup context scopeObject locals "queryField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
+    value116 = value117
+  value116
 
-pub def Rectangle_border_color2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t116 = dataValue.undefined
-  if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "tv") "error") (dataValue.str ""))
-    _q_t116 = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "ansi" [(dataValue.num 1.0), (dataValue.str "#e06c75")])
+pub def Text_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value123 = undefined
+  if truthy (sne (get (lookup context scopeObject locals "tv") "error") (str ""))
+    value123 = (get (lookup context scopeObject locals "tv") "error")
   else
-    mut _q_t117 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "queryField") "activeFocus")
-      _q_t117 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
+    mut value124 = undefined
+    if truthy (sne (get (lookup context scopeObject locals "tv") "note") (str ""))
+      value124 = (get (lookup context scopeObject locals "tv") "note")
     else
-      _q_t117 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-    _q_t116 = _q_t117
-  _q_t116
+      mut value125 = (sne (get (lookup context scopeObject locals "tv") "filter") (str ""))
+      if not (truthy value125)
+        mut value126 = (sne (get (lookup context scopeObject locals "tv") "query") (str ""))
+        if truthy value126
+          value126 = (lnot (get (lookup context scopeObject locals "tv") "wholeQuery"))
+        value125 = value126
+      value127 = if truthy value125 then (add (str " of ") (call_method (get (lookup context scopeObject locals "tv") "rows") "toLocaleString" [(call_method (lookup context scopeObject locals "Qt") "locale" []), (str "f"), (num 0.0)])) else (str "")
+      value128 = if truthy (get (lookup context scopeObject locals "tv") "done") then (str "") else (str " (reading…)")
+      value124 = (add (add (add (call_method (get (lookup context scopeObject locals "tv") "total") "toLocaleString" [(call_method (lookup context scopeObject locals "Qt") "locale" []), (str "f"), (num 0.0)]) value127) (str " rows")) value128)
+    value123 = value124
+  value123
 
-pub def Text_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t123 = dataValue.undefined
-  if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "tv") "error") (dataValue.str ""))
-    _q_t123 = (dataValue.get (dataValue.lookup context scopeObject locals "tv") "error")
-  else
-    mut _q_t124 = dataValue.undefined
-    if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "tv") "note") (dataValue.str ""))
-      _q_t124 = (dataValue.get (dataValue.lookup context scopeObject locals "tv") "note")
-    else
-      mut _q_t125 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "tv") "filter") (dataValue.str ""))
-      if not (dataValue.truthy _q_t125)
-        mut _q_t126 = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "tv") "query") (dataValue.str ""))
-        if dataValue.truthy _q_t126
-          _q_t126 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "tv") "wholeQuery"))
-        _q_t125 = _q_t126
-      mut _q_t127 = dataValue.undefined
-      if dataValue.truthy _q_t125
-        _q_t127 = (dataValue.add (dataValue.str " of ") (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "rows") "toLocaleString" [(dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "locale" []), (dataValue.str "f"), (dataValue.num 0.0)]))
-      else
-        _q_t127 = (dataValue.str "")
-      mut _q_t128 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "tv") "done")
-        _q_t128 = (dataValue.str "")
-      else
-        _q_t128 = (dataValue.str " (reading…)")
-      _q_t124 = (dataValue.add (dataValue.add (dataValue.add (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "total") "toLocaleString" [(dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "locale" []), (dataValue.str "f"), (dataValue.num 0.0)]) _q_t127) (dataValue.str " rows")) _q_t128)
-    _q_t123 = _q_t124
-  _q_t123
+pub def MomentumWheel_value_flick context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (lookup context scopeObject locals "list")
 
-pub def MomentumWheel_value_flick context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.lookup context scopeObject locals "list")
-
-pub def colsList_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-  (dataValue.lt (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "indexOf" [(dataValue.lookup context scopeObject locals "c")]) (dataValue.num 0.0))
+pub def colsList_modelCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "c" (arg arguments 0)
+  (lt (call_method (get (lookup context scopeObject locals "tv") "order") "indexOf" [(lookup context scopeObject locals "c")]) (num 0.0))
 
 pub def build_CsvTable buildRequest:ui_core.BuildReq -> i64
   ui.mount "CsvTable" buildRequest view6
 
 def view6 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "tv"
-    ui.property "controller" "var" (dataValue.undefined)
-    ui.property "path" "string" (dataValue.str "")
-    ui.property "fontFamily" "string" (dataValue.str "")
-    ui.property "pointSize" "real" (dataValue.num 0.0)
-    ui.property "themeData" "var" (dataValue.undefined)
-    ui.property "maxHeight" "real" (dataValue.num 0.0)
-    ui.readonly "pageSize" "int" (dataValue.num 0.0)
-    ui.readonly "rowH" "real" (dataValue.num 0.0)
-    ui.property "columns" "var" (dataValue.undefined)
-    ui.property "numeric" "var" (dataValue.undefined)
-    ui.property "rows" "int" (dataValue.num 0.0)
-    ui.property "done" "bool" (dataValue.bool false)
-    ui.property "error" "string" (dataValue.str "")
-    ui.property "order" "var" (dataValue.undefined)
-    ui.property "sort" "var" (dataValue.undefined)
-    ui.property "filter" "string" (dataValue.str "")
-    ui.property "query" "string" (dataValue.str "")
-    ui.property "pages" "var" (dataValue.undefined)
-    ui.property "lastPages" "var" (dataValue.undefined)
-    ui.property "asking" "var" (dataValue.undefined)
-    ui.property "afterFirstPage" "var" (dataValue.undefined)
-    ui.property "total" "int" (dataValue.num 0.0)
-    ui.property "shownCols" "var" (dataValue.undefined)
-    ui.property "idPages" "var" (dataValue.undefined)
-    ui.property "editable" "bool" (dataValue.bool false)
-    ui.property "dirty" "bool" (dataValue.bool false)
-    ui.property "selRow" "int" (dataValue.num 0.0)
-    ui.property "editRow" "int" (dataValue.num 0.0)
-    ui.property "editCol" "int" (dataValue.num 0.0)
-    ui.property "note" "string" (dataValue.str "")
-    ui.property "widths" "var" (dataValue.undefined)
-    ui.property "gen" "int" (dataValue.num 0.0)
-    ui.readonly "wholeQuery" "bool" (dataValue.bool false)
-    ui.property "openSeq" "int" (dataValue.num 0.0)
-    ui.property "polling" "bool" (dataValue.bool false)
-    ui.readonly "changingSql" "bool" (dataValue.bool false)
-    ui.readonly "tableWidth" "real" (dataValue.num 0.0)
+  Item
+    @id tv
+    @property controller: var = (undefined)
+    @property path: string = (str "")
+    @property fontFamily: string = (str "")
+    @property pointSize: real = (num 0.0)
+    @property themeData: var = (undefined)
+    @property maxHeight: real = (num 0.0)
+    @readonly pageSize: int = (num 0.0)
+    @readonly rowH: real = (num 0.0)
+    @property columns: var = (undefined)
+    @property numeric: var = (undefined)
+    @property rows: int = (num 0.0)
+    @property done: bool = (bool false)
+    @property error: string = (str "")
+    @property order: var = (undefined)
+    @property sort: var = (undefined)
+    @property filter: string = (str "")
+    @property query: string = (str "")
+    @property pages: var = (undefined)
+    @property lastPages: var = (undefined)
+    @property asking: var = (undefined)
+    @property afterFirstPage: var = (undefined)
+    @property total: int = (num 0.0)
+    @property shownCols: var = (undefined)
+    @property idPages: var = (undefined)
+    @property editable: bool = (bool false)
+    @property dirty: bool = (bool false)
+    @property selRow: int = (num 0.0)
+    @property editRow: int = (num 0.0)
+    @property editCol: int = (num 0.0)
+    @property note: string = (str "")
+    @property widths: var = (undefined)
+    @property gen: int = (num 0.0)
+    @readonly wholeQuery: bool = (bool false)
+    @property openSeq: int = (num 0.0)
+    @property polling: bool = (bool false)
+    @readonly changingSql: bool = (bool false)
+    @readonly tableWidth: real = (num 0.0)
     ui.signal "saveAsRequested" []
     ui.method "ansi" ansi
     ui.method "start" start
     ui.method "poll" poll
     ui.method "refresh" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.get (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "keys" [(dataValue.lookup context scopeObject locals "pages")]) "length")
-        _ = (dataValue.assign context scopeObject locals "lastPages" (dataValue.lookup context scopeObject locals "pages"))
-      _q_t23 = dataValue.new_obj
-      _ = (dataValue.assign context scopeObject locals "pages" (dataValue.object _q_t23))
-      _q_t24 = dataValue.new_obj
-      _ = (dataValue.assign context scopeObject locals "idPages" (dataValue.object _q_t24))
-      _q_t25 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "gen"))
-      _q_t26 = dataValue.add _q_t25 (dataValue.num 1.0)
-      _ = dataValue.assign context scopeObject locals "gen" _q_t26
-      _ = _q_t25
-      _ = (dataValue.invoke context scopeObject locals "fetch" [(dataValue.num 0.0)])
-      dataValue.undefined
+      locals = rootScope
+      if truthy (get (call_method (lookup context scopeObject locals "Object") "keys" [(lookup context scopeObject locals "pages")]) "length")
+        assign context scopeObject locals "lastPages" (lookup context scopeObject locals "pages")
+      value23 = new_obj
+      assign context scopeObject locals "pages" (object value23)
+      value24 = new_obj
+      assign context scopeObject locals "idPages" (object value24)
+      value25 = num (to_num (lookup context scopeObject locals "gen"))
+      value26 = add value25 (num 1.0)
+      assign context scopeObject locals "gen" value26
+      invoke context scopeObject locals "fetch" [(num 0.0)]
+      undefined
     ui.method "fetch" fetch
     ui.method "fill" fill
     ui.method "cell" cell
@@ -1104,374 +978,343 @@ def view6 -> ui.Entry
     ui.method "beginEdit" beginEdit
     ui.method "commitEdit" commitEdit
     ui.method "addRow" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = tv_addRowCallback context scopeObject locals invocation.args)), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = tv_addRowCallback2 context scopeObject locals invocation.args))])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "pth" (lookup context scopeObject locals "path")
+      call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" (fn (invocation:Call) -> Value = tv_addRowCallback context scopeObject locals invocation.args)), (fun "" (fn (invocation:Call) -> Value = tv_addRowCallback2 context scopeObject locals invocation.args))]
+      undefined
     ui.method "deleteSelected" deleteSelected
     ui.method "runSql" runSql
     ui.method "saveAs" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "p" (dataValue.arg arguments 0)
-      _ = (dataValue.invoke context scopeObject locals "saveTo" [(dataValue.lookup context scopeObject locals "p")])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "p" (arg arguments 0)
+      invoke context scopeObject locals "saveTo" [(lookup context scopeObject locals "p")]
+      undefined
     ui.method "saveTo" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "dest" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "pth" (dataValue.lookup context scopeObject locals "path")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "Async") "call" [(dataValue.lookup context scopeObject locals "controller"), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = tv_saveToCallback context scopeObject locals invocation.args)), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = tv_saveToCallback2 context scopeObject locals invocation.args))])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "dest" (arg arguments 0)
+      obj_put locals "pth" (lookup context scopeObject locals "path")
+      call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" (fn (invocation:Call) -> Value = tv_saveToCallback context scopeObject locals invocation.args)), (fun "" (fn (invocation:Call) -> Value = tv_saveToCallback2 context scopeObject locals invocation.args))]
+      undefined
     ui.method "sortBy" sortBy
     ui.method "hide" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-      _ = (dataValue.assign context scopeObject locals "order" (dataValue.call_method (dataValue.lookup context scopeObject locals "order") "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.sne (dataValue.arg invocation.args 0) (dataValue.lookup context scopeObject locals "c"))))]))
-      _ = (dataValue.invoke context scopeObject locals "refresh" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "c" (arg arguments 0)
+      assign context scopeObject locals "order" (call_method (lookup context scopeObject locals "order") "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (arg invocation.args 0) (lookup context scopeObject locals "c"))))])
+      invoke context scopeObject locals "refresh" []
+      undefined
     ui.method "show" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-      if dataValue.truthy (dataValue.lt (dataValue.call_method (dataValue.lookup context scopeObject locals "order") "indexOf" [(dataValue.lookup context scopeObject locals "c")]) (dataValue.num 0.0))
-        dataValue.obj_put locals "o" (dataValue.call_method (dataValue.lookup context scopeObject locals "order") "slice" [])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "o") "push" [(dataValue.lookup context scopeObject locals "c")])
-        _ = (dataValue.assign context scopeObject locals "order" (dataValue.lookup context scopeObject locals "o"))
-        _ = (dataValue.invoke context scopeObject locals "refresh" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "c" (arg arguments 0)
+      if truthy (lt (call_method (lookup context scopeObject locals "order") "indexOf" [(lookup context scopeObject locals "c")]) (num 0.0))
+        obj_put locals "o" (call_method (lookup context scopeObject locals "order") "slice" [])
+        call_method (lookup context scopeObject locals "o") "push" [(lookup context scopeObject locals "c")]
+        assign context scopeObject locals "order" (lookup context scopeObject locals "o")
+        invoke context scopeObject locals "refresh" []
+      undefined
     ui.method "move" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "to" (dataValue.arg arguments 1)
-      dataValue.obj_put locals "o" (dataValue.call_method (dataValue.lookup context scopeObject locals "order") "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.sne (dataValue.arg invocation.args 0) (dataValue.lookup context scopeObject locals "c"))))])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "o") "splice" [(dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.get (dataValue.lookup context scopeObject locals "o") "length"), (dataValue.lookup context scopeObject locals "to")])]), (dataValue.num 0.0), (dataValue.lookup context scopeObject locals "c")])
-      _ = (dataValue.assign context scopeObject locals "order" (dataValue.lookup context scopeObject locals "o"))
-      _ = (dataValue.invoke context scopeObject locals "refresh" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "c" (arg arguments 0)
+      obj_put locals "to" (arg arguments 1)
+      obj_put locals "o" (call_method (lookup context scopeObject locals "order") "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (arg invocation.args 0) (lookup context scopeObject locals "c"))))])
+      call_method (lookup context scopeObject locals "o") "splice" [(call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "Math") "min" [(get (lookup context scopeObject locals "o") "length"), (lookup context scopeObject locals "to")])]), (num 0.0), (lookup context scopeObject locals "c")]
+      assign context scopeObject locals "order" (lookup context scopeObject locals "o")
+      invoke context scopeObject locals "refresh" []
+      undefined
     ui.factoryId "hc" "Rectangle" buildRectangle_delegate
     ui.factoryId "rowItem" "Rectangle" buildRectangle_delegate2
-    ui.value "controller" (dataValue.nullValue)
-    ui.text "path" ""
-    ui.text "fontFamily" "monospace"
-    ui.num "pointSize" 10.0
-    ui.live "themeData" fn (s:ui.Scope) -> ui.Value
-      _q_t104 = dataValue.new_obj
-      (dataValue.object _q_t104)
-    ui.num "maxHeight" 460.0
-    ui.num "pageSize" 200.0
-    ui.live "rowH" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.call_method (ui.lookup s "Math") "ceil" [(dataValue.get (ui.lookup s "fm") "height")]) (dataValue.num 6.0))
-    ui.live "columns" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "numeric" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.num "rows" 0.0
-    ui.flag "done" false
-    ui.text "error" ""
-    ui.live "order" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "sort" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "filter" ""
-    ui.text "query" ""
-    ui.live "pages" fn (s:ui.Scope) -> ui.Value
-      _q_t105 = dataValue.new_obj
-      (dataValue.object _q_t105)
-    ui.live "lastPages" fn (s:ui.Scope) -> ui.Value
-      _q_t106 = dataValue.new_obj
-      (dataValue.object _q_t106)
-    ui.live "asking" fn (s:ui.Scope) -> ui.Value
-      _q_t107 = dataValue.new_obj
-      (dataValue.object _q_t107)
-    ui.value "afterFirstPage" (dataValue.nullValue)
-    ui.num "total" 0.0
-    ui.live "shownCols" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "idPages" fn (s:ui.Scope) -> ui.Value
-      _q_t108 = dataValue.new_obj
-      (dataValue.object _q_t108)
-    ui.flag "editable" true
-    ui.flag "dirty" false
-    ui.live "selRow" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.live "editRow" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.live "editCol" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.text "note" ""
-    ui.live "widths" fn (s:ui.Scope) -> ui.Value
-      _q_t109 = dataValue.new_obj
-      (dataValue.object _q_t109)
-    ui.num "gen" 0.0
-    ui.live "wholeQuery" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (dataValue.new_regexp "^\\s*(select|with)\\b" "i") "test" [(ui.lookup s "query")])
-    ui.num "openSeq" 0.0
-    ui.flag "polling" false
-    ui.live "changingSql" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (dataValue.new_regexp "^\\s*(update|insert|delete|alter|replace|create|drop)\\b" "i") "test" [(dataValue.get (ui.lookup s "queryField") "text")])
+    ui.value "controller" (nullValue)
+    path: ""
+    fontFamily: "monospace"
+    pointSize: 10.0
+    themeData:
+      value104 = new_obj
+      (object value104)
+    maxHeight: 460.0
+    pageSize: 200.0
+    rowH:
+      (add (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "fm") "height")]) (num 6.0))
+    columns: arr []
+    numeric: arr []
+    rows: 0.0
+    done: false
+    error: ""
+    order: arr []
+    sort: arr []
+    filter: ""
+    query: ""
+    pages:
+      value105 = new_obj
+      (object value105)
+    lastPages:
+      value106 = new_obj
+      (object value106)
+    asking:
+      value107 = new_obj
+      (object value107)
+    ui.value "afterFirstPage" (nullValue)
+    total: 0.0
+    shownCols: arr []
+    idPages:
+      value108 = new_obj
+      (object value108)
+    editable: true
+    dirty: false
+    selRow: neg (num 1.0)
+    editRow: neg (num 1.0)
+    editCol: neg (num 1.0)
+    note: ""
+    widths:
+      value109 = new_obj
+      (object value109)
+    gen: 0.0
+    wholeQuery:
+      (call_method (new_regexp "^\\s*(select|with)\\b" "i") "test" [(ui.lookup s "query")])
+    openSeq: 0.0
+    polling: false
+    changingSql:
+      (call_method (new_regexp "^\\s*(update|insert|delete|alter|replace|create|drop)\\b" "i") "test" [(get (ui.lookup s "queryField") "text")])
     ui.bind "tableWidth" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
+      locals = rootScope
       (tv_tableWidthCallback context scopeObject locals [])
-    ui.live "implicitHeight" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (dataValue.add (dataValue.add (dataValue.add (dataValue.get (ui.lookup s "bar") "height") (dataValue.get (ui.lookup s "head") "height")) (dataValue.mul (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 1.0), (ui.lookup s "total")]) (ui.lookup s "rowH"))) (dataValue.num 12.0))])
+    implicitHeight:
+      (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (add (add (add (get (ui.lookup s "bar") "height") (get (ui.lookup s "head") "height")) (mul (call_method (ui.lookup s "Math") "max" [(num 1.0), (ui.lookup s "total")]) (ui.lookup s "rowH"))) (num 12.0))])
     ui.on "pathChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "start" [])
-      dataValue.undefined
+      locals = rootScope
+      invoke context scopeObject locals "start" []
+      undefined
     ui.on "controllerChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "start" [])
-      dataValue.undefined
+      locals = rootScope
+      invoke context scopeObject locals "start" []
+      undefined
     ui.on "destruction" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t113 = (dataValue.lookup context scopeObject locals "controller")
-      if dataValue.truthy _q_t113
-        _q_t113 = (dataValue.sne (dataValue.lookup context scopeObject locals "path") (dataValue.str ""))
-      if dataValue.truthy _q_t113
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "controller") "tableClose" [(dataValue.lookup context scopeObject locals "path")])
-      dataValue.undefined
-    ui.Widget "FontMetrics"
-      ui.id "fm"
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-      ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "pointSize") "font"
-    ui.Widget "Timer"
-      ui.num "interval" 400.0
-      ui.flag "repeat" true
-      ui.live "running" fn (s:ui.Scope) -> ui.Value
-        mut _q_t114 = (dataValue.lnot (dataValue.get (ui.lookup s "tv") "done"))
-        if dataValue.truthy _q_t114
-          _q_t114 = (dataValue.sne (dataValue.get (ui.lookup s "tv") "path") (dataValue.str ""))
-        _q_t114
-      ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "poll" []))
-    ui.Widget "Flow"
-      ui.id "bar"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 6.0
-      ui.Widget "TextField"
-        ui.id "filterField"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 220.0), (dataValue.mul (dataValue.get (ui.lookup s "tv") "width") (dataValue.num 0.28))])
-        ui.explicit "height"
-        ui.num "height" 24.0
-        ui.text "placeholderText" "Filter"
-        ui.value "pixelSize" (dataValue.num 12.0) "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
+      locals = rootScope
+      mut value113 = (lookup context scopeObject locals "controller")
+      if truthy value113
+        value113 = (sne (lookup context scopeObject locals "path") (str ""))
+      if truthy value113
+        call_method (lookup context scopeObject locals "controller") "tableClose" [(lookup context scopeObject locals "path")]
+      undefined
+    FontMetrics
+      @id fm
+      font.family: get (ui.lookup s "tv") "fontFamily"
+      font.pointSize: get (ui.lookup s "tv") "pointSize"
+    Timer
+      interval: 400.0
+      repeat: true
+      running:
+        mut value114 = (lnot (get (ui.lookup s "tv") "done"))
+        if truthy value114
+          value114 = (sne (get (ui.lookup s "tv") "path") (str ""))
+        value114
+      ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "poll" []))
+    Flow
+      @id bar
+      width: get (ui.lookup s "parent") "width"
+      spacing: 6.0
+      TextField
+        @id filterField
+        width:
+          (call_method (ui.lookup s "Math") "min" [(num 220.0), (mul (get (ui.lookup s "tv") "width") (num 0.28))])
+        height: 24.0
+        placeholderText: "Filter"
+        ui.value "pixelSize" (num 12.0) "font"
+        color: get (ui.lookup s "Theme") "text"
         ui.reference "background" 5
-        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "filterTimer") "restart" []))
-        ui.Widget "Rectangle"
-          ui.num "radius" 5.0
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
+        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "filterTimer") "restart" []))
+        Rectangle
+          radius: 5.0
+          color: get (ui.lookup s "Theme") "bg"
           ui.bind "color" Rectangle_border_color "border"
-        ui.Widget "Timer"
-          ui.id "filterTimer"
-          ui.num "interval" 250.0
+        Timer
+          @id filterTimer
+          interval: 250.0
           ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "filter" (dataValue.get (dataValue.lookup context scopeObject locals "filterField") "text"))
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "refresh" [])
-            dataValue.undefined
-      ui.Widget "TextField"
-        ui.id "queryField"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 420.0), (dataValue.mul (dataValue.get (ui.lookup s "tv") "width") (dataValue.num 0.45))])
-        ui.explicit "height"
-        ui.num "height" 24.0
-        ui.text "placeholderText" "SQL: age > 30, SELECT … FROM t, UPDATE t SET …"
-        ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "fontFamily") "font"
-        ui.value "pixelSize" (dataValue.num 12.0) "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
+            locals = rootScope
+            set (lookup context scopeObject locals "tv") "filter" (get (lookup context scopeObject locals "filterField") "text")
+            call_method (lookup context scopeObject locals "tv") "refresh" []
+            undefined
+      TextField
+        @id queryField
+        width:
+          (call_method (ui.lookup s "Math") "min" [(num 420.0), (mul (get (ui.lookup s "tv") "width") (num 0.45))])
+        height: 24.0
+        placeholderText: "SQL: age > 30, SELECT … FROM t, UPDATE t SET …"
+        font.family: get (ui.lookup s "tv") "fontFamily"
+        ui.value "pixelSize" (num 12.0) "font"
+        color: get (ui.lookup s "Theme") "text"
         ui.reference "background" 8
-        ui.Attached "ToolTip"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            mut _q_t119 = (ui.lookup s "hovered")
-            if dataValue.truthy _q_t119
-              _q_t119 = (dataValue.sne (dataValue.get (ui.lookup s "tv") "error") (dataValue.str ""))
-            _q_t119
-        ui.Attached "ToolTip"
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "error")
-        ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "runSql" [(ui.lookup s "text")]))
-        ui.Widget "Rectangle"
-          ui.num "radius" 5.0
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
+        @attached ToolTip
+          visible:
+            mut value119 = (ui.lookup s "hovered")
+            if truthy value119
+              value119 = (sne (get (ui.lookup s "tv") "error") (str ""))
+            value119
+        @attached ToolTip
+          text: get (ui.lookup s "tv") "error"
+        ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "runSql" [(ui.lookup s "text")]))
+        Rectangle
+          radius: 5.0
+          color: get (ui.lookup s "Theme") "bg"
           ui.bind "color" Rectangle_border_color2 "border"
-      ui.Widget "Chip"
-        ui.id "colsChip"
-        ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.text "label" "Columns ▾"
-        ui.text "tip" "Show, hide and order the columns"
+      Chip
+        @id colsChip
+        base: get (ui.lookup s "Theme") "bg"
+        label: "Columns ▾"
+        tip: "Show, hide and order the columns"
         ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "colsPop") "x" (dataValue.get (dataValue.lookup context scopeObject locals "colsChip") "x"))
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "colsPop") "y" (dataValue.get (dataValue.lookup context scopeObject locals "bar") "height"))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "colsPop") "open" [])
-          dataValue.undefined
-      ui.Widget "Chip"
-        ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.text "label" "+ Row"
-        ui.text "tip" "Add a row"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "editable")
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "addRow" []))
-      ui.Widget "Chip"
-        ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.text "label" "− Row"
-        ui.text "tip" "Delete the row picked (click its number)"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t121 = (dataValue.get (ui.lookup s "tv") "editable")
-          if dataValue.truthy _q_t121
-            _q_t121 = (dataValue.ge (dataValue.get (ui.lookup s "tv") "selRow") (dataValue.num 0.0))
-          _q_t121
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "deleteSelected" []))
-      ui.Widget "Chip"
-        ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.live "label" fn (s:ui.Scope) -> ui.Value
-          mut _q_t122 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "tv") "dirty")
-            _q_t122 = (dataValue.str "● ")
-          else
-            _q_t122 = (dataValue.str "")
-          (dataValue.add _q_t122 (dataValue.str "Save"))
-        ui.text "tip" "Write it back to the file"
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "saveTo" [(dataValue.str "")]))
-      ui.Widget "Chip"
-        ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-        ui.text "label" "Save as…"
-        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "saveAsRequested" []))
-      ui.Widget "Text"
+          locals = rootScope
+          set (lookup context scopeObject locals "colsPop") "x" (get (lookup context scopeObject locals "colsChip") "x")
+          set (lookup context scopeObject locals "colsPop") "y" (get (lookup context scopeObject locals "bar") "height")
+          call_method (lookup context scopeObject locals "colsPop") "open" []
+          undefined
+      Chip
+        base: get (ui.lookup s "Theme") "bg"
+        label: "+ Row"
+        tip: "Add a row"
+        visible: get (ui.lookup s "tv") "editable"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "addRow" []))
+      Chip
+        base: get (ui.lookup s "Theme") "bg"
+        label: "− Row"
+        tip: "Delete the row picked (click its number)"
+        visible:
+          mut value121 = (get (ui.lookup s "tv") "editable")
+          if truthy value121
+            value121 = (ge (get (ui.lookup s "tv") "selRow") (num 0.0))
+          value121
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "deleteSelected" []))
+      Chip
+        base: get (ui.lookup s "Theme") "bg"
+        label:
+          value122 = if truthy (get (ui.lookup s "tv") "dirty") then (str "● ") else (str "")
+          (add value122 (str "Save"))
+        tip: "Write it back to the file"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "saveTo" [(str "")]))
+      Chip
+        base: get (ui.lookup s "Theme") "bg"
+        label: "Save as…"
+        ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "saveAsRequested" []))
+      Text
         ui.bind "text" Text_value_text
-        ui.num "topPadding" 5.001
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          mut _q_t129 = dataValue.undefined
-          if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "tv") "error") (dataValue.str ""))
-            _q_t129 = (dataValue.call_method (ui.lookup s "tv") "ansi" [(dataValue.num 1.0), (dataValue.str "#e06c75")])
-          else
-            _q_t129 = (dataValue.get (ui.lookup s "Theme") "textDim")
-          _q_t129
-        ui.value "pixelSize" (dataValue.num 11.0) "font"
-        ui.live "elide" fn (s:ui.Scope) -> ui.Value
-          mut _q_t130 = dataValue.undefined
-          if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "tv") "error") (dataValue.str ""))
-            _q_t130 = (dataValue.get (ui.lookup s "Text") "ElideNone")
-          else
-            _q_t130 = (dataValue.get (ui.lookup s "Text") "ElideRight")
-          _q_t130
-        ui.live "wrapMode" fn (s:ui.Scope) -> ui.Value
-          mut _q_t131 = dataValue.undefined
-          if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "tv") "error") (dataValue.str ""))
-            _q_t131 = (dataValue.get (ui.lookup s "Text") "Wrap")
-          else
-            _q_t131 = (dataValue.get (ui.lookup s "Text") "NoWrap")
-          _q_t131
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 60.0), (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "tv") "width") (ui.lookup s "x")) (dataValue.num 4.0))])
-        ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "Item"
-      ui.id "head"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "bar") "bottom") "anchors"
-      ui.value "topMargin" (dataValue.num 2.0) "anchors"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.add (dataValue.get (ui.lookup s "tv") "rowH") (dataValue.num 2.0))
-      ui.flag "clip" true
-      ui.Widget "Rectangle"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "bg"), (dataValue.get (ui.lookup s "Theme") "fg"), (dataValue.num 0.06)])
-      ui.Widget "Row"
-        ui.live "x" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.neg (dataValue.get (ui.lookup s "list") "contentX")) (dataValue.num 50.0))
-        ui.Widget "Repeater"
-          ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "shownCols")
+        topPadding: 5.001
+        color:
+          value129 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (call_method (ui.lookup s "tv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (ui.lookup s "Theme") "textDim")
+          value129
+        ui.value "pixelSize" (num 11.0) "font"
+        elide:
+          value130 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "ElideNone") else (get (ui.lookup s "Text") "ElideRight")
+          value130
+        wrapMode:
+          value131 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "Wrap") else (get (ui.lookup s "Text") "NoWrap")
+          value131
+        width:
+          (call_method (ui.lookup s "Math") "max" [(num 60.0), (sub (sub (get (ui.lookup s "tv") "width") (ui.lookup s "x")) (num 4.0))])
+        renderType: get (ui.lookup s "Text") "NativeRendering"
+    Item
+      @id head
+      anchors.top: get (ui.lookup s "bar") "bottom"
+      ui.value "topMargin" (num 2.0) "anchors"
+      width: get (ui.lookup s "parent") "width"
+      height: add (get (ui.lookup s "tv") "rowH") (num 2.0)
+      clip: true
+      Rectangle
+        anchors.fill: ui.lookup s "parent"
+        color:
+          (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])
+      Row
+        x:
+          (add (neg (get (ui.lookup s "list") "contentX")) (num 50.0))
+        Repeater
+          model: get (ui.lookup s "tv") "shownCols"
           ui.delegate "delegate" "Rectangle" buildRectangle_delegate
-    ui.Widget "ListView"
-      ui.id "list"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "head") "bottom") "anchors"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.flag "clip" true
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "total")
-      ui.num "cacheBuffer" 400.0
-      ui.live "boundsBehavior" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Flickable") "StopAtBounds")
-      ui.live "flickableDirection" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Flickable") "HorizontalAndVerticalFlick")
-      ui.live "contentWidth" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "tv") "tableWidth")
-      ui.Attached "ScrollBar"
+    ListView
+      @id list
+      anchors.top: get (ui.lookup s "head") "bottom"
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      width: get (ui.lookup s "parent") "width"
+      clip: true
+      model: get (ui.lookup s "tv") "total"
+      cacheBuffer: 400.0
+      boundsBehavior: get (ui.lookup s "Flickable") "StopAtBounds"
+      flickableDirection: get (ui.lookup s "Flickable") "HorizontalAndVerticalFlick"
+      contentWidth: get (ui.lookup s "tv") "tableWidth"
+      @attached ScrollBar
         ui.reference "vertical" 20
-      ui.Attached "ScrollBar"
+      @attached ScrollBar
         ui.reference "horizontal" 21
       ui.delegate "delegate" "Rectangle" buildRectangle_delegate2
       ui.leaf "ScrollBar"
       ui.leaf "ScrollBar"
-      ui.Widget "MomentumWheel"
+      MomentumWheel
         ui.bind "flick" MomentumWheel_value_flick
-      ui.Widget "MomentumWheel"
-        ui.flag "horizontal" true
+      MomentumWheel
+        horizontal: true
         ui.bind "flick" MomentumWheel_value_flick
-    ui.Widget "Popup"
-      ui.id "colsPop"
-      ui.explicit "width"
-      ui.num "width" 260.0
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 380.0), (dataValue.add (dataValue.get (ui.lookup s "colsList") "contentHeight") (dataValue.num 16.0))])
-      ui.num "padding" 6.0
-      ui.num "topPadding" 6.001
+    Popup
+      @id colsPop
+      width: 260.0
+      height:
+        (call_method (ui.lookup s "Math") "min" [(num 380.0), (add (get (ui.lookup s "colsList") "contentHeight") (num 16.0))])
+      padding: 6.0
+      topPadding: 6.001
       ui.reference "background" 25
-      ui.Widget "Rectangle"
-        ui.num "radius" 8.0
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          mut _q_t134 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-            _q_t134 = (dataValue.num 0.08)
-          else
-            _q_t134 = (dataValue.num 0.04)
-          (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "bg"), (dataValue.get (ui.lookup s "Theme") "fg"), _q_t134])
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider") "border"
-      ui.Widget "ListView"
-        ui.id "colsList"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.flag "clip" true
+      Rectangle
+        radius: 8.0
+        color:
+          value134 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.08) else (num 0.04)
+          (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), value134])
+        border.color: get (ui.lookup s "Theme") "divider"
+      ListView
+        @id colsList
+        anchors.fill: ui.lookup s "parent"
+        clip: true
         ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "concat" [(dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "columns") "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = colsList_modelCallback context scopeObject locals invocation.args))])])
-        ui.live "boundsBehavior" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Flickable") "StopAtBounds")
+          locals = rootScope
+          (call_method (get (lookup context scopeObject locals "tv") "order") "concat" [(call_method (get (lookup context scopeObject locals "tv") "columns") "filter" [(fun "" (fn (invocation:Call) -> Value = colsList_modelCallback context scopeObject locals invocation.args))])])
+        boundsBehavior: get (ui.lookup s "Flickable") "StopAtBounds"
         ui.delegate "delegate" "Row" buildRow_delegate
-        ui.Widget "MomentumWheel"
-          ui.live "flick" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "colsList")
-    ui.Widget "SlimMenu"
-      ui.id "colMenu"
-      ui.property "col" "string" (dataValue.str "")
-      ui.text "col" ""
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Sort ascending"
+        MomentumWheel
+          flick: ui.lookup s "colsList"
+    SlimMenu
+      @id colMenu
+      @property col: string = (str "")
+      col: ""
+      SlimMenuItem
+        text: "Sort ascending"
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "sort" (dataValue.arr [(dataValue.arr [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col"), (dataValue.bool false)])]))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "refresh" [])
-          dataValue.undefined
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Sort descending"
+          locals = rootScope
+          set (lookup context scopeObject locals "tv") "sort" (arr [(arr [(get (lookup context scopeObject locals "colMenu") "col"), (bool false)])])
+          call_method (lookup context scopeObject locals "tv") "refresh" []
+          undefined
+      SlimMenuItem
+        text: "Sort descending"
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "sort" (dataValue.arr [(dataValue.arr [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col"), (dataValue.bool true)])]))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "refresh" [])
-          dataValue.undefined
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Hide this column"
-        ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tv") "hide" [(dataValue.get (ui.lookup s "colMenu") "col")]))
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Move left"
+          locals = rootScope
+          set (lookup context scopeObject locals "tv") "sort" (arr [(arr [(get (lookup context scopeObject locals "colMenu") "col"), (bool true)])])
+          call_method (lookup context scopeObject locals "tv") "refresh" []
+          undefined
+      SlimMenuItem
+        text: "Hide this column"
+        ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tv") "hide" [(get (ui.lookup s "colMenu") "col")]))
+      SlimMenuItem
+        text: "Move left"
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "move" [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col"), (dataValue.sub (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "indexOf" [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col")]) (dataValue.num 1.0))])
-          dataValue.undefined
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Move right"
+          locals = rootScope
+          call_method (lookup context scopeObject locals "tv") "move" [(get (lookup context scopeObject locals "colMenu") "col"), (sub (call_method (get (lookup context scopeObject locals "tv") "order") "indexOf" [(get (lookup context scopeObject locals "colMenu") "col")]) (num 1.0))]
+          undefined
+      SlimMenuItem
+        text: "Move right"
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "move" [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col"), (dataValue.add (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "order") "indexOf" [(dataValue.get (dataValue.lookup context scopeObject locals "colMenu") "col")]) (dataValue.num 1.0))])
-          dataValue.undefined
-      ui.Widget "SlimMenuItem"
-        ui.text "text" "Show all columns"
+          locals = rootScope
+          call_method (lookup context scopeObject locals "tv") "move" [(get (lookup context scopeObject locals "colMenu") "col"), (add (call_method (get (lookup context scopeObject locals "tv") "order") "indexOf" [(get (lookup context scopeObject locals "colMenu") "col")]) (num 1.0))]
+          undefined
+      SlimMenuItem
+        text: "Show all columns"
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "tv") "order" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "tv") "columns") "slice" []))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "tv") "refresh" [])
-          dataValue.undefined
+          locals = rootScope
+          set (lookup context scopeObject locals "tv") "order" (call_method (get (lookup context scopeObject locals "tv") "columns") "slice" [])
+          call_method (lookup context scopeObject locals "tv") "refresh" []
+          undefined
 
 pub def register -> ()
   ui_items.init

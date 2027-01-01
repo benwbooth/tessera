@@ -1,16 +1,16 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import get
 
 
 pub def build_WindowControls buildRequest:ui_core.BuildReq -> i64
   ui.mount "WindowControls" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "ChromeButtons"
-    ui.live "fg" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-    ui.live "bg" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "chrome")
+  ChromeButtons
+    fg: get (ui.lookup s "Theme") "text"
+    bg: get (ui.lookup s "Theme") "chrome"
 
 pub def register -> ()
   ui_items.init

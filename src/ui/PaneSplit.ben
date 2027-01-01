@@ -1,89 +1,87 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import get, truthy, undefined, seq, neg, num, bool, nullValue
 
 
 pub def buildRectangle_handle buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "grip"
-    ui.num "implicitWidth" 1.0
-    ui.num "implicitHeight" 1.0
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = (dataValue.get (ui.lookup s "SplitHandle") "pressed")
-      if not (dataValue.truthy _q_t0)
-        _q_t0 = (dataValue.get (ui.lookup s "SplitHandle") "hovered")
-      mut _q_t1 = dataValue.undefined
-      if dataValue.truthy _q_t0
-        _q_t1 = (dataValue.get (ui.lookup s "Theme") "accent")
+  Rectangle
+    @id grip
+    implicitWidth: 1.0
+    implicitHeight: 1.0
+    color:
+      mut value0 = (get (ui.lookup s "SplitHandle") "pressed")
+      if not (truthy value0)
+        value0 = (get (ui.lookup s "SplitHandle") "hovered")
+      mut value1 = undefined
+      if truthy value0
+        value1 = (get (ui.lookup s "Theme") "accent")
       else
-        _q_t1 = (dataValue.get (ui.lookup s "Theme") "divider")
-      _q_t1
+        value1 = (get (ui.lookup s "Theme") "divider")
+      value1
     ui.reference "containmentMask" 1
-    ui.Widget "Item"
-      ui.live "x" fn (s:ui.Scope) -> ui.Value
-        mut _q_t2 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "split") "orientation") (dataValue.get (ui.lookup s "Qt") "Horizontal"))
-          _q_t2 = (dataValue.neg (dataValue.num 4.0))
+    Item
+      x:
+        mut value2 = undefined
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
+          value2 = (neg (num 4.0))
         else
-          _q_t2 = (dataValue.num 0.0)
-        _q_t2
-      ui.live "y" fn (s:ui.Scope) -> ui.Value
-        mut _q_t3 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "split") "orientation") (dataValue.get (ui.lookup s "Qt") "Horizontal"))
-          _q_t3 = (dataValue.num 0.0)
+          value2 = (num 0.0)
+        value2
+      y:
+        mut value3 = undefined
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
+          value3 = (num 0.0)
         else
-          _q_t3 = (dataValue.neg (dataValue.num 4.0))
-        _q_t3
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        mut _q_t4 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "split") "orientation") (dataValue.get (ui.lookup s "Qt") "Horizontal"))
-          _q_t4 = (dataValue.num 9.0)
+          value3 = (neg (num 4.0))
+        value3
+      width:
+        mut value4 = undefined
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
+          value4 = (num 9.0)
         else
-          _q_t4 = (dataValue.get (ui.lookup s "grip") "width")
-        _q_t4
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        mut _q_t5 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "split") "orientation") (dataValue.get (ui.lookup s "Qt") "Horizontal"))
-          _q_t5 = (dataValue.get (ui.lookup s "grip") "height")
+          value4 = (get (ui.lookup s "grip") "width")
+        value4
+      height:
+        mut value5 = undefined
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
+          value5 = (get (ui.lookup s "grip") "height")
         else
-          _q_t5 = (dataValue.num 9.0)
-        _q_t5
-    ui.Widget "HoverHandler"
-      ui.live "cursorShape" fn (s:ui.Scope) -> ui.Value
-        mut _q_t6 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "split") "orientation") (dataValue.get (ui.lookup s "Qt") "Horizontal"))
-          _q_t6 = (dataValue.get (ui.lookup s "Qt") "SplitHCursor")
+          value5 = (num 9.0)
+        value5
+    HoverHandler
+      cursorShape:
+        mut value6 = undefined
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
+          value6 = (get (ui.lookup s "Qt") "SplitHCursor")
         else
-          _q_t6 = (dataValue.get (ui.lookup s "Qt") "SplitVCursor")
-        _q_t6
+          value6 = (get (ui.lookup s "Qt") "SplitVCursor")
+        value6
 
 pub def build_PaneSplit buildRequest:ui_core.BuildReq -> i64
   ui.mount "PaneSplit" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "SplitView"
-    ui.id "split"
-    ui.property "host" "var" (dataValue.undefined)
-    ui.property "isRoot" "bool" (dataValue.bool false)
-    ui.property "tab" "var" (dataValue.undefined)
-    ui.property "prefW" "real" (dataValue.num 0.0)
-    ui.property "prefH" "real" (dataValue.num 0.0)
+  SplitView
+    @id split
+    @property host: var = (undefined)
+    @property isRoot: bool = (bool false)
+    @property tab: var = (undefined)
+    @property prefW: real = (num 0.0)
+    @property prefH: real = (num 0.0)
     ui.factoryId "grip" "Rectangle" buildRectangle_handle
-    ui.value "host" (dataValue.nullValue)
-    ui.flag "isRoot" false
-    ui.value "tab" (dataValue.nullValue)
-    ui.live "prefW" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.live "prefH" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-    ui.Attached "SplitView"
-      ui.live "preferredWidth" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "prefW")
-    ui.Attached "SplitView"
-      ui.live "preferredHeight" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "prefH")
+    ui.value "host" (nullValue)
+    isRoot: false
+    ui.value "tab" (nullValue)
+    prefW: neg (num 1.0)
+    prefH: neg (num 1.0)
+    @attached SplitView
+      preferredWidth: ui.lookup s "prefW"
+    @attached SplitView
+      preferredHeight: ui.lookup s "prefH"
     ui.delegate "handle" "Rectangle" buildRectangle_handle
 
 pub def register -> ()

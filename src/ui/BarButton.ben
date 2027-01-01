@@ -1,241 +1,227 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, get, lookup, truthy, sne, str, bool
+from ui_values import strict_eq, lnot, num, invoke, undefined, obj_put, call_method, set
+from ui_values import color
 
 
-pub def btn_value_hot context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t0 = (dataValue.get (dataValue.lookup context scopeObject locals "hover") "hovered")
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.lookup context scopeObject locals "open")
-  _q_t0
+pub def btn_value_hot context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value0 = (get (lookup context scopeObject locals "hover") "hovered")
+  if not (truthy value0)
+    value0 = (lookup context scopeObject locals "open")
+  value0
 
-pub def btn_value_ink context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t1 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "hot")
-    _q_t1 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "text")
-  else
-    _q_t1 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "textDim")
-  _q_t1
+pub def btn_value_ink context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value1 = if truthy (lookup context scopeObject locals "hot") then (get (lookup context scopeObject locals "Theme") "text") else (get (lookup context scopeObject locals "Theme") "textDim")
+  value1
 
-pub def btn_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t4 = (dataValue.get (dataValue.lookup context scopeObject locals "hover") "hovered")
-  if dataValue.truthy _q_t4
-    _q_t4 = (dataValue.sne (dataValue.lookup context scopeObject locals "tip") (dataValue.str ""))
-  _q_t4
+pub def btn_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value4 = (get (lookup context scopeObject locals "hover") "hovered")
+  if truthy value4
+    value4 = (sne (lookup context scopeObject locals "tip") (str ""))
+  value4
 
-pub def btn_value__isCanvasIcon context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  ic = dataValue.lookup context scopeObject locals "icon"
-  dataValue.bool ((dataValue.strict_eq ic (dataValue.str "plus")) or (dataValue.strict_eq ic (dataValue.str "chevron")) or (dataValue.strict_eq ic (dataValue.str "close")) or (dataValue.strict_eq ic (dataValue.str "spark")) or (dataValue.strict_eq ic (dataValue.str "trash")) or (dataValue.strict_eq ic (dataValue.str "menu")))
+pub def btn_value_isCanvasIcon context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  ic = lookup context scopeObject locals "icon"
+  bool ((strict_eq ic (str "plus")) or (strict_eq ic (str "chevron")) or (strict_eq ic (str "close")) or (strict_eq ic (str "spark")) or (strict_eq ic (str "trash")) or (strict_eq ic (str "menu")))
 
-pub def IconImage_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "btn") "_isCanvasIcon"))
-  if dataValue.truthy _q_t
-    _q_t = (dataValue.sne (dataValue.get (dataValue.lookup context scopeObject locals "btn") "icon") (dataValue.str ""))
-  _q_t
+pub def IconImage_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut local_t = (lnot (get (lookup context scopeObject locals "btn") "_isCanvasIcon"))
+  if truthy local_t
+    local_t = (sne (get (lookup context scopeObject locals "btn") "icon") (str ""))
+  local_t
 
-pub def Rectangle_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t7 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "tap") "pressed")
-    _q_t7 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  else
-    _q_t7 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "tabHover")
-  _q_t7
+pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value7 = if truthy (get (lookup context scopeObject locals "tap") "pressed") then (get (lookup context scopeObject locals "Theme") "divider") else (get (lookup context scopeObject locals "Theme") "tabHover")
+  value7
 
-pub def Rectangle_value_opacity context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "btn") "hot")
-  if not (dataValue.truthy _q_t8)
-    _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "tap") "pressed")
-  mut _q_t9 = dataValue.undefined
-  if dataValue.truthy _q_t8
-    _q_t9 = (dataValue.num 1.0)
-  else
-    _q_t9 = (dataValue.num 0.0)
-  _q_t9
+pub def Rectangle_value_opacity context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value8 = (get (lookup context scopeObject locals "btn") "hot")
+  if not (truthy value8)
+    value8 = (get (lookup context scopeObject locals "tap") "pressed")
+  value9 = if truthy value8 then (num 1.0) else (num 0.0)
+  value9
 
-pub def IconImage_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.get (dataValue.lookup context scopeObject locals "btn") "ink")
+pub def IconImage_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (get (lookup context scopeObject locals "btn") "ink")
 
-pub def IconImage_anchors_centerIn context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.lookup context scopeObject locals "parent")
+pub def IconImage_anchors_centerIn context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (lookup context scopeObject locals "parent")
 
-pub def cv_inkChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.invoke context scopeObject locals "requestPaint" [])
-  dataValue.undefined
+pub def cv_inkChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  invoke context scopeObject locals "requestPaint" []
+  undefined
 
-pub def cv_paint context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "c" (dataValue.invoke context scopeObject locals "getContext" [(dataValue.str "2d")])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "reset" [])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "strokeStyle" (dataValue.lookup context scopeObject locals "ink"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "fillStyle" (dataValue.lookup context scopeObject locals "ink"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineWidth" (dataValue.num 1.5))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineCap" (dataValue.str "round"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineJoin" (dataValue.str "round"))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "beginPath" [])
-  _q_t10 = (dataValue.get (dataValue.lookup context scopeObject locals "btn") "icon")
-  mut _q_t11: i64 = -1
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "plus")
-      _q_t11 = 0
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "chevron")
-      _q_t11 = 1
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "close")
-      _q_t11 = 2
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "spark")
-      _q_t11 = 3
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "trash")
-      _q_t11 = 4
-  if _q_t11 < 0
-    if dataValue.strict_eq _q_t10 (dataValue.str "menu")
-      _q_t11 = 5
-  mut _q_t12 = false
+pub def cv_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "c" (invoke context scopeObject locals "getContext" [(str "2d")])
+  call_method (lookup context scopeObject locals "c") "reset" []
+  set (lookup context scopeObject locals "c") "strokeStyle" (lookup context scopeObject locals "ink")
+  set (lookup context scopeObject locals "c") "fillStyle" (lookup context scopeObject locals "ink")
+  set (lookup context scopeObject locals "c") "lineWidth" (num 1.5)
+  set (lookup context scopeObject locals "c") "lineCap" (str "round")
+  set (lookup context scopeObject locals "c") "lineJoin" (str "round")
+  call_method (lookup context scopeObject locals "c") "beginPath" []
+  value10 = (get (lookup context scopeObject locals "btn") "icon")
+  mut value11: i64 = -1
+  if value11 < 0
+    if strict_eq value10 (str "plus")
+      value11 = 0
+  if value11 < 0
+    if strict_eq value10 (str "chevron")
+      value11 = 1
+  if value11 < 0
+    if strict_eq value10 (str "close")
+      value11 = 2
+  if value11 < 0
+    if strict_eq value10 (str "spark")
+      value11 = 3
+  if value11 < 0
+    if strict_eq value10 (str "trash")
+      value11 = 4
+  if value11 < 0
+    if strict_eq value10 (str "menu")
+      value11 = 5
+  mut value12 = false
   while true
-    if _q_t12 or _q_t11 == 0
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 7.0), (dataValue.num 2.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 7.0), (dataValue.num 11.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 11.5), (dataValue.num 7.0)])
+    if value12 or value11 == 0
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 2.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 11.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
       break
-    if _q_t12 or _q_t11 == 1
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 3.5), (dataValue.num 5.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 7.0), (dataValue.num 9.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 10.5), (dataValue.num 5.5)])
+    if value12 or value11 == 1
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 5.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 9.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 5.5)]
       break
-    if _q_t12 or _q_t11 == 2
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 3.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 10.5), (dataValue.num 10.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 10.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 3.5), (dataValue.num 10.5)])
+    if value12 or value11 == 2
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 10.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 10.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 3.5), (num 10.5)]
       break
-    if _q_t12 or _q_t11 == 3
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 7.0), (dataValue.num 1.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "quadraticCurveTo" [(dataValue.num 7.6), (dataValue.num 6.4), (dataValue.num 12.5), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "quadraticCurveTo" [(dataValue.num 7.6), (dataValue.num 7.6), (dataValue.num 7.0), (dataValue.num 12.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "quadraticCurveTo" [(dataValue.num 6.4), (dataValue.num 7.6), (dataValue.num 1.5), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "quadraticCurveTo" [(dataValue.num 6.4), (dataValue.num 6.4), (dataValue.num 7.0), (dataValue.num 1.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "closePath" [])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "fill" [])
+    if value12 or value11 == 3
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 1.5)]
+      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 6.4), (num 12.5), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 7.6), (num 7.0), (num 12.5)]
+      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 7.6), (num 1.5), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 6.4), (num 7.0), (num 1.5)]
+      call_method (lookup context scopeObject locals "c") "closePath" []
+      call_method (lookup context scopeObject locals "c") "fill" []
       break
-    if _q_t12 or _q_t11 == 4
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.0), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 12.0), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 5.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 5.5), (dataValue.num 2.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 8.5), (dataValue.num 2.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 8.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 3.2), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 4.0), (dataValue.num 12.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 10.0), (dataValue.num 12.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 10.8), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 5.9), (dataValue.num 6.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 6.1), (dataValue.num 10.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 8.1), (dataValue.num 6.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 7.9), (dataValue.num 10.5)])
+    if value12 or value11 == 4
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.0), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 12.0), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 5.5), (num 2.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 2.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.2), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 4.0), (num 12.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.0), (num 12.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.8), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.9), (num 6.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 6.1), (num 10.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 8.1), (num 6.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.9), (num 10.5)]
       break
-    if _q_t12 or _q_t11 == 5
-      _q_t12 = true
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 11.5), (dataValue.num 3.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 11.5), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 10.5)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 11.5), (dataValue.num 10.5)])
+    if value12 or value11 == 5
+      value12 = true
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 3.5)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 10.5)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 10.5)]
       break
     break
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "stroke" [])
-  dataValue.undefined
+  call_method (lookup context scopeObject locals "c") "stroke" []
+  undefined
 
 pub def build_BarButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "BarButton" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "btn"
-    ui.property "icon" "string" (dataValue.str "")
-    ui.property "tip" "string" (dataValue.str "")
-    ui.property "open" "bool" (dataValue.bool false)
-    ui.readonly "hot" "bool" (dataValue.bool false)
-    ui.readonly "ink" "color" (dataValue.color 0)
-    ui.readonly "_isCanvasIcon" "bool" (dataValue.bool true)
+  Item
+    @id btn
+    @property icon: string = (str "")
+    @property tip: string = (str "")
+    @property open: bool = (bool false)
+    @readonly hot: bool = (bool false)
+    @readonly ink: color = (color 0)
+    @readonly _isCanvasIcon: bool = (bool true)
     ui.signal "clicked" []
-    ui.text "icon" "plus"
-    ui.text "tip" ""
-    ui.flag "open" false
+    icon: "plus"
+    tip: ""
+    open: false
     ui.bind "hot" btn_value_hot
     ui.bind "ink" btn_value_ink
-    ui.bind "_isCanvasIcon" btn_value__isCanvasIcon
-    ui.num "implicitWidth" 26.0
-    ui.num "implicitHeight" 26.0
-    ui.Attached "ToolTip"
+    ui.bind "_isCanvasIcon" btn_value_isCanvasIcon
+    implicitWidth: 26.0
+    implicitHeight: 26.0
+    @attached ToolTip
       ui.bind "visible" btn_value_visible
-    ui.Attached "ToolTip"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "tip")
-    ui.Attached "ToolTip"
-      ui.num "delay" 700.0
-    ui.Widget "Rectangle"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "radius" 6.0
+    @attached ToolTip
+      text: ui.lookup s "tip"
+    @attached ToolTip
+      delay: 700.0
+    Rectangle
+      anchors.fill: ui.lookup s "parent"
+      radius: 6.0
       ui.bind "color" Rectangle_value_color
       ui.bind "opacity" Rectangle_value_opacity
-      ui.Widget "Behavior"
+      Behavior
         ui.reference "animation" 3
-        ui.Widget "NumberAnimation"
-          ui.num "duration" 90.0
+        NumberAnimation
+          duration: 90.0
           ui.reference "target" 1
-          ui.text "property" "opacity"
-    ui.Widget "Canvas"
-      ui.id "cv"
-      ui.property "ink" "color" (dataValue.color 0)
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "btn") "_isCanvasIcon")
+          property: "opacity"
+    Canvas
+      @id cv
+      @property ink: color = (color 0)
+      visible: get (ui.lookup s "btn") "_isCanvasIcon"
       ui.bind "ink" IconImage_value_color
       ui.bind "centerIn" IconImage_anchors_centerIn "anchors"
-      ui.explicit "width"
-      ui.num "width" 14.0
-      ui.explicit "height"
-      ui.num "height" 14.0
-      ui.live "renderStrategy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Canvas") "Immediate")
+      width: 14.0
+      height: 14.0
+      renderStrategy: get (ui.lookup s "Canvas") "Immediate"
       ui.on "inkChanged" cv_inkChanged
       ui.on "paint" cv_paint
-      ui.Widget "Connections"
-        ui.live "target" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "btn")
-        ui.connection "iconChanged" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "cv") "requestPaint" [])
-          dataValue.undefined
-    ui.Widget "IconImage"
+      Connections
+        target: ui.lookup s "btn"
+        ui.connection "iconChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+          locals = rootScope
+          call_method (lookup context scopeObject locals "cv") "requestPaint" []
+          undefined
+    IconImage
       ui.bind "visible" IconImage_value_visible
       ui.bind "centerIn" IconImage_anchors_centerIn "anchors"
-      ui.explicit "width"
-      ui.num "width" 16.0
-      ui.explicit "height"
-      ui.num "height" 16.0
-      ui.live "name" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "btn") "icon")
+      width: 16.0
+      height: 16.0
+      name: get (ui.lookup s "btn") "icon"
       ui.bind "color" IconImage_value_color
-    ui.Widget "HoverHandler"
-      ui.id "hover"
-    ui.Widget "TapHandler"
-      ui.id "tap"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "btn") "clicked" []))
+    HoverHandler
+      @id hover
+    TapHandler
+      @id tap
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "btn") "clicked" []))
 
 pub def register -> ()
   ui_items.init

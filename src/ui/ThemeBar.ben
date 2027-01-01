@@ -1,53 +1,53 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import bool, truthy, div, num, undefined, get, call_method, seq
 
 
 pub def build_ThemeBar buildRequest:ui_core.BuildReq -> i64
   ui.mount "ThemeBar" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "ScrollBar"
-    ui.id "bar"
-    ui.readonly "lit" "bool" (dataValue.bool false)
-    ui.live "lit" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = (ui.lookup s "hovered")
-      if not (dataValue.truthy _q_t0)
-        _q_t0 = (ui.lookup s "pressed")
-      _q_t0
-    ui.num "padding" 2.0
+  ScrollBar
+    @id bar
+    @readonly lit: bool = (bool false)
+    lit:
+      mut value0 = (ui.lookup s "hovered")
+      if not (truthy value0)
+        value0 = (ui.lookup s "pressed")
+      value0
+    padding: 2.0
     ui.reference "contentItem" 1
     ui.reference "background" 2
-    ui.Widget "Rectangle"
-      ui.num "implicitWidth" 8.0
-      ui.num "implicitHeight" 8.0
-      ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.div (ui.lookup s "width") (dataValue.num 2.0))
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t1 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "bar") "lit")
-          _q_t1 = (dataValue.num 0.6)
+    Rectangle
+      implicitWidth: 8.0
+      implicitHeight: 8.0
+      radius: div (ui.lookup s "width") (num 2.0)
+      color:
+        mut value1 = undefined
+        if truthy (get (ui.lookup s "bar") "lit")
+          value1 = (num 0.6)
         else
-          _q_t1 = (dataValue.num 0.2)
-        (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "textDim"), (dataValue.get (ui.lookup s "Theme") "text"), _q_t1])
-      ui.live "opacity" fn (s:ui.Scope) -> ui.Value
-        mut _q_t2 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "bar") "policy") (dataValue.get (ui.lookup s "ScrollBar") "AlwaysOff"))
-          _q_t2 = (dataValue.num 0.0)
+          value1 = (num 0.2)
+        (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "textDim"), (get (ui.lookup s "Theme") "text"), value1])
+      opacity:
+        mut value2 = undefined
+        if truthy (seq (get (ui.lookup s "bar") "policy") (get (ui.lookup s "ScrollBar") "AlwaysOff"))
+          value2 = (num 0.0)
         else
-          mut _q_t3 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "bar") "lit")
-            _q_t3 = (dataValue.num 0.95)
+          mut value3 = undefined
+          if truthy (get (ui.lookup s "bar") "lit")
+            value3 = (num 0.95)
           else
-            _q_t3 = (dataValue.num 0.7)
-          _q_t2 = _q_t3
-        _q_t2
-    ui.Widget "Rectangle"
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "bg"), (dataValue.get (ui.lookup s "Theme") "fg"), (dataValue.num 0.06)])
-      ui.num "radius" 4.0
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        (dataValue.seq (dataValue.get (ui.lookup s "bar") "policy") (dataValue.get (ui.lookup s "ScrollBar") "AlwaysOn"))
+            value3 = (num 0.7)
+          value2 = value3
+        value2
+    Rectangle
+      color:
+        (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])
+      radius: 4.0
+      visible:
+        (seq (get (ui.lookup s "bar") "policy") (get (ui.lookup s "ScrollBar") "AlwaysOn"))
 
 pub def register -> ()
   ui_items.init

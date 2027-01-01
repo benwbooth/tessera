@@ -1,27 +1,27 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import lnot, truthy, get
 
 
 pub def buildSlimMenuItem_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "SlimMenuItem"
-    ui.live "visible" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = (dataValue.lnot (ui.lookup s "subMenu"))
-      if not (dataValue.truthy _q_t0)
-        _q_t0 = (dataValue.get (ui.lookup s "subMenu") "enabled")
-      _q_t0
+  SlimMenuItem
+    visible:
+      mut value0 = (lnot (ui.lookup s "subMenu"))
+      if not (truthy value0)
+        value0 = (get (ui.lookup s "subMenu") "enabled")
+      value0
 
 pub def build_SlimMenu buildRequest:ui_core.BuildReq -> i64
   ui.mount "SlimMenu" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "MacMenu"
-    ui.live "dark" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "dark")
-    ui.live "accent" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
+  MacMenu
+    dark: get (ui.lookup s "Theme") "dark"
+    accent: get (ui.lookup s "Theme") "accent"
     ui.delegate "delegate" "SlimMenuItem" buildSlimMenuItem_delegate
 
 pub def register -> ()

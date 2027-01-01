@@ -1,349 +1,290 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, get, lookup, truthy, str
+from ui_values import assign, lnot, set, nullValue, invoke, undefined, num, call_method
+from ui_values import bool, add, sub, neg, sne
 
 
-pub def ask context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "opts" (dataValue.arg arguments 0)
-  mut _q_t0 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "title")
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.str "")
-  _ = (dataValue.assign context scopeObject locals "title" _q_t0)
-  mut _q_t1 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "message")
-  if not (dataValue.truthy _q_t1)
-    _q_t1 = (dataValue.str "")
-  _ = (dataValue.assign context scopeObject locals "message" _q_t1)
-  mut _q_t2 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "okText")
-  if not (dataValue.truthy _q_t2)
-    _q_t2 = (dataValue.str "OK")
-  _ = (dataValue.assign context scopeObject locals "okText" _q_t2)
-  _ = (dataValue.assign context scopeObject locals "destructive" (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "opts") "destructive"))))
-  _ = (dataValue.assign context scopeObject locals "input" (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "opts") "input"))))
-  mut _q_t3 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "placeholder")
-  if not (dataValue.truthy _q_t3)
-    _q_t3 = (dataValue.str "")
-  _ = (dataValue.assign context scopeObject locals "placeholder" _q_t3)
-  mut _q_t4 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "value")
-  if not (dataValue.truthy _q_t4)
-    _q_t4 = (dataValue.str "")
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "field") "text" _q_t4)
-  mut _q_t5 = (dataValue.get (dataValue.lookup context scopeObject locals "opts") "onAccept")
-  if not (dataValue.truthy _q_t5)
-    _q_t5 = dataValue.nullValue
-  _ = (dataValue.assign context scopeObject locals "onAccept" _q_t5)
-  _ = (dataValue.assign context scopeObject locals "infoOnly" (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "opts") "infoOnly"))))
-  _ = (dataValue.invoke context scopeObject locals "open" [])
-  dataValue.undefined
+pub def ask context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "opts" (arg arguments 0)
+  value0 = orDefault (get (lookup context scopeObject locals "opts") "title") (str "")
+  assign context scopeObject locals "title" value0
+  value1 = orDefault (get (lookup context scopeObject locals "opts") "message") (str "")
+  assign context scopeObject locals "message" value1
+  value2 = orDefault (get (lookup context scopeObject locals "opts") "okText") (str "OK")
+  assign context scopeObject locals "okText" value2
+  assign context scopeObject locals "destructive" (lnot (lnot (get (lookup context scopeObject locals "opts") "destructive")))
+  assign context scopeObject locals "input" (lnot (lnot (get (lookup context scopeObject locals "opts") "input")))
+  value3 = orDefault (get (lookup context scopeObject locals "opts") "placeholder") (str "")
+  assign context scopeObject locals "placeholder" value3
+  value4 = orDefault (get (lookup context scopeObject locals "opts") "value") (str "")
+  set (lookup context scopeObject locals "field") "text" value4
+  value5 = orDefault (get (lookup context scopeObject locals "opts") "onAccept") nullValue
+  assign context scopeObject locals "onAccept" value5
+  assign context scopeObject locals "infoOnly" (lnot (lnot (get (lookup context scopeObject locals "opts") "infoOnly")))
+  invoke context scopeObject locals "open" []
+  undefined
 
 pub def buildRectangle_modal buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t6 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t6 = (dataValue.num 0.45)
-      else
-        _q_t6 = (dataValue.num 0.25)
-      (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.num 0.0), (dataValue.num 0.0), (dataValue.num 0.0), _q_t6])
+  Rectangle
+    color:
+      value6 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.45) else (num 0.25)
+      (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), value6])
 
-pub def sb_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t13 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "primary")
-    _q_t13 = (dataValue.str "transparent")
-  else
-    _q_t13 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t13
+pub def sb_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value13 = if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value13
 
-pub def sb_border_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t14 = (dataValue.lookup context scopeObject locals "activeFocus")
-  if dataValue.truthy _q_t14
-    _q_t14 = (dataValue.lnot (dataValue.lookup context scopeObject locals "primary"))
-  mut _q_t15 = dataValue.undefined
-  if dataValue.truthy _q_t14
-    _q_t15 = (dataValue.num 2.0)
-  else
-    _q_t15 = (dataValue.num 1.0)
-  _q_t15
+pub def sb_border_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value14 = (lookup context scopeObject locals "activeFocus")
+  if truthy value14
+    value14 = (lnot (lookup context scopeObject locals "primary"))
+  value15 = if truthy value14 then (num 2.0) else (num 1.0)
+  value15
 
-pub def sbt_font_weight context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t18 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "sb") "primary")
-    _q_t18 = (dataValue.get (dataValue.lookup context scopeObject locals "Font") "DemiBold")
-  else
-    _q_t18 = (dataValue.get (dataValue.lookup context scopeObject locals "Font") "Normal")
-  _q_t18
+pub def sbt_font_weight context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value18 = if truthy (get (lookup context scopeObject locals "sb") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
+  value18
 
-pub def buildSheet__SheetButton_SheetButton buildRequest:ui_core.BuildReq -> i64
+pub def buildSheetSheetButton_SheetButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "sb"
-    ui.property "primary" "bool" (dataValue.bool false)
-    ui.property "danger" "bool" (dataValue.bool false)
+  Rectangle
+    @id sb
+    @property primary: bool = (bool false)
+    @property danger: bool = (bool false)
     ui.signal "hit" []
     ui.alias "text" "sbt" "text"
-    ui.flag "primary" false
-    ui.flag "danger" false
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 84.0), (dataValue.add (dataValue.get (ui.lookup s "sbt") "implicitWidth") (dataValue.num 28.0))])
-    ui.num "implicitHeight" 30.0
-    ui.num "radius" 8.0
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t8 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "primary")
-        mut _q_t9 = dataValue.undefined
-        if dataValue.truthy (ui.lookup s "danger")
-          mut _q_t10 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "sbh") "hovered")
-            _q_t10 = (dataValue.str "#e0606a")
-          else
-            _q_t10 = (dataValue.str "#d9474f")
-          _q_t9 = _q_t10
+    primary: false
+    danger: false
+    implicitWidth:
+      (call_method (ui.lookup s "Math") "max" [(num 84.0), (add (get (ui.lookup s "sbt") "implicitWidth") (num 28.0))])
+    implicitHeight: 30.0
+    radius: 8.0
+    color:
+      mut value8 = undefined
+      if truthy (ui.lookup s "primary")
+        mut value9 = undefined
+        if truthy (ui.lookup s "danger")
+          value10 = if truthy (get (ui.lookup s "sbh") "hovered") then (str "#e0606a") else (str "#d9474f")
+          value9 = value10
         else
-          mut _q_t11 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "sbh") "hovered")
-            _q_t11 = (dataValue.call_method (ui.lookup s "Qt") "lighter" [(dataValue.get (ui.lookup s "Theme") "accent"), (dataValue.num 1.1)])
-          else
-            _q_t11 = (dataValue.get (ui.lookup s "Theme") "accent")
-          _q_t9 = _q_t11
-        _q_t8 = _q_t9
+          value11 = if truthy (get (ui.lookup s "sbh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
+          value9 = value11
+        value8 = value9
       else
-        mut _q_t12 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "sbh") "hovered")
-          _q_t12 = (dataValue.get (ui.lookup s "Theme") "tabHover")
-        else
-          _q_t12 = (dataValue.get (ui.lookup s "Theme") "field")
-        _q_t8 = _q_t12
-      _q_t8
+        value12 = if truthy (get (ui.lookup s "sbh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
+        value8 = value12
+      value8
     ui.bind "color" sb_border_color "border"
     ui.bind "width" sb_border_width "border"
-    ui.Attached "Keys"
-      ui.action "spacePressed" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sb") "hit" []))
-    ui.Widget "Text"
-      ui.id "sbt"
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t17 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "sb") "primary")
-          _q_t17 = (dataValue.str "white")
-        else
-          _q_t17 = (dataValue.get (ui.lookup s "Theme") "text")
-        _q_t17
-      ui.value "pixelSize" (dataValue.num 13.0) "font"
+    @attached Keys
+      ui.action "spacePressed" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sb") "hit" []))
+    Text
+      @id sbt
+      anchors.centerIn: ui.lookup s "parent"
+      color:
+        value17 = if truthy (get (ui.lookup s "sb") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
+        value17
+      ui.value "pixelSize" (num 13.0) "font"
       ui.bind "weight" sbt_font_weight "font"
-    ui.Widget "HoverHandler"
-      ui.id "sbh"
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sb") "hit" []))
+    HoverHandler
+      @id sbh
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sb") "hit" []))
 
-pub def Rectangle_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t38 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "field") "activeFocus")
-    _q_t38 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
-  else
-    _q_t38 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t38
+pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value38 = if truthy (get (lookup context scopeObject locals "field") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value38
 
 pub def build_Sheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "Sheet" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Popup"
-    ui.id "sheet"
-    ui.property "title" "string" (dataValue.str "")
-    ui.property "message" "string" (dataValue.str "")
-    ui.property "okText" "string" (dataValue.str "")
-    ui.property "destructive" "bool" (dataValue.bool false)
-    ui.property "input" "bool" (dataValue.bool false)
-    ui.property "placeholder" "string" (dataValue.str "")
-    ui.property "onAccept" "var" (dataValue.undefined)
-    ui.property "infoOnly" "bool" (dataValue.bool false)
+  Popup
+    @id sheet
+    @property title: string = (str "")
+    @property message: string = (str "")
+    @property okText: string = (str "")
+    @property destructive: bool = (bool false)
+    @property input: bool = (bool false)
+    @property placeholder: string = (str "")
+    @property onAccept: var = (undefined)
+    @property infoOnly: bool = (bool false)
     ui.method "ask" ask
     ui.method "accept" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "f" (dataValue.lookup context scopeObject locals "onAccept")
-      _ = (dataValue.assign context scopeObject locals "onAccept" dataValue.nullValue)
-      _ = (dataValue.invoke context scopeObject locals "close" [])
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "f")
-        _ = (dataValue.invoke context scopeObject locals "f" [(dataValue.get (dataValue.lookup context scopeObject locals "field") "text")])
-      dataValue.undefined
-    ui.component "SheetButton" "Sheet__SheetButton" buildSheet__SheetButton_SheetButton
+      locals = rootScope
+      obj_put locals "f" (lookup context scopeObject locals "onAccept")
+      assign context scopeObject locals "onAccept" nullValue
+      invoke context scopeObject locals "close" []
+      if truthy (lookup context scopeObject locals "f")
+        invoke context scopeObject locals "f" [(get (lookup context scopeObject locals "field") "text")]
+      undefined
+    ui.component "SheetButton" "Sheet.SheetButton" buildSheetSheetButton_SheetButton
     ui.alias "value" "field" "text"
-    ui.text "title" ""
-    ui.text "message" ""
-    ui.text "okText" "OK"
-    ui.flag "destructive" false
-    ui.flag "input" false
-    ui.text "placeholder" ""
-    ui.value "onAccept" (dataValue.nullValue)
-    ui.flag "infoOnly" false
-    ui.live "parent" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Overlay") "overlay")
-    ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t20 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t20 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t20 = (dataValue.num 420.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 420.0), _q_t20])
-    ui.flag "modal" true
-    ui.flag "focus" true
-    ui.num "padding" 0.0
-    ui.num "topPadding" 0.001
-    ui.live "closePolicy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Popup") "CloseOnEscape")
-    ui.Attached "Overlay"
+    title: ""
+    message: ""
+    okText: "OK"
+    destructive: false
+    input: false
+    placeholder: ""
+    ui.value "onAccept" (nullValue)
+    infoOnly: false
+    parent: get (ui.lookup s "Overlay") "overlay"
+    anchors.centerIn: ui.lookup s "parent"
+    width:
+      value20 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 420.0)
+      (call_method (ui.lookup s "Math") "min" [(num 420.0), value20])
+    modal: true
+    focus: true
+    padding: 0.0
+    topPadding: 0.001
+    closePolicy: get (ui.lookup s "Popup") "CloseOnEscape"
+    @attached Overlay
       ui.delegate "modal" "Rectangle" buildRectangle_modal
     ui.reference "enter" 1
     ui.reference "exit" 4
     ui.reference "background" 6
     ui.reference "contentItem" 8
     ui.on "opened" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "input")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "field") "forceActiveFocus" [])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "field") "selectAll" [])
+      locals = rootScope
+      if truthy (lookup context scopeObject locals "input")
+        call_method (lookup context scopeObject locals "field") "forceActiveFocus" []
+        call_method (lookup context scopeObject locals "field") "selectAll" []
       else
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "okButton") "forceActiveFocus" [])
-      dataValue.undefined
-    ui.Widget "Transition"
-      ui.Widget "NumberAnimation"
-        ui.text "property" "opacity"
-        ui.num "from" 0.0
-        ui.num "to" 1.0
-        ui.num "duration" 120.0
-      ui.Widget "NumberAnimation"
-        ui.text "property" "scale"
-        ui.num "from" 0.96
-        ui.num "to" 1.0
-        ui.num "duration" 140.0
-        ui.live "type" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Easing") "OutCubic") "easing"
-    ui.Widget "Transition"
-      ui.Widget "NumberAnimation"
-        ui.text "property" "opacity"
-        ui.num "to" 0.0
-        ui.num "duration" 90.0
-    ui.Widget "Rectangle"
-      ui.num "radius" 12.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider") "border"
-      ui.Widget "Rectangle"
-        ui.live "z" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "margins" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0)) "anchors"
-        ui.value "topMargin" (dataValue.num 3.0) "anchors"
-        ui.num "radius" 13.0
-        ui.text "color" "black"
-        ui.num "opacity" 0.3
-    ui.Widget "ColumnLayout"
-      ui.num "spacing" 0.0
-      ui.Attached "Keys"
-        ui.action "returnPressed" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sheet") "accept" []))
-      ui.Attached "Keys"
-        ui.action "enterPressed" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sheet") "accept" []))
-      ui.Widget "Text"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "margins" 20.0
-        ui.Attached "Layout"
-          ui.live "bottomMargin" fn (s:ui.Scope) -> ui.Value
-            mut _q_t27 = (dataValue.sne (dataValue.get (ui.lookup s "sheet") "message") (dataValue.str ""))
-            if not (dataValue.truthy _q_t27)
-              _q_t27 = (dataValue.get (ui.lookup s "sheet") "input")
-            mut _q_t28 = dataValue.undefined
-            if dataValue.truthy _q_t27
-              _q_t28 = (dataValue.num 6.0)
-            else
-              _q_t28 = (dataValue.num 16.0)
-            _q_t28
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "title")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-        ui.value "pixelSize" (dataValue.num 15.0) "font"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "WordWrap")
-      ui.Widget "Text"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "sheet") "message") (dataValue.str ""))
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "leftMargin" 20.0
-        ui.Attached "Layout"
-          ui.num "rightMargin" 20.0
-        ui.Attached "Layout"
-          ui.live "bottomMargin" fn (s:ui.Scope) -> ui.Value
-            mut _q_t33 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "sheet") "input")
-              _q_t33 = (dataValue.num 10.0)
-            else
-              _q_t33 = (dataValue.num 18.0)
-            _q_t33
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "message")
-        ui.live "textFormat" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "PlainText")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-        ui.value "pixelSize" (dataValue.num 13.0) "font"
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "WordWrap")
-      ui.Widget "TextField"
-        ui.id "field"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "input")
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "leftMargin" 20.0
-        ui.Attached "Layout"
-          ui.num "rightMargin" 20.0
-        ui.Attached "Layout"
-          ui.num "bottomMargin" 18.0
-        ui.live "placeholderText" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "placeholder")
-        ui.live "placeholderTextColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-        ui.flag "selectByMouse" true
-        ui.value "pixelSize" (dataValue.num 13.0) "font"
-        ui.num "leftPadding" 10.0
+        call_method (lookup context scopeObject locals "okButton") "forceActiveFocus" []
+      undefined
+    Transition
+      NumberAnimation
+        property: "opacity"
+        from: 0.0
+        to: 1.0
+        duration: 120.0
+      NumberAnimation
+        property: "scale"
+        from: 0.96
+        to: 1.0
+        duration: 140.0
+        easing.type: get (ui.lookup s "Easing") "OutCubic"
+    Transition
+      NumberAnimation
+        property: "opacity"
+        to: 0.0
+        duration: 90.0
+    Rectangle
+      radius: 12.0
+      color: get (ui.lookup s "Theme") "panel"
+      border.color: get (ui.lookup s "Theme") "divider"
+      Rectangle
+        z: neg (num 1.0)
+        anchors.fill: ui.lookup s "parent"
+        anchors.margins: neg (num 1.0)
+        ui.value "topMargin" (num 3.0) "anchors"
+        radius: 13.0
+        color: "black"
+        opacity: 0.3
+    ColumnLayout
+      spacing: 0.0
+      @attached Keys
+        ui.action "returnPressed" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sheet") "accept" []))
+      @attached Keys
+        ui.action "enterPressed" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sheet") "accept" []))
+      Text
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          margins: 20.0
+        @attached Layout
+          bottomMargin:
+            mut value27 = (sne (get (ui.lookup s "sheet") "message") (str ""))
+            if not (truthy value27)
+              value27 = (get (ui.lookup s "sheet") "input")
+            value28 = if truthy value27 then (num 6.0) else (num 16.0)
+            value28
+        text: get (ui.lookup s "sheet") "title"
+        color: get (ui.lookup s "Theme") "text"
+        ui.value "pixelSize" (num 15.0) "font"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+        wrapMode: get (ui.lookup s "Text") "WordWrap"
+      Text
+        visible: sne (get (ui.lookup s "sheet") "message") (str "")
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          leftMargin: 20.0
+        @attached Layout
+          rightMargin: 20.0
+        @attached Layout
+          bottomMargin:
+            value33 = if truthy (get (ui.lookup s "sheet") "input") then (num 10.0) else (num 18.0)
+            value33
+        text: get (ui.lookup s "sheet") "message"
+        textFormat: get (ui.lookup s "Text") "PlainText"
+        color: get (ui.lookup s "Theme") "textDim"
+        ui.value "pixelSize" (num 13.0) "font"
+        wrapMode: get (ui.lookup s "Text") "WordWrap"
+      TextField
+        @id field
+        visible: get (ui.lookup s "sheet") "input"
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          leftMargin: 20.0
+        @attached Layout
+          rightMargin: 20.0
+        @attached Layout
+          bottomMargin: 18.0
+        placeholderText: get (ui.lookup s "sheet") "placeholder"
+        placeholderTextColor: get (ui.lookup s "Theme") "textDim"
+        color: get (ui.lookup s "Theme") "text"
+        selectByMouse: true
+        ui.value "pixelSize" (num 13.0) "font"
+        leftPadding: 10.0
         ui.reference "background" 12
-        ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sheet") "accept" []))
-        ui.Widget "Rectangle"
-          ui.num "implicitHeight" 32.0
-          ui.num "radius" 7.0
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
+        ui.action "accepted" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sheet") "accept" []))
+        Rectangle
+          implicitHeight: 32.0
+          radius: 7.0
+          color: get (ui.lookup s "Theme") "field"
           ui.bind "color" Rectangle_border_color "border"
-      ui.Widget "Rectangle"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.explicit "height"
-        ui.num "height" 1.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider")
-        ui.num "opacity" 0.6
-      ui.Widget "RowLayout"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "margins" 12.0
-        ui.num "spacing" 8.0
-        ui.Widget "Item"
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-        ui.Widget "Sheet__SheetButton"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "sheet") "infoOnly"))
-          ui.text "text" "Cancel"
-          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sheet") "close" []))
-        ui.Widget "Sheet__SheetButton"
-          ui.id "okButton"
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "okText")
-          ui.flag "primary" true
-          ui.live "danger" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sheet") "destructive")
-          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sheet") "accept" []))
+      Rectangle
+        @attached Layout
+          fillWidth: true
+        height: 1.0
+        color: get (ui.lookup s "Theme") "divider"
+        opacity: 0.6
+      RowLayout
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          margins: 12.0
+        spacing: 8.0
+        Item
+          @attached Layout
+            fillWidth: true
+        Sheet.SheetButton
+          visible: lnot (get (ui.lookup s "sheet") "infoOnly")
+          text: "Cancel"
+          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sheet") "close" []))
+        Sheet.SheetButton
+          @id okButton
+          text: get (ui.lookup s "sheet") "okText"
+          primary: true
+          danger: get (ui.lookup s "sheet") "destructive"
+          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sheet") "accept" []))
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "Sheet__SheetButton" "Rectangle" buildSheet__SheetButton_SheetButton
+  ui_core.register_component "Sheet.SheetButton" "Rectangle" buildSheetSheetButton_SheetButton
   ui_core.register_component "Sheet" "Popup" build_Sheet

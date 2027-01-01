@@ -1,367 +1,299 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, truthy, seq, lookup, str, num, color
+from ui_values import get, sub, sne, obj_put, invoke, call_method, set, div
+from ui_values import undefined, bool, add, mul, lnot, neg
 
 
-pub def pf_anchors_leftMargin context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t0 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "side") (dataValue.str "left"))
-    _q_t0 = (dataValue.num 1.0)
-  else
-    _q_t0 = (dataValue.num 0.0)
-  _q_t0
+pub def pf_anchors_leftMargin context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value0 = if truthy (seq (lookup context scopeObject locals "side") (str "left")) then (num 1.0) else (num 0.0)
+  value0
 
-pub def pf_anchors_rightMargin context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t1 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "side") (dataValue.str "right"))
-    _q_t1 = (dataValue.num 1.0)
-  else
-    _q_t1 = (dataValue.num 0.0)
-  _q_t1
+pub def pf_anchors_rightMargin context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value1 = if truthy (seq (lookup context scopeObject locals "side") (str "right")) then (num 1.0) else (num 0.0)
+  value1
 
-pub def buildSplitButton__PaneFill_PaneFill buildRequest:ui_core.BuildReq -> i64
+pub def buildSplitButtonPaneFill_PaneFill buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "pf"
-    ui.property "side" "string" (dataValue.str "")
-    ui.property "fill" "color" (dataValue.color 0)
-    ui.text "side" "middle"
-    ui.text "fill" "transparent"
-    ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-    ui.value "topMargin" (dataValue.num 1.0) "anchors"
-    ui.value "bottomMargin" (dataValue.num 1.0) "anchors"
+  Item
+    @id pf
+    @property side: string = (str "")
+    @property fill: color = (color 0)
+    side: "middle"
+    fill: "transparent"
+    anchors.fill: ui.lookup s "parent"
+    ui.value "topMargin" (num 1.0) "anchors"
+    ui.value "bottomMargin" (num 1.0) "anchors"
     ui.bind "leftMargin" pf_anchors_leftMargin "anchors"
     ui.bind "rightMargin" pf_anchors_rightMargin "anchors"
-    ui.Widget "Rectangle"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "radius" fn (s:ui.Scope) -> ui.Value
-        mut _q_t2 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "pf") "side") (dataValue.str "middle"))
-          _q_t2 = (dataValue.num 0.0)
-        else
-          _q_t2 = (dataValue.sub (dataValue.get (ui.lookup s "sb") "r") (dataValue.num 1.0))
-        _q_t2
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pf") "fill")
-    ui.Widget "Rectangle"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "pf") "side") (dataValue.str "middle"))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "r")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "height")
-      ui.live "x" fn (s:ui.Scope) -> ui.Value
-        mut _q_t3 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "pf") "side") (dataValue.str "left"))
-          _q_t3 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (ui.lookup s "width"))
-        else
-          _q_t3 = (dataValue.num 0.0)
-        _q_t3
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pf") "fill")
+    Rectangle
+      anchors.fill: ui.lookup s "parent"
+      radius:
+        value2 = if truthy (seq (get (ui.lookup s "pf") "side") (str "middle")) then (num 0.0) else (sub (get (ui.lookup s "sb") "r") (num 1.0))
+        value2
+      color: get (ui.lookup s "pf") "fill"
+    Rectangle
+      visible: sne (get (ui.lookup s "pf") "side") (str "middle")
+      width: get (ui.lookup s "sb") "r"
+      height: get (ui.lookup s "parent") "height"
+      x:
+        value3 = if truthy (seq (get (ui.lookup s "pf") "side") (str "left")) then (sub (get (ui.lookup s "parent") "width") (ui.lookup s "width")) else (num 0.0)
+        value3
+      color: get (ui.lookup s "pf") "fill"
 
-pub def g_paint context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "c" (dataValue.invoke context scopeObject locals "getContext" [(dataValue.str "2d")])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "reset" [])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "strokeStyle" (dataValue.lookup context scopeObject locals "ink"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineWidth" (dataValue.num 1.4))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "scale" [(dataValue.div (dataValue.num 12.0) (dataValue.num 14.0)), (dataValue.div (dataValue.num 12.0) (dataValue.num 14.0))])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineCap" (dataValue.str "round"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "c") "lineJoin" (dataValue.str "round"))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "beginPath" [])
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "kind") (dataValue.str "plus"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 7.0), (dataValue.num 2.5)])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 7.0), (dataValue.num 11.5)])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 7.0)])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 11.5), (dataValue.num 7.0)])
+pub def g_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "c" (invoke context scopeObject locals "getContext" [(str "2d")])
+  call_method (lookup context scopeObject locals "c") "reset" []
+  set (lookup context scopeObject locals "c") "strokeStyle" (lookup context scopeObject locals "ink")
+  set (lookup context scopeObject locals "c") "lineWidth" (num 1.4)
+  call_method (lookup context scopeObject locals "c") "scale" [(div (num 12.0) (num 14.0)), (div (num 12.0) (num 14.0))]
+  set (lookup context scopeObject locals "c") "lineCap" (str "round")
+  set (lookup context scopeObject locals "c") "lineJoin" (str "round")
+  call_method (lookup context scopeObject locals "c") "beginPath" []
+  if truthy (seq (lookup context scopeObject locals "kind") (str "plus"))
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 2.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 11.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
   else
-    if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "kind") (dataValue.str "terminal"))
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 2.5), (dataValue.num 4.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 6.0), (dataValue.num 7.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 2.5), (dataValue.num 10.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 7.5), (dataValue.num 11.0)])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 12.0), (dataValue.num 11.0)])
+    if truthy (seq (lookup context scopeObject locals "kind") (str "terminal"))
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 4.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 6.0), (num 7.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 2.5), (num 10.0)]
+      call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.5), (num 11.0)]
+      call_method (lookup context scopeObject locals "c") "lineTo" [(num 12.0), (num 11.0)]
     else
-      if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "kind") (dataValue.str "notebook"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "rect" [(dataValue.num 2.5), (dataValue.num 2.0), (dataValue.num 9.0), (dataValue.num 10.5)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 4.5), (dataValue.num 5.5)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 9.5), (dataValue.num 5.5)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 4.5), (dataValue.num 9.0)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 9.5), (dataValue.num 9.0)])
+      if truthy (seq (lookup context scopeObject locals "kind") (str "notebook"))
+        call_method (lookup context scopeObject locals "c") "rect" [(num 2.5), (num 2.0), (num 9.0), (num 10.5)]
+        call_method (lookup context scopeObject locals "c") "moveTo" [(num 4.5), (num 5.5)]
+        call_method (lookup context scopeObject locals "c") "lineTo" [(num 9.5), (num 5.5)]
+        call_method (lookup context scopeObject locals "c") "moveTo" [(num 4.5), (num 9.0)]
+        call_method (lookup context scopeObject locals "c") "lineTo" [(num 9.5), (num 9.0)]
       else
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "moveTo" [(dataValue.num 4.0), (dataValue.num 5.5)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 7.0), (dataValue.num 8.5)])
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "lineTo" [(dataValue.num 10.0), (dataValue.num 5.5)])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "c") "stroke" [])
-  dataValue.undefined
+        call_method (lookup context scopeObject locals "c") "moveTo" [(num 4.0), (num 5.5)]
+        call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 8.5)]
+        call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.0), (num 5.5)]
+  call_method (lookup context scopeObject locals "c") "stroke" []
+  undefined
 
-pub def buildSplitButton__Glyph_Glyph buildRequest:ui_core.BuildReq -> i64
+pub def buildSplitButtonGlyph_Glyph buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Canvas"
-    ui.id "g"
-    ui.property "kind" "string" (dataValue.str "")
-    ui.property "ink" "color" (dataValue.color 0)
-    ui.text "kind" "plus"
-    ui.live "ink" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-    ui.explicit "width"
-    ui.num "width" 12.0
-    ui.explicit "height"
-    ui.num "height" 12.0
-    ui.live "renderStrategy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Canvas") "Immediate")
+  Canvas
+    @id g
+    @property kind: string = (str "")
+    @property ink: color = (color 0)
+    kind: "plus"
+    ink: get (ui.lookup s "Theme") "textDim"
+    width: 12.0
+    height: 12.0
+    renderStrategy: get (ui.lookup s "Canvas") "Immediate"
     ui.on "inkChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "requestPaint" [])
-      dataValue.undefined
+      locals = rootScope
+      invoke context scopeObject locals "requestPaint" []
+      undefined
     ui.on "kindChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "requestPaint" [])
-      dataValue.undefined
+      locals = rootScope
+      invoke context scopeObject locals "requestPaint" []
+      undefined
     ui.on "paint" g_paint
 
 pub def build_SplitButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "SplitButton" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "sb"
-    ui.component "PaneFill" "SplitButton__PaneFill" buildSplitButton__PaneFill_PaneFill
-    ui.component "Glyph" "SplitButton__Glyph" buildSplitButton__Glyph_Glyph
-    ui.property "terminalTip" "string" (dataValue.str "")
-    ui.property "notebookTip" "string" (dataValue.str "")
-    ui.property "menuTip" "string" (dataValue.str "")
-    ui.property "menuOpen" "bool" (dataValue.bool false)
-    ui.readonly "menuAnchor" "var" (dataValue.undefined)
-    ui.readonly "r" "real" (dataValue.num 0.0)
-    ui.readonly "paneW" "real" (dataValue.num 0.0)
-    ui.readonly "menuW" "real" (dataValue.num 0.0)
-    ui.readonly "frame" "color" (dataValue.color 0)
-    ui.readonly "base" "color" (dataValue.color 0)
-    ui.readonly "lit" "color" (dataValue.color 0)
-    ui.readonly "down" "color" (dataValue.color 0)
+  Item
+    @id sb
+    ui.component "PaneFill" "SplitButton.PaneFill" buildSplitButtonPaneFill_PaneFill
+    ui.component "Glyph" "SplitButton.Glyph" buildSplitButtonGlyph_Glyph
+    @property terminalTip: string = (str "")
+    @property notebookTip: string = (str "")
+    @property menuTip: string = (str "")
+    @property menuOpen: bool = (bool false)
+    @readonly menuAnchor: var = (undefined)
+    @readonly r: real = (num 0.0)
+    @readonly paneW: real = (num 0.0)
+    @readonly menuW: real = (num 0.0)
+    @readonly frame: color = (color 0)
+    @readonly base: color = (color 0)
+    @readonly lit: color = (color 0)
+    @readonly down: color = (color 0)
     ui.signal "terminalClicked" []
     ui.signal "notebookClicked" []
     ui.signal "menuClicked" []
-    ui.text "terminalTip" ""
-    ui.text "notebookTip" ""
-    ui.text "menuTip" ""
-    ui.flag "menuOpen" false
-    ui.live "menuAnchor" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "menuPane")
-    ui.num "r" 5.0
-    ui.num "paneW" 24.0
-    ui.num "menuW" 16.0
-    ui.live "frame" fn (s:ui.Scope) -> ui.Value
-      mut _q_t4 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t4 = (dataValue.num 0.16)
-      else
-        _q_t4 = (dataValue.num 0.18)
-      (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "chrome"), (dataValue.get (ui.lookup s "Theme") "fg"), _q_t4])
-    ui.live "base" fn (s:ui.Scope) -> ui.Value
-      mut _q_t5 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t5 = (dataValue.num 0.04)
-      else
-        _q_t5 = (dataValue.num 0.03)
-      (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "chrome"), (dataValue.get (ui.lookup s "Theme") "fg"), _q_t5])
-    ui.live "lit" fn (s:ui.Scope) -> ui.Value
-      mut _q_t6 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t6 = (dataValue.num 0.10)
-      else
-        _q_t6 = (dataValue.num 0.07)
-      (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "chrome"), (dataValue.get (ui.lookup s "Theme") "fg"), _q_t6])
-    ui.live "down" fn (s:ui.Scope) -> ui.Value
-      mut _q_t7 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t7 = (dataValue.num 0.16)
-      else
-        _q_t7 = (dataValue.num 0.12)
-      (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "chrome"), (dataValue.get (ui.lookup s "Theme") "fg"), _q_t7])
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.mul (ui.lookup s "paneW") (dataValue.num 2.0)) (ui.lookup s "menuW"))
-    ui.num "implicitHeight" 20.0
-    ui.Widget "Rectangle"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "r")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "base")
-      ui.value "width" (dataValue.num 1.0) "border"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "frame") "border"
-    ui.Widget "Item"
-      ui.id "terminalPane"
-      ui.num "x" 0.0
-      ui.num "y" 0.0
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "paneW")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "height")
-      ui.Attached "ToolTip"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t9 = (dataValue.get (ui.lookup s "termHover") "hovered")
-          if dataValue.truthy _q_t9
-            _q_t9 = (dataValue.sne (dataValue.get (ui.lookup s "sb") "terminalTip") (dataValue.str ""))
-          _q_t9
-      ui.Attached "ToolTip"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "terminalTip")
-      ui.Attached "ToolTip"
-        ui.num "delay" 700.0
-      ui.Widget "SplitButton__PaneFill"
-        ui.text "side" "left"
-        ui.live "fill" fn (s:ui.Scope) -> ui.Value
-          mut _q_t12 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "termTap") "pressed")
-            _q_t12 = (dataValue.get (ui.lookup s "sb") "down")
+    terminalTip: ""
+    notebookTip: ""
+    menuTip: ""
+    menuOpen: false
+    menuAnchor: ui.lookup s "menuPane"
+    r: 5.0
+    paneW: 24.0
+    menuW: 16.0
+    frame:
+      value4 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.16) else (num 0.18)
+      (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "chrome"), (get (ui.lookup s "Theme") "fg"), value4])
+    base:
+      value5 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.04) else (num 0.03)
+      (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "chrome"), (get (ui.lookup s "Theme") "fg"), value5])
+    lit:
+      value6 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.10) else (num 0.07)
+      (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "chrome"), (get (ui.lookup s "Theme") "fg"), value6])
+    down:
+      value7 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.16) else (num 0.12)
+      (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "chrome"), (get (ui.lookup s "Theme") "fg"), value7])
+    implicitWidth:
+      (add (mul (ui.lookup s "paneW") (num 2.0)) (ui.lookup s "menuW"))
+    implicitHeight: 20.0
+    Rectangle
+      anchors.fill: ui.lookup s "parent"
+      radius: get (ui.lookup s "sb") "r"
+      color: get (ui.lookup s "sb") "base"
+      ui.value "width" (num 1.0) "border"
+      border.color: get (ui.lookup s "sb") "frame"
+    Item
+      @id terminalPane
+      x: 0.0
+      y: 0.0
+      width: get (ui.lookup s "sb") "paneW"
+      height: get (ui.lookup s "sb") "height"
+      @attached ToolTip
+        visible:
+          mut value9 = (get (ui.lookup s "termHover") "hovered")
+          if truthy value9
+            value9 = (sne (get (ui.lookup s "sb") "terminalTip") (str ""))
+          value9
+      @attached ToolTip
+        text: get (ui.lookup s "sb") "terminalTip"
+      @attached ToolTip
+        delay: 700.0
+      SplitButton.PaneFill
+        side: "left"
+        fill:
+          mut value12 = undefined
+          if truthy (get (ui.lookup s "termTap") "pressed")
+            value12 = (get (ui.lookup s "sb") "down")
           else
-            mut _q_t13 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "termHover") "hovered")
-              _q_t13 = (dataValue.get (ui.lookup s "sb") "lit")
-            else
-              _q_t13 = (dataValue.get (ui.lookup s "sb") "base")
-            _q_t12 = _q_t13
-          _q_t12
-      ui.Widget "SplitButton__Glyph"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.text "kind" "terminal"
-        ui.live "ink" fn (s:ui.Scope) -> ui.Value
-          mut _q_t14 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "termHover") "hovered")
-            _q_t14 = (dataValue.get (ui.lookup s "Theme") "text")
+            value13 = if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
+            value12 = value13
+          value12
+      SplitButton.Glyph
+        anchors.centerIn: ui.lookup s "parent"
+        kind: "terminal"
+        ink:
+          value14 = if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
+          value14
+      HoverHandler
+        @id termHover
+      TapHandler
+        @id termTap
+        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sb") "terminalClicked" []))
+    Rectangle
+      x: sub (get (ui.lookup s "sb") "paneW") (num 0.5)
+      y: 4.0
+      width: 1.0
+      height: sub (get (ui.lookup s "sb") "height") (num 8.0)
+      color: get (ui.lookup s "sb") "frame"
+    Item
+      @id notebookPane
+      x: get (ui.lookup s "sb") "paneW"
+      y: 0.0
+      width: get (ui.lookup s "sb") "paneW"
+      height: get (ui.lookup s "sb") "height"
+      @attached ToolTip
+        visible:
+          mut value16 = (get (ui.lookup s "nbHover") "hovered")
+          if truthy value16
+            value16 = (sne (get (ui.lookup s "sb") "notebookTip") (str ""))
+          value16
+      @attached ToolTip
+        text: get (ui.lookup s "sb") "notebookTip"
+      @attached ToolTip
+        delay: 700.0
+      SplitButton.PaneFill
+        side: "middle"
+        fill:
+          mut value19 = undefined
+          if truthy (get (ui.lookup s "nbTap") "pressed")
+            value19 = (get (ui.lookup s "sb") "down")
           else
-            _q_t14 = (dataValue.get (ui.lookup s "Theme") "textDim")
-          _q_t14
-      ui.Widget "HoverHandler"
-        ui.id "termHover"
-      ui.Widget "TapHandler"
-        ui.id "termTap"
-        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sb") "terminalClicked" []))
-    ui.Widget "Rectangle"
-      ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "sb") "paneW") (dataValue.num 0.5))
-      ui.num "y" 4.0
-      ui.explicit "width"
-      ui.num "width" 1.0
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "sb") "height") (dataValue.num 8.0))
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "frame")
-    ui.Widget "Item"
-      ui.id "notebookPane"
-      ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "paneW")
-      ui.num "y" 0.0
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "paneW")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "height")
-      ui.Attached "ToolTip"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t16 = (dataValue.get (ui.lookup s "nbHover") "hovered")
-          if dataValue.truthy _q_t16
-            _q_t16 = (dataValue.sne (dataValue.get (ui.lookup s "sb") "notebookTip") (dataValue.str ""))
-          _q_t16
-      ui.Attached "ToolTip"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "notebookTip")
-      ui.Attached "ToolTip"
-        ui.num "delay" 700.0
-      ui.Widget "SplitButton__PaneFill"
-        ui.text "side" "middle"
-        ui.live "fill" fn (s:ui.Scope) -> ui.Value
-          mut _q_t19 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "nbTap") "pressed")
-            _q_t19 = (dataValue.get (ui.lookup s "sb") "down")
+            value20 = if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
+            value19 = value20
+          value19
+      SplitButton.Glyph
+        anchors.centerIn: ui.lookup s "parent"
+        kind: "notebook"
+        ink:
+          value21 = if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
+          value21
+      HoverHandler
+        @id nbHover
+      TapHandler
+        @id nbTap
+        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sb") "notebookClicked" []))
+    Rectangle
+      x:
+        (sub (mul (get (ui.lookup s "sb") "paneW") (num 2.0)) (num 0.5))
+      y: 4.0
+      width: 1.0
+      height: sub (get (ui.lookup s "sb") "height") (num 8.0)
+      color: get (ui.lookup s "sb") "frame"
+    Item
+      @id menuPane
+      x: mul (get (ui.lookup s "sb") "paneW") (num 2.0)
+      y: 0.0
+      width: get (ui.lookup s "sb") "menuW"
+      height: get (ui.lookup s "sb") "height"
+      @attached ToolTip
+        visible:
+          mut value24 = (get (ui.lookup s "menuHover") "hovered")
+          if truthy value24
+            value24 = (sne (get (ui.lookup s "sb") "menuTip") (str ""))
+          mut value23 = value24
+          if truthy value23
+            value23 = (lnot (get (ui.lookup s "sb") "menuOpen"))
+          value23
+      @attached ToolTip
+        text: get (ui.lookup s "sb") "menuTip"
+      @attached ToolTip
+        delay: 700.0
+      SplitButton.PaneFill
+        side: "right"
+        fill:
+          mut value27 = (get (ui.lookup s "menuTap") "pressed")
+          if not (truthy value27)
+            value27 = (get (ui.lookup s "sb") "menuOpen")
+          mut value28 = undefined
+          if truthy value27
+            value28 = (get (ui.lookup s "sb") "down")
           else
-            mut _q_t20 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "nbHover") "hovered")
-              _q_t20 = (dataValue.get (ui.lookup s "sb") "lit")
-            else
-              _q_t20 = (dataValue.get (ui.lookup s "sb") "base")
-            _q_t19 = _q_t20
-          _q_t19
-      ui.Widget "SplitButton__Glyph"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.text "kind" "notebook"
-        ui.live "ink" fn (s:ui.Scope) -> ui.Value
-          mut _q_t21 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "nbHover") "hovered")
-            _q_t21 = (dataValue.get (ui.lookup s "Theme") "text")
-          else
-            _q_t21 = (dataValue.get (ui.lookup s "Theme") "textDim")
-          _q_t21
-      ui.Widget "HoverHandler"
-        ui.id "nbHover"
-      ui.Widget "TapHandler"
-        ui.id "nbTap"
-        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sb") "notebookClicked" []))
-    ui.Widget "Rectangle"
-      ui.live "x" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.mul (dataValue.get (ui.lookup s "sb") "paneW") (dataValue.num 2.0)) (dataValue.num 0.5))
-      ui.num "y" 4.0
-      ui.explicit "width"
-      ui.num "width" 1.0
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "sb") "height") (dataValue.num 8.0))
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "frame")
-    ui.Widget "Item"
-      ui.id "menuPane"
-      ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.mul (dataValue.get (ui.lookup s "sb") "paneW") (dataValue.num 2.0))
-      ui.num "y" 0.0
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "menuW")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "height")
-      ui.Attached "ToolTip"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t24 = (dataValue.get (ui.lookup s "menuHover") "hovered")
-          if dataValue.truthy _q_t24
-            _q_t24 = (dataValue.sne (dataValue.get (ui.lookup s "sb") "menuTip") (dataValue.str ""))
-          mut _q_t23 = _q_t24
-          if dataValue.truthy _q_t23
-            _q_t23 = (dataValue.lnot (dataValue.get (ui.lookup s "sb") "menuOpen"))
-          _q_t23
-      ui.Attached "ToolTip"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sb") "menuTip")
-      ui.Attached "ToolTip"
-        ui.num "delay" 700.0
-      ui.Widget "SplitButton__PaneFill"
-        ui.text "side" "right"
-        ui.live "fill" fn (s:ui.Scope) -> ui.Value
-          mut _q_t27 = (dataValue.get (ui.lookup s "menuTap") "pressed")
-          if not (dataValue.truthy _q_t27)
-            _q_t27 = (dataValue.get (ui.lookup s "sb") "menuOpen")
-          mut _q_t28 = dataValue.undefined
-          if dataValue.truthy _q_t27
-            _q_t28 = (dataValue.get (ui.lookup s "sb") "down")
-          else
-            mut _q_t29 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "menuHover") "hovered")
-              _q_t29 = (dataValue.get (ui.lookup s "sb") "lit")
-            else
-              _q_t29 = (dataValue.get (ui.lookup s "sb") "base")
-            _q_t28 = _q_t29
-          _q_t28
-      ui.Widget "SplitButton__Glyph"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "horizontalCenterOffset" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 0.5)) "anchors"
-        ui.text "kind" "chevron"
-        ui.live "ink" fn (s:ui.Scope) -> ui.Value
-          mut _q_t30 = (dataValue.get (ui.lookup s "menuHover") "hovered")
-          if not (dataValue.truthy _q_t30)
-            _q_t30 = (dataValue.get (ui.lookup s "sb") "menuOpen")
-          mut _q_t31 = dataValue.undefined
-          if dataValue.truthy _q_t30
-            _q_t31 = (dataValue.get (ui.lookup s "Theme") "text")
-          else
-            _q_t31 = (dataValue.get (ui.lookup s "Theme") "textDim")
-          _q_t31
-      ui.Widget "HoverHandler"
-        ui.id "menuHover"
-      ui.Widget "TapHandler"
-        ui.id "menuTap"
-        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sb") "menuClicked" []))
+            value29 = if truthy (get (ui.lookup s "menuHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
+            value28 = value29
+          value28
+      SplitButton.Glyph
+        anchors.centerIn: ui.lookup s "parent"
+        anchors.horizontalCenterOffset: neg (num 0.5)
+        kind: "chevron"
+        ink:
+          mut value30 = (get (ui.lookup s "menuHover") "hovered")
+          if not (truthy value30)
+            value30 = (get (ui.lookup s "sb") "menuOpen")
+          value31 = if truthy value30 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
+          value31
+      HoverHandler
+        @id menuHover
+      TapHandler
+        @id menuTap
+        ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sb") "menuClicked" []))
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "SplitButton__PaneFill" "Item" buildSplitButton__PaneFill_PaneFill
-  ui_core.register_component "SplitButton__Glyph" "Canvas" buildSplitButton__Glyph_Glyph
+  ui_core.register_component "SplitButton.PaneFill" "Item" buildSplitButtonPaneFill_PaneFill
+  ui_core.register_component "SplitButton.Glyph" "Canvas" buildSplitButtonGlyph_Glyph
   ui_core.register_component "SplitButton" "Item" build_SplitButton

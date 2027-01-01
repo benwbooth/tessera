@@ -1,67 +1,68 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import str, color, get, add, num, undefined, truthy, call_method
+from ui_values import sne
 
 
 pub def build_Chip buildRequest:ui_core.BuildReq -> i64
   ui.mount "Chip" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "chip"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "icon" "string" (dataValue.str "")
-    ui.property "tip" "string" (dataValue.str "")
-    ui.property "base" "color" (dataValue.color 0)
+  Rectangle
+    @id chip
+    @property label: string = (str "")
+    @property icon: string = (str "")
+    @property tip: string = (str "")
+    @property base: color = (color 0)
     ui.signal "clicked" []
-    ui.text "icon" ""
-    ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "chrome")
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.get (ui.lookup s "chipRow") "implicitWidth") (dataValue.num 12.0))
-    ui.num "implicitHeight" 18.0
-    ui.num "radius" 5.0
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "chipHover") "hovered")
-        _q_t0 = (dataValue.call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (dataValue.get (ui.lookup s "Theme") "fg"), (dataValue.num 0.12)])
+    icon: ""
+    base: get (ui.lookup s "Theme") "chrome"
+    implicitWidth:
+      (add (get (ui.lookup s "chipRow") "implicitWidth") (num 12.0))
+    implicitHeight: 18.0
+    radius: 5.0
+    color:
+      mut value0 = undefined
+      if truthy (get (ui.lookup s "chipHover") "hovered")
+        value0 = (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.12)])
       else
-        _q_t0 = (dataValue.call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (dataValue.get (ui.lookup s "Theme") "fg"), (dataValue.num 0.05)])
-      _q_t0
-    ui.Attached "ToolTip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t2 = (dataValue.get (ui.lookup s "chipHover") "hovered")
-        if dataValue.truthy _q_t2
-          _q_t2 = (dataValue.sne (ui.lookup s "tip") (dataValue.str ""))
-        _q_t2
-    ui.Attached "ToolTip"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "tip")
-    ui.Attached "ToolTip"
-      ui.num "delay" 600.0
-    ui.Widget "Row"
-      ui.id "chipRow"
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "spacing" 4.0
-      ui.Widget "Text"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "chip") "icon") (dataValue.str ""))
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "chip") "icon")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-        ui.value "family" (dataValue.str "Symbols Nerd Font Mono") "font"
-        ui.value "pixelSize" (dataValue.num 10.0) "font"
-      ui.Widget "Text"
-        ui.id "chipText"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "chip") "label")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-        ui.value "pixelSize" (dataValue.num 10.0) "font"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-        ui.live "underline" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "chipHover") "hovered") "font"
-    ui.Widget "HoverHandler"
-      ui.id "chipHover"
-      ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "chip") "clicked" []))
+        value0 = (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.05)])
+      value0
+    @attached ToolTip
+      visible:
+        mut value2 = (get (ui.lookup s "chipHover") "hovered")
+        if truthy value2
+          value2 = (sne (ui.lookup s "tip") (str ""))
+        value2
+    @attached ToolTip
+      text: ui.lookup s "tip"
+    @attached ToolTip
+      delay: 600.0
+    Row
+      @id chipRow
+      anchors.centerIn: ui.lookup s "parent"
+      spacing: 4.0
+      Text
+        visible: sne (get (ui.lookup s "chip") "icon") (str "")
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        text: get (ui.lookup s "chip") "icon"
+        color: get (ui.lookup s "Theme") "textDim"
+        ui.value "family" (str "Symbols Nerd Font Mono") "font"
+        ui.value "pixelSize" (num 10.0) "font"
+      Text
+        @id chipText
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        text: get (ui.lookup s "chip") "label"
+        color: get (ui.lookup s "Theme") "textDim"
+        ui.value "pixelSize" (num 10.0) "font"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+        font.underline: get (ui.lookup s "chipHover") "hovered"
+    HoverHandler
+      @id chipHover
+      cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "chip") "clicked" []))
 
 pub def register -> ()
   ui_items.init

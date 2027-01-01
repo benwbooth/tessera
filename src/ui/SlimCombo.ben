@@ -1,136 +1,126 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, num, to_num, lookup, add, assign
+from ui_values import truthy, lt, get, set, call_method, undefined, color, bool
+from ui_values import gt, lnot, sub
 
 
-pub def widest context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "w" (dataValue.num 0.0)
-  dataValue.obj_put locals "i" (dataValue.num 0.0)
-  mut _q_t0 = true
+pub def widest context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "w" (num 0.0)
+  obj_put locals "i" (num 0.0)
+  mut value0 = true
   while true
-    if not _q_t0
-      _q_t1 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "i"))
-      _q_t2 = dataValue.add _q_t1 (dataValue.num 1.0)
-      _ = dataValue.assign context scopeObject locals "i" _q_t2
-      _ = _q_t2
-    _q_t0 = false
-    if not (dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.get (dataValue.lookup context scopeObject locals "control") "count")))
+    if not value0
+      value1 = num (to_num (lookup context scopeObject locals "i"))
+      value2 = add value1 (num 1.0)
+      assign context scopeObject locals "i" value2
+      value2
+    value0 = false
+    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "control") "count")))
       break
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "rowMetrics") "text" (dataValue.call_method (dataValue.lookup context scopeObject locals "control") "textAt" [(dataValue.lookup context scopeObject locals "i")]))
-    _ = (dataValue.assign context scopeObject locals "w" (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.lookup context scopeObject locals "w"), (dataValue.get (dataValue.lookup context scopeObject locals "rowMetrics") "advanceWidth")]))
-  return (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "ceil" [(dataValue.lookup context scopeObject locals "w")]) (dataValue.num 8.0)) (dataValue.num 8.0)) (dataValue.num 8.0)) (dataValue.num 14.0))
-  dataValue.undefined
+    set (lookup context scopeObject locals "rowMetrics") "text" (call_method (lookup context scopeObject locals "control") "textAt" [(lookup context scopeObject locals "i")])
+    assign context scopeObject locals "w" (call_method (lookup context scopeObject locals "Math") "max" [(lookup context scopeObject locals "w"), (get (lookup context scopeObject locals "rowMetrics") "advanceWidth")])
+  return (add (add (add (add (call_method (lookup context scopeObject locals "Math") "ceil" [(lookup context scopeObject locals "w")]) (num 8.0)) (num 8.0)) (num 8.0)) (num 14.0))
+  undefined
 
 pub def buildMacComboItem_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "MacComboItem"
-    ui.live "combo" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "control")
+  MacComboItem
+    combo: ui.lookup s "control"
 
-pub def Rectangle_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t10 = (dataValue.get (dataValue.lookup context scopeObject locals "control") "activeFocus")
-  if not (dataValue.truthy _q_t10)
-    _q_t10 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "control") "popup") "visible")
-  mut _q_t11 = dataValue.undefined
-  if dataValue.truthy _q_t10
-    _q_t11 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
-  else
-    _q_t11 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t11
+pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value10 = (get (lookup context scopeObject locals "control") "activeFocus")
+  if not (truthy value10)
+    value10 = (get (get (lookup context scopeObject locals "control") "popup") "visible")
+  value11 = if truthy value10 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value11
 
 pub def build_SlimCombo buildRequest:ui_core.BuildReq -> i64
   ui.mount "SlimCombo" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "T.ComboBox"
-    ui.id "control"
-    ui.readonly "tint" "color" (dataValue.color 0)
-    ui.readonly "clipped" "bool" (dataValue.bool false)
+  T.ComboBox
+    @id control
+    @readonly tint: color = (color 0)
+    @readonly clipped: bool = (bool false)
     ui.method "widest" widest
-    ui.live "tint" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "panel"), (dataValue.get (ui.lookup s "Theme") "accent"), (dataValue.num 0.3)])
-    ui.live "clipped" fn (s:ui.Scope) -> ui.Value
-      (dataValue.gt (dataValue.get (ui.lookup s "contentItem") "contentWidth") (dataValue.add (dataValue.get (ui.lookup s "contentItem") "width") (dataValue.num 0.5)))
-    ui.num "implicitWidth" 200.0
-    ui.num "implicitHeight" 26.0
-    ui.num "leftPadding" 9.0
-    ui.num "rightPadding" 24.0
-    ui.value "pixelSize" (dataValue.num 12.0) "font"
-    ui.Attached "ToolTip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t5 = (ui.lookup s "hovered")
-        if dataValue.truthy _q_t5
-          _q_t5 = (ui.lookup s "clipped")
-        mut _q_t4 = _q_t5
-        if dataValue.truthy _q_t4
-          _q_t4 = (dataValue.lnot (dataValue.get (ui.lookup s "popup") "visible"))
-        _q_t4
-    ui.Attached "ToolTip"
-      ui.num "delay" 500.0
-    ui.Attached "ToolTip"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "displayText")
+    tint:
+      (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "panel"), (get (ui.lookup s "Theme") "accent"), (num 0.3)])
+    clipped:
+      (gt (get (ui.lookup s "contentItem") "contentWidth") (add (get (ui.lookup s "contentItem") "width") (num 0.5)))
+    implicitWidth: 200.0
+    implicitHeight: 26.0
+    leftPadding: 9.0
+    rightPadding: 24.0
+    ui.value "pixelSize" (num 12.0) "font"
+    @attached ToolTip
+      visible:
+        mut value5 = (ui.lookup s "hovered")
+        if truthy value5
+          value5 = (ui.lookup s "clipped")
+        mut value4 = value5
+        if truthy value4
+          value4 = (lnot (get (ui.lookup s "popup") "visible"))
+        value4
+    @attached ToolTip
+      delay: 500.0
+    @attached ToolTip
+      text: ui.lookup s "displayText"
     ui.reference "background" 1
     ui.reference "indicator" 2
     ui.reference "contentItem" 3
     ui.delegate "delegate" "MacComboItem" buildMacComboItem_delegate
     ui.reference "popup" 4
-    ui.Widget "Rectangle"
-      ui.num "radius" 6.0
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t8 = (dataValue.get (ui.lookup s "control") "hovered")
-        if dataValue.truthy _q_t8
-          _q_t8 = (dataValue.lnot (dataValue.get (ui.lookup s "control") "editable"))
-        mut _q_t9 = dataValue.undefined
-        if dataValue.truthy _q_t8
-          _q_t9 = (dataValue.call_method (ui.lookup s "Theme") "mix" [(dataValue.get (ui.lookup s "Theme") "field"), (dataValue.get (ui.lookup s "Theme") "text"), (dataValue.num 0.05)])
-        else
-          _q_t9 = (dataValue.get (ui.lookup s "Theme") "field")
-        _q_t9
+    Rectangle
+      radius: 6.0
+      color:
+        mut value8 = (get (ui.lookup s "control") "hovered")
+        if truthy value8
+          value8 = (lnot (get (ui.lookup s "control") "editable"))
+        value9 = if truthy value8 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "field"), (get (ui.lookup s "Theme") "text"), (num 0.05)]) else (get (ui.lookup s "Theme") "field")
+        value9
       ui.bind "color" Rectangle_border_color "border"
-    ui.Widget "Text"
-      ui.live "x" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "control") "width") (ui.lookup s "width")) (dataValue.num 8.0))
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.text "text" "▾"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-      ui.value "pixelSize" (dataValue.num 11.0) "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "T.TextField"
-      ui.num "leftPadding" 0.0
-      ui.num "rightPadding" 0.0
-      ui.live "verticalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignVCenter")
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        mut _q_t12 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "control") "editable")
-          _q_t12 = (dataValue.get (ui.lookup s "control") "editText")
-        else
-          _q_t12 = (dataValue.get (ui.lookup s "control") "displayText")
-        _q_t12
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "editable")
-      ui.live "readOnly" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "control") "editable"))
-      ui.live "autoScroll" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "editable")
-      ui.live "inputMethodHints" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "inputMethodHints")
-      ui.live "validator" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "validator")
-      ui.live "selectByMouse" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "selectTextByMouse")
-      ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "control") "font")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-      ui.live "selectionColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
-      ui.live "selectedTextColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "bg")
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-      ui.num "topPadding" 0.001
-    ui.Widget "MacComboPopup"
-      ui.live "combo" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "control")
-      ui.live "dark" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "dark")
-      ui.live "accent" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
-    ui.Widget "TextMetrics"
-      ui.id "rowMetrics"
-      ui.value "pixelSize" (dataValue.num 12.0) "font"
-      ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
+    Text
+      x:
+        (sub (sub (get (ui.lookup s "control") "width") (ui.lookup s "width")) (num 8.0))
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      text: "▾"
+      color: get (ui.lookup s "Theme") "textDim"
+      ui.value "pixelSize" (num 11.0) "font"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    T.TextField
+      leftPadding: 0.0
+      rightPadding: 0.0
+      verticalAlignment: get (ui.lookup s "Text") "AlignVCenter"
+      text:
+        value12 = if truthy (get (ui.lookup s "control") "editable") then (get (ui.lookup s "control") "editText") else (get (ui.lookup s "control") "displayText")
+        value12
+      enabled: get (ui.lookup s "control") "editable"
+      readOnly: lnot (get (ui.lookup s "control") "editable")
+      autoScroll: get (ui.lookup s "control") "editable"
+      inputMethodHints: get (ui.lookup s "control") "inputMethodHints"
+      validator: get (ui.lookup s "control") "validator"
+      selectByMouse: get (ui.lookup s "control") "selectTextByMouse"
+      font: get (ui.lookup s "control") "font"
+      color: get (ui.lookup s "Theme") "text"
+      selectionColor: get (ui.lookup s "Theme") "accent"
+      selectedTextColor: get (ui.lookup s "Theme") "bg"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+      topPadding: 0.001
+    MacComboPopup
+      combo: ui.lookup s "control"
+      dark: get (ui.lookup s "Theme") "dark"
+      accent: get (ui.lookup s "Theme") "accent"
+    TextMetrics
+      @id rowMetrics
+      ui.value "pixelSize" (num 12.0) "font"
+      font.weight: get (ui.lookup s "Font") "DemiBold"
 
 pub def register -> ()
   ui_items.init

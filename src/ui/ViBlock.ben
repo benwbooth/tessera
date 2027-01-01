@@ -1,43 +1,41 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import undefined, get, color, nullValue, truthy, arr
 
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "x")
-    ui.live "y" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "y")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "w")
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "h")
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "vb") "color")
-    ui.num "opacity" 0.45
+  Rectangle
+    @property modelData: var = (undefined)
+    x: get (ui.lookup s "modelData") "x"
+    y: get (ui.lookup s "modelData") "y"
+    width: get (ui.lookup s "modelData") "w"
+    height: get (ui.lookup s "modelData") "h"
+    color: get (ui.lookup s "vb") "color"
+    opacity: 0.45
 
 pub def build_ViBlock buildRequest:ui_core.BuildReq -> i64
   ui.mount "ViBlock" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "vb"
-    ui.property "vi" "var" (dataValue.undefined)
-    ui.property "color" "color" (dataValue.color 0)
-    ui.value "vi" (dataValue.nullValue)
-    ui.text "color" "#5080c0"
-    ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-    ui.Widget "Repeater"
-      ui.live "model" fn (s:ui.Scope) -> ui.Value
-        mut _q_t0 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "vb") "vi")
-          _q_t0 = (dataValue.get (dataValue.get (ui.lookup s "vb") "vi") "blockRects")
+  Item
+    @id vb
+    @property vi: var = (undefined)
+    @property color: color = (color 0)
+    ui.value "vi" (nullValue)
+    color: "#5080c0"
+    anchors.fill: ui.lookup s "parent"
+    Repeater
+      model:
+        mut value0 = undefined
+        if truthy (get (ui.lookup s "vb") "vi")
+          value0 = (get (get (ui.lookup s "vb") "vi") "blockRects")
         else
-          _q_t0 = (dataValue.arr [])
-        _q_t0
+          value0 = (arr [])
+        value0
       ui.delegate "delegate" "Rectangle" buildRectangle_delegate
 
 pub def register -> ()

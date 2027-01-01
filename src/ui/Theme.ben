@@ -1,135 +1,113 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, assign, call_method, lookup, add
+from ui_values import get, mul, sub, num, undefined, lnot, truthy, str
+from ui_values import color, bool, new_obj, arr, object, lt, invoke, get_idx
 
 
-pub def mix context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "a" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "b" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "t" (dataValue.arg arguments 2)
-  _ = (dataValue.assign context scopeObject locals "a" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "color" [(dataValue.lookup context scopeObject locals "a")]))
-  _ = (dataValue.assign context scopeObject locals "b" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "color" [(dataValue.lookup context scopeObject locals "b")]))
-  return (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "a") "r") (dataValue.mul (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "b") "r") (dataValue.get (dataValue.lookup context scopeObject locals "a") "r")) (dataValue.lookup context scopeObject locals "t"))), (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "a") "g") (dataValue.mul (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "b") "g") (dataValue.get (dataValue.lookup context scopeObject locals "a") "g")) (dataValue.lookup context scopeObject locals "t"))), (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "a") "b") (dataValue.mul (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "b") "b") (dataValue.get (dataValue.lookup context scopeObject locals "a") "b")) (dataValue.lookup context scopeObject locals "t"))), (dataValue.num 1.0)])
-  dataValue.undefined
+pub def mix context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "a" (arg arguments 0)
+  obj_put locals "b" (arg arguments 1)
+  obj_put locals "t" (arg arguments 2)
+  assign context scopeObject locals "a" (call_method (lookup context scopeObject locals "Qt") "color" [(lookup context scopeObject locals "a")])
+  assign context scopeObject locals "b" (call_method (lookup context scopeObject locals "Qt") "color" [(lookup context scopeObject locals "b")])
+  return (call_method (lookup context scopeObject locals "Qt") "rgba" [(add (get (lookup context scopeObject locals "a") "r") (mul (sub (get (lookup context scopeObject locals "b") "r") (get (lookup context scopeObject locals "a") "r")) (lookup context scopeObject locals "t"))), (add (get (lookup context scopeObject locals "a") "g") (mul (sub (get (lookup context scopeObject locals "b") "g") (get (lookup context scopeObject locals "a") "g")) (lookup context scopeObject locals "t"))), (add (get (lookup context scopeObject locals "a") "b") (mul (sub (get (lookup context scopeObject locals "b") "b") (get (lookup context scopeObject locals "a") "b")) (lookup context scopeObject locals "t"))), (num 1.0)])
+  undefined
 
-pub def redrawWeb context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "view" (dataValue.arg arguments 0)
-  mut _q_t0 = (dataValue.lnot (dataValue.lookup context scopeObject locals "view"))
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "view") "visible"))
-  if dataValue.truthy _q_t0
-    return dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "view") "runJavaScript" [(dataValue.add (dataValue.add (dataValue.str "(function(){if(!document.body)return;var k=document.getElementById('tessera-kick');") (dataValue.str "if(!k){k=document.createElement('div');k.id='tessera-kick';k.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;background:rgba(0,0,0,0.002);opacity:1;will-change:opacity;z-index:2147483647';document.body.appendChild(k)}")) (dataValue.str "k.style.opacity='0.999';requestAnimationFrame(function(){k.style.opacity='1'})})()"))])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "view") "update" [])
-  dataValue.undefined
+pub def redrawWeb context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "view" (arg arguments 0)
+  mut value0 = (lnot (lookup context scopeObject locals "view"))
+  if not (truthy value0)
+    value0 = (lnot (get (lookup context scopeObject locals "view") "visible"))
+  if truthy value0
+    return undefined
+  call_method (lookup context scopeObject locals "view") "runJavaScript" [(add (add (str "(function(){if(!document.body)return;var k=document.getElementById('tessera-kick');") (str "if(!k){k=document.createElement('div');k.id='tessera-kick';k.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;background:rgba(0,0,0,0.002);opacity:1;will-change:opacity;z-index:2147483647';document.body.appendChild(k)}")) (str "k.style.opacity='0.999';requestAnimationFrame(function(){k.style.opacity='1'})})()"))]
+  call_method (lookup context scopeObject locals "view") "update" []
+  undefined
 
-pub def luma context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-  _ = (dataValue.assign context scopeObject locals "c" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "color" [(dataValue.lookup context scopeObject locals "c")]))
-  return (dataValue.add (dataValue.add (dataValue.mul (dataValue.num 0.299) (dataValue.get (dataValue.lookup context scopeObject locals "c") "r")) (dataValue.mul (dataValue.num 0.587) (dataValue.get (dataValue.lookup context scopeObject locals "c") "g"))) (dataValue.mul (dataValue.num 0.114) (dataValue.get (dataValue.lookup context scopeObject locals "c") "b")))
-  dataValue.undefined
+pub def luma context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "c" (arg arguments 0)
+  assign context scopeObject locals "c" (call_method (lookup context scopeObject locals "Qt") "color" [(lookup context scopeObject locals "c")])
+  return (add (add (mul (num 0.299) (get (lookup context scopeObject locals "c") "r")) (mul (num 0.587) (get (lookup context scopeObject locals "c") "g"))) (mul (num 0.114) (get (lookup context scopeObject locals "c") "b")))
+  undefined
 
 pub def build_Theme buildRequest:ui_core.BuildReq -> i64
   ui.mount "Theme" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "QtObject"
-    ui.id "theme"
-    ui.property "term" "var" (dataValue.undefined)
-    ui.readonly "bg" "color" (dataValue.color 0)
-    ui.readonly "fg" "color" (dataValue.color 0)
-    ui.readonly "dark" "bool" (dataValue.bool false)
-    ui.readonly "chrome" "color" (dataValue.color 0)
-    ui.readonly "tabHover" "color" (dataValue.color 0)
-    ui.readonly "text" "color" (dataValue.color 0)
-    ui.readonly "textDim" "color" (dataValue.color 0)
-    ui.readonly "divider" "color" (dataValue.color 0)
-    ui.readonly "accent" "color" (dataValue.color 0)
-    ui.readonly "panel" "color" (dataValue.color 0)
-    ui.readonly "field" "color" (dataValue.color 0)
+  QtObject
+    @id theme
+    @property term: var = (undefined)
+    @readonly bg: color = (color 0)
+    @readonly fg: color = (color 0)
+    @readonly dark: bool = (bool false)
+    @readonly chrome: color = (color 0)
+    @readonly tabHover: color = (color 0)
+    @readonly text: color = (color 0)
+    @readonly textDim: color = (color 0)
+    @readonly divider: color = (color 0)
+    @readonly accent: color = (color 0)
+    @readonly panel: color = (color 0)
+    @readonly field: color = (color 0)
     ui.method "mix" mix
     ui.method "redrawWeb" redrawWeb
     ui.method "luma" luma
-    ui.live "term" fn (s:ui.Scope) -> ui.Value
-      _q_t1 = dataValue.new_obj
-      dataValue.obj_put _q_t1 "background" (dataValue.str "#1b1d20")
-      dataValue.obj_put _q_t1 "foreground" (dataValue.str "#d7dade")
-      dataValue.obj_put _q_t1 "ansi" (dataValue.arr [(dataValue.str "#2a2d32"), (dataValue.str "#ef6b73"), (dataValue.str "#8fcf7a"), (dataValue.str "#e8c46b"), (dataValue.str "#62a8f0"), (dataValue.str "#c792ea"), (dataValue.str "#5cc8c8"), (dataValue.str "#c9ccd1"), (dataValue.str "#5c636e"), (dataValue.str "#ff8a92"), (dataValue.str "#a9e392"), (dataValue.str "#f5d68a"), (dataValue.str "#86bdf7"), (dataValue.str "#d8acf2"), (dataValue.str "#7fdede"), (dataValue.str "#f2f4f7")])
-      (dataValue.object _q_t1)
-    ui.live "bg" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "term") "background")
-    ui.live "fg" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "term") "foreground")
+    term:
+      value1 = new_obj
+      obj_put value1 "background" (str "#1b1d20")
+      obj_put value1 "foreground" (str "#d7dade")
+      obj_put value1 "ansi" (arr [(str "#2a2d32"), (str "#ef6b73"), (str "#8fcf7a"), (str "#e8c46b"), (str "#62a8f0"), (str "#c792ea"), (str "#5cc8c8"), (str "#c9ccd1"), (str "#5c636e"), (str "#ff8a92"), (str "#a9e392"), (str "#f5d68a"), (str "#86bdf7"), (str "#d8acf2"), (str "#7fdede"), (str "#f2f4f7")])
+      (object value1)
+    bg: get (ui.lookup s "term") "background"
+    fg: get (ui.lookup s "term") "foreground"
     ui.bind "dark" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.lt (dataValue.invoke context scopeObject locals "luma" [(dataValue.lookup context scopeObject locals "bg")]) (dataValue.num 0.5))
+      locals = rootScope
+      (lt (invoke context scopeObject locals "luma" [(lookup context scopeObject locals "bg")]) (num 0.5))
     ui.bind "chrome" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t2 = dataValue.undefined
-      if dataValue.truthy (dataValue.lt (dataValue.invoke context scopeObject locals "luma" [(dataValue.lookup context scopeObject locals "bg")]) (dataValue.num 0.002))
-        _q_t2 = (dataValue.lookup context scopeObject locals "bg")
+      locals = rootScope
+      mut value2 = undefined
+      if truthy (lt (invoke context scopeObject locals "luma" [(lookup context scopeObject locals "bg")]) (num 0.002))
+        value2 = (lookup context scopeObject locals "bg")
       else
-        mut _q_t3 = dataValue.undefined
-        if dataValue.truthy (dataValue.lt (dataValue.invoke context scopeObject locals "luma" [(dataValue.lookup context scopeObject locals "bg")]) (dataValue.num 0.06))
-          _q_t3 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.lookup context scopeObject locals "fg"), (dataValue.num 0.07)])
+        mut value3 = undefined
+        if truthy (lt (invoke context scopeObject locals "luma" [(lookup context scopeObject locals "bg")]) (num 0.06))
+          value3 = (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (lookup context scopeObject locals "fg"), (num 0.07)])
         else
-          mut _q_t4 = dataValue.undefined
-          if dataValue.truthy (dataValue.lookup context scopeObject locals "dark")
-            _q_t4 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.str "#000000"), (dataValue.num 0.2)])
-          else
-            _q_t4 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.str "#000000"), (dataValue.num 0.05)])
-          _q_t3 = _q_t4
-        _q_t2 = _q_t3
-      _q_t2
+          value4 = if truthy (lookup context scopeObject locals "dark") then (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (str "#000000"), (num 0.2)]) else (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (str "#000000"), (num 0.05)])
+          value3 = value4
+        value2 = value3
+      value2
     ui.bind "tabHover" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t5 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "dark")
-        _q_t5 = (dataValue.num 0.06)
-      else
-        _q_t5 = (dataValue.num 0.045)
-      (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "chrome"), (dataValue.lookup context scopeObject locals "fg"), _q_t5])
-    ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "fg")
+      locals = rootScope
+      value5 = if truthy (lookup context scopeObject locals "dark") then (num 0.06) else (num 0.045)
+      (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "chrome"), (lookup context scopeObject locals "fg"), value5])
+    text: ui.lookup s "fg"
     ui.bind "textDim" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "fg"), (dataValue.lookup context scopeObject locals "chrome"), (dataValue.num 0.42)])
+      locals = rootScope
+      (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "fg"), (lookup context scopeObject locals "chrome"), (num 0.42)])
     ui.bind "divider" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t6 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "dark")
-        _q_t6 = (dataValue.num 0.12)
-      else
-        _q_t6 = (dataValue.num 0.13)
-      (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "chrome"), (dataValue.lookup context scopeObject locals "fg"), _q_t6])
-    ui.live "accent" fn (s:ui.Scope) -> ui.Value
-      mut _q_t7 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "term") "ansi")
-        _q_t7 = (dataValue.get_idx (dataValue.get (ui.lookup s "term") "ansi") (dataValue.num 4.0))
-      else
-        _q_t7 = (dataValue.str "#5aa0ff")
-      _q_t7
+      locals = rootScope
+      value6 = if truthy (lookup context scopeObject locals "dark") then (num 0.12) else (num 0.13)
+      (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "chrome"), (lookup context scopeObject locals "fg"), value6])
+    accent:
+      value7 = if truthy (get (ui.lookup s "term") "ansi") then (get_idx (get (ui.lookup s "term") "ansi") (num 4.0)) else (str "#5aa0ff")
+      value7
     ui.bind "panel" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t8 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "dark")
-        _q_t8 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.lookup context scopeObject locals "fg"), (dataValue.num 0.05)])
-      else
-        _q_t8 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.str "#000000"), (dataValue.num 0.03)])
-      _q_t8
+      locals = rootScope
+      value8 = if truthy (lookup context scopeObject locals "dark") then (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (lookup context scopeObject locals "fg"), (num 0.05)]) else (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (str "#000000"), (num 0.03)])
+      value8
     ui.bind "field" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t9 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "dark")
-        _q_t9 = (dataValue.invoke context scopeObject locals "mix" [(dataValue.lookup context scopeObject locals "bg"), (dataValue.lookup context scopeObject locals "fg"), (dataValue.num 0.10)])
-      else
-        _q_t9 = (dataValue.str "#ffffff")
-      _q_t9
+      locals = rootScope
+      value9 = if truthy (lookup context scopeObject locals "dark") then (invoke context scopeObject locals "mix" [(lookup context scopeObject locals "bg"), (lookup context scopeObject locals "fg"), (num 0.10)]) else (str "#ffffff")
+      value9
 
 pub def register -> ()
   ui_items.init
   ui_core.begin_create
-  _q_s = build_Theme (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
-  ui_core.register_singleton "Theme" _q_s
+  local_s = build_Theme (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
+  ui_core.register_singleton "Theme" local_s
   ui_core.end_create

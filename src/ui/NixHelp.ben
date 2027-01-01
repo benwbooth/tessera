@@ -1,375 +1,331 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import get, num, str, add, sub, truthy, seq, rootScope
+from ui_values import set, lookup, call_method, undefined, Value, bool, sne, obj_put
+from ui_values import arg, assign, invoke, bor, neg, lnot
 
 
-pub def buildNixHelp__Para_Para buildRequest:ui_core.BuildReq -> i64
+pub def buildNixHelpPara_Para buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Text"
-    ui.Attached "Layout"
-      ui.flag "fillWidth" true
-    ui.Attached "Layout"
-      ui.num "leftMargin" 20.0
-    ui.Attached "Layout"
-      ui.num "rightMargin" 20.0
-    ui.Attached "Layout"
-      ui.num "bottomMargin" 10.0
-    ui.live "textFormat" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "PlainText")
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "textDim")
-    ui.value "pixelSize" (dataValue.num 13.0) "font"
-    ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "WordWrap")
-    ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
+  Text
+    @attached Layout
+      fillWidth: true
+    @attached Layout
+      leftMargin: 20.0
+    @attached Layout
+      rightMargin: 20.0
+    @attached Layout
+      bottomMargin: 10.0
+    textFormat: get (ui.lookup s "Text") "PlainText"
+    color: get (ui.lookup s "Theme") "textDim"
+    ui.value "pixelSize" (num 13.0) "font"
+    wrapMode: get (ui.lookup s "Text") "WordWrap"
+    renderType: get (ui.lookup s "Text") "NativeRendering"
 
-pub def buildNixHelp__Code_Code buildRequest:ui_core.BuildReq -> i64
+pub def buildNixHelpCode_Code buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "code"
-    ui.property "cmd" "string" (dataValue.str "")
-    ui.text "cmd" ""
-    ui.Attached "Layout"
-      ui.flag "fillWidth" true
-    ui.Attached "Layout"
-      ui.num "leftMargin" 20.0
-    ui.Attached "Layout"
-      ui.num "rightMargin" 20.0
-    ui.Attached "Layout"
-      ui.num "bottomMargin" 12.0
-    ui.live "implicitHeight" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.get (ui.lookup s "codeText") "implicitHeight") (dataValue.num 16.0))
-    ui.num "radius" 7.0
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider") "border"
-    ui.Widget "TextEdit"
-      ui.id "codeText"
-      ui.num "x" 10.0
-      ui.num "y" 8.001
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 20.0)) (dataValue.get (ui.lookup s "copyChip") "width")) (dataValue.num 8.0))
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "code") "cmd")
-      ui.flag "readOnly" true
-      ui.flag "selectByMouse" true
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "TextEdit") "WrapAnywhere")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-      ui.live "selectionColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
-      ui.value "family" (dataValue.str "monospace") "font"
-      ui.value "pixelSize" (dataValue.num 12.0) "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "Chip"
-      ui.id "copyChip"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.value "rightMargin" (dataValue.num 6.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.live "base" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
-      ui.live "label" fn (s:ui.Scope) -> ui.Value
-        mut _q_t8 = (dataValue.get (ui.lookup s "copied") "running")
-        if dataValue.truthy _q_t8
-          _q_t8 = (dataValue.seq (dataValue.get (ui.lookup s "help") "lastCopied") (dataValue.get (ui.lookup s "code") "cmd"))
-        mut _q_t9 = dataValue.undefined
-        if dataValue.truthy _q_t8
-          _q_t9 = (dataValue.str "Copied")
-        else
-          _q_t9 = (dataValue.str "Copy")
-        _q_t9
+  Rectangle
+    @id code
+    @property cmd: string = (str "")
+    cmd: ""
+    @attached Layout
+      fillWidth: true
+    @attached Layout
+      leftMargin: 20.0
+    @attached Layout
+      rightMargin: 20.0
+    @attached Layout
+      bottomMargin: 12.0
+    implicitHeight:
+      (add (get (ui.lookup s "codeText") "implicitHeight") (num 16.0))
+    radius: 7.0
+    color: get (ui.lookup s "Theme") "field"
+    border.color: get (ui.lookup s "Theme") "divider"
+    TextEdit
+      @id codeText
+      x: 10.0
+      y: 8.001
+      width:
+        (sub (sub (sub (get (ui.lookup s "parent") "width") (num 20.0)) (get (ui.lookup s "copyChip") "width")) (num 8.0))
+      text: get (ui.lookup s "code") "cmd"
+      readOnly: true
+      selectByMouse: true
+      wrapMode: get (ui.lookup s "TextEdit") "WrapAnywhere"
+      color: get (ui.lookup s "Theme") "text"
+      selectionColor: get (ui.lookup s "Theme") "accent"
+      ui.value "family" (str "monospace") "font"
+      ui.value "pixelSize" (num 12.0) "font"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    Chip
+      @id copyChip
+      anchors.right: get (ui.lookup s "parent") "right"
+      ui.value "rightMargin" (num 6.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      base: get (ui.lookup s "Theme") "field"
+      label:
+        mut value8 = (get (ui.lookup s "copied") "running")
+        if truthy value8
+          value8 = (seq (get (ui.lookup s "help") "lastCopied") (get (ui.lookup s "code") "cmd"))
+        value9 = if truthy value8 then (str "Copied") else (str "Copy")
+        value9
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "help") "lastCopied" (dataValue.get (dataValue.lookup context scopeObject locals "code") "cmd"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "help") "copy" [(dataValue.get (dataValue.lookup context scopeObject locals "code") "cmd")])
-        dataValue.undefined
+        locals = rootScope
+        set (lookup context scopeObject locals "help") "lastCopied" (get (lookup context scopeObject locals "code") "cmd")
+        call_method (lookup context scopeObject locals "help") "copy" [(get (lookup context scopeObject locals "code") "cmd")]
+        undefined
 
 pub def buildRectangle_modal buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t13 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "Theme") "dark")
-        _q_t13 = (dataValue.num 0.45)
-      else
-        _q_t13 = (dataValue.num 0.25)
-      (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.num 0.0), (dataValue.num 0.0), (dataValue.num 0.0), _q_t13])
+  Rectangle
+    color:
+      value13 = if truthy (get (ui.lookup s "Theme") "dark") then (num 0.45) else (num 0.25)
+      (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), value13])
 
-pub def b_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t18 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "primary")
-    _q_t18 = (dataValue.str "transparent")
-  else
-    _q_t18 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "divider")
-  _q_t18
+pub def b_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value18 = if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
+  value18
 
-pub def bt_font_weight context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t24 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "b") "primary")
-    _q_t24 = (dataValue.get (dataValue.lookup context scopeObject locals "Font") "DemiBold")
-  else
-    _q_t24 = (dataValue.get (dataValue.lookup context scopeObject locals "Font") "Normal")
-  _q_t24
+pub def bt_font_weight context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value24 = if truthy (get (lookup context scopeObject locals "b") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
+  value24
 
-pub def buildNixHelp__Btn_Btn buildRequest:ui_core.BuildReq -> i64
+pub def buildNixHelpBtn_Btn buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view4
 
 def view4 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "b"
-    ui.property "primary" "bool" (dataValue.bool false)
-    ui.property "tip" "string" (dataValue.str "")
+  Rectangle
+    @id b
+    @property primary: bool = (bool false)
+    @property tip: string = (str "")
     ui.signal "hit" []
     ui.alias "text" "bt" "text"
-    ui.flag "primary" false
-    ui.text "tip" ""
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 84.0), (dataValue.add (dataValue.get (ui.lookup s "bt") "implicitWidth") (dataValue.num 28.0))])
-    ui.num "implicitHeight" 30.0
-    ui.num "radius" 8.0
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t15 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "primary")
-        mut _q_t16 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "bh") "hovered")
-          _q_t16 = (dataValue.call_method (ui.lookup s "Qt") "lighter" [(dataValue.get (ui.lookup s "Theme") "accent"), (dataValue.num 1.1)])
-        else
-          _q_t16 = (dataValue.get (ui.lookup s "Theme") "accent")
-        _q_t15 = _q_t16
+    primary: false
+    tip: ""
+    implicitWidth:
+      (call_method (ui.lookup s "Math") "max" [(num 84.0), (add (get (ui.lookup s "bt") "implicitWidth") (num 28.0))])
+    implicitHeight: 30.0
+    radius: 8.0
+    color:
+      mut value15 = undefined
+      if truthy (ui.lookup s "primary")
+        value16 = if truthy (get (ui.lookup s "bh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
+        value15 = value16
       else
-        mut _q_t17 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "bh") "hovered")
-          _q_t17 = (dataValue.get (ui.lookup s "Theme") "tabHover")
-        else
-          _q_t17 = (dataValue.get (ui.lookup s "Theme") "field")
-        _q_t15 = _q_t17
-      _q_t15
+        value17 = if truthy (get (ui.lookup s "bh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
+        value15 = value17
+      value15
     ui.bind "color" b_border_color "border"
-    ui.Attached "ToolTip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t20 = (dataValue.sne (ui.lookup s "tip") (dataValue.str ""))
-        if dataValue.truthy _q_t20
-          _q_t20 = (dataValue.get (ui.lookup s "bh") "hovered")
-        _q_t20
-    ui.Attached "ToolTip"
-      ui.num "delay" 500.0
-    ui.Attached "ToolTip"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "tip")
-    ui.Widget "Text"
-      ui.id "bt"
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t23 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "b") "primary")
-          _q_t23 = (dataValue.str "white")
-        else
-          _q_t23 = (dataValue.get (ui.lookup s "Theme") "text")
-        _q_t23
-      ui.value "pixelSize" (dataValue.num 13.0) "font"
+    @attached ToolTip
+      visible:
+        mut value20 = (sne (ui.lookup s "tip") (str ""))
+        if truthy value20
+          value20 = (get (ui.lookup s "bh") "hovered")
+        value20
+    @attached ToolTip
+      delay: 500.0
+    @attached ToolTip
+      text: ui.lookup s "tip"
+    Text
+      @id bt
+      anchors.centerIn: ui.lookup s "parent"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      color:
+        value23 = if truthy (get (ui.lookup s "b") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
+        value23
+      ui.value "pixelSize" (num 13.0) "font"
       ui.bind "weight" bt_font_weight "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "HoverHandler"
-      ui.id "bh"
-      ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "b") "hit" []))
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    HoverHandler
+      @id bh
+      cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "b") "hit" []))
 
 pub def build_NixHelp buildRequest:ui_core.BuildReq -> i64
   ui.mount "NixHelp" buildRequest view5
 
 def view5 -> ui.Entry
-  ui.Widget "Popup"
-    ui.id "help"
-    ui.component "Para" "NixHelp__Para" buildNixHelp__Para_Para
-    ui.component "Code" "NixHelp__Code" buildNixHelp__Code_Code
-    ui.property "what" "string" (dataValue.str "")
-    ui.property "windows" "bool" (dataValue.bool false)
-    ui.property "host" "string" (dataValue.str "")
-    ui.readonly "installCmd" "string" (dataValue.str "")
-    ui.property "lastCopied" "string" (dataValue.str "")
+  Popup
+    @id help
+    ui.component "Para" "NixHelp.Para" buildNixHelpPara_Para
+    ui.component "Code" "NixHelp.Code" buildNixHelpCode_Code
+    @property what: string = (str "")
+    @property windows: bool = (bool false)
+    @property host: string = (str "")
+    @readonly installCmd: string = (str "")
+    @property lastCopied: string = (str "")
     ui.signal "installRequested" ["command", "host"]
     ui.method "show" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "what_" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "host_" (dataValue.arg arguments 1)
-      mut _q_t10 = (dataValue.lookup context scopeObject locals "what_")
-      if not (dataValue.truthy _q_t10)
-        _q_t10 = (dataValue.str "")
-      _ = (dataValue.assign context scopeObject locals "what" _q_t10)
-      mut _q_t11 = (dataValue.lookup context scopeObject locals "host_")
-      if not (dataValue.truthy _q_t11)
-        _q_t11 = (dataValue.str "")
-      _ = (dataValue.assign context scopeObject locals "host" _q_t11)
-      mut _q_t12 = (dataValue.seq (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "platform") "os") (dataValue.str "windows"))
-      if dataValue.truthy _q_t12
-        _q_t12 = (dataValue.seq (dataValue.lookup context scopeObject locals "host") (dataValue.str ""))
-      _ = (dataValue.assign context scopeObject locals "windows" _q_t12)
-      _ = (dataValue.invoke context scopeObject locals "open" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "what_" (arg arguments 0)
+      obj_put locals "host_" (arg arguments 1)
+      value10 = orDefault (lookup context scopeObject locals "what_") (str "")
+      assign context scopeObject locals "what" value10
+      value11 = orDefault (lookup context scopeObject locals "host_") (str "")
+      assign context scopeObject locals "host" value11
+      mut value12 = (seq (get (get (lookup context scopeObject locals "Qt") "platform") "os") (str "windows"))
+      if truthy value12
+        value12 = (seq (lookup context scopeObject locals "host") (str ""))
+      assign context scopeObject locals "windows" value12
+      invoke context scopeObject locals "open" []
+      undefined
     ui.method "copy" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "t" (dataValue.arg arguments 0)
-      _ = (dataValue.set (dataValue.lookup context scopeObject locals "clip") "text" (dataValue.lookup context scopeObject locals "t"))
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "clip") "selectAll" [])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "clip") "copy" [])
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "copied") "restart" [])
-      dataValue.undefined
-    ui.component "Btn" "NixHelp__Btn" buildNixHelp__Btn_Btn
-    ui.text "what" ""
-    ui.live "windows" fn (s:ui.Scope) -> ui.Value
-      (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "Qt") "platform") "os") (dataValue.str "windows"))
-    ui.text "host" ""
-    ui.text "installCmd" "curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install"
-    ui.text "lastCopied" ""
-    ui.live "parent" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Overlay") "overlay")
-    ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t25 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t25 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t25 = (dataValue.num 520.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 520.0), _q_t25])
-    ui.flag "modal" true
-    ui.flag "focus" true
-    ui.num "padding" 0.0
-    ui.num "topPadding" 0.001
-    ui.live "closePolicy" fn (s:ui.Scope) -> ui.Value
-      (dataValue.bor (dataValue.get (ui.lookup s "Popup") "CloseOnEscape") (dataValue.get (ui.lookup s "Popup") "CloseOnPressOutside"))
-    ui.Attached "Overlay"
+      locals = rootScope
+      obj_put locals "t" (arg arguments 0)
+      set (lookup context scopeObject locals "clip") "text" (lookup context scopeObject locals "t")
+      call_method (lookup context scopeObject locals "clip") "selectAll" []
+      call_method (lookup context scopeObject locals "clip") "copy" []
+      call_method (lookup context scopeObject locals "copied") "restart" []
+      undefined
+    ui.component "Btn" "NixHelp.Btn" buildNixHelpBtn_Btn
+    what: ""
+    windows:
+      (seq (get (get (ui.lookup s "Qt") "platform") "os") (str "windows"))
+    host: ""
+    installCmd: "curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install"
+    lastCopied: ""
+    parent: get (ui.lookup s "Overlay") "overlay"
+    anchors.centerIn: ui.lookup s "parent"
+    width:
+      value25 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 520.0)
+      (call_method (ui.lookup s "Math") "min" [(num 520.0), value25])
+    modal: true
+    focus: true
+    padding: 0.0
+    topPadding: 0.001
+    closePolicy:
+      (bor (get (ui.lookup s "Popup") "CloseOnEscape") (get (ui.lookup s "Popup") "CloseOnPressOutside"))
+    @attached Overlay
       ui.delegate "modal" "Rectangle" buildRectangle_modal
     ui.reference "enter" 1
     ui.reference "exit" 4
     ui.reference "background" 6
     ui.reference "contentItem" 8
-    ui.Widget "Transition"
-      ui.Widget "NumberAnimation"
-        ui.text "property" "opacity"
-        ui.num "from" 0.0
-        ui.num "to" 1.0
-        ui.num "duration" 120.0
-      ui.Widget "NumberAnimation"
-        ui.text "property" "scale"
-        ui.num "from" 0.96
-        ui.num "to" 1.0
-        ui.num "duration" 140.0
-        ui.live "type" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Easing") "OutCubic") "easing"
-    ui.Widget "Transition"
-      ui.Widget "NumberAnimation"
-        ui.text "property" "opacity"
-        ui.num "to" 0.0
-        ui.num "duration" 90.0
-    ui.Widget "Rectangle"
-      ui.num "radius" 12.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "panel")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider") "border"
-      ui.Widget "Rectangle"
-        ui.live "z" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "margins" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0)) "anchors"
-        ui.value "topMargin" (dataValue.num 3.0) "anchors"
-        ui.num "radius" 13.0
-        ui.text "color" "black"
-        ui.num "opacity" 0.3
-    ui.Widget "ColumnLayout"
-      ui.num "spacing" 0.0
-      ui.Widget "Text"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "margins" 20.0
-        ui.Attached "Layout"
-          ui.num "bottomMargin" 8.0
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t30 = dataValue.undefined
-          if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "help") "what") (dataValue.str ""))
-            _q_t30 = (dataValue.add (dataValue.get (ui.lookup s "help") "what") (dataValue.str " needs Nix, which isn't installed"))
-          else
-            _q_t30 = (dataValue.str "Nix isn't installed")
-          mut _q_t31 = dataValue.undefined
-          if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "help") "host") (dataValue.str ""))
-            _q_t31 = (dataValue.add (dataValue.str " on ") (dataValue.get (ui.lookup s "help") "host"))
-          else
-            _q_t31 = (dataValue.str "")
-          (dataValue.add _q_t30 _q_t31)
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "text")
-        ui.value "pixelSize" (dataValue.num 15.0) "font"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "WordWrap")
-        ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-      ui.Widget "NixHelp__Para"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.str "Nix is a package manager. Tessera uses it to fetch programs you don't have yet (language kernels, gdu, editors, archive tools) the first time you use them. ") (dataValue.str "They're kept apart from your system's own packages, so nothing else changes, and Nix can be removed again later."))
-      ui.Widget "NixHelp__Para"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "help") "windows"))
-        ui.text "text" "To install it, run this in a terminal. It asks for your password, shows what it will do, and takes a minute or two:"
-      ui.Widget "NixHelp__Code"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "help") "windows"))
-        ui.live "cmd" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "installCmd")
-      ui.Widget "NixHelp__Para"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "help") "windows"))
-        ui.text "text" "Then open a new tab, so the shell finds nix."
-      ui.Widget "NixHelp__Para"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "windows")
-        ui.text "text" "Nix doesn't run on Windows itself: it runs in WSL 2 (Linux inside Windows). Once it's installed there, Tessera's WSL tabs fetch programs with it.\n\n1. Install WSL in PowerShell as administrator, then restart Windows:"
-      ui.Widget "NixHelp__Code"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "windows")
-        ui.text "cmd" "wsl --install"
-      ui.Widget "NixHelp__Para"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "windows")
-        ui.text "text" "2. Open a WSL tab (the + menu lists each distribution) and install Nix there:"
-      ui.Widget "NixHelp__Code"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "windows")
-        ui.live "cmd" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "help") "installCmd")
-      ui.Widget "Rectangle"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "topMargin" 4.0
-        ui.explicit "height"
-        ui.num "height" 1.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "divider")
-        ui.num "opacity" 0.6
-      ui.Widget "RowLayout"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.num "margins" 12.0
-        ui.num "spacing" 8.0
-        ui.Widget "NixHelp__Btn"
-          ui.text "text" "Learn more"
-          ui.text "tip" "nixos.org: what Nix is, and other ways to install it"
-          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "Qt") "openUrlExternally" [(dataValue.str "https://nixos.org/download/")]))
-        ui.Widget "Item"
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-        ui.Widget "NixHelp__Btn"
-          ui.text "text" "Close"
-          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "help") "close" []))
-        ui.Widget "NixHelp__Btn"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "help") "windows"))
-          ui.flag "primary" true
-          ui.text "text" "Install in a new tab"
-          ui.text "tip" "Runs the installer above in a new terminal tab, where it asks before changing anything"
+    Transition
+      NumberAnimation
+        property: "opacity"
+        from: 0.0
+        to: 1.0
+        duration: 120.0
+      NumberAnimation
+        property: "scale"
+        from: 0.96
+        to: 1.0
+        duration: 140.0
+        easing.type: get (ui.lookup s "Easing") "OutCubic"
+    Transition
+      NumberAnimation
+        property: "opacity"
+        to: 0.0
+        duration: 90.0
+    Rectangle
+      radius: 12.0
+      color: get (ui.lookup s "Theme") "panel"
+      border.color: get (ui.lookup s "Theme") "divider"
+      Rectangle
+        z: neg (num 1.0)
+        anchors.fill: ui.lookup s "parent"
+        anchors.margins: neg (num 1.0)
+        ui.value "topMargin" (num 3.0) "anchors"
+        radius: 13.0
+        color: "black"
+        opacity: 0.3
+    ColumnLayout
+      spacing: 0.0
+      Text
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          margins: 20.0
+        @attached Layout
+          bottomMargin: 8.0
+        text:
+          value30 = if truthy (sne (get (ui.lookup s "help") "what") (str "")) then (add (get (ui.lookup s "help") "what") (str " needs Nix, which isn't installed")) else (str "Nix isn't installed")
+          value31 = if truthy (sne (get (ui.lookup s "help") "host") (str "")) then (add (str " on ") (get (ui.lookup s "help") "host")) else (str "")
+          (add value30 value31)
+        color: get (ui.lookup s "Theme") "text"
+        ui.value "pixelSize" (num 15.0) "font"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+        wrapMode: get (ui.lookup s "Text") "WordWrap"
+        renderType: get (ui.lookup s "Text") "NativeRendering"
+      NixHelp.Para
+        text:
+          (add (str "Nix is a package manager. Tessera uses it to fetch programs you don't have yet (language kernels, gdu, editors, archive tools) the first time you use them. ") (str "They're kept apart from your system's own packages, so nothing else changes, and Nix can be removed again later."))
+      NixHelp.Para
+        visible: lnot (get (ui.lookup s "help") "windows")
+        text: "To install it, run this in a terminal. It asks for your password, shows what it will do, and takes a minute or two:"
+      NixHelp.Code
+        visible: lnot (get (ui.lookup s "help") "windows")
+        cmd: get (ui.lookup s "help") "installCmd"
+      NixHelp.Para
+        visible: lnot (get (ui.lookup s "help") "windows")
+        text: "Then open a new tab, so the shell finds nix."
+      NixHelp.Para
+        visible: get (ui.lookup s "help") "windows"
+        text: "Nix doesn't run on Windows itself: it runs in WSL 2 (Linux inside Windows). Once it's installed there, Tessera's WSL tabs fetch programs with it.\n\n1. Install WSL in PowerShell as administrator, then restart Windows:"
+      NixHelp.Code
+        visible: get (ui.lookup s "help") "windows"
+        cmd: "wsl --install"
+      NixHelp.Para
+        visible: get (ui.lookup s "help") "windows"
+        text: "2. Open a WSL tab (the + menu lists each distribution) and install Nix there:"
+      NixHelp.Code
+        visible: get (ui.lookup s "help") "windows"
+        cmd: get (ui.lookup s "help") "installCmd"
+      Rectangle
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          topMargin: 4.0
+        height: 1.0
+        color: get (ui.lookup s "Theme") "divider"
+        opacity: 0.6
+      RowLayout
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          margins: 12.0
+        spacing: 8.0
+        NixHelp.Btn
+          text: "Learn more"
+          tip: "nixos.org: what Nix is, and other ways to install it"
+          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "Qt") "openUrlExternally" [(str "https://nixos.org/download/")]))
+        Item
+          @attached Layout
+            fillWidth: true
+        NixHelp.Btn
+          text: "Close"
+          ui.action "hit" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "help") "close" []))
+        NixHelp.Btn
+          visible: lnot (get (ui.lookup s "help") "windows")
+          primary: true
+          text: "Install in a new tab"
+          tip: "Runs the installer above in a new terminal tab, where it asks before changing anything"
           ui.on "hit" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "help") "close" [])
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "help") "installRequested" [(dataValue.get (dataValue.lookup context scopeObject locals "help") "installCmd"), (dataValue.get (dataValue.lookup context scopeObject locals "help") "host")])
-            dataValue.undefined
-    ui.Widget "TextEdit"
-      ui.id "clip"
-      ui.flag "visible" false
-    ui.Widget "Timer"
-      ui.id "copied"
-      ui.num "interval" 1500.0
+            locals = rootScope
+            call_method (lookup context scopeObject locals "help") "close" []
+            call_method (lookup context scopeObject locals "help") "installRequested" [(get (lookup context scopeObject locals "help") "installCmd"), (get (lookup context scopeObject locals "help") "host")]
+            undefined
+    TextEdit
+      @id clip
+      visible: false
+    Timer
+      @id copied
+      interval: 1500.0
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "NixHelp__Para" "Text" buildNixHelp__Para_Para
-  ui_core.register_component "NixHelp__Code" "Rectangle" buildNixHelp__Code_Code
-  ui_core.register_component "NixHelp__Btn" "Rectangle" buildNixHelp__Btn_Btn
+  ui_core.register_component "NixHelp.Para" "Text" buildNixHelpPara_Para
+  ui_core.register_component "NixHelp.Code" "Rectangle" buildNixHelpCode_Code
+  ui_core.register_component "NixHelp.Btn" "Rectangle" buildNixHelpBtn_Btn
   ui_core.register_component "NixHelp" "Popup" build_NixHelp

@@ -1,108 +1,110 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, div, lookup, num, add
+from ui_values import strict_eq, str, to_str, undefined, Object, childScope, get, truthy
+from ui_values import lnot, call_method, sub, color, bool, ge, arr, neg
 
 
-pub def path context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "cap" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "W" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "h" (dataValue.arg arguments 2)
-  dataValue.obj_put locals "x" (dataValue.arg arguments 3)
-  dataValue.obj_put locals "r" (dataValue.div (dataValue.lookup context scopeObject locals "h") (dataValue.num 2.0))
-  dataValue.obj_put locals "R" (dataValue.add (dataValue.lookup context scopeObject locals "x") (dataValue.lookup context scopeObject locals "W"))
-  _q_t0 = (dataValue.lookup context scopeObject locals "cap")
-  mut _q_t1: i64 = -1
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 0
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 1
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 2
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 3
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 4
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 5
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 6
-  if _q_t1 < 0
-    if dataValue.strict_eq _q_t0 (dataValue.str "")
-      _q_t1 = 7
-  mut _q_t2 = false
+pub def path context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "cap" (arg arguments 0)
+  obj_put locals "W" (arg arguments 1)
+  obj_put locals "h" (arg arguments 2)
+  obj_put locals "x" (arg arguments 3)
+  obj_put locals "r" (div (lookup context scopeObject locals "h") (num 2.0))
+  obj_put locals "R" (add (lookup context scopeObject locals "x") (lookup context scopeObject locals "W"))
+  value0 = (lookup context scopeObject locals "cap")
+  mut value1: i64 = -1
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 0
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 1
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 2
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 3
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 4
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 5
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 6
+  if value1 < 0
+    if strict_eq value0 (str "")
+      value1 = 7
+  mut value2 = false
   while true
-    if _q_t2 or _q_t1 == 0
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " 0 A " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " 0 0 0 " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
-    if _q_t2 or _q_t1 == 1
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " 0 A " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " 0 0 1 " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
-    if _q_t2 or _q_t1 == 2
-      _q_t2 = true
-    if _q_t2 or _q_t1 == 3
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
-    if _q_t2 or _q_t1 == 4
-      _q_t2 = true
-    if _q_t2 or _q_t1 == 5
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "r")) + " L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
-    if _q_t2 or _q_t1 == 6
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
-    if _q_t2 or _q_t1 == 7
-      _q_t2 = true
-      return (dataValue.str ("M " + (dataValue.to_str (dataValue.lookup context scopeObject locals "x")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " 0 L " + (dataValue.to_str (dataValue.lookup context scopeObject locals "R")) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 0
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "R")) + " 0 A " + (to_str (lookup context scopeObject locals "r")) + " " + (to_str (lookup context scopeObject locals "r")) + " 0 0 0 " + (to_str (lookup context scopeObject locals "R")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 1
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "x")) + " 0 A " + (to_str (lookup context scopeObject locals "r")) + " " + (to_str (lookup context scopeObject locals "r")) + " 0 0 1 " + (to_str (lookup context scopeObject locals "x")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 2
+      value2 = true
+    if value2 or value1 == 3
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "x")) + " 0 L " + (to_str (lookup context scopeObject locals "R")) + " " + (to_str (lookup context scopeObject locals "r")) + " L " + (to_str (lookup context scopeObject locals "x")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 4
+      value2 = true
+    if value2 or value1 == 5
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "R")) + " 0 L " + (to_str (lookup context scopeObject locals "x")) + " " + (to_str (lookup context scopeObject locals "r")) + " L " + (to_str (lookup context scopeObject locals "R")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 6
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "x")) + " 0 L " + (to_str (lookup context scopeObject locals "R")) + " 0 L " + (to_str (lookup context scopeObject locals "x")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
+    if value2 or value1 == 7
+      value2 = true
+      return (str ("M " + (to_str (lookup context scopeObject locals "x")) + " 0 L " + (to_str (lookup context scopeObject locals "R")) + " 0 L " + (to_str (lookup context scopeObject locals "R")) + " " + (to_str (lookup context scopeObject locals "h")) + " Z"))
     break
-  return (dataValue.str "")
-  dataValue.undefined
+  return (str "")
+  undefined
 
-pub def PathSvg_pathCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "h" (dataValue.get (dataValue.lookup context scopeObject locals "cs") "height")
-  if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "cs") "seam"))
-    return (dataValue.call_method (dataValue.lookup context scopeObject locals "cs") "path" [(dataValue.get (dataValue.lookup context scopeObject locals "cs") "cap"), (dataValue.get (dataValue.lookup context scopeObject locals "cs") "width"), (dataValue.lookup context scopeObject locals "h"), (dataValue.num 0.0)])
-  dataValue.obj_put locals "W" (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "cs") "width") (dataValue.num 1.0))
-  mut _q_t3 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "cs") "flatRight")
-    _q_t3 = (dataValue.add (dataValue.str ("M " + (dataValue.to_str (dataValue.sub (dataValue.lookup context scopeObject locals "W") (dataValue.num 0.5))) + " 0 L " + (dataValue.to_str (dataValue.add (dataValue.lookup context scopeObject locals "W") (dataValue.num 1.0))) + " 0 L " + (dataValue.to_str (dataValue.add (dataValue.lookup context scopeObject locals "W") (dataValue.num 1.0))) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " L " + (dataValue.to_str (dataValue.sub (dataValue.lookup context scopeObject locals "W") (dataValue.num 0.5))) + " " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z ")) (dataValue.call_method (dataValue.lookup context scopeObject locals "cs") "path" [(dataValue.get (dataValue.lookup context scopeObject locals "cs") "cap"), (dataValue.lookup context scopeObject locals "W"), (dataValue.lookup context scopeObject locals "h"), (dataValue.num 0.0)]))
+pub def PathSvg_pathCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "h" (get (lookup context scopeObject locals "cs") "height")
+  if truthy (lnot (get (lookup context scopeObject locals "cs") "seam"))
+    return (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (get (lookup context scopeObject locals "cs") "width"), (lookup context scopeObject locals "h"), (num 0.0)])
+  obj_put locals "W" (sub (get (lookup context scopeObject locals "cs") "width") (num 1.0))
+  mut value3 = undefined
+  if truthy (get (lookup context scopeObject locals "cs") "flatRight")
+    value3 = (add (str ("M " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " " + (to_str (lookup context scopeObject locals "h")) + " L " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 0.0)]))
   else
-    _q_t3 = (dataValue.add (dataValue.str ("M 0 0 L 1.5 0 L 1.5 " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " L 0 " + (dataValue.to_str (dataValue.lookup context scopeObject locals "h")) + " Z ")) (dataValue.call_method (dataValue.lookup context scopeObject locals "cs") "path" [(dataValue.get (dataValue.lookup context scopeObject locals "cs") "cap"), (dataValue.lookup context scopeObject locals "W"), (dataValue.lookup context scopeObject locals "h"), (dataValue.num 1.0)]))
-  return _q_t3
-  dataValue.undefined
+    value3 = (add (str ("M 0 0 L 1.5 0 L 1.5 " + (to_str (lookup context scopeObject locals "h")) + " L 0 " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 1.0)]))
+  return value3
+  undefined
 
 pub def build_CapShape buildRequest:ui_core.BuildReq -> i64
   ui.mount "CapShape" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Shape"
-    ui.id "cs"
-    ui.property "cap" "string" (dataValue.str "")
-    ui.property "ink" "color" (dataValue.color 0)
-    ui.property "seam" "bool" (dataValue.bool false)
-    ui.readonly "flatRight" "bool" (dataValue.bool false)
+  Shape
+    @id cs
+    @property cap: string = (str "")
+    @property ink: color = (color 0)
+    @property seam: bool = (bool false)
+    @readonly flatRight: bool = (bool false)
     ui.method "path" path
-    ui.text "cap" ""
-    ui.text "ink" "white"
-    ui.flag "seam" false
-    ui.live "flatRight" fn (s:ui.Scope) -> ui.Value
-      (dataValue.ge (dataValue.call_method (dataValue.arr [(dataValue.str ""), (dataValue.str ""), (dataValue.str ""), (dataValue.str "")]) "indexOf" [(ui.lookup s "cap")]) (dataValue.num 0.0))
-    ui.live "preferredRendererType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Shape") "CurveRenderer")
-    ui.Widget "ShapePath"
-      ui.live "strokeWidth" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 1.0))
-      ui.live "fillColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cs") "ink")
-      ui.Widget "PathSvg"
+    cap: ""
+    ink: "white"
+    seam: false
+    flatRight:
+      (ge (call_method (arr [(str ""), (str ""), (str ""), (str "")]) "indexOf" [(ui.lookup s "cap")]) (num 0.0))
+    preferredRendererType: get (ui.lookup s "Shape") "CurveRenderer"
+    ShapePath
+      strokeWidth: neg (num 1.0)
+      fillColor: get (ui.lookup s "cs") "ink"
+      PathSvg
         ui.bind "path" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
+          locals = rootScope
           (PathSvg_pathCallback context scopeObject locals [])
 
 pub def register -> ()

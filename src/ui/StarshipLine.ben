@@ -1,145 +1,145 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, call_method, lookup, num, sub, get, undefined
+from ui_values import str, color, seq, truthy, ge, sne, div, add
+from ui_values import obj_put, arg, lnot, get_idx, invoke, arr, new_obj, object
 
 
-pub def rt_font_pointSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 8.0), (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "line") "fontSize") (dataValue.num 1.0))])
+pub def rt_font_pointSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "max" [(num 8.0), (sub (get (lookup context scopeObject locals "line") "fontSize") (num 1.0))])
 
-pub def buildStarshipLine__Run_Run buildRequest:ui_core.BuildReq -> i64
+pub def buildStarshipLineRun_Run buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "run"
-    ui.property "r" "var" (dataValue.undefined)
-    ui.readonly "cap" "string" (dataValue.str "")
-    ui.readonly "ink" "color" (dataValue.color 0)
-    ui.live "cap" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "r") "t") "length") (dataValue.num 1.0))
-      if dataValue.truthy _q_t0
-        _q_t0 = (dataValue.ge (dataValue.call_method (dataValue.str "") "indexOf" [(dataValue.get (ui.lookup s "r") "t")]) (dataValue.num 0.0))
-      mut _q_t1 = dataValue.undefined
-      if dataValue.truthy _q_t0
-        _q_t1 = (dataValue.get (ui.lookup s "r") "t")
+  Rectangle
+    @id run
+    @property r: var = (undefined)
+    @readonly cap: string = (str "")
+    @readonly ink: color = (color 0)
+    cap:
+      mut value0 = (seq (get (get (ui.lookup s "r") "t") "length") (num 1.0))
+      if truthy value0
+        value0 = (ge (call_method (str "") "indexOf" [(get (ui.lookup s "r") "t")]) (num 0.0))
+      mut value1 = undefined
+      if truthy value0
+        value1 = (get (ui.lookup s "r") "t")
       else
-        _q_t1 = (dataValue.str "")
-      _q_t1
-    ui.live "ink" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "line") "color" [(dataValue.get (ui.lookup s "r") "fg"), (dataValue.get (ui.lookup s "Theme") "fg")])
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t2 = dataValue.undefined
-      if dataValue.truthy (dataValue.sne (ui.lookup s "cap") (dataValue.str ""))
-        _q_t2 = (dataValue.call_method (ui.lookup s "Math") "ceil" [(dataValue.div (ui.lookup s "height") (dataValue.num 2.0))])
+        value1 = (str "")
+      value1
+    ink:
+      (call_method (ui.lookup s "line") "color" [(get (ui.lookup s "r") "fg"), (get (ui.lookup s "Theme") "fg")])
+    width:
+      mut value2 = undefined
+      if truthy (sne (ui.lookup s "cap") (str ""))
+        value2 = (call_method (ui.lookup s "Math") "ceil" [(div (ui.lookup s "height") (num 2.0))])
       else
-        _q_t2 = (dataValue.call_method (ui.lookup s "Math") "ceil" [(dataValue.get (ui.lookup s "rt") "implicitWidth")])
-      _q_t2
-    ui.explicit "height"
-    ui.live "height" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.call_method (ui.lookup s "Math") "ceil" [(dataValue.get (ui.lookup s "fm") "height")]) (dataValue.num 2.0))
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t3 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "r") "bg")
-        _q_t3 = (dataValue.call_method (ui.lookup s "line") "color" [(dataValue.get (ui.lookup s "r") "bg"), (dataValue.str "transparent")])
+        value2 = (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "rt") "implicitWidth")])
+      value2
+    height:
+      (add (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "fm") "height")]) (num 2.0))
+    color:
+      mut value3 = undefined
+      if truthy (get (ui.lookup s "r") "bg")
+        value3 = (call_method (ui.lookup s "line") "color" [(get (ui.lookup s "r") "bg"), (str "transparent")])
       else
-        _q_t3 = (dataValue.str "transparent")
-      _q_t3
-    ui.Widget "Text"
-      ui.id "rt"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "run") "cap") (dataValue.str ""))
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.value "verticalCenterOffset" (dataValue.num 0.001) "anchors"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "run") "r") "t")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "run") "ink")
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "line") "fontFamily") "font"
+        value3 = (str "transparent")
+      value3
+    Text
+      @id rt
+      visible: seq (get (ui.lookup s "run") "cap") (str "")
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      ui.value "verticalCenterOffset" (num 0.001) "anchors"
+      text: get (get (ui.lookup s "run") "r") "t"
+      color: get (ui.lookup s "run") "ink"
+      font.family: get (ui.lookup s "line") "fontFamily"
       ui.bind "pointSize" rt_font_pointSize "font"
-      ui.live "bold" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "run") "r") "b") "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "CapShape"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "run") "cap") (dataValue.str ""))
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "cap" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "run") "cap")
-      ui.live "ink" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "run") "ink")
+      font.bold: get (get (ui.lookup s "run") "r") "b"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+    CapShape
+      visible: sne (get (ui.lookup s "run") "cap") (str "")
+      anchors.fill: ui.lookup s "parent"
+      cap: get (ui.lookup s "run") "cap"
+      ink: get (ui.lookup s "run") "ink"
 
-pub def color context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "c" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "fallback" (dataValue.arg arguments 1)
-  if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "c"))
-    return (dataValue.lookup context scopeObject locals "fallback")
-  if dataValue.truthy (dataValue.sne (dataValue.get_idx (dataValue.lookup context scopeObject locals "c") (dataValue.num 0.0)) (dataValue.str "p"))
-    return (dataValue.lookup context scopeObject locals "c")
-  mut _q_t4 = (dataValue.lookup context scopeObject locals "themeData")
-  if dataValue.truthy _q_t4
-    _q_t4 = (dataValue.get (dataValue.lookup context scopeObject locals "themeData") "ansi")
-  dataValue.obj_put locals "a" _q_t4
-  dataValue.obj_put locals "i" (dataValue.invoke context scopeObject locals "parseInt" [(dataValue.call_method (dataValue.lookup context scopeObject locals "c") "slice" [(dataValue.num 1.0)])])
-  mut _q_t5 = (dataValue.lookup context scopeObject locals "a")
-  if dataValue.truthy _q_t5
-    _q_t5 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "a") (dataValue.lookup context scopeObject locals "i"))
-  mut _q_t6 = dataValue.undefined
-  if dataValue.truthy _q_t5
-    _q_t6 = (dataValue.get_idx (dataValue.lookup context scopeObject locals "a") (dataValue.lookup context scopeObject locals "i"))
+pub def handle_color context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "c" (arg arguments 0)
+  obj_put locals "fallback" (arg arguments 1)
+  if truthy (lnot (lookup context scopeObject locals "c"))
+    return (lookup context scopeObject locals "fallback")
+  if truthy (sne (get_idx (lookup context scopeObject locals "c") (num 0.0)) (str "p"))
+    return (lookup context scopeObject locals "c")
+  mut value4 = (lookup context scopeObject locals "themeData")
+  if truthy value4
+    value4 = (get (lookup context scopeObject locals "themeData") "ansi")
+  obj_put locals "a" value4
+  obj_put locals "i" (invoke context scopeObject locals "parseInt" [(call_method (lookup context scopeObject locals "c") "slice" [(num 1.0)])])
+  mut value5 = (lookup context scopeObject locals "a")
+  if truthy value5
+    value5 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i"))
+  mut value6 = undefined
+  if truthy value5
+    value6 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i"))
   else
-    _q_t6 = (dataValue.lookup context scopeObject locals "fallback")
-  return _q_t6
-  dataValue.undefined
+    value6 = (lookup context scopeObject locals "fallback")
+  return value6
+  undefined
 
-pub def buildStarshipLine__Run_delegate buildRequest:ui_core.BuildReq -> i64
+pub def buildStarshipLineRun_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "StarshipLine__Run"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.live "r" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
+  StarshipLine.Run
+    @property modelData: var = (undefined)
+    r: ui.lookup s "modelData"
 
 pub def buildRow_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.Widget "Repeater"
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-      ui.delegate "delegate" "StarshipLine__Run" buildStarshipLine__Run_delegate
+  Row
+    @property modelData: var = (undefined)
+    Repeater
+      model: ui.lookup s "modelData"
+      ui.delegate "delegate" "StarshipLine.Run" buildStarshipLineRun_delegate
 
-pub def fm_font_pointSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 8.0), (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "line") "fontSize") (dataValue.num 1.0))])
+pub def fm_font_pointSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "max" [(num 8.0), (sub (get (lookup context scopeObject locals "line") "fontSize") (num 1.0))])
 
 pub def build_StarshipLine buildRequest:ui_core.BuildReq -> i64
   ui.mount "StarshipLine" buildRequest view4
 
 def view4 -> ui.Entry
-  ui.Widget "Column"
-    ui.id "line"
-    ui.component "Run" "StarshipLine__Run" buildStarshipLine__Run_Run
-    ui.property "lines" "var" (dataValue.undefined)
-    ui.property "rightRuns" "var" (dataValue.undefined)
-    ui.property "themeData" "var" (dataValue.undefined)
-    ui.property "fontFamily" "string" (dataValue.str "")
-    ui.property "fontSize" "real" (dataValue.num 0.0)
-    ui.method "color" color
-    ui.live "lines" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "rightRuns" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "themeData" fn (s:ui.Scope) -> ui.Value
-      _q_t7 = dataValue.new_obj
-      (dataValue.object _q_t7)
-    ui.text "fontFamily" "monospace"
-    ui.num "fontSize" 11.0
-    ui.num "spacing" 2.0
-    ui.Widget "FontMetrics"
-      ui.id "fm"
-      ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "line") "fontFamily") "font"
+  Column
+    @id line
+    ui.component "Run" "StarshipLine.Run" buildStarshipLineRun_Run
+    @property lines: var = (undefined)
+    @property rightRuns: var = (undefined)
+    @property themeData: var = (undefined)
+    @property fontFamily: string = (str "")
+    @property fontSize: real = (num 0.0)
+    ui.method "color" handle_color
+    lines: arr []
+    rightRuns: arr []
+    themeData:
+      value7 = new_obj
+      (object value7)
+    fontFamily: "monospace"
+    fontSize: 11.0
+    spacing: 2.0
+    FontMetrics
+      @id fm
+      font.family: get (ui.lookup s "line") "fontFamily"
       ui.bind "pointSize" fm_font_pointSize "font"
-    ui.Widget "Repeater"
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "line") "lines")
+    Repeater
+      model: get (ui.lookup s "line") "lines"
       ui.delegate "delegate" "Row" buildRow_delegate
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "StarshipLine__Run" "Rectangle" buildStarshipLine__Run_Run
+  ui_core.register_component "StarshipLine.Run" "Rectangle" buildStarshipLineRun_Run
   ui_core.register_component "StarshipLine" "Column" build_StarshipLine

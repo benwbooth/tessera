@@ -1650,12 +1650,12 @@ pub def _init_terminal_view item:i64 -> ()
   _sync_tv_props item tv
   G_TERM_ITEMS.push item
   G_TERM_VIEWS.push tv
-  ui_core.on item "activeFocusChanged" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _on_tv_active_focus item)
+  ui_core.on item "activeFocusChanged" (fn (eventArgs:Array[ui_js.Val]) -> ui_js.Val = _on_tv_active_focus item)
   wh = ui_core.child "WheelHandler" ui_core.root_ctx item
   ui_core.set_value wh "target" (ui_js.Val.Null)
   ui_core.set_value wh "orientation" (ui_js.num 2.0)
   ui_core.set_value wh "acceptedModifiers" (ui_js.num 4261412864.0)
-  ui_core.on wh "wheel" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _on_tv_wheel item _q_args)
+  ui_core.on wh "wheel" (fn (eventArgs:Array[ui_js.Val]) -> ui_js.Val = _on_tv_wheel item eventArgs)
 
 pub def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
   mut tv = G_TERM_VIEWS[idx]
