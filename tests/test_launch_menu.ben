@@ -1,0 +1,34 @@
+import env
+import fs
+import process
+
+test "launch menu opens a notebook that survives shell exit"
+  td = (fs.mkdtemp "tessera-launch-").unwrap
+  _ = fs.mkdir_p "$td/cfg/tessera"
+  # Keep the first terminal alive and fail only the new notebook's shell.
+  _ = fs.write "$td/session" "if mkdir '$td/first'; then exec sleep 60; fi\nexit 1\n"
+  _ = fs.write "$td/cfg/tessera/settings.json" """{"version":2,"default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"sh $td/session","on_exit":"close"}]}"""
+  _ = fs.write "$td/probe" "wait 400\nclick 306 16\nwait 250\ndump launch\nclick 390 76\nwait 1200\ndump notebook\nquit\n"
+  mut cmd = process.Command.new "timeout"
+  _ = cmd.arg "60"
+  _ = cmd.arg (env.get "TESSERA_BIN" ?? "/home/ben/.local/bin/tessera")
+  _ = cmd.current_dir td
+  _ = cmd.env "XDG_RUNTIME_DIR" td
+  _ = cmd.env "XDG_CONFIG_HOME" "$td/cfg"
+  _ = cmd.env "XDG_DATA_HOME" "$td/data"
+  _ = cmd.env "XDG_STATE_HOME" "$td/state"
+  _ = cmd.env "TESSERA_NO_RESTORE" "1"
+  _ = cmd.env "BENUI_HEADLESS" "1"
+  _ = cmd.env "UIPROBE_SCRIPT" "$td/probe"
+  _ = cmd.env "UIPROBE_OUT" td
+  out = cmd.output.unwrap
+  assert out.status.success
+  menu = (fs.read_to_string "$td/launch.json").unwrap
+  for label in ["New Terminal Tab", "New Notebook Tab", "Default", "Shells", "SSH", "Edit Profiles"]
+    assert (menu.contains label)
+  assert (out.stderr.contains "view=notebook")
+  assert (out.stderr.contains "exited=true")
+  assert (not (out.stderr.contains "ReferenceError"))
+  notebook = (fs.read_to_string "$td/notebook.json").unwrap
+  assert (notebook.contains "Run All")
+  _ = fs.remove_dir_all td

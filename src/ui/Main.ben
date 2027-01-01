@@ -434,7 +434,8 @@ def _q_fn_20 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_j
   else
     if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "action") (ui_js.str "keep"))
       _ = (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "p") "view") "showMessage" [(ui_js.str "\n[2m[Process completed][0m\n")])
-    else
+    # The notebook document outlives its backing shell.
+    elif not (ui_js.strict_eq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "p") "viewMode") (ui_js.str "notebook"))
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Qt") "callLater" [(_q_env_get _q_ctx _q_scope _q_env "closePane"), (_q_env_get _q_ctx _q_scope _q_env "p"), (ui_js.bool false)])
   ui_js.Val.Undef
 
@@ -3585,6 +3586,8 @@ def _q_hdl_164 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   ui_js.obj_put _q_env "menu" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "acts" (ui_js.arg _q_args 1)
   ui_js.obj_put _q_env "shape" (ui_js.arg _q_args 2)
+  # BenUI exposes declarative items and Instantiator insertions in contentData.
+  entries = ui_js.get (ui_js.arg _q_args 0) "contentData"
   ui_js.obj_put _q_env "out" (ui_js.arr [])
   ui_js.obj_put _q_env "i" (ui_js.num 0.0)
   mut _q_t318 = true
@@ -3595,9 +3598,9 @@ def _q_hdl_164 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
       _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t320
       _ = _q_t319
     _q_t318 = false
-    if not (ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "menu") "items") "length")))
+    if not (ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get entries "length")))
       break
-    ui_js.obj_put _q_env "it" (ui_js.get_idx (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "menu") "items") (_q_env_get _q_ctx _q_scope _q_env "i"))
+    ui_js.obj_put _q_env "it" (ui_js.get_idx entries (_q_env_get _q_ctx _q_scope _q_env "i"))
     mut _q_t322 = (ui_js.lnot (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "it")))
     if ui_js.truthy _q_t322
       _q_t322 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "it") "visible")
@@ -3616,7 +3619,7 @@ def _q_hdl_164 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "shape") "push" [_q_t324])
     if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "on"))
       continue
-    if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "it") "separator")
+    if ui_core.inherits (ui_js.raw_ref (_q_env_get _q_ctx _q_scope _q_env "it")) "T.MenuSeparator"
       _q_t325 = ui_js.new_obj
       ui_js.obj_put _q_t325 "separator" (ui_js.bool true)
       _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "push" [(ui_js.Val.Obj _q_t325)])
