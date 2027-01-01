@@ -114,7 +114,7 @@ def linguist file_name:String head:Array[u8] -> Option[String]
   if ext == "rs"
     return Some "rust"
   if ext == "ben"
-    return Some "bensh"
+    return Some "benlang"
   if ext == "py"
     return Some "python"
   if ext == "js" or ext == "mjs" or ext == "cjs"

@@ -1618,7 +1618,7 @@ impl Controller
     trunc_i32 ((r["fish"].as_u64 ?? 0) + (r["tldr"].as_u64 ?? 0))
 
   pub def syntax_languages self -> String
-    qs syntax.languages_json
+    qs (syntax.editor_languages_json snippets.RUN_LANGS)
 
   pub def download_guides inout self -> ()
     self.set_help_status (qs "Downloading the language guides\u{2026}")

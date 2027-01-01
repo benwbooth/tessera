@@ -662,6 +662,8 @@ pub const BENSH_ADVANCED: String = "bensh-advanced"
 ## Guides there are (JSON {lang: title of its first guide}), bensh's own included.
 pub def list_json -> String
   mut m: Dict[String, json.Json] = Dict {}
+  m.insert "benlang" (json.from_str "BenLang Guide")
+  m.insert "ben" (json.from_str "BenLang Guide")
   m.insert "bensh" (json.from_str "bensh guide")
   for g in GUIDES
     for l in g.langs
@@ -671,6 +673,8 @@ pub def list_json -> String
 
 ## A language's guides, when it has more than one (JSON [[key, title]]).
 pub def choices_json lang:String -> String
+  if lang == "ben" or lang == "benlang"
+    return json.stringify (json.from_array [json.from_array [json.from_str "ben", json.from_str "BenLang Guide"]])
   if ((lang == "bensh") or (lang == "tessh") or (lang == "tessh-advanced")) or (lang == BENSH_ADVANCED)
     return json.stringify (json.from_array [json.from_array [json.from_str "bensh", json.from_str "bensh guide"], json.from_array [json.from_str BENSH_ADVANCED, json.from_str "Advanced bensh Scripting Guide"]])
   mut lang_norm = ((find_guide lang).map (fn (g:Guide) = g.langs[0])) ?? lang
@@ -692,6 +696,8 @@ def cache_path g:Guide -> Path
 pub def page_html lang:String refresh:bool -> Result[String, String]
   if (lang == "bensh") or (lang == "tessh")
     return Ok cells.bensh_manual_html
+  if lang == "ben" or lang == "benlang"
+    return Ok (manual.manual_html (@embed_str("../vendor/benlang-guide.md")) "ben")
   if (lang == BENSH_ADVANCED) or (lang == "tessh-advanced")
     return Ok cells.bensh_advanced_manual_html
   let Some(mut g) = find_guide lang else
@@ -816,6 +822,7 @@ def tidy_once -> ()
     for l in g.langs
       if not (names.contains l)
         names.push l
+  names.push "ben"
   names.push "bensh"
   names.push BENSH_ADVANCED
   mut cdir = cache_dir

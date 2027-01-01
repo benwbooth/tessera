@@ -581,10 +581,10 @@ struct Lang
   query: Query
 
 ## The languages the editor knows: (name, label).
-pub const LANGUAGES: Array[(String, String)] = [("bash", "Shell (bash/zsh/sh)"), ("python", "Python"), ("javascript", "JavaScript"), ("typescript", "TypeScript"), ("rust", "Rust"), ("go", "Go"), ("c", "C"), ("cpp", "C++"), ("java", "Java"), ("ruby", "Ruby"), ("lua", "Lua"), ("sql", "SQL"), ("json", "JSON"), ("yaml", "YAML"), ("toml", "TOML"), ("html", "HTML"), ("css", "CSS"), ("markdown", "Markdown"), ("bensh", "bensh"), ("tessh", "bensh")]
+pub const LANGUAGES: Array[(String, String)] = [("bash", "Shell (bash/zsh/sh)"), ("python", "Python"), ("javascript", "JavaScript"), ("typescript", "TypeScript"), ("rust", "Rust"), ("go", "Go"), ("c", "C"), ("cpp", "C++"), ("java", "Java"), ("ruby", "Ruby"), ("lua", "Lua"), ("sql", "SQL"), ("json", "JSON"), ("yaml", "YAML"), ("toml", "TOML"), ("html", "HTML"), ("css", "CSS"), ("markdown", "Markdown"), ("benlang", "BenLang"), ("bensh", "bensh"), ("tessh", "bensh")]
 
 pub def canonical_lang name:String -> String
-  if name == "ben" or name == "tessh"
+  if name == "ben" or name == "benlang" or name == "tessh"
     "bensh"
   else
     name
@@ -832,10 +832,17 @@ pub def is_builtin name:String -> bool
 
 ## The languages for the editor's menu (JSON [[name, label]]).
 pub def languages_json -> String
+  editor_languages_json []
+
+pub def editor_languages_json runners:Array[String] -> String
   mut out: Array[json.Json] = []
   for pair in LANGUAGES
     out.push (json.from_array [json.from_str pair.0, json.from_str pair.1])
-  for n in grammars.known
+  mut names = grammars.known
+  for runner in runners
+    if not (names.contains runner)
+      names.push runner
+  for n in names
     if (not (is_builtin n)) and (n != "tsx")
       raw_lbl = (n.replace "-" " ").replace "_" " "
       label = if raw_lbl.is_empty then raw_lbl else "${raw_lbl[0:1].to_upper}${raw_lbl[1:]}"

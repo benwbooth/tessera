@@ -1,4 +1,5 @@
 import bridge
+import snippets
 import json
 import launchers
 import qml_bridge
@@ -58,9 +59,19 @@ test "controller_sync_methods_return_valid_json"
   _ = _assert_valid_json "prompt_modules" (c.prompt_modules "")
   _ = _assert_valid_json "prompt_star_modules" c.prompt_star_modules
   _ = _assert_valid_json "prompt_format_modules" c.prompt_format_modules
-  _ = _assert_valid_json "syntax_languages" c.syntax_languages
+  editor = _assert_valid_json "syntax_languages" c.syntax_languages
   _ = _assert_valid_json "syntax(bash)" (c.syntax "bash" "echo hi")
-  _ = _assert_valid_json "runnable_languages" c.runnable_languages
+  notebook = _assert_valid_json "runnable_languages" c.runnable_languages
+  for catalog in [editor, notebook]
+    mut ids: Array[String] = []
+    for row in (catalog.as_array ?? [])
+      fields = row.as_array ?? []
+      assert_eq fields.length 2
+      ids.push (fields[0].as_str ?? "")
+      assert (not (fields[1].as_str ?? "").is_empty)
+    for lang in snippets.RUN_LANGS
+      assert (ids.contains lang)
+  assert ((c.guide_choices "benlang").contains "BenLang Guide")
   _ = _assert_valid_json "guide_list" c.guide_list
   _ = _assert_valid_json "guide_choices(python)" (c.guide_choices "python")
   _ = _assert_valid_json "launchers" c.launchers

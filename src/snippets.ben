@@ -118,6 +118,8 @@ def runners lang:String -> Array[Runner]
       [Runner { program: "fish", cmd: "fish -c", how: How.Inline, nix: "fish" }]
     "nu" ->
       [Runner { program: "nu", cmd: "nu -c", how: How.Inline, nix: "nushell" }]
+    "benlang" ->
+      [Runner { program: "ben", cmd: "ben lang run {f}", how: How.File "ben", nix: "" }]
     "bensh" ->
       [Runner { program: "bensh", cmd: "bensh -c", how: How.Inline, nix: "" }]
     "tessh" ->
@@ -310,7 +312,7 @@ pub def normalize name:String -> String
 
 ## Every language a snippet runs in (runners' own names, not their aliases),
 ## for the notebook's picker: each with its name to show.
-const RUN_LANGS: Array[String] = ["bensh", "python", "javascript", "typescript", "ruby", "perl", "lua", "php", "r", "julia", "elixir", "erlang", "groovy", "tcl", "awk", "jq", "nix", "octave", "sql", "rust", "go", "c", "cpp", "java", "kotlin", "scala", "clojure", "haskell", "ocaml", "racket", "scheme", "common-lisp", "dart", "swift", "zig", "nim", "crystal", "d", "v", "fsharp", "c-sharp", "prolog", "fortran", "fennel", "forth", "hare", "janet", "koka", "lean", "luau", "odin", "pascal", "sml", "ada", "gleam", "koto", "inko", "amber", "uxntal", "nasm", "gas", "llvm", "elisp", "jsonnet", "nickel", "dhall", "cue", "pkl", "rego", "prql", "scss", "make", "cmake", "typst", "dot", "latex", "openscad"]
+pub const RUN_LANGS: Array[String] = ["benlang", "bensh", "python", "javascript", "typescript", "ruby", "perl", "lua", "php", "r", "julia", "elixir", "erlang", "groovy", "tcl", "awk", "jq", "nix", "octave", "sql", "rust", "go", "c", "cpp", "java", "kotlin", "scala", "clojure", "haskell", "ocaml", "racket", "scheme", "common-lisp", "dart", "swift", "zig", "nim", "crystal", "d", "v", "fsharp", "c-sharp", "prolog", "fortran", "fennel", "forth", "hare", "janet", "koka", "lean", "luau", "odin", "pascal", "sml", "ada", "gleam", "koto", "inko", "amber", "uxntal", "nasm", "gas", "llvm", "elisp", "jsonnet", "nickel", "dhall", "cue", "pkl", "rego", "prql", "scss", "make", "cmake", "typst", "dot", "latex", "openscad"]
 pub def runnable_languages_json -> String
   helper = fn (l_in:String) -> String
     mut l = l_in
@@ -350,9 +352,11 @@ pub def runnable_languages_json -> String
     if not s.is_empty
       s = "${s[0:1].to_upper}${s[1:]}"
     s
-  mut named = helper
-  mut out: Array[Array[String]] = (RUN_LANGS.filter (fn (l) = runnable l)).map (fn (l) = ["$l", named l])
-  (Ok (out.to_json)) ?? ""
+  mut out: Array[json.Json] = []
+  for lang in RUN_LANGS
+    if runnable lang
+      out.push (json.from_array [json.from_str lang, json.from_str (helper lang)])
+  json.stringify (json.from_array out)
 
 ## Can `lang` be run (with an installed program, or one Nix can fetch)?
 pub def runnable lang:String -> bool
