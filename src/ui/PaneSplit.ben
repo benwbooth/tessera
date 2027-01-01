@@ -16,42 +16,22 @@ def view1 -> ui.Entry
       mut value0 = (get (ui.lookup s "SplitHandle") "pressed")
       if not (truthy value0)
         value0 = (get (ui.lookup s "SplitHandle") "hovered")
-      mut value1 = undefined
-      if truthy value0
-        value1 = (get (ui.lookup s "Theme") "accent")
-      else
-        value1 = (get (ui.lookup s "Theme") "divider")
-      value1
+      value1 = if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "divider")
+      if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "divider")
     ui.reference "containmentMask" 1
     Item
       x:
-        mut value2 = undefined
-        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
-          value2 = (neg (num 4.0))
-        else
-          value2 = (num 0.0)
-        value2
+        value2 = if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (neg (num 4.0)) else (num 0.0)
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (neg (num 4.0)) else (num 0.0)
       y:
-        mut value3 = undefined
-        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
-          value3 = (num 0.0)
-        else
-          value3 = (neg (num 4.0))
-        value3
+        value3 = if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (num 0.0) else (neg (num 4.0))
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (num 0.0) else (neg (num 4.0))
       width:
-        mut value4 = undefined
-        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
-          value4 = (num 9.0)
-        else
-          value4 = (get (ui.lookup s "grip") "width")
-        value4
+        value4 = if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (num 9.0) else (get (ui.lookup s "grip") "width")
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (num 9.0) else (get (ui.lookup s "grip") "width")
       height:
-        mut value5 = undefined
-        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal"))
-          value5 = (get (ui.lookup s "grip") "height")
-        else
-          value5 = (num 9.0)
-        value5
+        value5 = if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (get (ui.lookup s "grip") "height") else (num 9.0)
+        if truthy (seq (get (ui.lookup s "split") "orientation") (get (ui.lookup s "Qt") "Horizontal")) then (get (ui.lookup s "grip") "height") else (num 9.0)
     HoverHandler
       cursorShape:
         mut value6 = undefined

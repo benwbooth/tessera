@@ -24,22 +24,14 @@ def view1 -> ui.Entry
       implicitHeight: 8.0
       radius: div (ui.lookup s "width") (num 2.0)
       color:
-        mut value1 = undefined
-        if truthy (get (ui.lookup s "bar") "lit")
-          value1 = (num 0.6)
-        else
-          value1 = (num 0.2)
+        value1 = if truthy (get (ui.lookup s "bar") "lit") then (num 0.6) else (num 0.2)
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "textDim"), (get (ui.lookup s "Theme") "text"), value1])
       opacity:
         mut value2 = undefined
         if truthy (seq (get (ui.lookup s "bar") "policy") (get (ui.lookup s "ScrollBar") "AlwaysOff"))
           value2 = (num 0.0)
         else
-          mut value3 = undefined
-          if truthy (get (ui.lookup s "bar") "lit")
-            value3 = (num 0.95)
-          else
-            value3 = (num 0.7)
+          value3 = if truthy (get (ui.lookup s "bar") "lit") then (num 0.95) else (num 0.7)
           value2 = value3
         value2
     Rectangle

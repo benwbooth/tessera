@@ -30,12 +30,8 @@ def view2 -> ui.Entry
     anchors.fill: ui.lookup s "parent"
     Repeater
       model:
-        mut value0 = undefined
-        if truthy (get (ui.lookup s "vb") "vi")
-          value0 = (get (get (ui.lookup s "vb") "vi") "blockRects")
-        else
-          value0 = (arr [])
-        value0
+        value0 = if truthy (get (ui.lookup s "vb") "vi") then (get (get (ui.lookup s "vb") "vi") "blockRects") else (arr [])
+        if truthy (get (ui.lookup s "vb") "vi") then (get (get (ui.lookup s "vb") "vi") "blockRects") else (arr [])
       ui.delegate "delegate" "Rectangle" buildRectangle_delegate
 
 pub def register -> ()
