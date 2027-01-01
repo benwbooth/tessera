@@ -1,0 +1,33 @@
+import ui_core
+import ui_js
+import ui_items
+import ui.MacComboPopup as MacComboPopup
+import ui.MacMenuStyle as MacMenuStyle
+import ui.MacMenuBackground as MacMenuBackground
+
+test "kernel menu keeps the widest label while scrolling"
+  ui_items.init
+  MacMenuStyle.register
+  MacMenuBackground.register
+  MacComboPopup.register
+  ctx = ui_core.ctx_new -1
+  box = ui_core.create "T.ComboBox" ctx -1
+  pop = ui_core.child "MacComboPopup" ctx box
+  ui_core.set_value pop "combo" (ui_js.ref box)
+  mut rows: Array[ui_js.Val] = []
+  for i in 0..80
+    rows.push (ui_js.str "R")
+  rows.push (ui_js.str "TypeScript/JavaScript (Deno, Nix)")
+  ui_core.set_value box "model" (ui_js.arr rows)
+  ui_core.set_value pop "visible" (ui_js.bool true)
+  list = ui_core.peek_ref pop "contentItem"
+  height = ui_core.read_num pop "implicitHeight"
+  width = ui_core.read_num pop "width"
+  assert (width > 100.0)
+  for offset in [120.0, 800.5, 1600.0, 0.0]
+    ui_core.set_value list "contentY" (ui_js.num offset)
+    assert_eq (ui_core.read_num list "contentY") offset
+    assert_eq (ui_core.read_num pop "width") width
+    assert_eq (ui_core.read_num pop "implicitHeight") height
+  ui_core.set_value box "model" (ui_js.arr [ui_js.str "R"])
+  assert ((ui_core.read_num pop "width") < width)
