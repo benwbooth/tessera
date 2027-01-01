@@ -1,4 +1,5 @@
 ## Auto-ported from main.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import incidents
 import fs
 import libc
 import env
@@ -64,6 +65,7 @@ def main -> ()
   mut args: Array[String] = env.args
   if ((args.get 1).map (fn (_s:String) = _s)) == (Some "daemon")
     if let Err(mut e) = daemon.run
+      incidents.record "daemon" "run-error" 1
       eprint "tessera daemon: $e"
       process.exit 1
     return ()
@@ -194,6 +196,7 @@ def main -> ()
     env.set_var "TESSERA_SOCKET" sock
     env.set_var "TESSERA_LOCAL" "1"
     if let Err(mut e) = daemon.run_in_process sock
+      incidents.record "local" "startup-error" 1
       eprint "tessera: can't start the local backend at ${sock.display}: $e"
       process.exit 1
     env.set_var "TESSERA_DAEMON_STATE" "current"
@@ -201,6 +204,8 @@ def main -> ()
     env.set_var "TESSERA_DAEMON_STATE" client.sync_daemon
   restore_launch_env
   mut code = app_ui.run_app session
+  if code != 0
+    incidents.record "window" "event-loop-exit" (code as i64)
   gui_link.remove
   background.drain (5 * 1000)
   if let Some(mut sock) = local

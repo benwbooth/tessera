@@ -1,0 +1,39 @@
+import env
+import fs
+import incidents
+import json
+import process
+import sync
+
+test "unexpected child exit records status and keeps private data out"
+  root = (fs.mkdtemp "tessera-reports-").unwrap
+  previous = env.get "XDG_STATE_HOME"
+  env.set_var "XDG_STATE_HOME" root
+  dir = "$root/tessera/crashes"
+  mut command = process.Command.new "sh"
+  _ = command.args ["-c", "secret=private; kill -TERM $$"]
+  child = command.spawn.unwrap
+  incidents.watch child false
+  mut tries = 0
+  while (fs.list_dir dir).is_empty and tries < 200
+    sync.sleep_ms 10
+    tries += 1
+  reports = fs.list_dir dir
+  assert_eq reports.length 1
+  text = (fs.read_text ("$dir/" + reports[0])).unwrap
+  assert (not (text.contains "private"))
+  parsed = (json.try_parse text).unwrap
+  assert_eq (parsed["event"].as_str ?? "") "child-exit"
+  assert (text.contains "\"signal\":15")
+  assert (text.contains "\"exit_code\":null")
+  incidents.record "session" "unexpected-eof" (-1) (-1) 0 "not/a/session" true
+  for name in fs.list_dir dir
+    body = (fs.read_text "$dir/$name").unwrap
+    assert (json.try_parse body).is_ok
+    assert (not (body.contains "not/a/session"))
+  assert_eq (fs.list_dir dir).length 2
+  if let Some(old) = previous
+    env.set_var "XDG_STATE_HOME" old
+  else
+    env.remove_var "XDG_STATE_HOME"
+  _ = fs.remove_tree root

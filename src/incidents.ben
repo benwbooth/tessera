@@ -1,0 +1,63 @@
+## Complement Ben's native stack reports when a process disappears without
+## running a signal handler. Never persist the stream, argv, host or error text.
+import datetime
+import env
+import fs
+import process
+import proto
+import string
+
+def safe_id id:String -> String
+  if id.length > 64
+    return ""
+  for b in id.bytes
+    if b != 45 and (b < 48 or b > 57) and (b < 97 or b > 102)
+      return ""
+  id
+
+pub def record component:String event:String code:i64=-1 signal:i64=-1 child:i64=0 session:String="" remote:bool=false -> ()
+  mut base = env.get "XDG_STATE_HOME" ?? ""
+  if base.is_empty
+    home = env.get "HOME" ?? ""
+    if home.is_empty
+      return ()
+    base = "$home/.local/state"
+  dir = "$base/tessera/crashes"
+  if (fs.mkdir_p dir).is_err or (fs.chmod dir 0o700).is_err
+    return ()
+  stamp = datetime.now_utc.timestamp_millis
+  pid = process.id
+  id = safe_id session
+  build = proto.exe_identity
+  name = "incident-$stamp-$pid-$component-$child-$id.json"
+  path = "$dir/$name"
+  ec = if code < 0 then "null" else "$code"
+  sig = if signal <= 0 then "null" else "$signal"
+  subject = if child == 0 then "null" else "$child"
+  body = "{\"schema\":1,\"timestamp_ms\":$stamp,\"component\":\"$component\",\"event\":\"$event\",\"reporter_pid\":$pid,\"reporter_build\":\"$build\",\"child_pid\":$subject,\"exit_code\":$ec,\"signal\":$sig,\"session_id\":\"$id\",\"remote\":$remote}\n"
+  if (fs.write_text "$path.tmp" body).is_err
+    return ()
+  _ = fs.chmod "$path.tmp" 0o600
+  if (fs.rename "$path.tmp" path).is_err
+    _ = fs.remove_file "$path.tmp"
+    return ()
+  mut reports: Array[String] = []
+  for file in fs.list_dir dir
+    if (file.starts_with "incident-") and (file.ends_with ".json")
+      reports.push file
+  if reports.length > 64
+    reports.sort
+    mut i = 0
+    while i < reports.length - 64
+      _ = fs.remove_file ("$dir/" + reports[i])
+      i += 1
+
+pub def watch child:process.Child scoped:bool -> ()
+  spawn fn ()
+    mut proc = child
+    pid = proc.pid
+    if let Ok(status) = proc.wait
+      if not status.success
+        role = if scoped then "scope" else "daemon"
+        record role "child-exit" ((status.code ?? -1) as i64) ((status.signal ?? -1) as i64) pid
+    ()

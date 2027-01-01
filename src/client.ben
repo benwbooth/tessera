@@ -1,4 +1,5 @@
 ## Auto-ported from client.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import incidents
 import string
 import json
 import ffi
@@ -354,8 +355,6 @@ def scope_runner -> Option[Path]
 
 def spawn_daemon scoped:bool -> Result[(), String]
   mut exe = daemon_exe?
-  mut log = log_path
-  _ = fs.mkdir_p "${log.parent}"
   mut runner = if scoped then scope_runner else None
   mut cmd = match runner
     Some(run) ->
@@ -372,19 +371,10 @@ def spawn_daemon scoped:bool -> Result[(), String]
   _ = cmd.stdout 2
   _ = cmd.stderr 2
   _ = cmd.process_group 0
-  _ = cmd.spawn?
+  child = cmd.spawn?
+  incidents.watch child runner.is_some
   Ok ()
 
-def log_path -> Path
-  mut base = match env.get "XDG_STATE_HOME"
-    Some(p) -> Path p
-    None ->
-      match env.get "HOME"
-        Some(h) -> (Path h).join ".local/state"
-        None -> env.temp_dir
-  mut d = base.join "tessera"
-  _ = fs.mkdir_p "$d"
-  d.join "daemon.log"
 
 ## `host`'s home folder (asked once; "" while it can't be reached).
 pub def host_home host:String -> String

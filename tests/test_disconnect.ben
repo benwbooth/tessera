@@ -1,0 +1,40 @@
+import env
+import fs
+import net
+import proto
+import session
+
+test "only an unexpected daemon EOF creates a session report"
+  root = (fs.mkdtemp "tessera-disconnect-").unwrap
+  state = env.get "XDG_STATE_HOME"
+  socket = env.get "TESSERA_SOCKET"
+  env.set_var "XDG_STATE_HOME" root
+  env.set_var "TESSERA_SOCKET" "$root/sock"
+  dir = "$root/tessera/crashes"
+  listener = (net.UnixListener.bind "$root/sock").unwrap
+  for clean in [true, false]
+    mut term = (session.session_open "" root 80 24 8 16 100 "" "xterm" "" "").unwrap
+    mut peer = listener.accept.unwrap
+    _ = (proto.read_frame peer).unwrap
+    if clean
+      _ = (proto.write_frame peer proto.T_EXITED []).unwrap
+    peer.close
+    _ = term.on_readable
+    _ = term.on_readable
+    assert term.exited
+    reports = fs.list_dir dir
+    if clean
+      assert reports.is_empty
+    else
+      assert_eq reports.length 1
+      body = (fs.read_text ("$dir/" + reports[0])).unwrap
+      assert (body.contains "unexpected-eof")
+  if let Some(s) = socket
+    env.set_var "TESSERA_SOCKET" s
+  else
+    env.remove_var "TESSERA_SOCKET"
+  if let Some(s) = state
+    env.set_var "XDG_STATE_HOME" s
+  else
+    env.remove_var "XDG_STATE_HOME"
+  _ = fs.remove_tree root

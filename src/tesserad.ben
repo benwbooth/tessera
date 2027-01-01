@@ -1,4 +1,5 @@
 ## Auto-ported from tesserad.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import incidents
 import env
 import process
 import sync
@@ -111,14 +112,17 @@ def main -> ()
         _ -> ()
     "" ->
       if let Err(mut e) = daemon.run
+        incidents.record "daemon" "run-error" 1
         eprint "tesserad: $e"
         process.exit 1
     "daemon" ->
       if let Err(mut e) = daemon.run
+        incidents.record "daemon" "run-error" 1
         eprint "tesserad: $e"
         process.exit 1
     "serve" ->
       if let Err(mut e) = daemon.run
+        incidents.record "daemon" "run-error" 1
         eprint "tesserad: $e"
         process.exit 1
     _ ->

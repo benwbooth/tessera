@@ -1,4 +1,5 @@
 ## Auto-ported from session.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import incidents
 import ffi
 import libc
 import string
@@ -507,6 +508,7 @@ impl Session
       Backend.Daemon(mut stream, mut reader, _bid, _bh) ->
         mut cur_bid = _bid
         mut cur_bh = _bh
+        mut lost = ""
         mut budget = 8 << 20
         unsafe
           cap = 256 * 1024
@@ -515,7 +517,7 @@ impl Session
             while true
               n = tessera_fd_read_nb stream.fd rbuf cap
               if n == 0
-                self.exited = true
+                lost = "unexpected-eof"
                 break
               elif n > 0
                 mut chunk: Array[u8] = [0; n]
@@ -532,7 +534,7 @@ impl Session
               elif n == -1
                 break
               else
-                self.exited = true
+                lost = "read-error"
                 break
             ffi.free rbuf
         mut frames = []
@@ -580,6 +582,10 @@ impl Session
             mut msg: String = (json.try_parse payload) ?? ""
             self.term.vt_write "\r\n[tessera: $msg]\r\n".bytes
             self.exited = true
+        ## A final T_EXITED or T_TAKEN can arrive in the same read as EOF.
+        if not lost.is_empty and not self.exited
+          incidents.record "session" lost (-1) (-1) 0 cur_bid (not cur_bh.is_empty)
+          self.exited = true
         self.backend = Backend.Daemon stream reader cur_bid cur_bh
     mut out = _take_outbox self.vt_slot
     if not out.is_empty
