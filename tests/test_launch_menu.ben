@@ -1,14 +1,43 @@
 import env
 import fs
+import json
 import process
 
-test "launch menu opens a notebook that survives shell exit"
+def find_menu node:json.Json kind:String -> Option[json.Json]
+  if (node.get "t").to_str == kind
+    return Some node
+  for child in (node.get "c").items
+    found = find_menu child kind
+    if found.is_some
+      return found
+  None
+
+def check_cascade path:String -> ()
+  window = (json.try_parse (fs.read_to_string path).unwrap).unwrap.items[0]
+  root = window.get "root"
+  parent = (find_menu root "AppMenu").unwrap
+  child = (find_menu root "MacMenu").unwrap
+  left = (child.get "x").to_f64
+  width = (child.get "w").to_f64
+  right = left + width
+  x = (parent.get "x").to_f64
+  assert (width > 100.0)
+  assert (left >= 0.0 and right <= (window.get "w").to_f64)
+  assert (right <= x + 0.02 or left >= x + (parent.get "w").to_f64 - 0.02)
+
+test "launch submenus fit beside the parent and notebooks survive shell exit"
   td = (fs.mkdtemp "tessera-launch-").unwrap
   _ = fs.mkdir_p "$td/cfg/tessera"
   # Keep the first terminal alive and fail only the new notebook's shell.
   _ = fs.write "$td/session" "if mkdir '$td/first'; then exec sleep 60; fi\nexit 1\n"
   _ = fs.write "$td/cfg/tessera/settings.json" """{"version":2,"default_profile":"Default","profiles":[{"name":"Default","command_mode":"custom","command":"sh $td/session","on_exit":"close"}]}"""
-  _ = fs.write "$td/probe" "wait 400\nclick 306 16\nwait 250\ndump launch\nclick 390 76\nwait 1200\ndump notebook\nquit\n"
+  steps = [
+    "size 880 600", "wait 400", "click 306 16", "wait 250", "dump launch",
+    "move 400 150", "wait 400", "dump narrow", "move 390 76", "wait 300",
+    "size 1400 700", "wait 250", "move 400 150", "wait 400", "dump wide",
+    "move 390 76", "wait 300", "click 390 76", "wait 1200", "dump notebook", "quit"
+  ]
+  _ = fs.write "$td/probe" ((steps.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
   _ = cmd.arg "60"
   _ = cmd.arg (env.get "TESSERA_BIN" ?? "/home/ben/.local/bin/tessera")
@@ -23,6 +52,8 @@ test "launch menu opens a notebook that survives shell exit"
   _ = cmd.env "UIPROBE_OUT" td
   out = cmd.output.unwrap
   assert out.status.success
+  check_cascade "$td/narrow.json"
+  check_cascade "$td/wide.json"
   menu = (fs.read_to_string "$td/launch.json").unwrap
   for label in ["New Terminal Tab", "New Notebook Tab", "Default", "Shells", "SSH", "Edit Profiles"]
     assert (menu.contains label)
