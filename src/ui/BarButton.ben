@@ -3,15 +3,15 @@ import ui_core
 import ui_items
 import ui_js
 
-def _q_env_root -> Arc[ui_js.JsObj]
+pub def _q_env_root -> Arc[ui_js.JsObj]
   ui_js.new_obj
 
-def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
+pub def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
   _q_e = ui_js.new_obj
   ui_js.obj_put _q_e "@p" (ui_js.Val.Obj _q_p)
   _q_e
 
-def _q_env_get _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String -> ui_js.Val
+pub def _q_env_get _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String -> ui_js.Val
   mut _q_cur = _q_env
   while true
     if _q_cur.vals.contains _q_k
@@ -22,7 +22,7 @@ def _q_env_get _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String -> ui
       break
   ui_core.lookup _q_ctx _q_scope _q_k
 
-def _q_env_set _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_v:ui_js.Val -> ui_js.Val
+pub def _q_env_set _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_v:ui_js.Val -> ui_js.Val
   mut _q_cur = _q_env
   while true
     if _q_cur.vals.contains _q_k
@@ -34,7 +34,7 @@ def _q_env_set _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_v:
       break
   ui_core.lookup_assign _q_ctx _q_scope _q_k _q_v
 
-def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_args:Array[ui_js.Val] -> ui_js.Val
+pub def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_args:Array[ui_js.Val] -> ui_js.Val
   mut _q_cur = _q_env
   while true
     if _q_cur.vals.contains _q_k
@@ -45,14 +45,14 @@ def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_a
       break
   ui_core.lookup_call _q_ctx _q_scope _q_k _q_args
 
-def _q_bind_0 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_0 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t0 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "hover") "hovered")
   if not (ui_js.truthy _q_t0)
     _q_t0 = (_q_env_get _q_ctx _q_scope _q_env "open")
   _q_t0
 
-def _q_bind_1 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_1 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t1 = ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "hot")
@@ -61,42 +61,42 @@ def _q_bind_1 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
     _q_t1 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "textDim")
   _q_t1
 
-def _q_bind_2 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_2 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t4 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "hover") "hovered")
   if ui_js.truthy _q_t4
     _q_t4 = (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "tip") (ui_js.str ""))
   _q_t4
 
-def _q_bind_is_canvas _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_is_canvas _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   ic = _q_env_get _q_ctx _q_scope _q_env "icon"
   ui_js.bool ((ui_js.strict_eq ic (ui_js.str "plus")) or (ui_js.strict_eq ic (ui_js.str "chevron")) or (ui_js.strict_eq ic (ui_js.str "close")) or (ui_js.strict_eq ic (ui_js.str "spark")) or (ui_js.strict_eq ic (ui_js.str "trash")) or (ui_js.strict_eq ic (ui_js.str "menu")))
 
-def _q_bind_cv_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_cv_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "_isCanvasIcon")
 
-def _q_bind_sym_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_sym_vis _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "_isCanvasIcon"))
   if ui_js.truthy _q_t
     _q_t = (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "icon") (ui_js.str ""))
   _q_t
 
-def _q_bind_sym_name _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_sym_name _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "icon")
 
-def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (_q_env_get _q_ctx _q_scope _q_env "tip")
 
-def _q_bind_4 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_4 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (_q_env_get _q_ctx _q_scope _q_env "parent")
 
-def _q_bind_5 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_5 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t7 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "tap") "pressed")
@@ -105,7 +105,7 @@ def _q_bind_5 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
     _q_t7 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "tabHover")
   _q_t7
 
-def _q_bind_6 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_6 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   mut _q_t8 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "hot")
   if not (ui_js.truthy _q_t8)
@@ -117,24 +117,24 @@ def _q_bind_6 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
     _q_t9 = (ui_js.num 0.0)
   _q_t9
 
-def _q_bind_7 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_7 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "btn") "ink")
 
-def _q_bind_8 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_8 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (_q_env_get _q_ctx _q_scope _q_env "parent")
 
-def _q_bind_9 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_9 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Canvas") "Immediate")
 
-def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+pub def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   _ = (_q_env_call _q_ctx _q_scope _q_env "requestPaint" [])
   ui_js.Val.Undef
 
-def _q_hdl_11 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+pub def _q_hdl_11 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   ui_js.obj_put _q_env "c" (_q_env_call _q_ctx _q_scope _q_env "getContext" [(ui_js.str "2d")])
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "c") "reset" [])
@@ -226,21 +226,21 @@ def _q_hdl_11 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "c") "stroke" [])
   ui_js.Val.Undef
 
-def _q_bind_12 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+pub def _q_bind_12 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root
   (_q_env_get _q_ctx _q_scope _q_env "btn")
 
-def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+pub def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "cv") "requestPaint" [])
   ui_js.Val.Undef
 
-def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+pub def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "btn") "clicked" [])
   ui_js.Val.Undef
 
-def build_BarButton _q_req:ui_core.BuildReq -> i64
+pub def build_BarButton _q_req:ui_core.BuildReq -> i64
   _q_ctx = ui_core.ctx_new _q_req.ctx
   _q_o0 = ui_core.begin_root "BarButton" "Item" _q_req
   ui_core.set_ctx_root _q_ctx _q_o0

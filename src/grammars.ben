@@ -10,15 +10,15 @@ import sync
 import process
 import tree_sitter
 import ureq
-from tree_sitter import Language
+pub from tree_sitter import Language
 
-static mut _DIRS_CACHE: Array[Path] = []
-static mut _DIRS_READY: bool = false
-static mut _CHECKED_MEMO: Dict[String, bool] = {}
-static mut _TRYING_SET: Array[String] = []
-static mut _UNPACK_SEQ: i64 = 0
+pub static mut _DIRS_CACHE: Array[Path] = []
+pub static mut _DIRS_READY: bool = false
+pub static mut _CHECKED_MEMO: Dict[String, bool] = {}
+pub static mut _TRYING_SET: Array[String] = []
+pub static mut _UNPACK_SEQ: i64 = 0
 
-def read name:String depth:i64 inout out:String -> ()
+pub def read name:String depth:i64 inout out:String -> ()
   if depth > 6
     return ()
   let Some(mut text) = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok) else
@@ -76,7 +76,7 @@ pub def runtime_dirs -> Array[Path]
     _DIRS_READY = true
   deduped
 
-def grammar_file name:String -> Option[Path]
+pub def grammar_file name:String -> Option[Path]
   mut ext = do
     if (false and true)
       "dll"
@@ -88,7 +88,7 @@ def grammar_file name:String -> Option[Path]
     (runtime_dirs.map (fn (d:Path) = (d.join "grammars").join "$name.so")).find (fn (p:Path) = p.is_file)
 
 ## Where languages unpacked on demand go.
-def own_dir -> Path
+pub def own_dir -> Path
   call_res = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
   (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera/helix-runtime"
@@ -114,7 +114,7 @@ pub def available -> Array[String]
 ## The folder of a grammar's queries in Helix's runtime: its language's
 ## name, which for these isn't the grammar's (QML's grammar is qmljs, its
 ## queries are qml's: looked for as qmljs, QML was never highlighted).
-def query_name grammar:String -> String
+pub def query_name grammar:String -> String
   match grammar
     "qmljs" ->
       "qml"
@@ -145,7 +145,7 @@ def query_name grammar:String -> String
 ## Its highlights query and every one it inherits are here. (A grammar
 ## alone highlights nothing: one unpacked while another language's was
 ## clobbered its queries, and the language stayed plain for good.)
-def queries_here name:String depth:i64 -> bool
+pub def queries_here name:String depth:i64 -> bool
   if depth > 6
     return true
   let Some(mut text) = runtime_dirs.find_map (fn (d:Path) = (fs.read_text (((d.join "queries").join name).join "highlights.scm")).ok) else
@@ -157,7 +157,7 @@ def queries_here name:String depth:i64 -> bool
   call_res.all fn (ps)
     (ps.split ",").all (fn (p) = queries_here p.trim (depth + 1))
 
-def installed -> Array[String]
+pub def installed -> Array[String]
   mut out: Array[String] = []
   for d in runtime_dirs
     if let Ok(mut rd) = fs.read_dir (d.join "grammars")
@@ -173,13 +173,13 @@ def installed -> Array[String]
 pub def count -> i64
   known.length
 
-def cache_dir -> Path
+pub def cache_dir -> Path
   call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
   (if (call_res.is_some) == true then call_res.unwrap else env.temp_dir).join "tessera"
 
 ## Helix's release archive for this computer, fetched once and kept.
-def archive -> Result[Path, String]
+pub def archive -> Result[Path, String]
   branch_val = do
     if (false and true)
       ("windows", "zip")
@@ -217,7 +217,7 @@ def archive -> Result[Path, String]
   Ok dest
 
 ## Every member of Helix's archive: a .tar.xz read in process via libarchive.
-def archive_list arch:Path -> Result[Array[String], String]
+pub def archive_list arch:Path -> Result[Array[String], String]
   mut v: Array[String] = []
   mut err_msg = ""
   unsafe
@@ -268,7 +268,7 @@ def archive_list arch:Path -> Result[Array[String], String]
   Ok v
 
 ## Unpacks `members` of the archive under `to`, keeping their paths.
-def archive_extract arch:Path to:Path members:Array[String] -> Result[(), String]
+pub def archive_extract arch:Path to:Path members:Array[String] -> Result[(), String]
   if members.is_empty
     return Ok ()
   mut err_msg = ""
@@ -369,7 +369,7 @@ def archive_extract arch:Path to:Path members:Array[String] -> Result[(), String
   Ok ()
 
 ## The archive's file list (cached next to it).
-def archive_index archive:Path -> Result[Array[String], String]
+pub def archive_index archive:Path -> Result[Array[String], String]
   mut idx = archive.with_extension "index"
   if let Ok(mut t) = fs.read_text idx
     return Ok ((str_lines t).map (fn (_s) = "$_s"))
@@ -379,7 +379,7 @@ def archive_index archive:Path -> Result[Array[String], String]
   Ok list
 
 ## Unpack these archive members into Tessera's runtime folder.
-def unpack archive:Path members:Array[String] -> Result[(), String]
+pub def unpack archive:Path members:Array[String] -> Result[(), String]
   if members.is_empty
     return Ok ()
   mut seq: i64 = 0
@@ -413,7 +413,7 @@ pub def ensure name:String -> Result[bool, String]
     checked name true
   r
 
-def ensure_files name:String -> Result[bool, String]
+pub def ensure_files name:String -> Result[bool, String]
   if name == "ben" or name == "bensh" or name == "tessh"
     return Ok false
   if (grammar_file name).is_some and (queries_here (query_name name) 0)
@@ -483,8 +483,8 @@ pub def check_from_args -> ()
 
 ## Text with the things scanners trip on: strings of every kind, comments,
 ## numbers, heredocs, tags, interpolation.
-const SAMPLE: String = "a = \"x\" 'y' `z` # c\n// c\n/* c */ -- c ; c\nfn f(x) { return [1, 2.5e3, 0x1F, -7] }\nb = <<EOT\nhi \${x}\nEOT\n<a b=\"c\">d</a>\n\$x \${y} @z %w \\n\n\t  end\n"
-def try_grammar name:String -> bool
+pub const SAMPLE: String = "a = \"x\" 'y' `z` # c\n// c\n/* c */ -- c ; c\nfn f(x) { return [1, 2.5e3, 0x1F, -7] }\nb = <<EOT\nhi \${x}\nEOT\n<a b=\"c\">d</a>\n\$x \${y} @z %w \\n\n\t  end\n"
+pub def try_grammar name:String -> bool
   let Some(mut lang) = load_unchecked name else
     return false
   mut p = tree_sitter.Parser.new
@@ -503,7 +503,7 @@ def try_grammar name:String -> bool
 ## Whether the grammar came through its trial (tried once per grammar
 ## file, in a child, 10 s at most; kept in checked.tsv). Not tried yet:
 ## `wait` tries it now; otherwise it's tried in the background (false meanwhile).
-def checked name:String wait:bool -> bool
+pub def checked name:String wait:bool -> bool
   unsafe
     if _CHECKED_MEMO.contains name
       return _CHECKED_MEMO[name] ?? false
@@ -567,13 +567,13 @@ pub def kept_verdict name:String -> Option[bool]
   mut kept = (fs.read_text "${(own_dir.join "checked.tsv")}").ok?
   ((str_lines kept).rev.find (fn (l) = l.starts_with key)).map (fn (l) = l.ends_with "\tok")
 
-def verdict_key name:String file:Path -> String
+pub def verdict_key name:String file:Path -> String
   mut stamp = (libc.stat_info "${file.display}").mtime
   "$name\t${file.display}\t$stamp\t"
 
 ## The grammar tried in a child process: this program again with
 ## CHECK_ARG.
-def trial name:String -> bool
+pub def trial name:String -> bool
   let Ok(mut exe) = env.current_exe else
     return false
   mut cmd = process.Command.new exe
@@ -600,7 +600,7 @@ def trial name:String -> bool
 ##   mut name = (env.var "TESSERA_TRY_GRAMMAR") ?? ""
 ##   assert (try_grammar name)
 
-def load_unchecked name:String -> Option[Language]
+pub def load_unchecked name:String -> Option[Language]
   mut file = (grammar_file name)?
   formatted = name.replace "-" "_"
   mut sym = "tree_sitter_$formatted"
@@ -621,7 +621,7 @@ def load_unchecked name:String -> Option[Language]
   None
 
 @test
-def test_grammars_metadata -> ()
+pub def test_grammars_metadata -> ()
   assert (count > 100)
   assert (is_known "rust")
   assert (is_known "bash")

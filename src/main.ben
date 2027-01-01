@@ -56,10 +56,10 @@ import session
 import snippets
 import nix_command_not_found
 import app_ui
-from gui_link import Exec
-from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+pub from gui_link import Exec
+pub from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def main -> ()
+pub def main -> ()
   _ = libc.signal 13 1
   grammars.check_from_args
   mut args: Array[String] = env.args
@@ -169,7 +169,7 @@ def main -> ()
     if cwd.is_empty or (not (Path cwd).is_dir)
       mut home_dir = env.get "HOME" ?? "/"
       cwd = if (not home_dir.is_empty) and (Path home_dir).is_dir then home_dir else "/"
-    mut e: Exec = if (exec_argv.is_empty) == true then (Exec { cmd: "", cwd: cwd, hold: true, token: gui_link.launch_token }) else (Exec.new exec_argv cwd hold)
+    mut e: Exec = if (exec_argv.is_empty) == true then (Exec { cmd: "", cwd: cwd, hold: true, token: gui_link.launch_token, title: "" }) else (Exec.new exec_argv cwd hold)
     if (env.get "TESSERA_NO_RESTORE").is_none and (gui_link.send e)
       return ()
     mut updated: Exec = e
@@ -221,7 +221,7 @@ def main -> ()
 ## (--local, TESSERA_LOCAL=1) or set in Preferences (local_mode). Never for
 ## an administrator window (its daemon is locked down on purpose) or one
 ## already pointed at a socket of its own.
-def local_mode -> Option[Path]
+pub def local_mode -> Option[Path]
   if (not true) or (env.get "TESSERA_ADMIN").is_some
     return None
   is_shot = (env.get "BENUI_SCREENSHOT").is_some or (env.get "TESSERA_SCREENSHOT").is_some or (env.get "UIPROBE_SCRIPT").is_some
@@ -242,7 +242,7 @@ def local_mode -> Option[Path]
 ## app starts get the desktop's own. (QT_QUICK_CONTROLS_STYLE=Basic leaking
 ## from our apps made KDE apps opened from them draw plain light controls,
 ## 2026-11-25.)
-def set_qt_env name:String value:String -> ()
+pub def set_qt_env name:String value:String -> ()
   mut note = "__APP_ORIG_$name"
   if (env.get note).is_none
     call_res = (env.get name).map fn (v)
@@ -255,7 +255,7 @@ def set_qt_env name:String value:String -> ()
 
 ## Puts back what `set_qt_env` (or the C++ start-up) changed, once the main
 ## QML has loaded: Qt has read them all by then.
-def restore_launch_env -> ()
+pub def restore_launch_env -> ()
   mut keys: Array[String] = ["QT_QUICK_CONTROLS_STYLE", "QT_WAYLAND_ENABLE_XX_SESSION_MANAGER"]
   for name in keys
     note = "__APP_ORIG_$name"

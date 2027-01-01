@@ -8,22 +8,56 @@ import sync
 import process
 import net
 import shell_words
-from net import UnixStream
-from net import UnixListener
-from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+pub from net import UnixStream
+pub from net import UnixListener
+pub from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
 ## A command for a new tab: what to run, where, and whether the tab stays
 ## (its shell) once the command ends (`--hold`).
 @derive(Debug, Default)
 pub struct Exec
-  cmd: String
-  cwd: String
-  hold: bool
+  pub cmd: String
+  pub cwd: String
+  pub hold: bool
   ## The launcher's xdg-activation token (XDG_ACTIVATION_TOKEN, as arbor
   ## and other compositors hand to what they start): with it, the window
   ## that takes the command may come to the front although it isn't the
   ## focused one (without it, Wayland only marks it as wanting attention).
-  token: String
+  pub token: String
+  ## Clean tab title derived from the actual command (basename of executable).
+  pub title: String
+
+pub def _basename_clean raw:String -> String
+  mut s = raw.trim
+  if s.length >= 2 and ((s.starts_with "'" and s.ends_with "'") or (s.starts_with "\"" and s.ends_with "\""))
+    s = s[1:(s.length - 1)]
+  slash = str_rfind s "/"
+  if slash >= 0 and (slash + 1) < s.length
+    return s[(slash + 1):]
+  s
+
+pub def _extract_title argv:Array[String] -> String
+  if argv.is_empty
+    return ""
+  mut toks: Array[String] = []
+  if argv.length == 1 and ((argv[0].contains " ") or (argv[0].contains "\t") or (argv[0].contains "\n"))
+    for w in argv[0].split_whitespace
+      if not w.is_empty
+        toks.push w
+  else
+    for a in argv
+      toks.push a
+  mut idx: i64 = 0
+  while idx < toks.length
+    t = toks[idx].trim
+    if t == "env" or t == "/usr/bin/env"
+      idx += 1
+      continue
+    if (t.contains "=") and (not (t.starts_with "/")) and (not (t.starts_with "."))
+      idx += 1
+      continue
+    return _basename_clean t
+  _basename_clean argv[0]
 
 impl Exec
   pub def default -> Exec
@@ -32,6 +66,7 @@ impl Exec
       cwd: ""
       hold: false
       token: ""
+      title: ""
   pub def default_val -> Exec = Exec.default
 
 impl Exec
@@ -49,23 +84,29 @@ impl Exec
         shell_words.join ["sh", "-c", argv[0]]
       else
         shell_words.join argv
-    Exec { cmd: cmd, cwd: cwd, hold: hold, token: launch_token }
+    Exec { cmd: cmd, cwd: cwd, hold: hold, token: launch_token, title: _extract_title argv }
 
   pub def to_json self -> String
-    ts_val = Dict { "cmd": self.cmd, "cwd": self.cwd, "hold": self.hold, "token": self.token }
-    "$ts_val"
+    j = json.from_entries [
+      ("cmd", json.from_str self.cmd),
+      ("cwd", json.from_str self.cwd),
+      ("hold", json.from_bool self.hold),
+      ("token", json.from_str self.token),
+      ("title", json.from_str self.title)
+    ]
+    json.stringify j
 
 
 ## The activation token this launch was given, if any.
 pub def launch_token -> String
   (env.var "XDG_ACTIVATION_TOKEN") ?? ""
 
-def dir -> Path
+pub def dir -> Path
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
   mut base = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   base.join "tessera-gui"
 
-def own_socket -> Path
+pub def own_socket -> Path
   dir.join "${process.id}.sock"
 
 ## Hand `e` to the window used last. False when no window took it.
@@ -136,7 +177,7 @@ pub def remove -> ()
   fs.remove_file own_socket
 
 @test
-def test_commands -> ()
+pub def test_commands -> ()
   helper = fn (v:Array[String])
     v.map (fn (s:String) = s)
   arg_val = do
@@ -150,8 +191,13 @@ def test_commands -> ()
   arg_val_3 = do
     mut v: Array[String] = ["./run.sh"]
     v.map (fn (s:String) = s)
-  mut held = (Exec.new arg_val_3 "" true).cmd
+  mut held_exec = Exec.new arg_val_3 "" true
+  mut held = held_exec.cmd
   assert ((held.starts_with "sh -c ") and (held.ends_with " sh ./run.sh"))
+  assert_eq held_exec.title "run.sh"
+  assert_eq (Exec.new ["/home/ben/.local/bin/kog-tui"] "" true).title "kog-tui"
+  assert_eq (Exec.new ["env", "FOO=1", "/usr/bin/turbine", "."] "" true).title "turbine"
+  assert_eq (Exec.new ["treetop-tui --all"] "" false).title "treetop-tui"
 
 test "commands"
   test_commands

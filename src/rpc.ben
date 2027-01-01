@@ -4,18 +4,18 @@ import json
 import fs
 import env
 import path
-from path import Path
+pub from path import Path
 import libc
 import sync
-from sync import Mutex, AtomicUsize
+pub from sync import Mutex, AtomicUsize
 import net
-from net import UnixStream
+pub from net import UnixStream
 import proto
-from proto import T_RPC_REPLY, T_ERROR, T_SUBSCRIBED, T_EVENT, write_json, read_frame
+pub from proto import T_RPC_REPLY, T_ERROR, T_SUBSCRIBED, T_EVENT, write_json, read_frame
 import daemon
 import jobs
 import shellk
-from shellk import Sink
+pub from shellk import Sink
 import replk
 import jupyter
 import prompt
@@ -25,15 +25,15 @@ import shell_integration
 import complete
 import prompt_widgets
 import lsp
-from lsp import Ask
+pub from lsp import Ask
 import files
 import tables
 import snippets
 import nixcmds
 import cells
-from cells import Cells
+pub from cells import Cells
 
-def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+pub def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
   mut out: Array[String] = []
   for x in a
     out.push x
@@ -43,12 +43,12 @@ def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
 
 ## Events kept for a kernel no window has (each is a status, a stream
 ## chunk, an output...): the oldest go past this.
-const MAX_BUFFERED: i64 = 20000
+pub const MAX_BUFFERED: i64 = 20000
 
-struct KeyState
+pub struct KeyState
   ## The subscriber (window) that gets this kernel's events.
-  sub: Option[u64]
-  buf: Array[json.Json]
+  pub sub: Option[u64]
+  pub buf: Array[json.Json]
 
 impl KeyState
   pub def default -> KeyState
@@ -57,24 +57,24 @@ impl KeyState
       buf: []
   pub def default_val -> KeyState = KeyState.default
 
-struct Hub
-  keys: Dict[String, KeyState]
-  subs: Dict[u64, UnixStream]
+pub struct Hub
+  pub keys: Dict[String, KeyState]
+  pub subs: Dict[u64, UnixStream]
 
-def _empty_hub -> Hub
+pub def _empty_hub -> Hub
   mut ek: Dict[String, KeyState] = Dict {}
   mut es: Dict[u64, UnixStream] = Dict {}
   Hub { keys: ek, subs: es }
 
-def _empty_str_map -> Dict[String, String] = Dict {}
+pub def _empty_str_map -> Dict[String, String] = Dict {}
 
-static mut _HUB: Mutex[Hub] = Mutex.new _empty_hub
-static mut _OWNERS: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
-static mut NEXT_SUB: AtomicUsize = AtomicUsize.new 1
+pub static mut _HUB: Mutex[Hub] = Mutex.new _empty_hub
+pub static mut _OWNERS: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+pub static mut NEXT_SUB: AtomicUsize = AtomicUsize.new 1
 
 ## The sink a kernel for `key` reports to: its window's connection, else
 ## the buffer.
-def sink key:String -> Sink
+pub def sink key:String -> Sink
   mut k = key
   fn (v:json.Json) -> ()
     mut h = _HUB.raw_lock
@@ -99,7 +99,7 @@ def sink key:String -> Sink
 
 ## `key` (and its language kernels, "key~lang") now report to `sub`; what
 ## they said meanwhile comes back.
-def claim key:String sub:u64 -> Array[json.Json]
+pub def claim key:String sub:u64 -> Array[json.Json]
   mut h = _HUB.raw_lock
   mut st = (h.keys.get key) ?? KeyState.default
   st.sub = if sub > 0 then Some sub else None
@@ -110,7 +110,7 @@ def claim key:String sub:u64 -> Array[json.Json]
   _HUB.unlock
   out
 
-def own key:String session:String -> ()
+pub def own key:String session:String -> ()
   if session.is_empty
     return ()
   mut parts = key.split "~"
@@ -134,7 +134,7 @@ pub def session_ended session:String -> ()
   for k in keys
     stop_tree k
 
-def forget_key key:String -> ()
+pub def forget_key key:String -> ()
   mut h = _HUB.raw_lock
   _ = h.keys.remove key
   _HUB.raw_store h
@@ -171,7 +171,7 @@ pub def subscribe stream_in:UnixStream -> Result[(), String]
 pub def broadcast v:json.Json -> ()
   broadcast_to None v
 
-def broadcast_to only:Option[u64] v:json.Json -> ()
+pub def broadcast_to only:Option[u64] v:json.Json -> ()
   mut frame = json.from_entries [("key", json.from_str "tesserad"), ("event", v)]
   mut h = _HUB.raw_lock
   mut keep_ids: Array[u64] = []
@@ -194,7 +194,7 @@ pub def kernel_count -> i64
 
 ## Make way for the newer build now: its kernels and jobs stopped (it's
 ## swapped in a second later). Nothing waiting: nothing stopped.
-def upgrade_now -> json.Json
+pub def upgrade_now -> json.Json
   if not daemon.upgrade_pending
     return json.from_entries [("pending", json.from_bool false)]
   stop_all_kernels
@@ -205,12 +205,12 @@ def upgrade_now -> json.Json
 pub def kernels_running -> bool
   running.as_array.is_some_and (fn (a:Array[json.Json]) = not a.is_empty)
 
-def kernel_running key:String -> bool
+pub def kernel_running key:String -> bool
   ((shellk.has key) or (replk.has key)) or (jupyter.has key)
 
 ## Every running kernel (Jupyter's and the shell kernels), as the
 ## notebook's kernels list wants them.
-def running -> json.Json
+pub def running -> json.Json
   mut all: Array[json.Json] = match json.try_parse jupyter.running
     Ok(jv) -> jv.as_array ?? []
     Err(_) -> []
@@ -231,7 +231,7 @@ pub def stop_all_kernels -> ()
       forget_key k
 
 ## Stop every kernel of a notebook (its key, and "key~lang" ones).
-def stop_tree key:String -> ()
+pub def stop_tree key:String -> ()
   mut prefix = "$key~"
   mut arr = running.as_array ?? []
   mut keys: Array[String] = []
@@ -246,7 +246,7 @@ def stop_tree key:String -> ()
     forget_key k
 
 ## The window's Starship config, when a request carries it.
-def set_window_config p:json.Json -> ()
+pub def set_window_config p:json.Json -> ()
   if let Some(c) = p["config"].as_str
     prompt.set_window_config (Some c)
 
@@ -265,7 +265,7 @@ pub const NO_NIX: String = "This needs Nix, which isn't installed on this host. 
 pub def has_nix -> bool
   jupyter.nix_program.is_some
 
-def _sanitize_doc_key s:String -> String
+pub def _sanitize_doc_key s:String -> String
   mut out = ""
   mut i: i64 = 0
   while i < s.length
@@ -275,7 +275,7 @@ def _sanitize_doc_key s:String -> String
     i += 1
   out
 
-def _shell_env_to_json pid:u32 -> json.Json
+pub def _shell_env_to_json pid:u32 -> json.Json
   match prompt.shell_env pid
     Some(pairs) ->
       mut out: Array[json.Json] = []
@@ -284,7 +284,7 @@ def _shell_env_to_json pid:u32 -> json.Json
       json.from_array out
     None -> json.null_val
 
-def call method:String p:json.Json -> Result[json.Json, String]
+pub def call method:String p:json.Json -> Result[json.Json, String]
   s_fn = fn (k:String) -> String = p[k].as_str ?? ""
   u64_fn = fn (k:String) -> u64 = trunc_u64 (p[k].as_i64 ?? 0)
   u32_fn = fn (k:String) -> u32 = trunc_u32 (p[k].as_i64 ?? 0)

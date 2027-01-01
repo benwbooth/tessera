@@ -2,15 +2,15 @@
 import regex
 import libc
 import ghostty_vt
-from ghostty_vt import Format
-from ghostty_vt import Formatter
-from ghostty_vt import FormatterOptions
-from ghostty_vt import Point
-from ghostty_vt import PointSpace
-from ghostty_vt import Terminal
-from ghostty_vt import TerminalOptions as Options
+pub from ghostty_vt import Format
+pub from ghostty_vt import Formatter
+pub from ghostty_vt import FormatterOptions
+pub from ghostty_vt import Point
+pub from ghostty_vt import PointSpace
+pub from ghostty_vt import Terminal
+pub from ghostty_vt import TerminalOptions as Options
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -32,11 +32,11 @@ def _ben_utf8_chars s:String -> Array[String]
 @derive(Debug, Eq)
 pub struct Match
   ## Row counted from the top of the scrollback.
-  row: i64
+  pub row: i64
   ## First cell column.
-  start: u16
+  pub start: u16
   ## One past the last cell column.
-  r_end: u16
+  pub r_end: u16
 
 ## Row in screen space (0 = top of the scrollback) of a grid point.
 pub def screen_row term:Terminal point:Point -> Option[i64]
@@ -48,9 +48,9 @@ pub def screen_row term:Terminal point:Point -> Option[i64]
 ## at the first non-blank cell, so leading blank rows and the first line's
 ## indent aren't in the text).
 pub struct Rows
-  first: i64
-  first_col: u16
-  lines: Array[String]
+  pub first: i64
+  pub first_col: u16
+  pub lines: Array[String]
 
 pub def rows term:Terminal -> Rows
   mut empty = Rows { first: 0, first_col: 0, lines: [] }
@@ -68,7 +68,7 @@ pub def rows term:Terminal -> Rows
   f.free
   Rows { first: first, first_col: first_col, lines: s.split "\n" }
 
-def _has_upper s:String -> bool
+pub def _has_upper s:String -> bool
   mut i: i64 = 0
   while i < s.length
     b = str_byte_at s i
@@ -84,7 +84,7 @@ pub def compile query:String is_regex:bool -> Result[regex.Regex, String]
   mut insensitive = not (_has_upper query)
   regex.compile_with_options pattern (if insensitive then regex.OPT_CASELESS else 0)
 
-def col_of line:String byte:i64 -> u16
+pub def col_of line:String byte:i64 -> u16
   mut total: i64 = 0
   for c in _ben_utf8_chars line[:byte]
     total += ghostty_vt.codepoint_width_char c
@@ -106,13 +106,13 @@ pub def search rows:Rows re:regex.Regex -> Array[Match]
 
 ## What iTerm2's Find URLs looks for (the QML find bar uses the same pattern).
 pub const URL_PATTERN: String = "(?:https?|ftp|file|ssh)://[^\\s\"'<>()]+|www\\.[^\\s\"'<>()]+"
-def term_with text:String -> Terminal
+pub def term_with text:String -> Terminal
   mut t = (Terminal.new (Options { cols: 20, rows: 5, max_scrollback: 1000 })).unwrap
   t.vt_write (libc.string_to_bytes text)
   t
 
 @test
-def test_one_line_per_row_from_the_top -> ()
+pub def test_one_line_per_row_from_the_top -> ()
   mut s = ""
   for i in 0..12
     s += "line $i\r\n"
@@ -127,7 +127,7 @@ test "one_line_per_row_from_the_top"
   test_one_line_per_row_from_the_top
 
 @test
-def test_wrapped_rows_stay_separate -> ()
+pub def test_wrapped_rows_stay_separate -> ()
   mut t = term_with "abcdefghijklmnopqrstUVWXYZ0123\r\nnext"
   mut r = rows t
   assert_eq r.lines[0] "abcdefghijklmnopqrst"
@@ -138,7 +138,7 @@ test "wrapped_rows_stay_separate"
   test_wrapped_rows_stay_separate
 
 @test
-def test_columns_count_wide_characters -> ()
+pub def test_columns_count_wide_characters -> ()
   mut t = term_with "日本 needle\r\n"
   mut m = search (rows t) (compile "needle" false).unwrap
   assert_eq m [Match { row: 0, start: 5, r_end: 11 }]
@@ -147,7 +147,7 @@ test "columns_count_wide_characters"
   test_columns_count_wide_characters
 
 @test
-def test_leading_blank_rows_keep_true_row_numbers -> ()
+pub def test_leading_blank_rows_keep_true_row_numbers -> ()
   mut t = term_with "\r\n\r\n  needle\r\n   needle\r\n"
   mut m = search (rows t) (compile "needle" false).unwrap
   assert_eq m [Match { row: 2, start: 2, r_end: 8 }, Match { row: 3, start: 3, r_end: 9 }]
@@ -156,7 +156,7 @@ test "leading_blank_rows_keep_true_row_numbers"
   test_leading_blank_rows_keep_true_row_numbers
 
 @test
-def test_smart_case_and_regex -> ()
+pub def test_smart_case_and_regex -> ()
   mut lines = ["Error error ERROR"]
   assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "error" false).unwrap).length 3
   assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) (compile "Error" false).unwrap).length 1
@@ -170,7 +170,7 @@ test "smart_case_and_regex"
   test_smart_case_and_regex
 
 @test
-def test_urls -> ()
+pub def test_urls -> ()
   mut lines = ["see https://example.com/a?b=1 and www.x.org."]
   mut re = (compile URL_PATTERN true).unwrap
   assert_eq (search (Rows { first: 0, first_col: 0, lines: lines }) re).length 2

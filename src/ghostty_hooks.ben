@@ -20,20 +20,20 @@ import libc
 ##   152    clipboard_len (i64)
 ##   160    has_clipboard (i64)
 
-def _OFF_COLS -> i64 = 64
-def _OFF_ROWS -> i64 = 72
-def _OFF_CW -> i64 = 80
-def _OFF_CH -> i64 = 88
-def _OFF_OUTBOX -> i64 = 96
-def _OFF_OUTBOX_LEN -> i64 = 104
-def _OFF_OUTBOX_CAP -> i64 = 112
-def _OFF_TITLE_CHANGED -> i64 = 120
-def _OFF_PWD_CHANGED -> i64 = 128
-def _OFF_BELL -> i64 = 136
-def _OFF_CLIPBOARD -> i64 = 144
-def _OFF_CLIPBOARD_LEN -> i64 = 152
-def _OFF_HAS_CLIPBOARD -> i64 = 160
-def _SLOT_BYTES -> i64 = 168
+pub def _OFF_COLS -> i64 = 64
+pub def _OFF_ROWS -> i64 = 72
+pub def _OFF_CW -> i64 = 80
+pub def _OFF_CH -> i64 = 88
+pub def _OFF_OUTBOX -> i64 = 96
+pub def _OFF_OUTBOX_LEN -> i64 = 104
+pub def _OFF_OUTBOX_CAP -> i64 = 112
+pub def _OFF_TITLE_CHANGED -> i64 = 120
+pub def _OFF_PWD_CHANGED -> i64 = 128
+pub def _OFF_BELL -> i64 = 136
+pub def _OFF_CLIPBOARD -> i64 = 144
+pub def _OFF_CLIPBOARD_LEN -> i64 = 152
+pub def _OFF_HAS_CLIPBOARD -> i64 = 160
+pub def _SLOT_BYTES -> i64 = 168
 
 ## ── Cached C Symbol Table (12 slots = 96 bytes) ─────────────────────────────
 ##  0: pthread_mutex_init
@@ -49,17 +49,17 @@ def _SLOT_BYTES -> i64 = 168
 ## 10: __errno_location
 ## 11: read
 
-static mut _G_HOOKS_TBL: i64 = 0
+pub static mut _G_HOOKS_TBL: i64 = 0
 
-def _tget p:i64 idx:i64 -> i64
+pub def _tget p:i64 idx:i64 -> i64
   unsafe
     ffi.read_i64 p (idx * 8)
 
-def _tset p:i64 idx:i64 v:i64 -> ()
+pub def _tset p:i64 idx:i64 v:i64 -> ()
   unsafe
     ffi.write_i64 p (idx * 8) v
 
-def _hooks_tbl -> i64
+pub def _hooks_tbl -> i64
   if _G_HOOKS_TBL != 0
     return _G_HOOKS_TBL
   mut p: i64 = 0
@@ -102,25 +102,25 @@ def _hooks_tbl -> i64
     _G_HOOKS_TBL = p
   p
 
-def _sym idx:i64 -> i64
+pub def _sym idx:i64 -> i64
   t = _hooks_tbl
   if t == 0
     return 0
   _tget t idx
 
-def _mu_lock slot:i64 -> ()
+pub def _mu_lock slot:i64 -> ()
   fn_l = _sym 1
   if fn_l != 0 and slot != 0
     unsafe
       _ = ffi.call1 fn_l slot
 
-def _mu_unlock slot:i64 -> ()
+pub def _mu_unlock slot:i64 -> ()
   fn_u = _sym 2
   if fn_u != 0 and slot != 0
     unsafe
       _ = ffi.call1 fn_u slot
 
-def _get_errno -> i64
+pub def _get_errno -> i64
   fn_e = _sym 10
   if fn_e == 0
     return 0
@@ -130,13 +130,13 @@ def _get_errno -> i64
       return 0
     ffi.read_i32 ep 0
 
-def _is_text_plain ptr:i64 -> bool
+pub def _is_text_plain ptr:i64 -> bool
   unsafe
     (ffi.read_u8 ptr 0) == 116 and (ffi.read_u8 ptr 1) == 101 and (ffi.read_u8 ptr 2) == 120 and (ffi.read_u8 ptr 3) == 116 and (ffi.read_u8 ptr 4) == 47 and (ffi.read_u8 ptr 5) == 112 and (ffi.read_u8 ptr 6) == 108 and (ffi.read_u8 ptr 7) == 97 and (ffi.read_u8 ptr 8) == 105 and (ffi.read_u8 ptr 9) == 110
 
 ## ── C-ABI Callbacks Registered with `libghostty-vt` ─────────────────────────
 
-def _cb_write_pty _term:i64 userdata:i64 data:i64 len:i64 -> ()
+pub def _cb_write_pty _term:i64 userdata:i64 data:i64 len:i64 -> ()
   if userdata == 0 or data == 0 or len <= 0
     return ()
   _mu_lock userdata
@@ -164,7 +164,7 @@ def _cb_write_pty _term:i64 userdata:i64 data:i64 len:i64 -> ()
       ffi.write_i64 userdata _OFF_OUTBOX_LEN need
   _mu_unlock userdata
 
-def _cb_bell _term:i64 userdata:i64 -> ()
+pub def _cb_bell _term:i64 userdata:i64 -> ()
   if userdata == 0
     return ()
   _mu_lock userdata
@@ -172,7 +172,7 @@ def _cb_bell _term:i64 userdata:i64 -> ()
     ffi.write_i64 userdata _OFF_BELL 1
   _mu_unlock userdata
 
-def _cb_title_changed _term:i64 userdata:i64 -> ()
+pub def _cb_title_changed _term:i64 userdata:i64 -> ()
   if userdata == 0
     return ()
   _mu_lock userdata
@@ -180,7 +180,7 @@ def _cb_title_changed _term:i64 userdata:i64 -> ()
     ffi.write_i64 userdata _OFF_TITLE_CHANGED 1
   _mu_unlock userdata
 
-def _cb_pwd_changed _term:i64 userdata:i64 -> ()
+pub def _cb_pwd_changed _term:i64 userdata:i64 -> ()
   if userdata == 0
     return ()
   _mu_lock userdata
@@ -188,7 +188,7 @@ def _cb_pwd_changed _term:i64 userdata:i64 -> ()
     ffi.write_i64 userdata _OFF_PWD_CHANGED 1
   _mu_unlock userdata
 
-def _cb_size _term:i64 userdata:i64 out_size:i64 -> bool
+pub def _cb_size _term:i64 userdata:i64 out_size:i64 -> bool
   if userdata == 0 or out_size == 0
     return false
   _mu_lock userdata
@@ -204,7 +204,7 @@ def _cb_size _term:i64 userdata:i64 out_size:i64 -> bool
   _mu_unlock userdata
   true
 
-def _cb_device_attributes _term:i64 _userdata:i64 out_attrs:i64 -> bool
+pub def _cb_device_attributes _term:i64 _userdata:i64 out_attrs:i64 -> bool
   if out_attrs == 0
     return false
   unsafe
@@ -220,7 +220,7 @@ def _cb_device_attributes _term:i64 _userdata:i64 out_attrs:i64 -> bool
     ffi.write_i32 out_attrs 152 0    ## tertiary.unit_id
   true
 
-def _cb_clipboard_write _term:i64 userdata:i64 w:i64 -> i32
+pub def _cb_clipboard_write _term:i64 userdata:i64 w:i64 -> i32
   if userdata == 0 or w == 0
     return 0
   unsafe
@@ -261,7 +261,7 @@ def _cb_clipboard_write _term:i64 userdata:i64 w:i64 -> i32
 
 ## `GhosttyString` is `{ const uint8_t* ptr; size_t len; }`, identical in
 ## x86_64 SysV ABI (returned in RAX + RDX) to BenLang `%ben.str = type { ptr, i64 }`.
-def _cb_xtversion _term:i64 _userdata:i64 -> String
+pub def _cb_xtversion _term:i64 _userdata:i64 -> String
   "Tessera 0.4.3"
 
 ## ── Public Slot Lifecycle & Accessors ───────────────────────────────────────

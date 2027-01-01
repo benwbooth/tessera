@@ -5,7 +5,7 @@ import env
 import libc
 import process
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -41,7 +41,7 @@ pub def shell_name pid:u32 -> String
 pub def is_shell name:String -> bool
   (name == "bash") or (name == "zsh") or (name == "fish") or (name == "nu") or (name == "xonsh") or (name == "pwsh") or (name == "sh") or (name == "dash") or (name == "ksh") or (name == "mksh") or (name == "tcsh") or (name == "csh") or (name == "elvish") or (name == "bensh") or (name == "tessh") or (name == "ben")
 
-def parent pid:u32 -> u32
+pub def parent pid:u32 -> u32
   mut stat = (fs.read_text "/proc/$pid/stat") ?? ""
   split_src = stat
   delim = ")"
@@ -103,7 +103,7 @@ pub def signal_foreground pid:u32 name:String -> bool
 
 ## Process `pid`'s session (its leader: the terminal's shell) and its
 ## terminal's foreground group.
-def groups pid:u32 -> Option[(i32, i32)]
+pub def groups pid:u32 -> Option[(i32, i32)]
   mut stat = (fs.read_text "/proc/$pid/stat").ok?
   found_idx = str_rfind stat ")"
   mut f: Array[String] = stat[((if found_idx >= 0 then Some found_idx else None)?) + 1:].split_whitespace
@@ -113,7 +113,7 @@ def groups pid:u32 -> Option[(i32, i32)]
 
 ## TESSERA_CHAIN_PID=<pid>: prints its chain (--ignored --nocapture).
 @test
-def test_chain_of -> ()
+pub def test_chain_of -> ()
   call_res = (env.var "TESSERA_CHAIN_PID").ok.and_then fn (p:String)
     parsed = p.parse[u32]
     (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error").ok

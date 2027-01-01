@@ -5,37 +5,37 @@ import fs
 import process
 import string
 
-struct CmdResult
-  rc: i64
-  out: String
+pub struct CmdResult
+  pub rc: i64
+  pub out: String
 
-struct ByteBuf
-  ptr: i64
-  size: i64
+pub struct ByteBuf
+  pub ptr: i64
+  pub size: i64
 
-struct PpmImage
-  ok: bool
-  w: i64
-  h: i64
-  data_off: i64
-  buf: ByteBuf
-  err: String
+pub struct PpmImage
+  pub ok: bool
+  pub w: i64
+  pub h: i64
+  pub data_off: i64
+  pub buf: ByteBuf
+  pub err: String
 
-struct ValCounters
-  passed: i64
-  failed: i64
-  skipped: i64
+pub struct ValCounters
+  pub passed: i64
+  pub failed: i64
+  pub skipped: i64
 
-def PROJ_DIR -> String = "/home/ben/src/tessera"
-def ORIG_DIR -> String = "/home/ben/src/tessera"
-def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
-def SHOT_PPM -> String = "/tmp/tessera-ben_val_benui.ppm"
+pub def PROJ_DIR -> String = "/home/ben/src/tessera"
+pub def ORIG_DIR -> String = "/home/ben/src/tessera"
+pub def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
+pub def SHOT_PPM -> String = "/tmp/tessera-ben_val_benui.ppm"
 
-def shell_quote s:String -> String
+pub def shell_quote s:String -> String
   rep = s.replace "'" "'\"'\"'"
   "'$rep'"
 
-def run_sh_capture cmd:String -> CmdResult
+pub def run_sh_capture cmd:String -> CmdResult
   tmp_out = "/tmp/tessera_val_cmd.log"
   _ = fs.remove_file tmp_out
   full = "($cmd) > '$tmp_out' 2>&1; printf '%d' \$?"
@@ -47,24 +47,24 @@ def run_sh_capture cmd:String -> CmdResult
   _ = fs.remove_file tmp_out
   CmdResult { rc: rc, out: out }
 
-def has_compiler_error s:String -> bool
+pub def has_compiler_error s:String -> bool
   (s.contains "error[") or (s.contains ": error:") or (s.contains ": fatal error:")
 
-def first_line s:String -> String
+pub def first_line s:String -> String
   for line in s.lines
     t = line.trim
     if not t.is_empty
       return t
   ""
 
-def first_error_line s:String -> String
+pub def first_error_line s:String -> String
   for line in s.lines
     t = line.trim
     if (t.contains "error[") or (t.contains ": error:") or (t.contains "error:")
       return t
   first_line s
 
-def read_file_bytes path:String -> ByteBuf
+pub def read_file_bytes path:String -> ByteBuf
   if not (fs.path_exists path)
     return ByteBuf { ptr: 0, size: 0 }
   mut ptr: i64 = 0
@@ -98,16 +98,16 @@ def read_file_bytes path:String -> ByteBuf
         _ = ffi.call1 fn_close fd
   ByteBuf { ptr: ptr, size: total }
 
-def free_byte_buf b:ByteBuf -> ()
+pub def free_byte_buf b:ByteBuf -> ()
   if b.ptr != 0
     unsafe
       ffi.free b.ptr
   ()
 
-def is_ws b:i64 -> bool
+pub def is_ws b:i64 -> bool
   b == 32 or b == 10 or b == 13 or b == 9
 
-def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
+pub def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
   mut pos = pos_in
   unsafe
     while pos < size
@@ -124,7 +124,7 @@ def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
         break
   pos
 
-def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
+pub def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
   mut pos = skip_ws_and_comments ptr size pos_in
   mut val: i64 = 0
   mut digits: i64 = 0
@@ -141,7 +141,7 @@ def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
     return [-1, pos]
   [val, pos]
 
-def load_ppm path:String -> PpmImage
+pub def load_ppm path:String -> PpmImage
   buf = read_file_bytes path
   if buf.ptr == 0 or buf.size < 11
     free_byte_buf buf
@@ -173,12 +173,12 @@ def load_ppm path:String -> PpmImage
     return PpmImage { ok: false, w: w, h: h, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM: got $sz, expected $expected" }
   PpmImage { ok: true, w: w, h: h, data_off: pos, buf: buf, err: "" }
 
-def abs_i64 x:i64 -> i64
+pub def abs_i64 x:i64 -> i64
   if x < 0
     return 0 - x
   x
 
-def fmt_pct num:i64 den:i64 -> String
+pub def fmt_pct num:i64 den:i64 -> String
   if den <= 0
     return "0.00"
   scaled = (num * 10000 + (den / 2)) / den
@@ -188,7 +188,7 @@ def fmt_pct num:i64 den:i64 -> String
     return "$whole.0$frac"
   "$whole.$frac"
 
-def analyze_ppm img:PpmImage -> Array[i64]
+pub def analyze_ppm img:PpmImage -> Array[i64]
   total_px = img.w * img.h
   mut non_bg: i64 = 0
   mut min_l: i64 = 255
@@ -213,7 +213,7 @@ def analyze_ppm img:PpmImage -> Array[i64]
       i += 1
   [total_px, non_bg, min_l, max_l]
 
-def compute_ppm_diff img:PpmImage ref:PpmImage -> Array[i64]
+pub def compute_ppm_diff img:PpmImage ref:PpmImage -> Array[i64]
   if (not img.ok) or (not ref.ok)
     return [1000, 1000]
   mut samples: i64 = 0
@@ -245,7 +245,7 @@ def compute_ppm_diff img:PpmImage ref:PpmImage -> Array[i64]
   mean_tenths = (sum_abs * 1000) / (samples * 3 * 255)
   [diff_tenths, mean_tenths]
 
-def run_validate -> i64
+pub def run_validate -> i64
   print "=== tessera-ben Validation Suite ==="
   mut c = ValCounters { passed: 0, failed: 0, skipped: 0 }
   p = PROJ_DIR

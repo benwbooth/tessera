@@ -2,7 +2,7 @@ import env
 import fs
 import json
 import process
-from complete import complete, score_case, is_prefix_command
+pub from complete import complete, score_case, is_prefix_command
 
 test "score_case_rejects_out_of_order"
   assert (score_case "result/" "tr" false).is_none

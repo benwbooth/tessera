@@ -1,0 +1,744 @@
+## Auto-ported from lib.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import libc
+import process
+import crossterm
+import unicode_width
+pub from crossterm import KeyCode
+pub from crossterm import KeyEventKind
+pub from crossterm import KeyModifiers
+pub from crossterm import MouseButton
+pub from crossterm import MouseEventKind
+pub from crossterm import terminal
+
+pub def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+## The picks remembered per command (most recent first), and each
+## command's pick that runs without the menu (the last one chosen).
+@derive(Debug, Default, Json, FromJson)
+@serde(deny_unknown_fields)
+pub struct History
+  @serde(default)
+  pub picks: Dict[String, Array[String]]
+  @serde(default)
+  pub auto: Dict[String, String]
+
+impl History
+  pub def default -> History
+    History
+      picks: Dict {}
+      auto: Dict {}
+  pub def default_val -> History = History.default
+
+impl History
+  pub def recent self command:String -> Array[String]
+    (self.picks.get command) ?? []
+
+  ## Run this one without asking, for a command set to always.
+  pub def automatic self command:String -> Option[String]
+    self.auto.get command
+
+
+## What to do with a missing command.
+@derive(Debug, Eq)
+pub enum Outcome
+  ## Run this argv (nix run …) instead of the missing command.
+  Run(Array[String])
+  ## Nothing in nix-index has it.
+  NotFound
+  ## Esc/Ctrl-C in the dropdown: nothing runs, status 130.
+  Cancelled
+
+pub def state_path -> Result[Path, String]
+  call_res = ((((env.get "XDG_STATE_HOME").filter (fn (p:String) = not p.is_empty)).map (fn (_p:String) = Path _p))).or_else fn ()
+    (env.get "HOME").map (fn (p:String) = (Path p).join ".local/state")
+  mut base = (if (call_res.is_some) == true then Ok (call_res.unwrap) else Err "HOME or XDG_STATE_HOME must be set")?
+  Ok (base.join "nix-command-not-found/history.json")
+
+pub def read_history -> Result[History, String]
+  sp = state_path?
+  if not sp.exists
+    return Ok History.default_val
+  raw = (fs.read_text sp)?
+  Ok ((json.try_parse raw).ok.and_then (fn (j:json.Json) = History.from_json j) ?? History.default_val)
+
+pub def change_history change:fn (inout History) -> () -> Result[(), String]
+  mut path = state_path?
+  mut dir = (Some (path.parent)).unwrap
+  (fs.create_dir_all dir)?
+  mut lock = (fs.create (dir.join "history.lock"))?
+  mut history = read_history?
+  change history
+  mut tmp = dir.join "history.${process.id}.tmp"
+  helper = fn ()
+    mut file = (fs.File.create tmp)?
+    (json.to_writer_str file (history.to_json))?
+    mut nl: Array[u8] = [10]
+    (file.write_all nl)?
+    file.sync_all?
+    fs.rename tmp path
+  mut result = helper ()
+  if result.is_err
+    fs.remove_file tmp
+  result
+
+pub def providers text:String -> Dict[String, String]
+  mut found: Dict[String, String] = Dict {}
+  for line in str_lines text
+    mut line = line.trim
+    if line.starts_with "("
+      continue
+    split_src = line
+    delim = "."
+    split_idx = str_rfind split_src delim
+    let Some((mut attr, mut output)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
+      continue
+    if attr.is_empty or ((_ben_utf8_chars attr).any (fn (c:String) = c.is_control or c.is_whitespace))
+      continue
+    helper = fn (o:String)
+      match o
+        "bin" -> 0
+        "out" -> 1
+        _ -> 2
+    scrutinee = found.get attr
+    mut matched = false
+    if not matched
+      if (scrutinee.is_none)
+        matched = true
+        found.insert attr output
+    if not matched
+      if (scrutinee.is_some)
+        mut existing = (scrutinee.unwrap)
+        arg_val = do
+          mut o: String = output
+          match o
+            "bin" -> 0
+            "out" -> 1
+            _ -> 2
+        arg_val_2 = do
+          mut o: String = existing
+          match o
+            "bin" -> 0
+            "out" -> 1
+            _ -> 2
+        if (arg_val < arg_val_2)
+          matched = true
+          found.insert attr output
+    if not matched
+      matched = true
+      ()
+  found
+
+pub def candidates text:String recent:Array[String] -> Array[String]
+  mut packages: Array[String] = (providers text).keys
+  mut n = packages.length
+  mut i: i64 = 0
+  while i < n
+    mut j: i64 = i + 1
+    while j < n
+      ri = (recent.position (fn (r:String) = r == packages[i])) ?? 9223372036854775807
+      rj = (recent.position (fn (r:String) = r == packages[j])) ?? 9223372036854775807
+      if rj < ri or (rj == ri and packages[j] < packages[i])
+        tmp = packages[i]
+        packages[i] = packages[j]
+        packages[j] = tmp
+      j += 1
+    i += 1
+  packages
+
+pub def nix_string s:String -> String
+  (json.stringify (json.from_str s)).replace "\${" "\\\${"
+
+pub def attribute_parts attr:String -> Result[Array[String], String]
+  mut parts: Array[String] = []
+  mut start: i64 = 0
+  mut quoted = false
+  mut escaped = false
+  mut i: i64 = 0
+  while i < attr.length
+    b = str_byte_at attr i
+    if escaped
+      escaped = false
+    elif b == 92 and quoted
+      escaped = true
+    elif b == 34
+      quoted = not quoted
+    elif b == 46 and (not quoted)
+      parts.push attr[start:i]
+      start = i + 1
+    i += 1
+  if quoted
+    return Err "invalid quoted nix-index attribute"
+  parts.push attr[start:]
+  mut out: Array[String] = []
+  for p in parts
+    if p.starts_with "\""
+      match json.try_parse (p.replace "\\\${" "\${")
+        Ok(jv) ->
+          match jv.as_str
+            Some(s) -> out.push s
+            None -> return Err "invalid quoted nix-index attribute"
+        Err(e) -> return Err "$e"
+    elif p.is_empty
+      return Err "empty nix-index attribute component"
+    else
+      out.push p
+  Ok out
+
+pub def run_expression package:String output:String command:String -> Result[String, String]
+  mut path = (((attribute_parts package)?).map (fn (p:String) = nix_string p)).join " "
+  Ok "{ selected = let\n      pkgs = (builtins.getFlake \"nixpkgs\").legacyPackages.\${builtins.currentSystem};\n      package = builtins.foldl' (p: n: builtins.getAttr n p) pkgs [ $path ];\n      output = builtins.getAttr ${nix_string output} package;\n    in output // { meta = (package.meta or {}) // { mainProgram = ${nix_string command}; }; }; }"
+
+pub def clipped s:String width:i64 -> String
+  mut used = 0
+  helper = fn (c)
+    used += (unicode_width.char_width_opt c) ?? 0
+    used <= width
+  ((_ben_utf8_chars s).filter (fn (c:String) = not c.is_control)).take_while fn (c)
+    used += (unicode_width.char_width_opt c) ?? 0
+    used <= width
+
+pub const MENU_FG: Color = Color.Rgb { r: 0, g: 0, b: 0 }
+pub const MENU_BG: Color = Color.Rgb { r: 170, g: 170, b: 170 }
+pub const BAR_FG: Color = Color.Rgb { r: 255, g: 255, b: 255 }
+pub const BAR_BG: Color = Color.Rgb { r: 0, g: 0, b: 0 }
+pub const SHADOW: Color = Color.Rgb { r: 40, g: 40, b: 40 }
+pub struct Dropdown
+  pub tty: File
+  pub rows: u16
+  ## Absolute terminal row of the title line, for mouse clicks.
+  ## None when the cursor could not be queried (e.g. no reply):
+  ## clicks are then ignored, scrolling and keyboard still work.
+  pub title_row: Option[u16]
+
+impl Dropdown
+  pub def drop inout self -> ()
+    _ = crossterm.set_mouse false
+    crossterm.show_cursor
+    Ok ()
+    terminal.disable_raw_mode
+
+## The cursor's row (for mouse clicks), asked through crossterm: keys typed
+## meanwhile stay queued in its reader and reach the filter as typed. (A
+## hand-decoded read of the tty turned kitty-protocol keys and focus reports
+## into junk.) Typing already waiting: not asked, so it isn't held up.
+pub def query_row inout _tty:fs.File -> Option[u16]
+  if ((crossterm.poll 0).ok ?? false)
+    return None
+  match crossterm.crossterm_cursor_position
+    Some(arr) -> if arr.length >= 2 then Some (trunc_u16 arr[1]) else None
+    None -> None
+
+pub def select packages:Array[String] command:String recent:Array[String] -> Result[Option[(String, bool)], String]
+  mut packages = packages.to_vec
+  mut recent = recent.to_vec
+  mut tty = (fs.open "/dev/tty")?
+  if (libc.tcgetpgrp 0) != libc.getpgrp
+    return Err "selection requires a foreground terminal"
+  mut (width0, height) = terminal.size?
+  if height < 7
+    return Err "terminal is too short for selection"
+  terminal.enable_raw_mode?
+  min_val = 13
+  mut max_rows = (if (height < min_val) == true then height else min_val) - 1
+  mut dd = Dropdown { tty: tty, rows: max_rows, title_row: None }
+  crossterm.hide_cursor
+  _ = crossterm.set_mouse true
+  mut base = query_row dd.tty
+  for _ in 0..max_rows
+    _ = dd.tty.write_all (libc.string_to_bytes "\r\n")
+  call_res = base.map fn (b:u16)
+    lhs_val = if (height > max_rows) == true then (height - max_rows) else 0
+    lhs_val_2 = 1
+    mut max_title = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+    if (b < max_title) == true then b else max_title
+  dd.title_row = call_res
+  mut term_width = width0
+  mut query = ""
+  mut selected = 0
+  while true
+    mut matches = packages.filter (fn (p:String) = p.to_lower.contains query.to_lower)
+    lhs_val_3 = matches.length
+    lhs_val_4 = 1
+    min_val_2 = if (lhs_val_3 > lhs_val_4) == true then (lhs_val_3 - lhs_val_4) else 0
+    selected = if (selected < min_val_2) == true then selected else min_val_2
+    lhs_val_5 = 1
+    max_val = if (max_rows > lhs_val_5) == true then (max_rows - lhs_val_5) else 0
+    max_val_2 = 3
+    clamped_in = (trunc_u16 matches.length) + 2
+    mut rows = if (clamped_in < 3) == true then 3 else (if (clamped_in > (if (max_val > max_val_2) == true then max_val else max_val_2)) == true then (if (max_val > max_val_2) == true then max_val else max_val_2) else clamped_in)
+    mut visible = trunc_i64 (rows - 2)
+    lhs_val_6 = 1
+    lhs_val_7 = if (visible > lhs_val_6) == true then (visible - lhs_val_6) else 0
+    mut start = if (selected > lhs_val_7) == true then (selected - lhs_val_7) else 0
+    mut default = recent.first
+    mut up = if (start > 0) == true then "▲" else ""
+    mut down = if ((start + visible) < matches.length) == true then "▼" else ""
+    mut title = if (query.is_empty) == true then " $command: which package? " else " $command: $query "
+    mut hint = " Enter run · Esc cancel "
+    max_val_3 = (matches.map (fn (p:String) = text_width p)).max ?? 0
+    max_val_4 = text_width "No matching packages"
+    mut longest = if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4
+    max_val_5 = longest + 7
+    max_val_6 = (text_width title) + 4
+    max_val_7 = if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6
+    max_val_8 = (text_width hint) + 4
+    max_val_9 = if (max_val_7 > max_val_8) == true then max_val_7 else max_val_8
+    max_val_10 = 30
+    mut want = if (max_val_9 > max_val_10) == true then max_val_9 else max_val_10
+    lhs_val_8 = 3
+    min_val_3 = trunc_i64 (if (term_width > lhs_val_8) == true then (term_width - lhs_val_8) else 0)
+    max_val_11 = if (want < min_val_3) == true then want else min_val_3
+    max_val_12 = 12
+    mut width = if (max_val_11 > max_val_12) == true then max_val_11 else max_val_12
+    mut inner = width - 2
+    mut top = spread "┌─$title" "$up┐" width "─"
+    mut bottom = spread "└─$hint" "$down┘" width "─"
+    helper = fn (tty:fs.File) -> Result[(), String]
+      Ok ()
+    mut shadow = helper
+    _ = dd.tty.write_all (libc.string_to_bytes "$top")
+    for row in 0..visible
+      _ = dd.tty.write_all (libc.string_to_bytes "\r\n")
+      mut at = start + row
+      mut content = ""
+      if let Some(mut package) = matches.get at
+        mut tag = if (default == (Some package)) == true then "  ★ last" else ""
+        content = " $package$tag"
+      elif matches.is_empty and (row == 0)
+        content = " No matching packages"
+      _ = dd.tty.write_all (libc.string_to_bytes "│${pad content inner}│  ")
+    _ = dd.tty.write_all (libc.string_to_bytes "\r\n$bottom  \r\n${" ".string.repeat width}\r\n")
+    dd.tty.flush?
+    ev_in: crossterm.Event = crossterm.read?
+    match ev_in
+      crossterm.Event.Key(k_ev) ->
+        mut k: crossterm.KeyEvent = k_ev
+        if k.kind == KeyEventKind.Release
+          continue
+        mut km = k.modifiers
+        match k.code
+          KeyCode.Esc -> return Ok None
+          KeyCode.Enter -> return Ok ((matches.get selected).map (fn (p:String) = (p, true)))
+          KeyCode.Down ->
+            if not matches.is_empty
+              selected = (selected + 1) % matches.length
+          KeyCode.Tab ->
+            if not matches.is_empty
+              selected = (selected + 1) % matches.length
+          KeyCode.Up ->
+            if not matches.is_empty
+              selected = ((selected + matches.length) - 1) % matches.length
+          KeyCode.BackTab ->
+            if not matches.is_empty
+              selected = ((selected + matches.length) - 1) % matches.length
+          KeyCode.PageDown ->
+            if not matches.is_empty
+              min_val_4 = selected + visible
+              min_val_5 = matches.length - 1
+              selected = if (min_val_4 < min_val_5) == true then min_val_4 else min_val_5
+          KeyCode.PageUp ->
+            if not matches.is_empty
+              selected = if (selected > visible) == true then (selected - visible) else 0
+          KeyCode.Home ->
+            if not matches.is_empty
+              selected = 0
+          KeyCode.End ->
+            if not matches.is_empty
+              selected = matches.length - 1
+          KeyCode.Backspace ->
+            query.pop
+            selected = 0
+          KeyCode.Delete ->
+            query = ""
+            selected = 0
+          KeyCode.Char(ch_s) ->
+            mut cs: String = ch_s
+            if ((cs == "c") or (cs == "d") or (cs == "g")) and km == KeyModifiers.CONTROL
+              return Ok None
+            elif cs == "s" and km == KeyModifiers.CONTROL
+              return Ok ((matches.get selected).map (fn (p:String) = (p, true)))
+            elif cs == "r" and km == KeyModifiers.CONTROL
+              call_res_2 = change_history fn (h_in)
+                mut h = h_in
+                h.picks.remove command
+                h.auto.remove command
+                ()
+              call_res_2?
+              packages.sort
+              recent.clear
+              selected = 0
+              query = ""
+            elif cs == "u" and km == KeyModifiers.CONTROL
+              query = ""
+              selected = 0
+            elif cs == "w" and km == KeyModifiers.CONTROL
+              query = ""
+              selected = 0
+            elif not (km.intersects (KeyModifiers.CONTROL.union KeyModifiers.ALT))
+              query += cs
+              selected = 0
+          _ -> ()
+      crossterm.Event.Mouse(me_ev) ->
+        mut mev: crossterm.CtMouseEvent = me_ev
+        match mev.kind
+          MouseEventKind.ScrollUp ->
+            if not matches.is_empty
+              selected = ((selected + matches.length) - 1) % matches.length
+          MouseEventKind.ScrollDown ->
+            if not matches.is_empty
+              selected = (selected + 1) % matches.length
+          MouseEventKind.Down(btn_ev) ->
+            mut mb: MouseButton = btn_ev
+            if mb == MouseButton.Left
+              if let Some(title_r) = dd.title_row
+                mut r = trunc_i64 mev.row
+                mut first = (trunc_i64 title_r) + 1
+                mut last = first + visible
+                if (r >= first) and (r < last)
+                  mut idx = start + (r - first)
+                  if let Some(pkg) = matches.get idx
+                    if selected == idx
+                      return Ok (Some (pkg, true))
+                    selected = idx
+          _ -> ()
+      crossterm.Event.Resize(w, h) ->
+        term_width = trunc_u16 w
+        if h < 7
+          return Err "terminal is too short for selection"
+        mut mh = (if (h < 13) == true then h else 13) - 1
+        max_rows = trunc_u16 mh
+        dd.rows = max_rows
+        dd.title_row = dd.title_row.map (fn (t:u16) = if t < (trunc_u16 (if h > mh + 1 then h - mh - 1 else 0)) then t else (trunc_u16 (if h > mh + 1 then h - mh - 1 else 0)))
+      _ -> ()
+  ()
+
+## A string's width on screen (wide characters count two).
+pub def text_width s:String -> i64
+  ((_ben_utf8_chars s).map (fn (c:String) = (unicode_width.char_width_opt c) ?? 0)).sum
+
+## `s` cut to `width` columns, then spaces out to it.
+pub def pad s:String width:i64 -> String
+  mut cut = clipped s width
+  mut used = text_width cut
+  formatted = " ".string.repeat (if (width > used) == true then (width - used) else 0)
+  "$cut$formatted"
+
+## `left` then `fill` out to just before `right`, the two ending exactly
+## `width` columns wide (a box's border).
+pub def spread left:String right:String width:i64 fill:String -> String
+  mut l = clipped left width
+  mut lw = text_width l
+  mut r = clipped right (if (width > lw) == true then (width - lw) else 0)
+  mut rw = text_width r
+  lhs_val = lw + rw
+  mut f = if (width > lhs_val) == true then (width - lhs_val) else 0
+  "$l${fill.string.repeat f}$r"
+
+## The nix run argv for `command` from `package`'s `output`.
+pub def run_argv package:String output:String command:String args:Array[String] -> Result[Array[String], String]
+  mut expression = (run_expression package output command)?
+  mut argv: Array[String] = (["nix", "run", "--impure", "--expr", expression, "selected", "--"].map (fn (_s) = "$_s"))
+  argv.extend args
+  Ok argv
+
+## Look up a missing `command` and let the user pick a provider.
+##
+## The dropdown draws on the controlling terminal, so it works with the
+## command's own stdin/stdout redirected. Returns the argv to run instead,
+## or why there is none. An error means the index/history couldn't be
+## used (the caller then reports the command as not found, as usual).
+pub def resolve command:String args:Array[String] -> Result[Outcome, String]
+  resolve_with command args false
+
+## `nixpick COMMAND [ARG …]` (bensh's builtin, bash's and zsh's function in
+## Tessera): the menu again for COMMAND, the new pick remembered and run;
+## `nixpick --forget COMMAND` forgets its pick. The exit status.
+pub def nixpick words:Array[String] -> i32
+  match words.first.map (fn (_s:String) = _s)
+    None ->
+      print "$NIXPICK_HELP"
+      if (words.is_empty) == true then 2 else 0
+    Some("-h" | "--help") ->
+      print "$NIXPICK_HELP"
+      if (words.is_empty) == true then 2 else 0
+    Some("--forget") ->
+      match words.get 1
+        None ->
+          print "$NIXPICK_HELP"
+          2
+        Some(mut c) ->
+          match reset (Some c)
+            Ok(()) ->
+              note "$c: pick forgotten; the menu shows next time"
+              0
+            Err(e) ->
+              eprint "nixpick: $e"
+              1
+            _ -> panic "non-exhaustive match"
+    Some(mut c) ->
+      mut args: Array[String] = words[1:].map (fn (_s) = "$_s")
+      match resolve_with c args true
+        Ok(Outcome.Run(argv)) ->
+          match ((process.Command.new argv[0]).args argv[1:]).status
+            Ok(mut st) ->
+              st.code ?? 1
+            Err(mut e) ->
+              eprint "nixpick: $e"
+              127
+        Ok(Outcome.NotFound) ->
+          eprint "nixpick: no package in nix-index has $c"
+          127
+        Ok(Outcome.Cancelled) -> 130
+        Err(e) ->
+          eprint "nixpick: $e"
+          127
+        _ -> panic "non-exhaustive match"
+
+pub const NIXPICK_HELP: String = "nixpick COMMAND [ARG …]\nnixpick --forget COMMAND\n\nA command that isn't installed runs from the package you picked for it, without asking. nixpick opens the package menu for it again (the new pick is remembered and runs); --forget forgets the pick, so the menu shows the next time."
+pub def resolve_with command:String args:Array[String] menu:bool -> Result[Outcome, String]
+  let Some(mut name) = (Some command).filter (fn (s:String) = ((not s.is_empty) and (not (s.contains "/"))) and (not ((_ben_utf8_chars s).any char.is_control))) else
+    return Ok Outcome.NotFound
+  mut output = ((((process.Command.new "nix-locate").args ["--minimal", "--no-group", "--type", "x", "--type", "s", "--whole-name", "--at-root", "--color", "never", "--", "/bin/$name"]).stdin 2).output.map_err (fn (e) = "nix-locate: $e"))?
+  if not output.status.success
+    eprint output.stderr
+    return Err "nix-locate failed; install nix-index and populate its database"
+  mut history = read_history.ok ?? History.default_val
+  mut recent = history.recent name
+  mut found = providers output.stdout
+  mut packages = candidates output.stdout recent
+  if packages.is_empty
+    return Ok Outcome.NotFound
+  mut pick_again = menu or ((env.get "NIX_CNF_PICK").is_some_and (fn (v:String) = (not v.is_empty) and (v != "0")))
+  if let Some(mut package) = (history.automatic name).filter (fn (_) = not pick_again)
+    if found.contains_key package
+      note "$name -> nixpkgs#$package  (remembered; nixpick $name to choose another, nixpick --forget $name to forget)"
+      mut output_name = (found.get package) ?? "out"
+      return Ok (Outcome.Run ((run_argv package output_name name args)?))
+  let Ok(mut tty) = fs.open "/dev/tty" else
+    return Ok Outcome.NotFound
+  if (libc.tcgetpgrp 0) != libc.getpgrp
+    return Ok Outcome.NotFound
+  let Some((mut package, mut always)) = (select packages name recent)? else
+    return Ok Outcome.Cancelled
+  call_res = change_history fn (h_in)
+    mut h = h_in
+    mut used = (h.picks.entry name).or_default
+    used.retain (fn (p) = p != package)
+    used.insert 0 package
+    used.truncate 100
+    if (always and true)
+      h.auto.insert name package
+      ()
+    else
+      ()
+  if let Err(e) = call_res
+    eprint "nix-command-not-found: cannot save selection: $e"
+  mut output_name = (found.get package) ?? "out"
+  Ok (Outcome.Run ((run_argv package output_name name args)?))
+
+## A dim line on the terminal (stderr when it is one; else nothing).
+pub def note text:String -> ()
+  if (libc.isatty 2) == 1
+    eprint "\x1b[2m$text\x1b[22m"
+
+## Forget one command's picks, or all of them.
+pub def reset command:Option[String] -> Result[(), String]
+  change_history fn (h_in)
+    mut h = h_in
+    match command
+      Some(mut c) ->
+        h.picks.remove c
+        h.auto.remove c
+        ()
+      None ->
+        h.picks.clear
+        h.auto.clear
+        ()
+
+## Use `command`'s remembered default every time (no picker).
+pub def always command:String -> Result[Option[String], String]
+  mut h = read_history?
+  let Some(mut package) = (h.recent command).first else
+    return Ok None
+  call_res = change_history fn (h_in)
+    mut h = h_in
+    h.auto.insert command package
+    ()
+  call_res?
+  Ok (Some package)
+
+## Ask again for `command`: its remembered default stays, the picker returns.
+pub def ask command:String -> Result[(), String]
+  change_history fn (h_in)
+    mut h = h_in
+    h.auto.remove command
+    ()
+
+pub const HELP: String = "nix-command-not-found -- COMMAND [ARG ...]\nnix-command-not-found --list [COMMAND]\nnix-command-not-found --pick COMMAND [ARG ...]\nnix-command-not-found --forget COMMAND\nnix-command-not-found --always COMMAND\nnix-command-not-found --ask COMMAND\nnix-command-not-found --reset [COMMAND]\n\nSearch nix-index, select a package, then use nix run to execute its exact COMMAND.\nThe choice is remembered per command: next time it runs without the menu, and a line says\nwhich package (--pick COMMAND [ARG ...] shows the menu again and runs the new pick; --forget COMMAND forgets it).\nMouse: click a row to highlight, click again to run; scroll moves. Keyboard: type to filter, Up/Down Tab PgUp/PgDn Home/End, Enter runs, Esc cancels, Ctrl-R resets, Ctrl-U/W clears the filter.\nIn Tessera: built in, for its shells (Ctrl+Alt+P is the notebook's kernel picker).\nElsewhere: source shell/bash.sh or shell/zsh.zsh in your interactive shell config, or put this program on PATH (bensh's is built in)."
+## The command line shared by the standalone binary and
+## `tessera command-not-found`: (exit status).
+pub def cli args_in:Array[String] -> i32
+  if args_in.length == 0
+    print "$HELP"
+    return 2
+  mut first = args_in[0]
+  mut arg1: Option[String] = if args_in.length > 1 then Some args_in[1] else None
+  if (first == "--help") or (first == "-h")
+    print "$HELP"
+    return 0
+  if (first == "--pick") or (first == "--forget")
+    mut w: Array[String] = []
+    if first == "--forget"
+      w.push "--forget"
+    w.extend args_in[1:]
+    return nixpick w
+  if first == "--reset"
+    if args_in.length > 2
+      print "$HELP"
+      return 2
+    match reset arg1
+      Ok(_) -> return 0
+      Err(e) ->
+        eprint "nix-command-not-found: $e"
+        return 1
+  if (first == "--always") or (first == "--ask")
+    if arg1.is_none or args_in.length > 2
+      print "$HELP"
+      return 2
+    mut command = arg1.unwrap
+    if first == "--always"
+      match always command
+        Ok(opt) ->
+          match opt
+            Some(_) -> return 0
+            None ->
+              eprint "nix-command-not-found: no remembered pick for $command; run it once and choose one first"
+              return 1
+        Err(e) ->
+          eprint "nix-command-not-found: $e"
+          return 1
+    else
+      match ask command
+        Ok(_) -> return 0
+        Err(e) ->
+          eprint "nix-command-not-found: $e"
+          return 1
+  if first == "--list"
+    if args_in.length > 2
+      print "$HELP"
+      return 2
+    match read_history
+      Ok(h) ->
+        mut any = false
+        for cmd in h.picks.keys
+          picks = h.picks[cmd]
+          if arg1.is_some_and (fn (c:String) = c != cmd)
+            continue
+          auto = ((h.auto.get cmd).map (fn (p:String) = " (always $p)")) ?? ""
+          if arg1.is_some
+            for p in picks
+              print "$cmd\t$p"
+              any = true
+          elif let Some(p) = picks.first
+            print "$cmd\t$p$auto"
+            any = true
+        return if any then 0 else 1
+      Err(e) ->
+        eprint "nix-command-not-found: $e"
+        return 1
+  mut cmd_opt: Option[String] = if first == "--" then arg1 else Some first
+  if cmd_opt.is_none
+    print "$HELP"
+    return 2
+  mut command = cmd_opt.unwrap
+  mut rest: Array[String] = if first == "--" then (if args_in.length > 2 then args_in[2:] else []) else args_in[1:]
+  match resolve command rest
+    Ok(out_v) ->
+      match out_v
+        Outcome.Run(argv) ->
+          mut err = ((process.Command.new argv[0]).args argv[1:]).exec
+          eprint "nix-command-not-found: $err"
+          return 127
+        Outcome.NotFound ->
+          eprint "$command: command not found in nix-index"
+          return 127
+        Outcome.Cancelled ->
+          return 130
+    Err(e) ->
+      eprint "nix-command-not-found: $e"
+      return 127
+
+@test
+pub def test_providers_are_deduplicated_and_sorted_by_recency -> ()
+  mut text = "zlib.out\nhello.out\nhello.bin\n(foo.out)\nnested.foo.out\nbad\n"
+  assert_eq (candidates text ["nested.foo", "zlib"]) ["nested.foo", "zlib", "hello"]
+  assert_eq (candidates text []) ["hello", "nested.foo", "zlib"]
+  assert_eq (((providers text).get "hello").map (fn (_s:String) = _s)) (Some "bin")
+  assert_eq (((providers "a.out\na.bin\n").get "a").map (fn (_s:String) = _s)) (Some "bin")
+  assert_eq (((providers "a.bin\na.out\n").get "a").map (fn (_s:String) = _s)) (Some "bin")
+  assert_eq (((providers "a.out\n").get "a").map (fn (_s:String) = _s)) (Some "out")
+
+test "providers_are_deduplicated_and_sorted_by_recency"
+  test_providers_are_deduplicated_and_sorted_by_recency
+
+@test
+pub def test_attribute_paths_split_on_unquoted_dots -> ()
+  assert_eq (attribute_parts "haskellPackages.hello").unwrap ["haskellPackages", "hello"]
+  assert_eq (attribute_parts "\"foo.bar\".baz").unwrap ["foo.bar", "baz"]
+  assert (attribute_parts "\"unterminated.bar").is_err
+
+test "attribute_paths_split_on_unquoted_dots"
+  test_attribute_paths_split_on_unquoted_dots
+
+@test
+pub def test_run_expression_selects_output_and_overrides_main_program -> ()
+  mut expr = (run_expression "xz" "bin" "xzcat").unwrap
+  assert (expr.contains "\"xz\"")
+  assert (expr.contains "\"bin\"")
+  assert (expr.contains "\"xzcat\"")
+  assert (expr.contains "mainProgram")
+  assert (expr.contains "foldl'")
+  mut expr = (run_expression "haskellPackages.hello" "out" "hello").unwrap
+  assert (expr.contains "\"haskellPackages\" \"hello\"")
+
+test "run_expression_selects_output_and_overrides_main_program"
+  test_run_expression_selects_output_and_overrides_main_program
+
+@test
+pub def test_terminal_text_never_contains_escapes_or_wraps_wide_characters -> ()
+  assert_eq (clipped "a\x1b\n界b" 3) "a界"
+
+test "terminal_text_never_contains_escapes_or_wraps_wide_characters"
+  test_terminal_text_never_contains_escapes_or_wraps_wide_characters
+
+@test
+pub def test_run_argv_keeps_arguments_exactly -> ()
+  mut args = ["two words", ""]
+  mut argv = (run_argv "xz" "bin" "xzcat" args).unwrap
+  assert_eq argv[0] "nix"
+  assert_eq argv[argv.length - 3:] ["--", "two words", ""]
+
+test "run_argv_keeps_arguments_exactly"
+  test_run_argv_keeps_arguments_exactly

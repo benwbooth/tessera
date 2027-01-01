@@ -6,18 +6,18 @@ import ffi
 import fs
 import env
 import path
-from path import Path
+pub from path import Path
 import libc
 import sync
-from sync import Mutex, AtomicBool, Ordering
+pub from sync import Mutex, AtomicBool, Ordering
 import process
 import net
-from net import UnixStream
+pub from net import UnixStream
 import proto
-from proto import T_RPC, T_RPC_REPLY, T_ERROR, T_SUBSCRIBE, T_SUBSCRIBED, T_EVENT, T_LIST, T_SESSIONS, T_KILL_ID, T_INFO, T_INFO_REPLY, T_JOB, T_JOB_REPLY, T_VERSION, T_VERSION_REPLY, T_UPGRADE, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity_of
+pub from proto import T_RPC, T_RPC_REPLY, T_ERROR, T_SUBSCRIBE, T_SUBSCRIBED, T_EVENT, T_LIST, T_SESSIONS, T_KILL_ID, T_INFO, T_INFO_REPLY, T_JOB, T_JOB_REPLY, T_VERSION, T_VERSION_REPLY, T_UPGRADE, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity_of
 import remote
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -36,7 +36,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
     out = "0$out"
   out
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -56,7 +56,7 @@ def _ben_utf8_chars s:String -> Array[String]
     i = end
   out
 
-def _parse_frame_json payload:Array[u8] -> Result[json.Json, String]
+pub def _parse_frame_json payload:Array[u8] -> Result[json.Json, String]
   json.try_parse (libc.bytes_to_string payload)
 
 ## A connection to `host`'s tesserad ("" for this computer's, started if
@@ -139,25 +139,25 @@ pub def daemon_exe -> Result[Path, String]
   mut beside = exe.with_file_name name
   Ok (if beside.is_file then beside else exe)
 
-type Deliver = fn (String, json.Json) -> ()
+pub type Deliver = fn (String, json.Json) -> ()
 
-struct Subs
-  ids: Dict[String, u64]
-  claimed: Dict[String, Array[String]]
-  deliver: Option[Deliver]
+pub struct Subs
+  pub ids: Dict[String, u64]
+  pub claimed: Dict[String, Array[String]]
+  pub deliver: Option[Deliver]
 
-def _empty_ids -> Dict[String, u64] = Dict {}
-def _empty_claimed -> Dict[String, Array[String]] = Dict {}
-def _empty_deliver -> Option[Deliver] = None
-def _empty_str_map -> Dict[String, String] = Dict {}
+pub def _empty_ids -> Dict[String, u64] = Dict {}
+pub def _empty_claimed -> Dict[String, Array[String]] = Dict {}
+pub def _empty_deliver -> Option[Deliver] = None
+pub def _empty_str_map -> Dict[String, String] = Dict {}
 
-def _default_subs -> Subs
+pub def _default_subs -> Subs
   Subs { ids: _empty_ids, claimed: _empty_claimed, deliver: _empty_deliver }
 
-static mut _SUBS: Mutex[Subs] = Mutex.new _default_subs
-static mut _SESSION_HOSTS: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
-static mut _CLIENT_HOMES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
-static mut _OLD_DAEMON: AtomicBool = AtomicBool.new false
+pub static mut _SUBS: Mutex[Subs] = Mutex.new _default_subs
+pub static mut _SESSION_HOSTS: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+pub static mut _CLIENT_HOMES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+pub static mut _OLD_DAEMON: AtomicBool = AtomicBool.new false
 
 ## A kernel key as the window has it: "host//key" for another host's.
 pub def split_key key:String -> (String, String)
@@ -167,7 +167,7 @@ pub def split_key key:String -> (String, String)
   else
     ("", key)
 
-def join_key host:String key:String -> String
+pub def join_key host:String key:String -> String
   if host.is_empty
     key
   else
@@ -180,7 +180,7 @@ pub def set_event_sink deliver:Deliver -> ()
   _SUBS.raw_store g
   _SUBS.unlock
 
-def _claim_add host:String k:String -> ()
+pub def _claim_add host:String k:String -> ()
   mut g = _SUBS.raw_lock
   mut list = (g.claimed.get host) ?? []
   if not (list.contains k)
@@ -189,7 +189,7 @@ def _claim_add host:String k:String -> ()
   _SUBS.raw_store g
   _SUBS.unlock
 
-def _get_deliver -> Option[Deliver]
+pub def _get_deliver -> Option[Deliver]
   mut g = _SUBS.raw_lock
   res = g.deliver
   _SUBS.raw_store g
@@ -273,7 +273,7 @@ pub def start_kernel key:String spec:String cwd:String pid:u32 session:String ->
         d key (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
       json.null_val
 
-def deliver_buffered host:String key:String events:json.Json -> ()
+pub def deliver_buffered host:String key:String events:json.Json -> ()
   mut d_opt = _get_deliver
   if d_opt.is_none
     return ()
@@ -339,7 +339,7 @@ pub def connect -> Result[UnixStream, String]
           sync.sleep_ms 20
   UnixStream.connect "$path"
 
-def scope_runner -> Option[Path]
+pub def scope_runner -> Option[Path]
   if (env.get "TESSERA_NO_SCOPE").is_some or (env.get "FLATPAK_ID").is_some
     return None
   mut bus = (Path ((env.get "XDG_RUNTIME_DIR")?)).join "bus"
@@ -353,7 +353,7 @@ def scope_runner -> Option[Path]
         return Some cand
   None
 
-def spawn_daemon scoped:bool -> Result[(), String]
+pub def spawn_daemon scoped:bool -> Result[(), String]
   mut exe = daemon_exe?
   mut runner = if scoped then scope_runner else None
   mut cmd = match runner
@@ -423,7 +423,7 @@ pub def host_of id:String -> String
 
 ## A session's connection: to its host's tesserad, never starting one
 ## just to ask about it.
-def connect_for id:String -> Result[UnixStream, String]
+pub def connect_for id:String -> Result[UnixStream, String]
   mut host = host_of id
   if host.is_empty
     UnixStream.connect "${socket_path}"
@@ -455,10 +455,10 @@ pub def kill_session id:String -> ()
 ## The foreground program of a session when it isn't the shell ("" if idle).
 @derive(ToJson)
 pub struct ProcInfo
-  job: String
-  cwd: String
-  shell: String
-  pid: u32
+  pub job: String
+  pub cwd: String
+  pub shell: String
+  pub pid: u32
 
 impl ProcInfo
   pub def to_json self -> Result[String, String]
@@ -508,7 +508,7 @@ pub def session_job id:String -> Result[String, String]
     return Ok ""
   Ok (((_parse_frame_json payload).ok.and_then (fn (v:json.Json) = v.as_str)) ?? "")
 
-def _ask_version -> Option[Result[String, ()]]
+pub def _ask_version -> Option[Result[String, ()]]
   mut s = (UnixStream.connect "${socket_path}").ok?
   _ = s.set_read_timeout (Some (2 * 1000))
   if (write_json s T_VERSION json.null_val).is_err
@@ -527,7 +527,7 @@ def _ask_version -> Option[Result[String, ()]]
         None
     Err(_) -> None
 
-def _mtime_ns id:String -> i64
+pub def _mtime_ns id:String -> i64
   mut parts = id.split ":"
   if parts.length >= 2
     parts[1].parse[i64] ?? 0
@@ -616,7 +616,7 @@ pub def stop_daemon -> bool
   _ = fs.remove_file "${socket_path}"
   true
 
-def _proc_env_pairs -> Array[(String, String)]
+pub def _proc_env_pairs -> Array[(String, String)]
   mut res: Array[(String, String)] = []
   if let Ok(bs) = fs.read_bytes "/proc/self/environ"
     mut cur = ""
@@ -632,7 +632,7 @@ def _proc_env_pairs -> Array[(String, String)]
   res
 
 ## The desktop session's environment.
-def session_env -> Array[(String, String)]
+pub def session_env -> Array[(String, String)]
   mut res: Array[(String, String)] = []
   for kv in _proc_env_pairs
     k = kv.0
@@ -649,7 +649,7 @@ def session_env -> Array[(String, String)]
 
 ## `systemctl --user show-environment` prints KEY=value, quoting values with
 ## special characters as $'...'.
-def parse_systemd_env text:String -> Array[(String, String)]
+pub def parse_systemd_env text:String -> Array[(String, String)]
   mut out: Array[(String, String)] = []
   for l in text.split "\n"
     mut eq = str_index_of l "="
@@ -699,7 +699,7 @@ pub def login_shell -> Option[String]
   Some sh
 
 @test
-def test_systemd_env -> ()
+pub def test_systemd_env -> ()
   mut v = parse_systemd_env "A=1\nB=\$'x\\ny \\'q\\''\nPATH=/bin:/usr/bin\n"
   assert_eq v[0] ("A", "1")
   assert_eq v[1] ("B", "x\ny 'q'")

@@ -7,36 +7,36 @@ import ffi
 import process
 import procinfo
 
-const PTRACE_TRACEME: i64 = 0
-const PTRACE_CONT: i64 = 7
-const PTRACE_DETACH: i64 = 17
-const PTRACE_SETOPTIONS: i64 = 16896
-const PTRACE_GETEVENTMSG: i64 = 16897
+pub const PTRACE_TRACEME: i64 = 0
+pub const PTRACE_CONT: i64 = 7
+pub const PTRACE_DETACH: i64 = 17
+pub const PTRACE_SETOPTIONS: i64 = 16896
+pub const PTRACE_GETEVENTMSG: i64 = 16897
 
-const PTRACE_O_TRACEFORK: i64 = 2
-const PTRACE_O_TRACEVFORK: i64 = 4
-const PTRACE_O_TRACECLONE: i64 = 8
-const PTRACE_O_TRACEEXEC: i64 = 16
-const PTRACE_O_TRACEEXIT: i64 = 64
-const PTRACE_O_EXITKILL: i64 = 1048576
+pub const PTRACE_O_TRACEFORK: i64 = 2
+pub const PTRACE_O_TRACEVFORK: i64 = 4
+pub const PTRACE_O_TRACECLONE: i64 = 8
+pub const PTRACE_O_TRACEEXEC: i64 = 16
+pub const PTRACE_O_TRACEEXIT: i64 = 64
+pub const PTRACE_O_EXITKILL: i64 = 1048576
 
-const PTRACE_EVENT_FORK: i64 = 1
-const PTRACE_EVENT_VFORK: i64 = 2
-const PTRACE_EVENT_CLONE: i64 = 3
-const PTRACE_EVENT_EXEC: i64 = 4
-const PTRACE_EVENT_EXIT: i64 = 6
+pub const PTRACE_EVENT_FORK: i64 = 1
+pub const PTRACE_EVENT_VFORK: i64 = 2
+pub const PTRACE_EVENT_CLONE: i64 = 3
+pub const PTRACE_EVENT_EXEC: i64 = 4
+pub const PTRACE_EVENT_EXIT: i64 = 6
 
-const WALL: i64 = 1073741824
-const WNOTHREAD: i64 = 536870912
-const EINTR: i64 = 4
-const ECHILD: i64 = 10
-const SIGTRAP: i64 = 5
+pub const WALL: i64 = 1073741824
+pub const WNOTHREAD: i64 = 536870912
+pub const EINTR: i64 = 4
+pub const ECHILD: i64 = 10
+pub const SIGTRAP: i64 = 5
 
 pub struct ReplayStatus
-  raw_code: i32 = 0
-  has_code: bool = true
-  success: bool = true
-  sig: Option[i64] = None
+  pub raw_code: i32 = 0
+  pub has_code: bool = true
+  pub success: bool = true
+  pub sig: Option[i64] = None
 
 impl ReplayStatus
   pub def code self -> Option[i32]
@@ -47,11 +47,11 @@ impl ReplayStatus
   pub def signal self -> Option[i64] = self.sig
 
 pub struct ReplayOutput
-  status: ReplayStatus
-  stdout: Array[u8]
-  stderr: Array[u8]
+  pub status: ReplayStatus
+  pub stdout: Array[u8]
+  pub stderr: Array[u8]
 
-def _status_from_raw raw_st:i64 -> ReplayStatus
+pub def _status_from_raw raw_st:i64 -> ReplayStatus
   mut sig = raw_st & 127
   if sig == 0
     mut c = trunc_i32 ((raw_st >> 8) & 255)
@@ -66,12 +66,12 @@ def _status_from_raw raw_st:i64 -> ReplayStatus
     success: false
     sig: Some sig
 
-def _wifexited st:i64 -> bool = (st & 127) == 0
-def _wifstopped st:i64 -> bool = (st & 255) == 127
-def _wifsignaled st:i64 -> bool = (not (_wifexited st)) and (not (_wifstopped st))
-def _wstopsig st:i64 -> i64 = (st >> 8) & 255
+pub def _wifexited st:i64 -> bool = (st & 127) == 0
+pub def _wifstopped st:i64 -> bool = (st & 255) == 127
+pub def _wifsignaled st:i64 -> bool = (not (_wifexited st)) and (not (_wifstopped st))
+pub def _wstopsig st:i64 -> i64 = (st >> 8) & 255
 
-def _ptrace req:i64 pid:i64 addr:i64 data:i64 -> i64
+pub def _ptrace req:i64 pid:i64 addr:i64 data:i64 -> i64
   unsafe
     h = ffi.dlopen ""
     fn_pt = ffi.dlsym h "ptrace"
@@ -79,7 +79,7 @@ def _ptrace req:i64 pid:i64 addr:i64 data:i64 -> i64
       return -1
     ffi.call4 fn_pt req pid addr data
 
-def _waitpid pid:i64 st_ptr:i64 options:i64 -> i64
+pub def _waitpid pid:i64 st_ptr:i64 options:i64 -> i64
   unsafe
     h = ffi.dlopen ""
     fn_wp = ffi.dlsym h "waitpid"
@@ -87,7 +87,7 @@ def _waitpid pid:i64 st_ptr:i64 options:i64 -> i64
       return -1
     libc.c_i32 (ffi.call3 fn_wp pid st_ptr options)
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -95,7 +95,7 @@ def _ben_trim_start_matches s:String pat:String -> String
     cur = cur[pat.length:]
   cur
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -103,7 +103,7 @@ def _ben_trim_end_matches s:String pat:String -> String
     cur = cur[0:(cur.length - pat.length)]
   cur
 
-def _is_hex s:String -> bool
+pub def _is_hex s:String -> bool
   if s.is_empty
     return false
   mut i: i64 = 0
@@ -115,7 +115,7 @@ def _is_hex s:String -> bool
     i += 1
   true
 
-def _cmdline_args raw:Array[u8] -> Array[String]
+pub def _cmdline_args raw:Array[u8] -> Array[String]
   mut out: Array[String] = []
   mut cur = ""
   for b in raw
@@ -128,7 +128,7 @@ def _cmdline_args raw:Array[u8] -> Array[String]
     out.push cur
   out
 
-def _read_all_fd fd:i64 -> Array[u8]
+pub def _read_all_fd fd:i64 -> Array[u8]
   mut out: Array[u8] = []
   while true
     chunk = libc.read_bytes fd 16384
@@ -139,7 +139,7 @@ def _read_all_fd fd:i64 -> Array[u8]
   _ = libc.close fd
   out
 
-def _spawn_ptraced cmd:process.Command -> Result[(i64, i64, i64), String]
+pub def _spawn_ptraced cmd:process.Command -> Result[(i64, i64, i64), String]
   if cmd.prog.is_empty
     return Err "empty command"
   mut out_p = libc.pipe
@@ -386,7 +386,7 @@ pub def output cmd:process.Command language:String cwd:String started:fn (u32) -
     None -> return Err "The replay process did not report an exit status"
   Ok (ReplayOutput { status: st_val, stdout: stdout_bytes, stderr: stderr_bytes }, report)
 
-def runtime_rank lang:String exe:String args:Array[String] _cwd:String -> i64
+pub def runtime_rank lang:String exe:String args:Array[String] _cwd:String -> i64
   mut base = fs.basename exe
   mut name = _ben_trim_end_matches (_ben_trim_start_matches base ".") "-wrapped"
   mut rank: i64 = 0
@@ -450,12 +450,12 @@ def runtime_rank lang:String exe:String args:Array[String] _cwd:String -> i64
   mut fallback: i64 = if name == "snippet" then 6 else 0
   if rank > fallback then rank else fallback
 
-def run code:String -> (ReplayOutput, Option[String])
+pub def run code:String -> (ReplayOutput, Option[String])
   mut cmd = (((process.Command.new "/bin/sh").args ["-c", code]).current_dir "/").process_group 0
   (output cmd "amber" "/" (fn (_pid:u32) = ())).unwrap
 
 @test
-def test_reports_directory_even_on_failure -> ()
+pub def test_reports_directory_even_on_failure -> ()
   mut (out, dir) = run "cd /tmp; printf retained; exit 7"
   assert_eq out.status.code (Some 7)
   assert_eq out.stdout [114, 101, 116, 97, 105, 110, 101, 100]
@@ -465,7 +465,7 @@ test "reports_directory_even_on_failure"
   test_reports_directory_even_on_failure
 
 @test
-def test_child_directory_does_not_replace_parent_directory -> ()
+pub def test_child_directory_does_not_replace_parent_directory -> ()
   mut (out, dir) = run "(cd /tmp; pwd); pwd"
   assert out.status.success
   assert_eq dir (Some "/")
@@ -474,7 +474,7 @@ test "child_directory_does_not_replace_parent_directory"
   test_child_directory_does_not_replace_parent_directory
 
 @test
-def test_delivers_program_signals -> ()
+pub def test_delivers_program_signals -> ()
   mut (out, _) = run "ulimit -c 0; kill -TRAP \$\$; echo should-not-run"
   assert_eq out.status.signal (Some SIGTRAP)
   assert out.stdout.is_empty
@@ -483,7 +483,7 @@ test "delivers_program_signals"
   test_delivers_program_signals
 
 @test
-def test_detached_child_does_not_hold_cell_open -> ()
+pub def test_detached_child_does_not_hold_cell_open -> ()
   mut t = os_monotonic_ms
   mut (out, dir) = run "sleep 30 </dev/null >/dev/null 2>&1 & echo \$!; cd /tmp"
   mut s = ""
@@ -499,12 +499,12 @@ def test_detached_child_does_not_hold_cell_open -> ()
 test "detached_child_does_not_hold_cell_open"
   test_detached_child_does_not_hold_cell_open
 
-struct _ConcRes
-  out: ReplayOutput
-  dir: Option[String]
+pub struct _ConcRes
+  pub out: ReplayOutput
+  pub dir: Option[String]
 
 @test
-def test_concurrent_observers_keep_their_own_children -> ()
+pub def test_concurrent_observers_keep_their_own_children -> ()
   mut handles: Array[Channel[_ConcRes]] = []
   mut i: i64 = 0
   while i < 8

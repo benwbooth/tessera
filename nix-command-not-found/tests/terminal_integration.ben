@@ -16,13 +16,13 @@ import process
 import pty
 import string
 
-def ROOT -> String = "/home/ben/src/tessera"
+pub def ROOT -> String = "/home/ben/src/tessera"
 
-struct HandlerSpec
-  bin: String
-  prefix_args: Array[String]
+pub struct HandlerSpec
+  pub bin: String
+  pub prefix_args: Array[String]
 
-def find_handler -> HandlerSpec
+pub def find_handler -> HandlerSpec
   ov = env.get_env_or "NIX_CNF_BIN" ""
   if (not ov.is_empty) and (fs.path_exists ov)
     return HandlerSpec { bin: ov, prefix_args: [] }
@@ -41,7 +41,7 @@ def find_handler -> HandlerSpec
     return HandlerSpec { bin: tessera_bin, prefix_args: ["command-not-found"] }
   HandlerSpec { bin: "", prefix_args: [] }
 
-def find_bensh -> String
+pub def find_bensh -> String
   ov = env.get_env_or "BENSH_BIN" ""
   if (not ov.is_empty) and (fs.path_exists ov)
     return ov
@@ -54,13 +54,13 @@ def find_bensh -> String
       return cand
   process.which "bensh"
 
-def append_text path:String text:String -> ()
+pub def append_text path:String text:String -> ()
   fd = libc.open path (libc.O_WRONLY | libc.O_CREAT | libc.O_APPEND) 420
   if fd >= 0
     _ = libc.write_str fd text
     _ = libc.close fd
 
-def read_all_stdin -> String
+pub def read_all_stdin -> String
   mut parts: Array[String] = []
   while true
     chunk = libc.read_bytes 0 65536
@@ -69,13 +69,13 @@ def read_all_stdin -> String
     parts.push (libc.bytes_to_string chunk)
   parts.join ""
 
-def json_str_array xs:Array[String] -> String
+pub def json_str_array xs:Array[String] -> String
   mut q: Array[String] = []
   for x in xs
     q.push (json.quote x)
   json.arr q
 
-def handle_fixture_nix_locate args:Array[String] -> ()
+pub def handle_fixture_nix_locate args:Array[String] -> ()
   log_p = env.get_env_or "LOOKUP_LOG" ""
   if not log_p.is_empty
     append_text log_p ((json_str_array args) + "\n")
@@ -85,7 +85,7 @@ def handle_fixture_nix_locate args:Array[String] -> ()
   print "(reverse.out)"
   process.exit 0
 
-def handle_fixture_nix args:Array[String] -> ()
+pub def handle_fixture_nix args:Array[String] -> ()
   log_p = env.get_env_or "RUN_LOG" ""
   if not log_p.is_empty
     append_text log_p ((json_str_array args) + "\n")
@@ -97,11 +97,11 @@ def handle_fixture_nix args:Array[String] -> ()
   print "RAN_FIXTURE"
   process.exit 23
 
-struct Session
-  child: pty.PtyChild
-  output: String
+pub struct Session
+  pub child: pty.PtyChild
+  pub output: String
 
-def session_start argv:Array[String] env_pairs:Array[String] -> Result[Session, String]
+pub def session_start argv:Array[String] env_pairs:Array[String] -> Result[Session, String]
   env_bin = process.which "env"
   if env_bin.is_empty
     return Err "could not find env binary in PATH"
@@ -113,24 +113,24 @@ def session_start argv:Array[String] env_pairs:Array[String] -> Result[Session, 
   ch = (pty.spawn_command env_bin full_args (pty.pty_size 30 120))?
   Ok (Session { child: ch, output: "" })
 
-def tail_str s:String max_len:i64 -> String
+pub def tail_str s:String max_len:i64 -> String
   if s.length <= max_len
     return s
   s[(s.length - max_len):s.length]
 
 impl Session
-  def send inout self text:String -> ()
+  pub def send inout self text:String -> ()
     replaced = text.replace "\n" "\r"
     _ = self.child.write_str replaced
 
-  def send_raw inout self text:String -> ()
+  pub def send_raw inout self text:String -> ()
     _ = self.child.write_str text
 
-  def send_byte inout self b:i64 -> ()
+  pub def send_byte inout self b:i64 -> ()
     mut bs: Array[u8] = [trunc_u8 b]
     _ = self.child.write_bytes bs
 
-  def until_any inout self needles:Array[String] timeout_s:i64 = 25 -> Result[String, String]
+  pub def until_any inout self needles:Array[String] timeout_s:i64 = 25 -> Result[String, String]
     end_ms = time_unix_millis + (timeout_s * 1000)
     mut matched = ""
     while matched.is_empty
@@ -168,16 +168,16 @@ impl Session
       self.output = self.output[cut:self.output.length]
     Ok matched
 
-  def until inout self needle:String timeout_s:i64 = 25 -> Result[(), String]
+  pub def until inout self needle:String timeout_s:i64 = 25 -> Result[(), String]
     _ = (self.until_any [needle] timeout_s)?
     Ok ()
 
-  def close inout self -> ()
+  pub def close inout self -> ()
     _ = self.child.kill 9
     _ = self.child.wait
     self.child.close
 
-def tcgetattr_lflag fd:i64 -> Result[i64, String]
+pub def tcgetattr_lflag fd:i64 -> Result[i64, String]
   mut ok = false
   mut lflag: i64 = 0
   unsafe
@@ -196,13 +196,13 @@ def tcgetattr_lflag fd:i64 -> Result[i64, String]
     return Err "tcgetattr failed on fd $fd"
   Ok lflag
 
-def fail_clean msg:String tmp:String -> ()
+pub def fail_clean msg:String tmp:String -> ()
   print "[FAIL] $msg"
   if not tmp.is_empty
     _ = fs.remove_tree tmp
   process.exit 1
 
-def read_json_lines path:String -> Array[json.Json]
+pub def read_json_lines path:String -> Array[json.Json]
   raw = (fs.read_text path) ?? ""
   mut out: Array[json.Json] = []
   for line in (raw.split "\n")
@@ -211,7 +211,7 @@ def read_json_lines path:String -> Array[json.Json]
       out.push (json.parse t)
   out
 
-def assert_run run:json.Json pkg:String output_name:String command:String expected_args:Array[String] -> Result[(), String]
+pub def assert_run run:json.Json pkg:String output_name:String command:String expected_args:Array[String] -> Result[(), String]
   items = run.items
   if items.length < 6
     return Err "run too short: ${run.raw}"
@@ -238,11 +238,11 @@ def assert_run run:json.Json pkg:String output_name:String command:String expect
     i += 1
   Ok ()
 
-def write_fixture_wrapper path:String self_exe:String mode_flag:String -> ()
+pub def write_fixture_wrapper path:String self_exe:String mode_flag:String -> ()
   script = "#!/bin/sh\nexec \"$self_exe\" $mode_flag \"\$@\"\n"
   _ = fs.write_exec path script
 
-def install_handler_in_bindir bindir:String h:HandlerSpec -> ()
+pub def install_handler_in_bindir bindir:String h:HandlerSpec -> ()
   dst = "$bindir/nix-command-not-found"
   if h.prefix_args.is_empty
     _ = fs.symlink h.bin dst
@@ -251,7 +251,7 @@ def install_handler_in_bindir bindir:String h:HandlerSpec -> ()
     script = "#!/bin/sh\nexec \"${h.bin}\" $extra \"\$@\"\n"
     _ = fs.write_exec dst script
 
-def handler_argv h:HandlerSpec rest:Array[String] -> Array[String]
+pub def handler_argv h:HandlerSpec rest:Array[String] -> Array[String]
   mut out: Array[String] = [h.bin]
   for a in h.prefix_args
     out.push a
@@ -259,13 +259,13 @@ def handler_argv h:HandlerSpec rest:Array[String] -> Array[String]
     out.push r
   out
 
-def array_contains_str xs:Array[String] v:String -> bool
+pub def array_contains_str xs:Array[String] v:String -> bool
   for x in xs
     if x == v
       return true
   false
 
-def check_shell shell:String tmp:String self_exe:String handler:HandlerSpec bensh:String -> Result[(), String]
+pub def check_shell shell:String tmp:String self_exe:String handler:HandlerSpec bensh:String -> Result[(), String]
   work = "$tmp/$shell"
   bindir = "$work/bin"
   _ = fs.mkdir_p bindir
@@ -541,7 +541,7 @@ def check_shell shell:String tmp:String self_exe:String handler:HandlerSpec bens
   print "$shell: Ctrl-C, empty filter and terminal restoration passed"
   Ok ()
 
-def sort_strings inout xs:Array[String] -> ()
+pub def sort_strings inout xs:Array[String] -> ()
   n = xs.length
   mut i: i64 = 1
   while i < n
@@ -553,7 +553,7 @@ def sort_strings inout xs:Array[String] -> ()
     xs[j + 1] = key
     i += 1
 
-def run_live tmp:String handler:HandlerSpec -> Result[(), String]
+pub def run_live tmp:String handler:HandlerSpec -> Result[(), String]
   env1: Array[String] = [
     "XDG_STATE_HOME=$tmp/live-state",
     "TERM=xterm-256color"
@@ -636,7 +636,7 @@ def run_live tmp:String handler:HandlerSpec -> Result[(), String]
   print "live: secondary executable xzcat runs from nixpkgs#xz via mainProgram override"
   Ok ()
 
-def main -> ()
+pub def main -> ()
   args = env.args
   if args.length >= 2
     if args[1] == "--fixture-nix-locate"

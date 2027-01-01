@@ -6,27 +6,27 @@ import sync
 import datetime
 import process
 import ureq
-from sync import AtomicBool
-from sync import Ordering
+pub from sync import AtomicBool
+pub from sync import Ordering
 
-const RELEASE: String = "https://github.com/nix-community/nix-index-database/releases/latest/download/index-x86_64-linux"
-def db_dir -> Path
+pub const RELEASE: String = "https://github.com/nix-community/nix-index-database/releases/latest/download/index-x86_64-linux"
+pub def db_dir -> Path
   ((env.get "NIX_INDEX_DATABASE").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".cache/nix-index")
 
-def index_file -> Path
+pub def index_file -> Path
   (Path ((env.get "HOME") ?? "")).join ".cache/tessera/nix-commands.tsv"
 
-def on_path name:String -> bool
+pub def on_path name:String -> bool
   (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
-def age p:Path -> Option[i64]
+pub def age p:Path -> Option[i64]
   ((fs.metadata p).ok?).modified.ok.and_then (fn (m) = (Ok (datetime.now_utc.timestamp_millis - (m * 1000))).ok)
 
-static mut WORKING: sync.AtomicBool = sync.AtomicBool.new false
-static mut _LAST_ENSURE_MS: i64 = 0
-static mut _INDEX_MODIFIED: i64 = -1
-static mut _INDEX_CACHE: Array[(String, Array[String])] = []
+pub static mut WORKING: sync.AtomicBool = sync.AtomicBool.new false
+pub static mut _LAST_ENSURE_MS: i64 = 0
+pub static mut _INDEX_MODIFIED: i64 = -1
+pub static mut _INDEX_CACHE: Array[(String, Array[String])] = []
 ## Make sure the database and the index are there and fresh (in the background).
 pub def ensure -> ()
   now = os_monotonic_ms
@@ -68,7 +68,7 @@ pub def ensure -> ()
   spawn task
 
 ## nix-locate's executables in bin/: "attr.out size x /nix/store/...-name/bin/cmd".
-def build_index idx:Path -> ()
+pub def build_index idx:Path -> ()
   mut cmd = do
     if on_path "nix-locate"
       process.Command.new "nix-locate"
@@ -118,7 +118,7 @@ def build_index idx:Path -> ()
     fs.rename tmp idx
 
 ## Refresh the cached index if the TSV file changed on disk.
-def refresh_index -> ()
+pub def refresh_index -> ()
   modified = ((fs.metadata index_file).and_then (fn (m) = m.modified)).ok ?? -1
   unsafe
     if _INDEX_MODIFIED == modified
@@ -181,7 +181,7 @@ pub def lookup prefix:String limit:i64 -> Array[(String, String)]
   out
 
 @test
-def test_run_lines -> ()
+pub def test_run_lines -> ()
   assert_eq (run_line "cowsay" "cowsay") "nix run nixpkgs#cowsay --"
   assert_eq (run_line "rg" "ripgrep") "nix shell nixpkgs#ripgrep -c rg"
   assert_eq (run_line "python3" "python3Packages.foo") "nix shell nixpkgs#python3Packages.foo -c python3"
@@ -191,7 +191,7 @@ test "run_lines"
 
 ## Fetch and index for real (slow; downloads ~110 MB the first time).
 @test
-def test_builds_and_finds -> ()
+pub def test_builds_and_finds -> ()
   ensure
   while WORKING.load 0
     sync.sleep_ms (1 * 1000)

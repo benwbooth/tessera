@@ -51,9 +51,9 @@ test "syntax_highlighter_sets_spans_overlays_and_errors"
   assert (spans2[0].color == str_argb and spans2[0].bold and not spans2[0].italic)
   assert (errs2.length == 1 and errs2[0].line == 0 and errs2[0].start_col == 0 and errs2[0].length == 2)
 
-static mut G_TAPS: Array[bool] = []
+pub static mut G_TAPS: Array[bool] = []
 
-def _on_ctrl_tapped c:ui_js.Call -> ui_js.Val
+pub def _on_ctrl_tapped c:ui_js.Call -> ui_js.Val
   r = if c.args.length > 0 then ui_js.truthy c.args[0] else false
   G_TAPS.push r
   ui_js.Val.Undef

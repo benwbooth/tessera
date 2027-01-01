@@ -7,7 +7,7 @@ import process
 import proto
 import string
 
-def safe_id id:String -> String
+pub def safe_id id:String -> String
   if id.length > 64
     return ""
   for b in id.bytes

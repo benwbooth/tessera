@@ -1,4 +1,4 @@
-from terminal_canvas import TermView
+pub from terminal_canvas import TermView
 
 test "resize_viewport_recomputes_on_metrics_change"
   mut tv = TermView.new "test_resize" "" "/tmp" "" "" ""

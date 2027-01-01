@@ -5,10 +5,10 @@ import ghostty_vt
 import libc
 import net
 import process
-from ghostty_vt import Terminal, TerminalOptions, RenderState, RowIterator, Point, PointCoordinate
-from ghostty_hooks import tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty, tessera_fd_read_nb, tessera_fd_write_nb
+pub from ghostty_vt import Terminal, TerminalOptions, RenderState, RowIterator, Point, PointCoordinate
+pub from ghostty_hooks import tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty, tessera_fd_read_nb, tessera_fd_write_nb
 
-def _read_outbox slot:i64 -> String
+pub def _read_outbox slot:i64 -> String
   n = tessera_vt_take_outbox_len slot
   if n <= 0
     return ""
@@ -21,7 +21,7 @@ def _read_outbox slot:i64 -> String
       ffi.free p
   s
 
-def _read_clipboard slot:i64 -> String
+pub def _read_clipboard slot:i64 -> String
   n = tessera_vt_take_clipboard_len slot
   if n <= 0
     return ""

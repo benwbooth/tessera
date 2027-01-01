@@ -6,9 +6,9 @@ import pty
 import client
 import jupyter
 import prompt
-from pty import CommandBuilder
+pub from pty import CommandBuilder
 
-def _sh_quote s:String -> String
+pub def _sh_quote s:String -> String
   if s.is_empty
     return "''"
   mut safe = true
@@ -26,12 +26,12 @@ def _sh_quote s:String -> String
 
 ## The shell integration scripts (shell/tessera.*), loaded into the shells
 ## Tessera starts (no startup file is edited).
-const BASH: String = @embed_str("../shell/tessera.bash")
-const ZSH: String = @embed_str("../shell/tessera.zsh")
-const FISH: String = @embed_str("../shell/tessera.fish")
-const NU: String = @embed_str("../shell/tessera.nu")
-const XONSH: String = @embed_str("../shell/tessera.xsh")
-const PWSH: String = @embed_str("../shell/tessera.ps1")
+pub const BASH: String = @embed_str("../shell/tessera.bash")
+pub const ZSH: String = @embed_str("../shell/tessera.zsh")
+pub const FISH: String = @embed_str("../shell/tessera.fish")
+pub const NU: String = @embed_str("../shell/tessera.nu")
+pub const XONSH: String = @embed_str("../shell/tessera.xsh")
+pub const PWSH: String = @embed_str("../shell/tessera.ps1")
 ## Loads the integration into new shells automatically, as Ghostty and
 ## iTerm2 do, so prompts are marked without editing any startup file:
 ## zsh through a ZDOTDIR whose .zshenv puts the user's ZDOTDIR back, runs
@@ -57,8 +57,8 @@ pub def inject inout cmd:CommandBuilder -> ()
   formatted = _sh_quote "$ts_val"
   cmd.env "BASH_FUNC___tessera_boot%%" "() { unset -f __tessera_boot; PROMPT_COMMAND=\"\${PROMPT_COMMAND//__tessera_boot/}\"; PROMPT_COMMAND=\"\${PROMPT_COMMAND#; }\"; export -n PROMPT_COMMAND; [[ \$- == *i* ]] && . $formatted && __tessera_prompt; }"
 
-const ZSHENV: String = "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
-def write_auto_scripts -> Option[Path]
+pub const ZSHENV: String = "# Tessera: put ZDOTDIR back, run the user's .zshenv, then load the\n# shell integration (for interactive shells only).\nif [[ -n \"\${TESSERA_ZDOTDIR+X}\" ]]; then\n    ZDOTDIR=\$TESSERA_ZDOTDIR\n    unset TESSERA_ZDOTDIR\nelse\n    unset ZDOTDIR\nfi\n{\n    [[ -r \"\${ZDOTDIR-\$HOME}/.zshenv\" ]] && source \"\${ZDOTDIR-\$HOME}/.zshenv\"\n} always {\n    [[ -o interactive ]] && source \"\${\${(%):-%x}:A:h}/tessera.zsh\"\n}\n"
+pub def write_auto_scripts -> Option[Path]
   call_res = ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".local/share")
   mut base = (call_res?).join "tessera/shell-integration"
@@ -95,7 +95,7 @@ pub def windows_default_shell -> Option[(String, Array[String])]
   formatted = "${script.display}".replace "'" "''"
   Some (shell, ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '$formatted'"])
 
-const BASHRC: String = "[ -f ~/.bashrc ] && . ~/.bashrc\n. \"\$(dirname \"\${BASH_SOURCE[0]}\")/tessera.bash\"\n"
+pub const BASHRC: String = "[ -f ~/.bashrc ] && . ~/.bashrc\n. \"\$(dirname \"\${BASH_SOURCE[0]}\")/tessera.bash\"\n"
 ## The line that starts `shell` inside the pane's shell (parent: its pid),
 ## with Tessera's integration loaded (zsh, bash, fish), the program from Nix
 ## when it isn't installed. (A space first: kept out of the history.)

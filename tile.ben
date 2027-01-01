@@ -1,0 +1,3 @@
+# benOS native dependency manifest for tessera
+name = "tessera"
+inputs = ["wayland", "dbus", "cairo", "librsvg", "sqlite"]

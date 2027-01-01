@@ -5,23 +5,23 @@ import syntax
 import grammars
 import pulldown_cmark
 import snippets
-from pulldown_cmark import CodeBlockKind
-from pulldown_cmark import CowStr
-from pulldown_cmark import Event
-from pulldown_cmark import HeadingLevel
-from pulldown_cmark import Options
-from pulldown_cmark import Parser
-from pulldown_cmark import Tag
-from pulldown_cmark import TagEnd
+pub from pulldown_cmark import CodeBlockKind
+pub from pulldown_cmark import CowStr
+pub from pulldown_cmark import Event
+pub from pulldown_cmark import HeadingLevel
+pub from pulldown_cmark import Options
+pub from pulldown_cmark import Parser
+pub from pulldown_cmark import Tag
+pub from pulldown_cmark import TagEnd
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -149,7 +149,7 @@ pub def code_lang info:String default:String -> String
   else
     ""
 
-def _heading_num h:HeadingLevel -> i64
+pub def _heading_num h:HeadingLevel -> i64
   match h
     HeadingLevel.H1 -> 1
     HeadingLevel.H2 -> 2
@@ -158,22 +158,22 @@ def _heading_num h:HeadingLevel -> i64
     HeadingLevel.H5 -> 5
     HeadingLevel.H6 -> 6
 
-def _heading_tag h:HeadingLevel -> String
+pub def _heading_tag h:HeadingLevel -> String
   "h${_heading_num h}"
 
-def _is_alnum_ch s:String -> bool
+pub def _is_alnum_ch s:String -> bool
   if s.is_empty
     return false
   b = str_byte_at s 0
   (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or (b >= 128)
 
-def _is_ascii_alpha b:i64 -> bool
+pub def _is_ascii_alpha b:i64 -> bool
   (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
 
-def _is_md_escapable b:i64 -> bool
+pub def _is_md_escapable b:i64 -> bool
   (b >= 33 and b <= 47) or (b >= 58 and b <= 64) or (b >= 91 and b <= 96) or (b >= 123 and b <= 126)
 
-def _unescape_md_punct s:String -> String
+pub def _unescape_md_punct s:String -> String
   if not (s.contains "\\")
     return s
   mut out = ""
@@ -195,7 +195,7 @@ def _unescape_md_punct s:String -> String
     out += s[seg:n]
   out
 
-def _find_html_tag_end s:String start:i64 -> i64
+pub def _find_html_tag_end s:String start:i64 -> i64
   n = s.length
   if start + 1 >= n
     return -1
@@ -221,7 +221,7 @@ def _find_html_tag_end s:String start:i64 -> i64
     j += 1
   -1
 
-def _strip_html_tags s:String -> String
+pub def _strip_html_tags s:String -> String
   if not (s.contains "<")
     return s
   mut out = ""
@@ -248,7 +248,7 @@ def _strip_html_tags s:String -> String
 
 ## Raw HTML without what could run: scripts, frames, objects, event
 ## handlers and javascript: links.
-def safe_html h:String -> String
+pub def safe_html h:String -> String
   if h.starts_with "<!--" and h.ends_with "-->"
     return h
   low = h.to_ascii_lower
@@ -264,7 +264,7 @@ def safe_html h:String -> String
   cur = attrs.replace_all cur ""
   js.replace_all cur "\$1=\$2#"
 
-def _push_text_or_html inout events:Array[Event] raw:String -> ()
+pub def _push_text_or_html inout events:Array[Event] raw:String -> ()
   if not (raw.contains "<")
     events.push (Event.Text (_unescape_md_punct raw))
     return ()
@@ -297,7 +297,7 @@ def _push_text_or_html inout events:Array[Event] raw:String -> ()
     events.push (Event.Text (_unescape_md_punct s[seg:n]))
 
 ## GitHub's heading ids: lower case, spaces as dashes, punctuation gone.
-def slug t:String -> String
+pub def slug t:String -> String
   mut out: Array[String] = []
   for c in _ben_utf8_chars t.trim.to_lower
     if (_is_alnum_ch c) or (c == "-") or (c == "_")
@@ -467,7 +467,7 @@ pub def manual_html md:String default_code:String -> String
   "$nav<main>$body</main>"
 
 @test
-def test_site_class_names -> ()
+pub def test_site_class_names -> ()
   assert_eq (code_lang "mw-highlight-lang-cpp" "") "cpp"
   assert_eq (code_lang "language-rust" "") "rust"
   assert_eq (code_lang "highlight-python3" "") "python"
@@ -478,7 +478,7 @@ test "site_class_names"
   test_site_class_names
 
 @test
-def test_raw_html_made_safe -> ()
+pub def test_raw_html_made_safe -> ()
   mut m = manual_html "<p onclick=\"x()\">a</p>\n\n<script>alert(1)</script>\n\nb <a href=\"javascript:x()\">c</a> <img src=x onerror=y>\n" ""
   assert ((((not (m.contains "script")) and (not (m.contains "onclick"))) and (not (m.contains "onerror"))) and (not (m.contains "javascript:")))
 
@@ -486,7 +486,7 @@ test "raw_html_made_safe"
   test_raw_html_made_safe
 
 @test
-def test_page_shape -> ()
+pub def test_page_shape -> ()
   mut m = manual_html "# Title\n\nIntro\n\n## One\n\n### a\n\n```python\nx = 1\n```\n\n## Two\n\n```\nprint(2)\n```\n" "python"
   assert (((m.starts_with "<nav>") and (m.contains "<a class='part' href='#one'>One</a>")) and (m.contains "href='#a'"))
   assert ((m.contains "<h2 id='two'>") and (((m.split "<span class=\"t-").length - 1) >= 2))
@@ -495,7 +495,7 @@ test "page_shape"
   test_page_shape
 
 @test
-def test_heading_anchors_stripped_and_md_unescaped -> ()
+pub def test_heading_anchors_stripped_and_md_unescaped -> ()
   mut md = "# <a id=\"Bash-Features-1\"></a>Bash Features\n\n## <a id=\"Introduction-1\"></a>1 Introduction\n\n### <a id=\"What-is-Bash_003f-1\"></a>1.1 What is Bash?\n\nOperators: ‘\\&\\&’, ‘\\&’, ‘\\<’, ‘\\>’, ‘\\#’, ‘\\\\’, `\\&`.\n\n## <a id=\"Definitions-1\"></a>2 Definitions\n\n```bash\necho '\\&\\&'\n```\n"
   mut m = manual_html md "bash"
   mut nav = ((m.split "<nav>").nth 1).and_then (fn (s:String) = (s.split "</nav>").first) ?? ""

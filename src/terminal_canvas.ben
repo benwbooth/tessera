@@ -11,23 +11,23 @@ import ui
 import ui_canvas
 import session
 import bridge
-from bridge import Frame, Run, ImagePlace, ImagePixels
+pub from bridge import Frame, Run, ImagePlace, ImagePixels
 
-const FLAG_BOLD: u32 = 1
-const FLAG_ITALIC: u32 = 2
-const FLAG_UNDERLINE: u32 = 4
-const FLAG_STRIKE: u32 = 8
-const FLAG_FAINT: u32 = 16
-const FLAG_HAS_BG: u32 = 32
-const FLAG_INVISIBLE: u32 = 64
+pub const FLAG_BOLD: u32 = 1
+pub const FLAG_ITALIC: u32 = 2
+pub const FLAG_UNDERLINE: u32 = 4
+pub const FLAG_STRIKE: u32 = 8
+pub const FLAG_FAINT: u32 = 16
+pub const FLAG_HAS_BG: u32 = 32
+pub const FLAG_INVISIBLE: u32 = 64
 
-const SIG_DIRTY: u32 = 1
-const SIG_EXITED: u32 = 2
-const SIG_EVENTS: u32 = 4
+pub const SIG_DIRTY: u32 = 1
+pub const SIG_EXITED: u32 = 2
+pub const SIG_EVENTS: u32 = 4
 
 ## Box drawing arm bitmasks for U+2500..U+257F:
 ## bits [1:0]=up, [3:2]=right, [5:4]=down, [7:6]=left (0=none, 1=light, 2=heavy, 3=double).
-def _box_code u:i64 -> i64
+pub def _box_code u:i64 -> i64
   if u < 0x2500 or u > 0x257f
     return 0
   idx = u - 0x2500
@@ -51,11 +51,11 @@ def _box_code u:i64 -> i64
   ]
   table[idx]
 
-def _rgb_r c:u32 -> i64 = (trunc_i64 (c >> 16)) & 255
-def _rgb_g c:u32 -> i64 = (trunc_i64 (c >> 8)) & 255
-def _rgb_b c:u32 -> i64 = (trunc_i64 c) & 255
+pub def _rgb_r c:u32 -> i64 = (trunc_i64 (c >> 16)) & 255
+pub def _rgb_g c:u32 -> i64 = (trunc_i64 (c >> 8)) & 255
+pub def _rgb_b c:u32 -> i64 = (trunc_i64 c) & 255
 
-def _blend_rgb a:u32 b:u32 t:f64 -> u32
+pub def _blend_rgb a:u32 b:u32 t:f64 -> u32
   ra = _rgb_r a
   ga = _rgb_g a
   ba = _rgb_b a
@@ -67,7 +67,7 @@ def _blend_rgb a:u32 b:u32 t:f64 -> u32
   nb = trunc_i64 ((ba as f64) + (((bb - ba) as f64) * t))
   trunc_u32 (((nr & 255) << 16) | ((ng & 255) << 8) | (nb & 255))
 
-def _utf8_next_cp s:String i:i64 -> (i64, i64)
+pub def _utf8_next_cp s:String i:i64 -> (i64, i64)
   n = s.length
   if i >= n
     return (0, n)
@@ -88,14 +88,14 @@ def _utf8_next_cp s:String i:i64 -> (i64, i64)
     return (((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f), i + 4)
   (b0, i + 1)
 
-def _is_box_cp u:i64 -> bool
+pub def _is_box_cp u:i64 -> bool
   if u >= 0x2580 and u <= 0x259f
     return true
   if u >= 0xe0b0 and u <= 0xe0bf
     return true
   (_box_code u) != 0
 
-def _draw_fill_frac cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 fx0:f64 fy0:f64 fx1:f64 fy1:f64 r:i64 g:i64 b:i64 a:i64 -> ()
+pub def _draw_fill_frac cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 fx0:f64 fy0:f64 fx1:f64 fy1:f64 r:i64 g:i64 b:i64 a:i64 -> ()
   px0 = x0 + (trunc_i64 (math_round (fx0 * (cw as f64))))
   py0 = y0 + (trunc_i64 (math_round (fy0 * (ch as f64))))
   px1 = x0 + (trunc_i64 (math_round (fx1 * (cw as f64))))
@@ -103,7 +103,7 @@ def _draw_fill_frac cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 fx0:f64 fy0:f64 fx1:f64 
   if px1 > px0 and py1 > py0
     ui.ui_fill_rect cid px0 py0 (px1 - px0) (py1 - py0) 0 r g b a
 
-def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> ()
+pub def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> ()
   r = _rgb_r col
   g = _rgb_g col
   b = _rgb_b col
@@ -245,7 +245,7 @@ def _draw_box_cp cid:i64 x0:i64 y0:i64 cw:i64 ch:i64 u:i64 col:u32 light:i64 -> 
       px_s = cx - reach
       ui.ui_fill_rect cid px_s (cy - t / 2) ((x0 + cw) - px_s) t 0 r g b 255
 
-def _is_whitespace_only s:String -> bool
+pub def _is_whitespace_only s:String -> bool
   mut i: i64 = 0
   while i < s.length
     b = str_byte_at s i
@@ -257,87 +257,87 @@ def _is_whitespace_only s:String -> bool
 pub static mut SESSIONS: Array[session.Session] = []
 
 pub struct TermView
-  mut id: String
-  mut session_idx: i64
-  mut frame: Frame
-  mut row_runs: Array[Array[Run]]
-  mut row_marks: Array[bool]
-  mut canvas_id: i64
-  mut canvas_w: i64
-  mut canvas_h: i64
-  mut cols: i64
-  mut rows: i64
-  mut cw: i64
-  mut ch: i64
-  mut ascent: i64
-  mut pad: i64
-  mut font_family: String
-  mut font_point_size: f64
-  mut font_px: i64
-  mut line_height: f64
-  mut char_spacing: f64
-  mut padding_size: f64
-  mut bg_rgb: u32
-  mut fg_rgb: u32
-  mut cursor_rgb: u32
-  mut cursor_style: u8
-  mut cursor_blink: bool
-  mut blink_on: bool
-  mut focused: bool
-  mut cursor_visible: bool
-  mut cursor_x: i64
-  mut cursor_y: i64
-  mut find_cursor_until: i64
-  mut cursor_text: String
-  mut cursor_wide: bool
-  mut bold_font: bool
-  mut italic_text: bool
-  mut faint_opacity: f64
-  mut transparency: f64
-  mut keep_opaque: bool
-  mut show_marks: bool
-  mut cursor_guide: bool
-  mut theme_json: String
-  mut options_json: String
-  mut cwd: String
-  mut attach_id: String
-  mut command: String
-  mut term_name: String
-  mut host: String
-  mut startup_input: String
-  mut title: String
-  mut pwd: String
-  mut session_id: String
-  mut exited: bool
-  mut at_prompt: bool
-  mut full_screen: bool
-  mut last_status: i64
-  mut aliases_json: String
-  mut force_full: bool
-  mut opened: bool
-  mut dirty: bool
-  mut has_selection: bool
-  mut scroll_total: i64
-  mut scroll_offset: i64
-  mut scroll_len: i64
-  mut scroll_remainder: f64
-  mut scroll_vel: f64
-  mut scroll_wheel_anim: bool
-  mut scroll_wheel_target: f64
-  mut scroll_wheel_dur: f64
-  mut scroll_wheel_el: f64
-  mut scroll_wheel_prev_p: f64
-  mut scroll_pad_last_ms: i64
-  mut scroll_pad_vel: f64
-  mut scroll_pad_active: bool
-  mut wheel_accum: f64
-  mut selecting: bool
-  mut swallow_release: i64
-  mut rich_kind: String
-  mut last_duration: i64
-  mut pending_cells: Array[(i64, bool)]
-  mut command_finished: bool
-  mut aliases_changed: bool
+  pub mut id: String
+  pub mut session_idx: i64
+  pub mut frame: Frame
+  pub mut row_runs: Array[Array[Run]]
+  pub mut row_marks: Array[bool]
+  pub mut canvas_id: i64
+  pub mut canvas_w: i64
+  pub mut canvas_h: i64
+  pub mut cols: i64
+  pub mut rows: i64
+  pub mut cw: i64
+  pub mut ch: i64
+  pub mut ascent: i64
+  pub mut pad: i64
+  pub mut font_family: String
+  pub mut font_point_size: f64
+  pub mut font_px: i64
+  pub mut line_height: f64
+  pub mut char_spacing: f64
+  pub mut padding_size: f64
+  pub mut bg_rgb: u32
+  pub mut fg_rgb: u32
+  pub mut cursor_rgb: u32
+  pub mut cursor_style: u8
+  pub mut cursor_blink: bool
+  pub mut blink_on: bool
+  pub mut focused: bool
+  pub mut cursor_visible: bool
+  pub mut cursor_x: i64
+  pub mut cursor_y: i64
+  pub mut find_cursor_until: i64
+  pub mut cursor_text: String
+  pub mut cursor_wide: bool
+  pub mut bold_font: bool
+  pub mut italic_text: bool
+  pub mut faint_opacity: f64
+  pub mut transparency: f64
+  pub mut keep_opaque: bool
+  pub mut show_marks: bool
+  pub mut cursor_guide: bool
+  pub mut theme_json: String
+  pub mut options_json: String
+  pub mut cwd: String
+  pub mut attach_id: String
+  pub mut command: String
+  pub mut term_name: String
+  pub mut host: String
+  pub mut startup_input: String
+  pub mut title: String
+  pub mut pwd: String
+  pub mut session_id: String
+  pub mut exited: bool
+  pub mut at_prompt: bool
+  pub mut full_screen: bool
+  pub mut last_status: i64
+  pub mut aliases_json: String
+  pub mut force_full: bool
+  pub mut opened: bool
+  pub mut dirty: bool
+  pub mut has_selection: bool
+  pub mut scroll_total: i64
+  pub mut scroll_offset: i64
+  pub mut scroll_len: i64
+  pub mut scroll_remainder: f64
+  pub mut scroll_vel: f64
+  pub mut scroll_wheel_anim: bool
+  pub mut scroll_wheel_target: f64
+  pub mut scroll_wheel_dur: f64
+  pub mut scroll_wheel_el: f64
+  pub mut scroll_wheel_prev_p: f64
+  pub mut scroll_pad_last_ms: i64
+  pub mut scroll_pad_vel: f64
+  pub mut scroll_pad_active: bool
+  pub mut wheel_accum: f64
+  pub mut selecting: bool
+  pub mut swallow_release: i64
+  pub mut rich_kind: String
+  pub mut last_duration: i64
+  pub mut pending_cells: Array[(i64, bool)]
+  pub mut command_finished: bool
+  pub mut aliases_changed: bool
 
 impl TermView
   pub def new id:String attach_id:String="" cwd:String="" command:String="" host:String="" theme_json:String="" -> TermView
@@ -553,7 +553,7 @@ impl TermView
         self.title = "~"
         return false
 
-  def _handle_events inout self raw_json:String -> ()
+  pub def _handle_events inout self raw_json:String -> ()
     if raw_json.is_empty or raw_json == "[]"
       return ()
     if let Ok(arr) = json.try_parse raw_json
@@ -609,7 +609,7 @@ impl TermView
       changed = true
     changed
 
-  def _has_visible_runs self -> bool
+  pub def _has_visible_runs self -> bool
     for rrow in self.row_runs
       for r in rrow
         if not (_is_whitespace_only r.text)
@@ -636,7 +636,7 @@ impl TermView
           return ()
       _ = libc.sleep_ms 15
 
-  def _ingest_frame inout self -> ()
+  pub def _ingest_frame inout self -> ()
     fr = self.frame
     self.bg_rgb = fr.default_bg
     self.fg_rgb = fr.default_fg
@@ -942,7 +942,7 @@ impl TermView
       self.dirty = true
     changed
 
-  def _scroll_content_scale self -> f64
+  pub def _scroll_content_scale self -> f64
     max_s = math.max_f64 1.0 ((self.scroll_total - self.scroll_len) as f64)
     math.max_f64 0.75 (math.min_f64 1.8 (math.sqrt (max_s / 120.0)))
 

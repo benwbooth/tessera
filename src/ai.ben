@@ -9,24 +9,24 @@ import datetime
 import process
 import ureq
 import settings
-from sync import AtomicBool
-from sync import Ordering
+pub from sync import AtomicBool
+pub from sync import Ordering
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -48,16 +48,16 @@ def _ben_utf8_chars s:String -> Array[String]
 @derive(Json, FromJson, Debug, Default, Eq)
 @serde(default)
 pub struct Provider
-  id: String
-  name: String
+  pub id: String
+  pub name: String
   ## "openai" (any OpenAI-compatible server) or "anthropic".
-  kind: String
-  base_url: String
+  pub kind: String
+  pub base_url: String
   ## Sent as reasoning_effort (e.g. "none" turns thinking off on Ollama);
   ## empty: not sent.
-  reasoning_effort: String
+  pub reasoning_effort: String
   ## Local servers: no key, cheap enough for checks as you type.
-  local: bool
+  pub local: bool
 
 impl Provider
   pub def default -> Provider
@@ -218,10 +218,10 @@ pub def presets -> Array[Provider]
     Provider { id: id, name: name, kind: kind, base_url: url, reasoning_effort: effort, local: local }
   [arg_val, arg_val_2, arg_val_3, arg_val_4, arg_val_5, arg_val_6, arg_val_7, arg_val_8, arg_val_9, arg_val_10, arg_val_11, arg_val_12, arg_val_13, arg_val_14, arg_val_15, arg_val_16, arg_val_17, arg_val_18]
 
-def secrets_file -> Path
+pub def secrets_file -> Path
   settings.config_dir.join "secrets.json"
 
-def secrets -> Map[String, json.Json]
+pub def secrets -> Map[String, json.Json]
   (((fs.read_text secrets_file).ok.and_then (fn (t) = (json.try_parse t).ok)).and_then (fn (v) = v.as_object)) ?? Dict {}
 
 ## Store a provider's key ("" removes it). The file is readable only by you.
@@ -265,7 +265,7 @@ pub def has_key provider:Provider -> bool
     return (cli_bin provider).is_some
   not (key provider).is_empty
 
-def agent timeout:i64 -> ureq.Agent
+pub def agent timeout:i64 -> ureq.Agent
   (ureq.builder.timeout_read timeout).build
 
 ## The models a provider offers.
@@ -298,7 +298,7 @@ pub def models provider_in:Provider -> Result[Array[String], String]
   out.sort
   Ok out
 
-def error_text body:json.Json status:u16 -> String
+pub def error_text body:json.Json status:u16 -> String
   mut msg = ((body["error"]["message"].as_str.or_else (fn () = body["error"].as_str)).or_else (fn () = body["message"].as_str)) ?? ""
   if msg.is_empty
     "HTTP $status"
@@ -307,11 +307,11 @@ def error_text body:json.Json status:u16 -> String
 
 @derive(Debug, Default)
 pub struct Options
-  max_tokens: u32
-  temperature: f32
-  timeout: i64
+  pub max_tokens: u32
+  pub temperature: f32
+  pub timeout: i64
   ## Where a CLI runs (the pane's folder); None: home.
-  cwd: Option[Path]
+  pub cwd: Option[Path]
 
 impl Options
   pub def default -> Options
@@ -415,13 +415,13 @@ pub def resolve providers:Array[Provider] model_ref:String -> Option[(Provider, 
   mut p = call_res?
   Some (p, "$model")
 
-const HEARTH_OFF: String = "Hearth's AI hub isn't running here"
+pub const HEARTH_OFF: String = "Hearth's AI hub isn't running here"
 @derive(Debug, Eq)
 pub struct HearthHub
-  url: String
-  token: String
+  pub url: String
+  pub token: String
 
-def hearth_file -> Option[Path]
+pub def hearth_file -> Option[Path]
   if let Some(mut f) = env.get "HEARTH_AI_API_FILE"
     return Some (Path f)
   (env.get "XDG_RUNTIME_DIR").map (fn (d) = ((Path d).join "hearth").join "ai-api.json")
@@ -448,12 +448,12 @@ pub def hearth_alias task:String -> String
   else
     "default"
 
-def home -> Path
+pub def home -> Path
   (((env.get "HOME").or_else (fn () = env.get "USERPROFILE")).map (fn (_p) = Path _p)) ?? Path ""
 
 ## Where these CLIs install themselves, beyond $PATH (a window started
 ## from the desktop may not have them on its PATH).
-def search_path -> Array[Path]
+pub def search_path -> Array[Path]
   mut dirs: Array[Path] = ((env.get "PATH").map (fn (p) = env.split_paths p)) ?? []
   mut h = home
   for d in [".local/bin", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".claude/local", ".nix-profile/bin", ".cargo/bin", ".volta/bin"]
@@ -466,7 +466,7 @@ def search_path -> Array[Path]
     dirs.push ((Path a).join "npm")
   dirs
 
-def which name:String -> Option[Path]
+pub def which name:String -> Option[Path]
   if (name.contains "/") or (name.contains "\\")
     mut p = Path name
     return if (p.is_file) == true then Some p else None
@@ -479,7 +479,7 @@ def which name:String -> Option[Path]
 pub def cli_bin p:Provider -> Option[Path]
   which (if (p.base_url.is_empty) == true then p.id else p.base_url)
 
-def command p:Provider -> Result[process.Command, String]
+pub def command p:Provider -> Result[process.Command, String]
   let Some(mut b) = cli_bin p else
     return Err "${p.name} isn't installed"
   mut c = process.Command.new "$b"
@@ -491,7 +491,7 @@ def command p:Provider -> Result[process.Command, String]
   ((c.stdin 2).stderr 1).stdout 1
   Ok c
 
-def run_quiet p:Provider args:Array[String] -> String
+pub def run_quiet p:Provider args:Array[String] -> String
   let Ok(mut c) = command p else
     return ""
   (c.args args).current_dir "$home"
@@ -513,7 +513,7 @@ def run_quiet p:Provider args:Array[String] -> String
   kill id
   ""
 
-def kill pid:u32 -> ()
+pub def kill pid:u32 -> ()
   libc.kill (trunc_i32 pid) libc.SIGTERM
 
 ## The models a CLI offers ("default": the one it's set to use).
@@ -549,7 +549,7 @@ pub def cli_models p:Provider -> Result[Array[String], String]
   Ok out
 
 ## The conversation as one prompt.
-def prompt messages:Array[json.Json] -> String
+pub def prompt messages:Array[json.Json] -> String
   mut s = "You are the AI assistant in a terminal app's side panel. Don't use tools of your own, run anything or edit files: answer in Markdown, giving commands in fenced code blocks for the user to run (their output comes back to you).\n\n"
   for m in messages
     mut c = m["content"].as_str ?? ""
@@ -563,7 +563,7 @@ def prompt messages:Array[json.Json] -> String
   s += "ASSISTANT:\n"
   s
 
-def args p:Provider model:String out_file:Path -> Array[String]
+pub def args p:Provider model:String out_file:Path -> Array[String]
   mut m = if (((not model.is_empty) and (model != "default"))) == true then Some model else None
   mut v: Array[String] = []
   helper = fn (a:Array[String])
@@ -718,10 +718,10 @@ pub def cli_chat p:Provider model:String messages:Array[json.Json] opts:Options 
     return Err "${p.name} failed: $formatted"
   Ok (strip_thinking (strip_ansi reply))
 
-def rand_tag -> i64
+pub def rand_tag -> i64
   datetime.now_utc.timestamp_millis
 
-def strip_ansi s:String -> String
+pub def strip_ansi s:String -> String
   mut out = ""
   mut cs = _ben_utf8_chars s
   mut idx: i64 = 0
@@ -847,7 +847,7 @@ pub def route_explicit ai:AiSettings model_ref:String -> Result[(Provider, Strin
 
 ## Not for chatting: embeddings, speech, images, OCR, translation, base
 ## (completion) models.
-def chat_capable name:String -> bool
+pub def chat_capable name:String -> bool
   mut n = name.to_lower
   (not (["embed", "ocr", "translate", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "image", "transcribe", "rerank", "search"].any (fn (w) = n.contains w))) and (not (is_completion_model n))
 
@@ -907,7 +907,7 @@ pub def assistant_models ai:AiSettings -> json.Json
 
 ## The hub's models: its default and fast, then its local ones (its cloud
 ## CLIs are listed as Tessera's own, which run them directly).
-def hub_models hub:Provider -> Result[Array[json.Json], String]
+pub def hub_models hub:Provider -> Result[Array[json.Json], String]
   mut a = agent (8 * 1000)
   formatted = _ben_trim_end_matches hub.base_url "/"
   mut resp = (((a.get "$formatted/models").set "Authorization" "Bearer ${key hub}").call.map_err (fn (e) = "$e"))?
@@ -1005,7 +1005,7 @@ pub def system_prompt task:String ctx:json.Json -> String
 
 ## What a model needs to know of bensh (a shell language that no model has
 ## seen): ordinary commands work as in any shell; the rest is Python.
-const BENSH_NOTES: String = " Their shell, bensh, runs ordinary commands, pipes and redirections as any shell does, but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \$name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, e.g. `for p in *.py` or `if \$n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. Never use bash's do/done, then/fi, \$(...) or [[ ]]."
+pub const BENSH_NOTES: String = " Their shell, bensh, runs ordinary commands, pipes and redirections as any shell does, but its own lines compile to Python: words separated by spaces with no commas and no call parentheses, \$name is a variable, (cmd …) captures output or calls a function, `name = value` assigns, and blocks (for, if, while, def) end their line with no ':' and no do/then and continue on indented lines, e.g. `for p in *.py` or `if \$n > 1`; a def's parameters go in brackets, `def greet [who greeting=hi]`; `print (glob *.py)`; `echo hi | str.upper | print`; `data = json.loads (cat x.json)`. Never use bash's do/done, then/fi, \$(...) or [[ ]]."
 ## bensh for models (../../bensh/doc/ai.md, a condensed guide), sent as its own
 ## first system message when the shell is bensh.
 pub def bensh_primer -> String
@@ -1052,7 +1052,7 @@ pub def block_reply reply:String typed:String tessh:bool -> String
   "$head\n${last[:last.length - last.trim_start.length]}$done"
 
 ## tessh's block keywords: their lines end with no ':' and no do/then.
-const TESSH_BLOCKS: Array[String] = ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"]
+pub const TESSH_BLOCKS: Array[String] = ["for", "if", "elif", "else", "while", "def", "with", "try", "except", "finally", "class", "match", "case", "loop"]
 ## A tessh suggestion without the bash or Python a model adds anyway: on a
 ## block line (`if`, `for`, `def`, …) cut at a top-level ':' (Python's) or
 ## do/then/done/fi/end (bash's); on any line at `do`/`done`. Never shorter
@@ -1127,7 +1127,7 @@ pub def command_from reply:String -> String
   "$ts_val"
 
 @test
-def test_replies -> ()
+pub def test_replies -> ()
   assert_eq (strip_thinking "<think>hmm</think> git commit") "git commit"
   assert_eq (command_from "```bash\n\$ ls -la\n```\nThat lists.") "ls -la"
   assert_eq (command_from "git status") "git status"
@@ -1136,7 +1136,7 @@ test "replies"
   test_replies
 
 @test
-def test_tessh_suggestions -> ()
+pub def test_tessh_suggestions -> ()
   assert_eq (tessh_suggestion "for f in *.png do echo \$f done" "for f in *.") "for f in *.png"
   assert_eq (tessh_suggestion "for f in (glob \"*.py\"); do echo \$f" "for f in (glob") "for f in (glob \"*.py\")"
   assert_eq (tessh_suggestion "git log --oneline | head" "git log --oneline | he") "git log --oneline | head"
@@ -1157,7 +1157,7 @@ test "tessh_suggestions"
   test_tessh_suggestions
 
 @test
-def test_completion_models -> ()
+pub def test_completion_models -> ()
   assert (is_completion_model "ollama/qwen2.5-coder:1.5b-base")
   assert (not (is_completion_model "ollama/qwen3.5:4b"))
   mut (p, typed) = completion_prompt "Recent commands:\ngit status\nls\n\nComplete this command line: git comm" (Dict { "shell": "zsh", "cwd": "/tmp" })
@@ -1168,7 +1168,7 @@ test "completion_models"
   test_completion_models
 
 @test
-def test_model_refs -> ()
+pub def test_model_refs -> ()
   mut (p, m) = (resolve [] "ollama/qwen3.5:4b").unwrap
   assert_eq (p.id, m) ("ollama", "qwen3.5:4b")
   mut (p, m) = (resolve [] "openrouter/anthropic/claude-sonnet").unwrap
@@ -1179,7 +1179,7 @@ test "model_refs"
 
 ## #[ignore] live test in main (requires local Ollama daemon)
 @test
-def _ignored_test_ollama_stream -> ()
+pub def _ignored_test_ollama_stream -> ()
   mut (p, m) = (resolve [] "ollama/qwen3.5:4b").unwrap
   mut cancel = sync.AtomicBool.new false
   mut ctx = Dict { "cwd": "/home/ben/src/tessera", "shell": "zsh" }

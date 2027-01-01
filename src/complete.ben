@@ -14,33 +14,33 @@ import manopts
 import carapace
 import launchers
 import shell_words
-from manopts import parse_info
-from manopts import parse_man
-from manopts import man_options
+pub from manopts import parse_info
+pub from manopts import parse_man
+pub from manopts import man_options
 
-static mut _PATH_CACHE_TS: i64 = 0
-static mut _PATH_CACHE_VAL: Array[String] = []
-static mut _WHATIS_CACHE: Dict[String, String] = {}
-static mut _MAN_CACHE: Dict[String, String] = {}
-static mut _HELP_CACHE: Dict[String, Option[Help]] = {}
-static mut _FREC_CACHE_TS: i64 = 0
-static mut _FREC_CACHE_VAL: Array[(String, f64)] = []
+pub static mut _PATH_CACHE_TS: i64 = 0
+pub static mut _PATH_CACHE_VAL: Array[String] = []
+pub static mut _WHATIS_CACHE: Dict[String, String] = {}
+pub static mut _MAN_CACHE: Dict[String, String] = {}
+pub static mut _HELP_CACHE: Dict[String, Option[Help]] = {}
+pub static mut _FREC_CACHE_TS: i64 = 0
+pub static mut _FREC_CACHE_VAL: Array[(String, f64)] = []
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -59,14 +59,14 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-def _ben_encode_utf16 s:String -> Array[u16]
+pub def _ben_encode_utf16 s:String -> Array[u16]
   mut out: Array[u16] = []
   n = s.length
   mut i: i64 = 0
@@ -93,24 +93,24 @@ def _ben_encode_utf16 s:String -> Array[u16]
   out
 @derive(Json, Debug, Eq)
 pub struct Item
-  label: String
+  pub label: String
   ## What replaces the word (a path keeps its folder, a dir gets "/").
-  insert: String
-  detail: String
-  kind: String
+  pub insert: String
+  pub detail: String
+  pub kind: String
   ## Longer help for the panel under the list (a command's tldr page).
   @serde(skip_serializing_if = "String::is_empty")
-  doc: String
+  pub doc: String
 
 ## Help for one command: its options and subcommands (each subcommand's
 ## own options under its name).
 @derive(Default, Debug)
 pub struct Help
-  options: Array[(String, String)]
-  subcommands: Array[(String, String)]
-  sub_options: Dict[String, Array[(String, String)]]
+  pub options: Array[(String, String)]
+  pub subcommands: Array[(String, String)]
+  pub sub_options: Dict[String, Array[(String, String)]]
   ## Values for the first argument (fish's -a without a subcommand context).
-  values: Array[(String, String)]
+  pub values: Array[(String, String)]
 
 impl Help
   pub def default -> Help
@@ -122,14 +122,14 @@ impl Help
   pub def default_val -> Help = Help.default
 
 @derive(Debug)
-struct Word
-  text: String
-  start: i64
+pub struct Word
+  pub text: String
+  pub start: i64
 
 ## The words of the simple command the cursor is in (after the last ; | &&
 ## || ( or newline), quotes removed. The last word is the one being typed
 ## (empty when the line ends in a space).
-def words line:String -> Array[Word]
+pub def words line:String -> Array[Word]
   mut out: Array[Word] = []
   mut cur = ""
   mut start: Option[i64] = None
@@ -217,9 +217,9 @@ def words line:String -> Array[Word]
 pub def is_prefix_command w:String -> bool
   (w == "sudo") or (w == "doas") or (w == "env") or (w == "nice") or (w == "time") or (w == "exec") or (w == "command") or (w == "builtin") or (w == "nohup") or (w == "watch") or (w == "xargs") or (w == "strace") or (w == "if") or (w == "elif") or (w == "then") or (w == "else") or (w == "while") or (w == "until") or (w == "do") or (w == "!")
 
-const BUILTINS: Array[(String, String)] = [("cd", "change the current folder"), ("echo", "print arguments"), ("export", "set an environment variable"), ("source", "run a script in this shell"), ("alias", "define or list aliases"), ("unset", "remove a variable or function"), ("history", "show the command history"), ("pushd", "push a folder onto the stack"), ("popd", "pop a folder off the stack"), ("exit", "leave the shell"), ("jobs", "list background jobs"), ("fg", "bring a job to the foreground"), ("bg", "resume a job in the background"), ("type", "how a name would be interpreted"), ("set", "set shell options"), ("read", "read a line into variables"), ("printf", "print formatted text"), ("test", "evaluate a condition"), ("eval", "run arguments as a command"), ("trap", "run a command on a signal"), ("wait", "wait for jobs to finish"), ("kill", "send a signal to a process"), ("umask", "set the file creation mask"), ("ulimit", "set resource limits"), ("for", "loop over words"), ("while", "loop while a command succeeds"), ("if", "run commands on a condition"), ("case", "match a word against patterns"), ("function", "define a function")]
+pub const BUILTINS: Array[(String, String)] = [("cd", "change the current folder"), ("echo", "print arguments"), ("export", "set an environment variable"), ("source", "run a script in this shell"), ("alias", "define or list aliases"), ("unset", "remove a variable or function"), ("history", "show the command history"), ("pushd", "push a folder onto the stack"), ("popd", "pop a folder off the stack"), ("exit", "leave the shell"), ("jobs", "list background jobs"), ("fg", "bring a job to the foreground"), ("bg", "resume a job in the background"), ("type", "how a name would be interpreted"), ("set", "set shell options"), ("read", "read a line into variables"), ("printf", "print formatted text"), ("test", "evaluate a condition"), ("eval", "run arguments as a command"), ("trap", "run a command on a signal"), ("wait", "wait for jobs to finish"), ("kill", "send a signal to a process"), ("umask", "set the file creation mask"), ("ulimit", "set resource limits"), ("for", "loop over words"), ("while", "loop while a command succeeds"), ("if", "run commands on a condition"), ("case", "match a word against patterns"), ("function", "define a function")]
 ## Executables on PATH (cached for a minute).
-def path_commands -> Array[String]
+pub def path_commands -> Array[String]
   unsafe
     if _PATH_CACHE_TS > 0 and ((os_monotonic_ms - _PATH_CACHE_TS) / 1000) < 60
       mut cached: Array[String] = []
@@ -249,12 +249,12 @@ def path_commands -> Array[String]
     _PATH_CACHE_VAL = v
   out
 
-def is_executable p:Path -> bool
+pub def is_executable p:Path -> bool
   st = libc.stat_info "${p.display}"
   st.ok and ((st.mode & 61440) == 32768) and ((st.mode & 73) != 0)
 
 ## One-line descriptions of commands (`whatis`), cached.
-def describe_commands names:Array[String] -> Dict[String, String]
+pub def describe_commands names:Array[String] -> Dict[String, String]
   mut missing: Array[String] = []
   unsafe
     for n in names
@@ -280,7 +280,7 @@ def describe_commands names:Array[String] -> Dict[String, String]
   res
 
 ## Where fish's completion files may be.
-def fish_dirs -> Array[Path]
+pub def fish_dirs -> Array[Path]
   mut dirs = [(fish_download_dir.join "share").join "completions"]
   if let Some(mut h) = env.get "HOME"
     dirs.push ((Path h).join ".config/fish/completions")
@@ -322,7 +322,7 @@ pub def download_fish_completions -> Result[i64, String]
 pub def fish_completion_count -> i64
   ((fs.read_dir (fish_download_dir.join "share/completions")).map (fn (r) = r.length)) ?? 0
 
-def fish_help cmd:String -> Option[Help]
+pub def fish_help cmd:String -> Option[Help]
   mut file = ((fish_dirs.map (fn (d:Path) = d.join "$cmd.fish")).find (fn (p:Path) = p.is_file))?
   mut text = (fs.read_text file).ok?
   Some (parse_fish cmd text)
@@ -554,12 +554,12 @@ pub def parse_fish cmd:String text:String -> Help
           h.values.push (v, d)
   h
 
-def tldr_dir -> Path
+pub def tldr_dir -> Path
   fish_download_dir.with_file_name "tldr"
 
 ## Fetch tldr-pages once, in the background (common, Linux, macOS and
 ## Windows pages; English).
-def ensure_tldr -> ()
+pub def ensure_tldr -> ()
   mut STARTED: sync.AtomicBool = sync.AtomicBool.new false
   if (tldr_dir.join "pages").exists or (STARTED.swap true 0)
     return ()
@@ -632,7 +632,7 @@ pub def parse_tldr text:String -> (String, Array[(String, String)])
   (desc.join " ", examples)
 
 ## A man page as plain text ("" when there's none).
-def man_text page:String -> String
+pub def man_text page:String -> String
   if (false and true)
     return ""
   let Ok(mut o) = ((((((process.Command.new "man").args ["-P", "cat", page]).env "MANWIDTH" "400").env "MAN_KEEP_FORMATTING" "0").env "GROFF_NO_SGR" "1").stderr 2).output else
@@ -739,7 +739,7 @@ pub def exit_meaning command:String status:i32 -> String
   exit_from_man text status
 
 ## The sentence a man page's exit section gives a status.
-def exit_from_man text:String status:i32 -> String
+pub def exit_from_man text:String status:i32 -> String
   mut lines: Array[String] = str_lines text
   mut heads = ["EXIT STATUS", "EXIT VALUES", "EXIT CODES", "RETURN VALUE", "DIAGNOSTICS", "EXIT"]
   mut start: i64 = -1
@@ -790,7 +790,7 @@ def exit_from_man text:String status:i32 -> String
 
 ## A command's help: from the cache, or None while it's being read (in the
 ## background; ask again shortly).
-def help cmd:String -> Option[Help]
+pub def help cmd:String -> Option[Help]
   unsafe
     if _HELP_CACHE.contains cmd
       return (_HELP_CACHE.get cmd) ?? None
@@ -819,10 +819,10 @@ def help cmd:String -> Option[Help]
   None
 
 ## A subcommand's own options (git-commit(1), cargo-build(1), ...).
-def sub_help cmd:String sub:String -> Option[Help]
+pub def sub_help cmd:String sub:String -> Option[Help]
   help "$cmd-$sub"
 
-def git_subcommands inout h:Help -> ()
+pub def git_subcommands inout h:Help -> ()
   if not h.subcommands.is_empty
     return ()
   let Ok(mut o) = (((process.Command.new "git").args ["help", "-a", "--no-verbose"]).stderr 2).output else
@@ -849,12 +849,12 @@ def git_subcommands inout h:Help -> ()
       seen.push name
       h.subcommands.push (name, rest_desc)
 
-def git_branches cwd:String -> Array[String]
+pub def git_branches cwd:String -> Array[String]
   call_res = (((process.Command.new "git").args ["-C", cwd, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"]).stderr 2).output.map fn (o)
     (str_lines o.stdout).map (fn (_s) = "$_s")
   call_res ?? []
 
-def paths prefix:String cwd:String dirs_only:bool -> Array[Item]
+pub def paths prefix:String cwd:String dirs_only:bool -> Array[Item]
   mut home = (env.var "HOME") ?? ""
   mut expanded = do
     text = prefix
@@ -895,7 +895,7 @@ def paths prefix:String cwd:String dirs_only:bool -> Array[Item]
     if (cmp_ord != 0) == true then cmp_ord else (if (a.label.to_lower < b.label.to_lower) == true then -1 else (if (a.label.to_lower > b.label.to_lower) == true then 1 else 0))
   items
 
-def shell_quote_path s:String -> String
+pub def shell_quote_path s:String -> String
   mut out = ""
   for c in _ben_utf8_chars s
     if " '\"\\\$`!&|;()<>*?[]{}#".contains c
@@ -905,7 +905,7 @@ def shell_quote_path s:String -> String
 
 ## How well `cand` matches what was typed: prefix first, then substring,
 ## then letters in order (fuzzy). None: not at all.
-def score cand:String typed:String -> Option[u32]
+pub def score cand:String typed:String -> Option[u32]
   score_case cand typed false
 
 ## `score`, with the case as typed (`exact`) or ignored.
@@ -933,11 +933,11 @@ pub def score_case cand:String typed:String exact:bool -> Option[u32]
       return None
   Some (100 + gaps)
 
-def home_dir -> String
+pub def home_dir -> String
   (env.var "HOME") ?? ""
 
 ## A path as typed: ~ for home.
-def tilde p:String -> String
+pub def tilde p:String -> String
   mut h = home_dir
   if (not h.is_empty) and ((p == h) or (p.starts_with "$h/"))
     "~${p[h.length:]}"
@@ -1043,7 +1043,7 @@ pub def frecent_dirs -> Array[(String, f64)]
 
 ## Folders up to three levels under `dir` (a bounded walk), hidden ones and
 ## build output left out.
-def folders_below dir:Path -> Array[Path]
+pub def folders_below dir:Path -> Array[Path]
   mut out = []
   mut level = [dir.to_path_buf]
   for _ in 0..3
@@ -1067,7 +1067,7 @@ def folders_below dir:Path -> Array[Path]
 
 ## Where `cd <typed>` might go besides the folder's own subfolders:
 ## frequent and recent places, folders further down, CDPATH's.
-def cd_places typed:String cwd:String -> Array[Item]
+pub def cd_places typed:String cwd:String -> Array[Item]
   mut t = _ben_trim_end_matches typed "/"
   mut out: Array[(u32, f64, Item)] = []
   mut seen = Set {}
@@ -1133,7 +1133,7 @@ def cd_places typed:String cwd:String -> Array[Item]
   else
     out.map (fn (pair) = pair.2)
 
-def rank items_in:Array[Item] typed:String key:fn (Item) -> String -> Array[Item]
+pub def rank items_in:Array[Item] typed:String key:fn (Item) -> String -> Array[Item]
   mut items = items_in
   helper = fn (i:Item)
     mut k = key i
@@ -1255,19 +1255,19 @@ pub def parse_aliases text:String -> Dict[String, String]
 
 ## What an alias runs: the first word of its value (after assignments and
 ## sudo-likes); None when it isn't one.
-def alias_target aliases:json.Json cmd:String -> Option[String]
+pub def alias_target aliases:json.Json cmd:String -> Option[String]
   mut v = ((aliases.get_opt cmd)?).as_str?
   mut w = words v
   mut first = (w.first?).text
   if (((first != cmd) and (not first.is_empty))) == true then Some first else None
 
-static mut SHELL_ENV: Option[Array[(String, String)]] = None
+pub static mut SHELL_ENV: Option[Array[(String, String)]] = None
 ## The shell's environment for the next completions (variables).
 pub def set_shell_env env_v:Option[Array[(String, String)]] -> ()
   unsafe
     SHELL_ENV = env_v
 
-def shell_vars -> Array[(String, String)]
+pub def shell_vars -> Array[(String, String)]
   mut opt_v: Option[Array[(String, String)]] = None
   unsafe
     opt_v = SHELL_ENV
@@ -1508,16 +1508,16 @@ pub def complete text:String cursor_u16:i64 cwd:String aliases:json.Json -> Stri
 ## The part of a path after its last "/" (what the file names are matched against).
 ## A bundle of short options being typed (-la): it first, with what each
 ## of its letters does (the line, and a line each in its help).
-def bundle_first inout items:Array[Item] typed:String opts:Array[(String, String)] -> ()
+pub def bundle_first inout items:Array[Item] typed:String opts:Array[(String, String)] -> ()
   if let Some((mut line, mut doc)) = manopts.bundle_meaning typed opts
     items.retain (fn (i) = i.insert != typed)
     items.insert 0 (Item { insert: typed, label: typed, detail: line, kind: "option", doc: doc })
 
-def name_of p:String -> String
+pub def name_of p:String -> String
   (p.rsplit "/").next ?? p
 
 @test
-def test_words_of_the_current_command -> ()
+pub def test_words_of_the_current_command -> ()
   mut w = words "ls -la | sudo grep -i \"hello wor"
   mut t: Array[String] = w.map (fn (w:Word) = w.text)
   assert_eq t ["grep", "-i", "hello wor"]
@@ -1529,7 +1529,7 @@ test "words_of_the_current_command"
   test_words_of_the_current_command
 
 @test
-def test_man_page_options -> ()
+pub def test_man_page_options -> ()
   mut page = "DESCRIPTION\n     List things.\n\n     -a, --all\n            do not ignore entries starting with .\n\n     --block-size=SIZE\n            scale sizes by SIZE\n\n     -c     sort by ctime\n"
   mut o = parse_man page
   assert (o.contains ("-a", "do not ignore entries starting with ."))
@@ -1541,7 +1541,7 @@ test "man_page_options"
   test_man_page_options
 
 @test
-def test_fish_file -> ()
+pub def test_fish_file -> ()
   mut f = "complete -c foo -n __fish_use_subcommand -a build -d 'Compile it'\ncomplete -c foo -n '__fish_seen_subcommand_from build' -l release -d 'Optimized'\ncomplete -c foo -s v -l verbose -d 'More output'\n"
   mut h = parse_fish "foo" f
   assert_eq h.subcommands [("build", "Compile it")]
@@ -1553,7 +1553,7 @@ test "fish_file"
   test_fish_file
 
 @test
-def test_aliases -> ()
+pub def test_aliases -> ()
   mut z = parse_aliases "ll='lsd -l'\nls=lsd\n"
   assert_eq z["ls"] "lsd"
   assert_eq z["ll"] "lsd -l"
@@ -1569,7 +1569,7 @@ test "aliases"
   test_aliases
 
 @test
-def test_tldr_and_info -> ()
+pub def test_tldr_and_info -> ()
   mut (d, ex) = parse_tldr "# tar\n\n> Archiving utility.\n> More information: <x>.\n\n- [c]reate an archive:\n\n`tar cf {{target.tar}} {{file}}`\n"
   assert_eq d "Archiving utility."
   assert_eq ex [("create an archive", "tar cf target.tar file")]
@@ -1580,7 +1580,7 @@ test "tldr_and_info"
   test_tldr_and_info
 
 @test
-def test_fuzzy_order -> ()
+pub def test_fuzzy_order -> ()
   assert_eq (score "--verbose" "--verb") (Some 0)
   assert ((score "--no-verbose" "verb").unwrap > 0)
   assert (score "checkout" "cko").is_some
@@ -1611,7 +1611,7 @@ test "fuzzy_order"
   test_fuzzy_order
 
 @test
-def test_paths_complete_in_a_folder -> ()
+pub def test_paths_complete_in_a_folder -> ()
   mut dir = env.temp_dir.join "tessera-complete-${process.id}"
   (fs.mkdir_p (dir.join "sub dir")).unwrap
   (fs.write_text (dir.join "file.txt") "").unwrap
@@ -1625,7 +1625,7 @@ test "paths_complete_in_a_folder"
   test_paths_complete_in_a_folder
 
 ## #[ignore] in main: @test
-def _ignored_test_real_commands -> ()
+pub def _ignored_test_real_commands -> ()
   for (mut line, mut wait) in [("ls --co", true), ("git sw", true), ("git commit --am", true), ("gre", false), ("cd ~/src/tes", false)]
     mut r = ""
     for _ in 0..40
@@ -1646,7 +1646,7 @@ def _ignored_test_real_commands -> ()
 ## #[ignore] in main: test "real_commands"
 
 @test
-def test_cd_into_folder_lists_its_subfolders -> ()
+pub def test_cd_into_folder_lists_its_subfolders -> ()
   mut d = env.temp_dir.join "tessera-cd-${process.id}"
   (fs.mkdir_p (d.join "alpha")).unwrap
   (fs.mkdir_p (d.join "beta")).unwrap
@@ -1661,7 +1661,7 @@ test "cd_into_folder_lists_its_subfolders"
   test_cd_into_folder_lists_its_subfolders
 
 @test
-def test_cd_dashdash_completes_folders_starting_with_dash -> ()
+pub def test_cd_dashdash_completes_folders_starting_with_dash -> ()
   mut d = env.temp_dir.join "tessera-cddd-${process.id}"
   (fs.mkdir_p (d.join "-odd")).unwrap
   (fs.mkdir_p (d.join "plain")).unwrap
@@ -1678,7 +1678,7 @@ test "cd_dashdash_completes_folders_starting_with_dash"
   test_cd_dashdash_completes_folders_starting_with_dash
 
 @test
-def test_exit_meanings -> ()
+pub def test_exit_meanings -> ()
   assert_eq (exit_meaning "anything" 127) "command not found"
   assert ((exit_meaning "sleep 9" 130).contains "INT")
   mut ls = "DESCRIPTION\n     List information.\n\n   Exit status:\n     0      if OK,\n\n     1      if minor problems (e.g., cannot access subdirectory),\n\n     2      if serious trouble (e.g., cannot access command-line argument).\n\nAUTHOR\n"
@@ -1692,7 +1692,7 @@ test "exit_meanings"
   test_exit_meanings
 
 @test
-def test_score_case_rejects_out_of_order -> ()
+pub def test_score_case_rejects_out_of_order -> ()
   assert (score_case "result/" "tr" false).is_none
   assert (score_case "Projects/" "tr" false).is_none
   assert (score_case "art" "tr" false).is_none
@@ -1704,7 +1704,7 @@ test "score_case_rejects_out_of_order"
   test_score_case_rejects_out_of_order
 
 @test
-def test_if_tr_completes_commands_not_dirs -> ()
+pub def test_if_tr_completes_commands_not_dirs -> ()
   mut d = env.temp_dir.join "tessera-iftr-${process.id}"
   (fs.mkdir_p (d.join "result")).unwrap
   (fs.mkdir_p (d.join "Pictures")).unwrap

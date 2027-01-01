@@ -8,7 +8,7 @@ import process
 import toml
 import settings
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -26,21 +26,21 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -59,7 +59,7 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
@@ -98,7 +98,7 @@ pub def info cwd:String pid:u32 -> String
   (c.get_or_insert_with (fn () = Dict {})).insert cwd (os_monotonic_ms, v)
   "$v"
 
-def git cwd:String -> json.Json
+pub def git cwd:String -> json.Json
   mut out = (((process.Command.new "git").args ["-C", cwd, "--no-optional-locks", "status", "--porcelain=v2", "--branch"]).stderr 2).output
   let Ok(mut o) = out else
     return Dict {}
@@ -152,7 +152,7 @@ pub def parse_status text:String -> json.Json
   Dict { "branch": branch, "detached": detached, "ahead": ahead, "behind": behind, "staged": staged, "modified": modified, "untracked": untracked, "conflicts": conflicts }
 
 @test
-def test_git_status -> ()
+pub def test_git_status -> ()
   mut v = parse_status "# branch.oid abcdef123456\n# branch.head main\n# branch.ab +2 -1\n1 M. N... 100644 100644 100644 a b x.rs\n1 .M N... 100644 100644 100644 a b y.rs\n? new.txt\n"
   assert_eq v["branch"] "main"
   assert_eq (v["ahead"].as_i64, v["behind"].as_i64) (Some 2, Some 1)
@@ -364,14 +364,14 @@ pub def starship_with cwd:String status:i32 duration_ms:u64 width:u32 pid:u32 co
   mut right_j = json.from_array (runs (_ben_trim_end_matches right_text "\n"))
   json.stringify (json.from_entries [("lines", json.from_array lines_j), ("right", right_j)])
 
-def _plain_chars l:String -> Array[String]
+pub def _plain_chars l:String -> Array[String]
   mut out: Array[String] = []
   for c in _ben_utf8_chars (strip l)
     if (c != "\u{1}") and (c != "\u{2}")
       out.push c
   out
 
-def _clone_run_with r:json.Json new_t:String is_fill:bool -> json.Json
+pub def _clone_run_with r:json.Json new_t:String is_fill:bool -> json.Json
   fg = (r.get "fg").as_str ?? ""
   bg = (r.get "bg").as_str ?? ""
   b = (r.get "b").as_bool ?? false
@@ -382,7 +382,7 @@ def _clone_run_with r:json.Json new_t:String is_fill:bool -> json.Json
 
 ## Split `runs` so the `len` characters from `start` are a run of their own,
 ## marked "fill".
-def mark_fill inout runs:Array[json.Json] start:i64 len:i64 -> ()
+pub def mark_fill inout runs:Array[json.Json] start:i64 len:i64 -> ()
   mut out: Array[json.Json] = []
   mut at: i64 = 0
   for r in runs
@@ -413,7 +413,7 @@ def mark_fill inout runs:Array[json.Json] start:i64 len:i64 -> ()
     merged.push r
   runs = merged
 
-def strip s:String -> String
+pub def strip s:String -> String
   mut out = ""
   mut esc = false
   for c in _ben_utf8_chars s
@@ -509,7 +509,7 @@ pub def runs s:String -> Array[json.Json]
     out.push (json.from_entries [("t", json.from_str text), ("fg", json.from_str fg), ("bg", json.from_str bg), ("b", json.from_bool bold)])
   out
 
-def xterm256 n:i32 -> String
+pub def xterm256 n:i32 -> String
   match n
     0..=15 -> "p$n"
     16..=231 ->
@@ -570,7 +570,7 @@ pub def cloud pid:u32 -> json.Json
   v
 
 @test
-def test_ansi_runs -> ()
+pub def test_ansi_runs -> ()
   mut r = runs "\u{1b}[38;2;203;166;247m\u{e0b6}\u{1b}[1;48;2;203;166;247;38;2;17;17;27m ~ \u{1b}[0m x\u{1b}[31my"
   assert_eq r[0]["fg"] "#cba6f7"
   assert_eq r[1]["bg"] "#cba6f7"
@@ -590,7 +590,7 @@ pub def tessera_config_path -> Path
 ## The Starship config the window uses, sent with its requests to tesserad
 ## (another host has neither Tessera's settings nor its starship.toml):
 ## Some("") for the user's own there, Some(text) for Tessera's.
-static mut WINDOW_CONFIG: Mutex[Option[String]] = Mutex.new None
+pub static mut WINDOW_CONFIG: Mutex[Option[String]] = Mutex.new None
 pub def set_window_config text:Option[String] -> ()
   WINDOW_CONFIG.set text
 
@@ -705,7 +705,7 @@ pub def set_module raw_toml:String r_module:String on:bool -> String
   (out.join "\n") + "\n"
 
 @test
-def test_modules -> ()
+pub def test_modules -> ()
   mut t = "# mine\n[git_branch]\nsymbol = \"x\"\n"
   mut t2 = set_module t "git_branch" false
   assert (((t2.contains "# mine") and (t2.contains "disabled = true")) and (t2.contains "symbol"))

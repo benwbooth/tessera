@@ -17,13 +17,13 @@ import images
 import pulldown_cmark
 import manual
 import procinfo
-from ghostty_vt import Format
-from ghostty_vt import Formatter
-from ghostty_vt import FormatterOptions
-from ghostty_vt import Terminal
-from pulldown_cmark import Parser
+pub from ghostty_vt import Format
+pub from ghostty_vt import Formatter
+pub from ghostty_vt import FormatterOptions
+pub from ghostty_vt import Terminal
+pub from pulldown_cmark import Parser
 
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -43,25 +43,25 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -80,23 +80,23 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+pub def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
   mut out: Array[String] = []
   for x in a
     out.push x
   for y in b
     out.push y
   out
-def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
-def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
+pub def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
+pub def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
 
-def _append_text_file path_s:String content:String -> ()
+pub def _append_text_file path_s:String content:String -> ()
   fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_APPEND)) 420
   if fd >= 0
     _ = libc.write_str fd content
     _ = libc.close fd
 
-def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+pub def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
   if needle.is_empty or hay.length < needle.length
     return None
   mut i: i64 = 0
@@ -114,7 +114,7 @@ def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
     i += 1
   None
 
-def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+pub def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
   mut i = start
   while i < bs.length
     if bs[i] == target
@@ -122,7 +122,7 @@ def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
     i += 1
   None
 
-def _find_esc_or_bel bs:Array[u8] -> Option[i64]
+pub def _find_esc_or_bel bs:Array[u8] -> Option[i64]
   mut i: i64 = 0
   while i < bs.length
     if bs[i] == 7 or bs[i] == 27
@@ -131,35 +131,35 @@ def _find_esc_or_bel bs:Array[u8] -> Option[i64]
   None
 
 pub struct Cell
-  id: u64
-  command: String
-  cwd: String
-  started: u64
-  duration_ms: u64
-  status: i64
-  done: bool
+  pub id: u64
+  pub command: String
+  pub cwd: String
+  pub started: u64
+  pub duration_ms: u64
+  pub status: i64
+  pub done: bool
   ## The output as the terminal got it (escape sequences and all).
-  raw: Array[u8]
+  pub raw: Array[u8]
   ## What the output is: json, csv, html, ... ("" plain text).
-  kind: String
+  pub kind: String
   ## The image file the command printed (shown as the picture).
-  image: Option[Array[u8]]
-  truncated: bool
+  pub image: Option[Array[u8]]
+  pub truncated: bool
   ## It switched to the alternate screen: a terminal app (vim, less, htop),
   ## not a program printing lines.
-  screen: bool
+  pub screen: bool
   ## What it ran with (shell integration's TesseraExec): its user, the
   ## command line as the shell expanded it, its environment.
-  exec: Option[Exec]
+  pub exec: Option[Exec]
 
 ## What a command ran with, as the shell reported it just before it ran.
 @derive(Debug, Default, Eq)
 pub struct Exec
-  user: String
+  pub user: String
   ## The command line after the shell's expansion (zsh: aliases expanded).
-  line: String
+  pub line: String
   ## NAME=value, as `env` lists them.
-  env: Array[String]
+  pub env: Array[String]
 
 impl Exec
   pub def default -> Exec
@@ -238,11 +238,11 @@ impl Exec
 ## several commands in one read).
 @derive(Default)
 pub struct ExecScan
-  buf: Option[Array[u8]]
+  pub buf: Option[Array[u8]]
   ## This read's: (offset just past it, the report).
-  ready: Array[(i64, Exec)]
+  pub ready: Array[(i64, Exec)]
   ## The last one from an earlier read not yet taken.
-  carried: Option[Exec]
+  pub carried: Option[Exec]
 
 impl ExecScan
   pub def default -> ExecScan
@@ -307,7 +307,7 @@ impl ExecScan
 
 ## Output that switches to the alternate screen (after `before`, the bytes
 ## already seen, in case the sequence was split).
-def enters_alt_screen before:Array[u8] data:Array[u8] -> bool
+pub def enters_alt_screen before:Array[u8] data:Array[u8] -> bool
   mut tail = if before.length > 8 then before[(before.length - 8):] else before
   mut buf: Array[u8] = []
   for b in tail
@@ -325,20 +325,20 @@ def enters_alt_screen before:Array[u8] data:Array[u8] -> bool
       return true
   false
 
-const MAX_CELLS: i64 = 400
-const MAX_CELL_BYTES: i64 = 4 << 20
-const MAX_TOTAL_BYTES: i64 = 96 << 20
+pub const MAX_CELLS: i64 = 400
+pub const MAX_CELL_BYTES: i64 = 4 << 20
+pub const MAX_TOTAL_BYTES: i64 = 96 << 20
 @derive(Default)
-def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
-def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
+pub def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
+pub def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
 
-def _append_text_file path_s:String content:String -> ()
+pub def _append_text_file path_s:String content:String -> ()
   fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_APPEND)) 420
   if fd >= 0
     _ = libc.write_str fd content
     _ = libc.close fd
 
-def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+pub def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
   if needle.is_empty or hay.length < needle.length
     return None
   mut i: i64 = 0
@@ -356,7 +356,7 @@ def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
     i += 1
   None
 
-def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+pub def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
   mut i = start
   while i < bs.length
     if bs[i] == target
@@ -364,7 +364,7 @@ def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
     i += 1
   None
 
-def _find_esc_or_bel bs:Array[u8] -> Option[i64]
+pub def _find_esc_or_bel bs:Array[u8] -> Option[i64]
   mut i: i64 = 0
   while i < bs.length
     if bs[i] == 7 or bs[i] == 27
@@ -373,10 +373,10 @@ def _find_esc_or_bel bs:Array[u8] -> Option[i64]
   None
 
 pub struct Cells
-  list: Array[Cell]
-  next: u64
+  pub list: Array[Cell]
+  pub next: u64
   ## The id tesserad gave the next cell (T_CELL), used instead of counting.
-  given: Option[u64]
+  pub given: Option[u64]
 
 impl Cells
   pub def default -> Cells
@@ -386,7 +386,7 @@ impl Cells
       given: None
   pub def default_val -> Cells = Cells.default
 
-def now_ms -> u64
+pub def now_ms -> u64
   ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = trunc_u64 d)) ?? 0
 
 impl Cells
@@ -417,7 +417,7 @@ impl Cells
       li += 1
     self.next
 
-  def running_idx self -> Option[i64]
+  pub def running_idx self -> Option[i64]
     mut i = self.list.length - 1
     while i >= 0
       if not self.list[i].done
@@ -490,7 +490,7 @@ impl Cells
     json.stringify (json.from_array cells)
 
 
-def store_path session:String -> Path
+pub def store_path session:String -> Path
   (settings.state_dir.join "cells").join "$session.jsonl"
 
 ## The pane's notebook (its cells written there, the order, what's shown
@@ -498,7 +498,7 @@ def store_path session:String -> Path
 pub def notebook_path session:String -> Path
   (settings.state_dir.join "notebooks").join "$session.ipynb"
 
-def cell_line c:Cell -> String
+pub def cell_line c:Cell -> String
   mut b = encoding.STANDARD
   mut img_j = json.null_val
   if let Some(im) = c.image
@@ -521,7 +521,7 @@ def cell_line c:Cell -> String
   ]
   json.stringify obj
 
-def line_cell l:String -> Option[Cell]
+pub def line_cell l:String -> Option[Cell]
   mut b = encoding.STANDARD
   mut v: json.Json = (json.try_parse l).ok?
   mut cid = v["id"].as_u64?
@@ -690,7 +690,7 @@ pub def tail_raw raw:Array[u8] max_lines:i64 max_bytes:i64 -> (Array[u8], i64)
   mut omitted = if nl_cnt > 1 then nl_cnt else 1
   (raw[start:], omitted)
 
-def format_count n:i64 -> String
+pub def format_count n:i64 -> String
   mut s = "$n"
   mut out = ""
   mut chars = _ben_utf8_chars s
@@ -717,7 +717,7 @@ pub def to_html_tail raw:Array[u8] cols:u16 -> String
 
 ## A cell's output as HTML with its colors and styles (the bytes replayed in
 ## a scratch terminal `cols` wide, then formatted).
-def _empty_sel -> ghostty_vt.Selection
+pub def _empty_sel -> ghostty_vt.Selection
   ghostty_vt.Selection
     start_ref: ghostty_vt.GridRef { node: 0, x: 0, y: 0 }
     end_ref: ghostty_vt.GridRef { node: 0, x: 0, y: 0 }
@@ -774,14 +774,14 @@ pub def trim_blank_lines text:String -> String
 ## Qt's rich text has no inline divs: styled runs become spans (the outer
 ## block stays a div). Palette colors (var(--vt-palette-N)) are left for
 ## the view to fill in from the theme.
-def for_qt html:String -> String
+pub def for_qt html:String -> String
   mut out = html.replace "<div style=\"display: inline;" "<span style=\""
   mut n = (out.split "</div>").length - 1
   if n > 1
     out = _replacen out "</div>" "</span>" (n - 1)
   out
 
-def _replacen s:String pat:String rep:String count:i64 -> String
+pub def _replacen s:String pat:String rep:String count:i64 -> String
   if count <= 0 or pat.is_empty
     return s
   mut out = ""
@@ -971,7 +971,7 @@ pub def bensh_advanced_manual_html -> String
   out += rest
   out
 
-def _push_lines inout dst:Array[String] src:Array[String] -> ()
+pub def _push_lines inout dst:Array[String] src:Array[String] -> ()
   for l in src
     dst.push l
 
@@ -979,7 +979,7 @@ def _push_lines inout dst:Array[String] src:Array[String] -> ()
 ## `output bash`, then the tessh block and its output, prose between them
 ## put before) marked for tabs: `<!--ex-tabs-->`, `<!--ex-tessh-->`,
 ## `<!--ex-end-->`.
-def example_tabs md:String -> String
+pub def example_tabs md:String -> String
   mut lines: Array[String] = str_lines md
   mut blocks: Array[(String, i64, i64)] = []
   mut i = 0
@@ -1054,7 +1054,7 @@ def example_tabs md:String -> String
   out.join "\n"
 
 @test
-def test_bensh_advanced_manual -> ()
+pub def test_bensh_advanced_manual -> ()
   mut m = bensh_advanced_manual_html
   assert (((m.starts_with "<nav>") and (m.contains "<main>")) and (m.contains "Sha-Bang"))
   assert (((m.contains "<pre class='bensh'><code>") and (m.contains "<pre class='output'>")) and (not (m.contains "<!-- help:")))
@@ -1065,7 +1065,7 @@ test "bensh_advanced_manual"
   test_bensh_advanced_manual
 
 @test
-def test_example_tabs_group -> ()
+pub def test_example_tabs_group -> ()
   mut md = "### Example 1\n\n```bash\necho hi\n```\n\n```output bash\nhi\n```\n\nIn bensh:\n\n```bensh\nprint hi\n```\n\n```output\nhi\n```\n\n```bash\nalone\n```\n"
   mut t = example_tabs md
   mut order: Array[i64] = (["In bensh:", "<!--ex-tabs-->", "```bash", "```output bash", "<!--ex-bensh-->", "```bensh", "```output\n", "<!--ex-end-->", "alone"].map (fn (x) = (t.find x).unwrap))
@@ -1079,7 +1079,7 @@ test "example_tabs_group"
   test_example_tabs_group
 
 @test
-def test_bensh_manual -> ()
+pub def test_bensh_manual -> ()
   mut m = bensh_manual_html
   assert ((m.starts_with "<nav>") and (m.contains "<main>"))
   assert ((m.contains "href='#threading'") and (m.contains "<h2 id='threading'>"))
@@ -1090,7 +1090,7 @@ test "bensh_manual"
   test_bensh_manual
 
 @test
-def test_bat_frame -> ()
+pub def test_bat_frame -> ()
   mut framed = "───────┬────────\n       │ File: README.md\n───────┼────────\n   1   │ # Title\n   2   │ some long li\n       │ ne wrapped\n   3   │ \n   4   │ - item\n───────┴────────\n"
   assert_eq (strip_frame framed) "# Title\nsome long line wrapped\n\n- item\n"
   assert_eq (strip_frame "plain | text\n") "plain | text\n"
@@ -1101,7 +1101,7 @@ test "bat_frame"
   test_bat_frame
 
 @test
-def test_bat_frame_with_an_error -> ()
+pub def test_bat_frame_with_an_error -> ()
   mut t = "[bat error]: 'cat': No such file or directory (os error 2)\n────┬──\n    │ File: README.md\n────┼──\n   1 │ # Kog\n   2 │ \n   3 │ Some text\n────┴──\n"
   assert_eq (strip_frame t) "# Kog\n\nSome text\n"
 
@@ -1109,7 +1109,7 @@ test "bat_frame_with_an_error"
   test_bat_frame_with_an_error
 
 @test
-def test_cells_kept_on_disk -> ()
+pub def test_cells_kept_on_disk -> ()
   mut dir = env.temp_dir.join "tessera-cells-${process.id}"
   env.set_var "XDG_STATE_HOME" "$dir"
   mut c = Cells.default_val
@@ -1132,7 +1132,7 @@ test "cells_kept_on_disk"
   test_cells_kept_on_disk
 
 @test
-def test_exec_reports -> ()
+pub def test_exec_reports -> ()
   mut b = encoding.STANDARD
   mut raw1: Array[u8] = [98, 101, 110, 0, 108, 115, 32, 45, 108, 97, 32, 47, 116, 109, 112, 0, 72, 79, 77, 69, 61, 47, 104, 111, 109, 101, 47, 98, 101, 110, 0, 80, 65, 84, 72, 61, 47, 98, 105, 110, 0]
   mut raw2: Array[u8] = [114, 111, 111, 116, 0, 105, 100, 0, 65, 61, 49, 10, 66, 61, 50, 10]
@@ -1165,7 +1165,7 @@ test "exec_reports"
   test_exec_reports
 
 @test
-def test_cells_and_html -> ()
+pub def test_cells_and_html -> ()
   mut c = Cells.default_val
   mut id = c.start "ls" "/tmp"
   mut out_b: Array[u8] = [27, 91, 51, 49, 109, 114, 101, 100, 27, 91, 48, 109, 32, 112, 108, 97, 105, 110, 13, 10]
@@ -1186,7 +1186,7 @@ pub def decode_b64_text b64:Array[u8] -> String
   mut clean: Array[u8] = b64.filter (fn (c:u8) = not ((c == 32) or (c == 9) or (c == 10) or (c == 13) or (c == 12)))
   ((encoding.STANDARD.decode (_str_of_bytes clean)).map (fn (r:Array[u8]) = (_str_of_bytes r).trim)) ?? ""
 
-def _skip_sgr raw:Array[u8] start:i64 -> i64
+pub def _skip_sgr raw:Array[u8] start:i64 -> i64
   mut p = start
   while (p + 2) < raw.length and raw[p] == 27 and raw[p + 1] == 91
     mut q = p + 2
@@ -1198,7 +1198,7 @@ def _skip_sgr raw:Array[u8] start:i64 -> i64
       break
   p
 
-def _match_prompt_sp raw:Array[u8] start:i64 -> i64
+pub def _match_prompt_sp raw:Array[u8] start:i64 -> i64
   mut p = _skip_sgr raw start
   if p >= raw.length or (raw[p] != 37 and raw[p] != 35)
     return -1
@@ -1251,11 +1251,11 @@ pub def strip_zsh_marker text_in:String -> String
 ## in the new one (moved to the background, its end recorded).
 @derive(Debug, Json, FromJson)
 pub struct RunningCell
-  id: u64
-  command: String
-  cwd: String
-  started: u64
-  screen: bool
+  pub id: u64
+  pub command: String
+  pub cwd: String
+  pub started: u64
+  pub screen: bool
 
 impl RunningCell
   ## What the shell `pid`'s terminal runs in the foreground, when that
@@ -1293,19 +1293,19 @@ impl RunningCell
 ## it keeps each session's cells (their file) whether a window is attached
 ## or not, numbering them for the window too (T_CELL).
 pub struct Recorder
-  session: String
-  cells: Cells
-  pending_command: String
-  command_buf: Option[Array[u8]]
+  pub session: String
+  pub cells: Cells
+  pub pending_command: String
+  pub command_buf: Option[Array[u8]]
   ## The running command's output, and those of commands it runs under.
-  cmd_out: Option[Array[u8]]
-  cmd_outer: Array[Array[u8]]
+  pub cmd_out: Option[Array[u8]]
+  pub cmd_outer: Array[Array[u8]]
   ## The folder from the last OSC 7 (and a report cut off by a read).
-  cwd: String
-  osc7_buf: Option[Array[u8]]
+  pub cwd: String
+  pub osc7_buf: Option[Array[u8]]
   ## The shell's pid, for its folder when OSC 7 hasn't said.
-  pid: u32
-  execs: ExecScan
+  pub pid: u32
+  pub execs: ExecScan
 
 impl Recorder
   pub def new session:String pid:u32 -> Recorder
@@ -1386,12 +1386,12 @@ impl Recorder
     mut text = strip_frame (strip_zsh_marker (images.plain_text (strip_prompt_sp c.raw)))
     Some (text, c.screen, c.done, c.status)
 
-  def folder self -> String
+  pub def folder self -> String
     if not self.cwd.is_empty
       return self.cwd
     procinfo.cwd self.pid
 
-  def take_osc7 inout self payload:Array[u8] -> ()
+  pub def take_osc7 inout self payload:Array[u8] -> ()
     mut p = _str_of_bytes payload
     if p.starts_with "file://"
       mut rest = p[7:]
@@ -1547,7 +1547,7 @@ impl Recorder
     starts
 
 
-def percent_decode s:String -> String
+pub def percent_decode s:String -> String
   mut b = _bytes_of_str s
   mut out: Array[u8] = []
   mut i = 0
@@ -1562,7 +1562,7 @@ def percent_decode s:String -> String
   _str_of_bytes out
 
 @test
-def test_trim_blank_lines -> ()
+pub def test_trim_blank_lines -> ()
   assert_eq (trim_blank_lines "\n\n a\n\n\n b\n\n") " a\n\n b"
   assert_eq (trim_blank_lines "a\n\n\n\nb") "a\n\nb"
   assert_eq (trim_blank_lines "   \n\na") "a"
@@ -1572,7 +1572,7 @@ test "trim_blank_lines"
   test_trim_blank_lines
 
 @test
-def test_render_text_removes_cleared_transient_frames -> ()
+pub def test_render_text_removes_cleared_transient_frames -> ()
   mut raw: Array[u8] = []
   mut a1: Array[u8] = [27, 91, 63, 50, 53, 108]
   mut a2: Array[u8] = [27, 91, 49, 71, 27, 91, 50, 75, 43, 45, 45, 45, 45, 43, 27, 91, 49, 71, 13, 10, 43, 109, 101, 110, 117, 43, 27, 91, 49, 71, 13, 10, 43, 45, 45, 45, 45, 43]
@@ -1590,7 +1590,7 @@ test "render_text_removes_cleared_transient_frames"
   test_render_text_removes_cleared_transient_frames
 
 @test
-def test_tail_raw_bounds_lines_and_bytes -> ()
+pub def test_tail_raw_bounds_lines_and_bytes -> ()
   mut empty_b: Array[u8] = []
   assert_eq (tail_raw empty_b 10 1024) (empty_b, 0)
   mut r2: Array[u8] = [97, 10, 98, 10, 99, 10]
@@ -1615,7 +1615,7 @@ test "tail_raw_bounds_lines_and_bytes"
   test_tail_raw_bounds_lines_and_bytes
 
 @test
-def test_to_html_tail_prepends_notice_when_cut -> ()
+pub def test_to_html_tail_prepends_notice_when_cut -> ()
   mut raw: Array[u8] = []
   for i in 0..550
     for b in _bytes_of_str "line $i\r\n"

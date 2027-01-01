@@ -1,13 +1,13 @@
 ## Auto-ported from background.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import sync
 
-type Job = fn () -> ()
+pub type Job = fn () -> ()
 
-def _empty_lanes -> Dict[String, Channel[Job]]
+pub def _empty_lanes -> Dict[String, Channel[Job]]
   mut d: Dict[String, Channel[Job]] = Dict {}
   d
 
-static mut _LANES_MTX: Mutex[Dict[String, Channel[Job]]] = Mutex.new _empty_lanes
+pub static mut _LANES_MTX: Mutex[Dict[String, Channel[Job]]] = Mutex.new _empty_lanes
 
 ## Run `f` on its own thread.
 pub def spawn f:fn () -> () -> ()

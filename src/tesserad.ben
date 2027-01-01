@@ -58,7 +58,7 @@ import tables
 ## copied there, when missing); prints the local
 ## socket forwarded to it
 ## tesserad version         this build's version
-def main -> ()
+pub def main -> ()
   grammars.check_from_args
   mut cmd = ""
   mut it = env.args.skip 1

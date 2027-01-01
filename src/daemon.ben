@@ -4,36 +4,36 @@ import json
 import fs
 import env
 import path
-from path import Path
+pub from path import Path
 import libc
 import ffi
 import sync
-from sync import Mutex, AtomicUsize, AtomicBool, Ordering
+pub from sync import Mutex, AtomicUsize, AtomicBool, Ordering
 import datetime
 import process
 import pty
-from pty import PtySize
+pub from pty import PtySize
 import dbus
 import net
-from net import UnixStream, UnixListener
+pub from net import UnixStream, UnixListener
 import proto
-from proto import T_CREATE, T_ATTACH, T_INPUT, T_RESIZE, T_KILL, T_LIST, T_JOB, T_KILL_ID, T_INFO, T_VERSION, T_UPGRADE, T_RPC, T_SUBSCRIBE, T_ATTACHED, T_OUTPUT, T_EXITED, T_SESSIONS, T_ERROR, T_JOB_REPLY, T_INFO_REPLY, T_VERSION_REPLY, T_UPGRADE_REPLY, T_TAKEN, T_RPC_REPLY, T_SUBSCRIBED, T_EVENT, T_CELL, Create, Attach, Resize, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity, exe_identity_of
+pub from proto import T_CREATE, T_ATTACH, T_INPUT, T_RESIZE, T_KILL, T_LIST, T_JOB, T_KILL_ID, T_INFO, T_VERSION, T_UPGRADE, T_RPC, T_SUBSCRIBE, T_ATTACHED, T_OUTPUT, T_EXITED, T_SESSIONS, T_ERROR, T_JOB_REPLY, T_INFO_REPLY, T_VERSION_REPLY, T_UPGRADE_REPLY, T_TAKEN, T_RPC_REPLY, T_SUBSCRIBED, T_EVENT, T_CELL, Create, Attach, Resize, SessionInfo, write_frame, write_json, read_frame, socket_path, exe_identity, exe_identity_of
 import rpc
 import jobs
 import cells
-from cells import Recorder, RunningCell
+pub from cells import Recorder, RunningCell
 import shell_integration
 import client
-from client import ProcInfo
+pub from client import ProcInfo
 import procinfo
 import prompt
 import ghostty_vt
-from ghostty_vt import Terminal, TerminalOptions as Options
+pub from ghostty_vt import Terminal, TerminalOptions as Options
 import snapshot
 import images
 import settings
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -52,7 +52,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
     out = "0$out"
   out
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -60,26 +60,26 @@ def _ben_trim_end_matches s:String pat:String -> String
     cur = cur[0:(cur.length - pat.length)]
   cur
 
-def _shutdown_fd fd:i64 -> ()
+pub def _shutdown_fd fd:i64 -> ()
   if fd >= 0
     unsafe
       fn_sd = ffi.dlsym (ffi.dlopen "") "shutdown"
       if fn_sd != 0
         _ = ffi.call2 fn_sd fd 2
 
-def _dup_cloexec fd:i64 -> Result[i64, String]
+pub def _dup_cloexec fd:i64 -> Result[i64, String]
   d = libc.fcntl fd 1030 0
   if d < 0
     return Err (libc.strerror libc.errno)
   Ok d
 
-def _set_cloexec fd:i64 on:bool -> ()
+pub def _set_cloexec fd:i64 on:bool -> ()
   mut flags = libc.fcntl fd libc.F_GETFD 0
   if flags >= 0
     mut nxt = if on then (flags | libc.FD_CLOEXEC) else (flags & (-1 ^ libc.FD_CLOEXEC))
     _ = libc.fcntl fd libc.F_SETFD nxt
 
-def _poll_in_ready fd:i64 -> bool
+pub def _poll_in_ready fd:i64 -> bool
   if fd < 0
     return false
   mut ready = false
@@ -99,7 +99,7 @@ def _poll_in_ready fd:i64 -> bool
         ffi.free pbuf
   ready
 
-def _waitpid_raw pid:i64 opts:i64 -> Result[(i64, i64), String]
+pub def _waitpid_raw pid:i64 opts:i64 -> Result[(i64, i64), String]
   if pid <= 0
     return Err "invalid pid"
   mut rc: i64 = -1
@@ -119,7 +119,7 @@ def _waitpid_raw pid:i64 opts:i64 -> Result[(i64, i64), String]
     return Err (libc.strerror libc.errno)
   Ok (rc, st)
 
-def _wait_exit_code pid:i64 -> i32
+pub def _wait_exit_code pid:i64 -> i32
   if pid <= 0
     return -1
   while true
@@ -135,7 +135,7 @@ def _wait_exit_code pid:i64 -> i32
           return -1
   -1
 
-def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(String, String)] cwd:String -> Result[(i64, u32), String]
+pub def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(String, String)] cwd:String -> Result[(i64, u32), String]
   pair = (pty.openpty sz)?
   master_fd = pair.master_fd
   slave_fd = pair.slave_fd
@@ -212,23 +212,23 @@ def _spawn_pty_with_env sz:PtySize prog:String args:Array[String] envs:Array[(St
     return Err "fork failed"
   Ok (master_fd, trunc_u32 pid)
 
-struct PtyMaster
-  fd: i64
+pub struct PtyMaster
+  pub fd: i64
 
 impl PtyMaster
-  def resize self size:PtySize -> Result[(), String]
+  pub def resize self size:PtySize -> Result[(), String]
     if pty.set_winsize self.fd size
       return Ok ()
     Err "TIOCSWINSZ failed"
 
-  def process_group_leader self -> Option[u32]
+  pub def process_group_leader self -> Option[u32]
     p = libc.tcgetpgrp self.fd
     if p > 0
       Some (trunc_u32 p)
     else
       None
 
-  def write_bytes self data:Array[u8] -> Result[(), String]
+  pub def write_bytes self data:Array[u8] -> Result[(), String]
     if self.fd < 0 or data.is_empty
       return Ok ()
     mut off: i64 = 0
@@ -239,75 +239,75 @@ impl PtyMaster
       off += w
     Ok ()
 
-struct PtyProc
-  pid: u32
+pub struct PtyProc
+  pub pid: u32
 
 impl PtyProc
-  def kill self -> ()
+  pub def kill self -> ()
     if self.pid > 0
       _ = libc.kill (self.pid as i64) (libc.SIGHUP)
 
-struct Shared
-  client: Option[UnixStream]
+pub struct Shared
+  pub client: Option[UnixStream]
   ## Which connection `client` is (so a detaching one only clears itself).
-  client_gen: u64
+  pub client_gen: u64
 
 ## Work for a session's emulator thread, which keeps its own copy of the
 ## screen (libghostty) so a window attaching later gets it exactly.
-enum Emu
+pub enum Emu
   Output(Array[u8])
   Resize(u16, u16)
   Snapshot(Channel[Array[u8]])
 
-struct DSession
-  id: String
-  shell_pid: Option[u32]
-  created: u64
-  master: Mutex[PtyMaster]
-  write_fd: Mutex[i64]
-  child: Mutex[PtyProc]
-  shared: Mutex[Shared]
-  emu: Mutex[Channel[Emu]]
+pub struct DSession
+  pub id: String
+  pub shell_pid: Option[u32]
+  pub created: u64
+  pub master: Mutex[PtyMaster]
+  pub write_fd: Mutex[i64]
+  pub child: Mutex[PtyProc]
+  pub shared: Mutex[Shared]
+  pub emu: Mutex[Channel[Emu]]
   ## The PTY's current size: resizing to the same size is skipped (every
   ## resize makes the shell redraw its prompt).
-  size: Mutex[(u16, u16)]
+  pub size: Mutex[(u16, u16)]
   ## Scrollback lines its emulator keeps (for a resumed one after an upgrade).
-  lines: u32
+  pub lines: u32
   ## Its notebook cells, kept as the output goes by (attached or not).
   ## Stored in G_REC_POOL indexed by rec_id so Mutex[i64] never shallow-copies Recorder's Array[Cell].
-  rec_id: i64
-  rec_mu: Mutex[i64]
+  pub rec_id: i64
+  pub rec_mu: Mutex[i64]
   ## A notebook card's command moved to the background (jobs.rs): this
   ## PTY, its shell and the command went with it; the pane got a new shell.
-  job: Mutex[Option[JobLink]]
+  pub job: Mutex[Option[JobLink]]
   ## Kept out of the sessions list (a window starting would attach it as
   ## a tab): a background job's PTY, or a pane's shell set aside while its
   ## job is in the foreground.
-  hidden: AtomicBool
+  pub hidden: AtomicBool
 
 ## Where a background job's PTY is: the registry has it under `key` while it
 ## runs in the background, under `pane` (and the pane's new shell under
 ## `key`) while it's in the foreground.
-struct JobLink
-  job: u64
-  pane: String
-  key: String
+pub struct JobLink
+  pub job: u64
+  pub pane: String
+  pub key: String
   ## Its command's cell (in this PTY's recorder).
-  tid: u64
-  fg: bool
+  pub tid: u64
+  pub fg: bool
 
 ## What a new session starts with beyond `Create`.
-struct Spawn
+pub struct Spawn
   ## The registry key (default: a new id).
-  key: Option[String]
+  pub key: Option[String]
   ## Its environment (default: tesserad's).
-  env: Array[(String, String)]
+  pub env: Array[(String, String)]
   ## The window already attached (a pane's new shell after a hand-off).
-  client: Option[(UnixStream, u64)]
+  pub client: Option[(UnixStream, u64)]
   ## Its cells are kept with this session's (default: its own), numbered
   ## from `next_cell` on.
-  rec_session: Option[String]
-  next_cell: u64
+  pub rec_session: Option[String]
+  pub next_cell: u64
 
 impl Spawn
   pub def default -> Spawn
@@ -319,14 +319,14 @@ impl Spawn
       next_cell: 0
   pub def default_val -> Spawn = Spawn.default
 
-type Registry = Mutex[Dict[String, DSession]]
+pub type Registry = Mutex[Dict[String, DSession]]
 
-def _empty_registry_dict -> Dict[String, DSession] = Dict {}
-def _empty_opt_str -> Option[String] = None
-def _empty_opt_job -> Option[JobLink] = None
-def _empty_opt_reg -> Option[Registry] = None
+pub def _empty_registry_dict -> Dict[String, DSession] = Dict {}
+pub def _empty_opt_str -> Option[String] = None
+pub def _empty_opt_job -> Option[JobLink] = None
+pub def _empty_opt_reg -> Option[Registry] = None
 
-def _new_registry -> Registry
+pub def _new_registry -> Registry
   Mutex.new _empty_registry_dict
 
 ## The elevated daemon's folder: owned by Administrators and open only to
@@ -338,28 +338,28 @@ pub def lock_down_admin_dir sock:Path -> Result[(), String]
   (fs.mkdir_p "$dir")?
   Err "administrator windows are a Windows feature"
 
-static mut CONNECTIONS: AtomicUsize = AtomicUsize.new 0
+pub static mut CONNECTIONS: AtomicUsize = AtomicUsize.new 0
 ## Connections ever accepted: a window that came and went between two idle
 ## ticks (its version check, before it asks for a shell) still counts.
-static mut ACCEPTED: AtomicUsize = AtomicUsize.new 0
+pub static mut ACCEPTED: AtomicUsize = AtomicUsize.new 0
 ## A build to swap in once no kernel runs (T_UPGRADE while one did).
-static mut PENDING_UPGRADE: Mutex[Option[String]] = Mutex.new _empty_opt_str
+pub static mut PENDING_UPGRADE: Mutex[Option[String]] = Mutex.new _empty_opt_str
 ## This daemon's build (see proto::exe_identity), fixed at startup.
-static mut IDENTITY: Mutex[String] = Mutex.new ""
+pub static mut IDENTITY: Mutex[String] = Mutex.new ""
 ## Where this build was started from: a rebuild (devloop, a package
 ## manager) puts the next one there, and it's swapped in.
-static mut START_EXE: Mutex[String] = Mutex.new ""
+pub static mut START_EXE: Mutex[String] = Mutex.new ""
 ## The listening socket's fd (handed to the next build on an upgrade).
-static mut LISTENER_FD: AtomicUsize = AtomicUsize.new -1
+pub static mut LISTENER_FD: AtomicUsize = AtomicUsize.new -1
 ## Local mode: this backend runs inside the window's process (no tesserad).
-static mut IN_PROCESS: AtomicBool = AtomicBool.new false
-static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new _empty_opt_reg
-static mut ID_SEQ: AtomicUsize = AtomicUsize.new 0
-static mut GEN: AtomicUsize = AtomicUsize.new 1
-static mut G_REC_POOL_MU: Mutex[i64] = Mutex.new 0
-static mut G_REC_POOL: Array[Recorder] = []
+pub static mut IN_PROCESS: AtomicBool = AtomicBool.new false
+pub static mut REGISTRY: Mutex[Option[Registry]] = Mutex.new _empty_opt_reg
+pub static mut ID_SEQ: AtomicUsize = AtomicUsize.new 0
+pub static mut GEN: AtomicUsize = AtomicUsize.new 1
+pub static mut G_REC_POOL_MU: Mutex[i64] = Mutex.new 0
+pub static mut G_REC_POOL: Array[Recorder] = []
 
-def _alloc_rec rec:Recorder -> i64
+pub def _alloc_rec rec:Recorder -> i64
   _ = G_REC_POOL_MU.raw_lock
   mut id: i64 = 0
   unsafe
@@ -368,7 +368,7 @@ def _alloc_rec rec:Recorder -> i64
   G_REC_POOL_MU.unlock
   id
 
-def _identity -> String
+pub def _identity -> String
   mut g = IDENTITY.raw_lock
   if g.is_empty
     g = exe_identity
@@ -376,7 +376,7 @@ def _identity -> String
   IDENTITY.unlock
   g
 
-def start_exe -> String
+pub def start_exe -> String
   mut g = START_EXE.raw_lock
   if g.is_empty
     g = (env.current_exe.map (fn (p:Path) = _ben_trim_end_matches "${p.display}" " (deleted)")) ?? ""
@@ -441,20 +441,94 @@ pub def run_in_process path:Path -> Result[(), String]
       eprint "tessera: local backend: $e"
   Ok ()
 
-## Local mode, the window closing: its kernels and the socket go (its
-## shells end with the process: their terminals close).
+pub def _pid_alive pid:i64 -> bool
+  if pid <= 1
+    return false
+  (libc.kill pid 0) == 0
+
+## Local mode, the window closing: its kernels, PTY sessions and the socket go.
 pub def end_in_process path:Path -> ()
   rpc.stop_all_kernels
+  mut sessions: Array[DSession] = []
+  if let Some(reg_mtx) = _get_registry
+    mut rg = reg_mtx.raw_lock
+    for k in rg.keys
+      if let Some(s) = rg.get k
+        sessions.push s
+    rg = _empty_registry_dict
+    reg_mtx.raw_store rg
+    reg_mtx.unlock
+  my_pid = process.id as i64
+  mut pids: Array[i64] = []
+  mut pgids: Array[i64] = []
+  for s in sessions
+    if let Some(pg) = foreground_pgid s
+      pg_i = pg as i64
+      if pg_i > 1 and pg_i != my_pid
+        pgids.push pg_i
+        _ = libc.kill (-pg_i) (libc.SIGHUP)
+    if let Some(p) = s.shell_pid
+      p_i = p as i64
+      if p_i > 1 and p_i != my_pid
+        pids.push p_i
+        pgids.push p_i
+        _ = libc.kill (-p_i) (libc.SIGHUP)
+        _ = libc.kill p_i (libc.SIGHUP)
+    mut cg = s.child.raw_lock
+    cpid = cg.pid as i64
+    if cpid > 1 and cpid != my_pid
+      pids.push cpid
+      cg.kill
+    s.child.raw_store cg
+    s.child.unlock
+    mut wfd_g = s.write_fd.raw_lock
+    if wfd_g >= 0
+      _ = libc.close wfd_g
+      wfd_g = -1
+    s.write_fd.raw_store wfd_g
+    s.write_fd.unlock
+    mut mg = s.master.raw_lock
+    if mg.fd >= 0
+      _ = libc.close mg.fd
+      mg.fd = -1
+    s.master.raw_store mg
+    s.master.unlock
+  if not pids.is_empty
+    mut waited: i64 = 0
+    mut sent_term = false
+    while waited < 150
+      mut any_alive = false
+      for p in pids
+        _ = _waitpid_raw p 1
+        if _pid_alive p
+          any_alive = true
+      if not any_alive
+        break
+      if (not sent_term) and waited >= 40
+        sent_term = true
+        for pg in pgids
+          _ = libc.kill (-pg) (libc.SIGTERM)
+        for p in pids
+          _ = libc.kill p (libc.SIGTERM)
+      sync.sleep_ms 10
+      waited += 10
+    for pg in pgids
+      if _pid_alive pg
+        _ = libc.kill (-pg) (libc.SIGKILL)
+    for p in pids
+      if _pid_alive p
+        _ = libc.kill p (libc.SIGKILL)
+        _ = _waitpid_raw p 1
   _ = fs.remove_file "$path"
 
-def _get_registry -> Option[Registry]
+pub def _get_registry -> Option[Registry]
   mut g = REGISTRY.raw_lock
   res = g
   REGISTRY.raw_store g
   REGISTRY.unlock
   res
 
-def _set_registry reg:Registry -> ()
+pub def _set_registry reg:Registry -> ()
   mut g = REGISTRY.raw_lock
   g = Some reg
   REGISTRY.raw_store g
@@ -479,7 +553,7 @@ pub def adopt_cells id:String r_from:String -> ()
     rec.adopt r_from
 
 ## Move tesserad into its own systemd user scope so restarting caller units doesn't kill shells.
-def own_scope -> ()
+pub def own_scope -> ()
   let Ok(mut cg) = fs.read_text "/proc/self/cgroup" else
     return ()
   mut cparts = cg.trim_end.split "/"
@@ -543,10 +617,10 @@ def own_scope -> ()
       eprint "tesserad: couldn't move into a scope of its own: $e"
 
 ## A window connecting that the listener hasn't taken yet.
-def connection_waiting -> bool
+pub def connection_waiting -> bool
   _poll_in_ready (LISTENER_FD.load 0)
 
-def _mtime_ns_from_id id:String -> i64
+pub def _mtime_ns_from_id id:String -> i64
   mut parts = id.split ":"
   if parts.length >= 2
     parts[1].parse[i64] ?? 0
@@ -555,7 +629,7 @@ def _mtime_ns_from_id id:String -> i64
 
 ## Initialize the lazy `static mut` atomics/mutexes on this thread before
 ## serve() starts worker threads (their one-time init is not thread-safe).
-def _warm_statics -> ()
+pub def _warm_statics -> ()
   _ = CONNECTIONS.load 0
   _ = ACCEPTED.load 0
   _ = LISTENER_FD.load 0
@@ -566,7 +640,7 @@ def _warm_statics -> ()
   PENDING_UPGRADE.raw_store pu
   PENDING_UPGRADE.unlock
 
-def serve listener:UnixListener registry:Registry path:Path -> Result[(), String]
+pub def serve listener:UnixListener registry:Registry path:Path -> Result[(), String]
   _warm_statics
   _set_registry registry
   if not in_process
@@ -633,14 +707,14 @@ def serve listener:UnixListener registry:Registry path:Path -> Result[(), String
         break
   Ok ()
 
-def now -> u64
+pub def now -> u64
   trunc_u64 (datetime.now_utc.timestamp_millis / 1000)
 
-def new_id -> String
+pub def new_id -> String
   mut n = ID_SEQ.fetch_add 1 0
   "${_ben_fmt_hex (now as i64) 0 false}-${process.id}-$n"
 
-def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String]
+pub def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String]
   mut r_rows = if c.rows > 1 then (c.rows as i64) else 1
   mut r_cols = if c.cols > 1 then (c.cols as i64) else 1
   mut pty_sz = PtySize { rows: r_rows, cols: r_cols, pixel_width: 0, pixel_height: 0 }
@@ -727,7 +801,7 @@ def spawn_session c:Create registry:Registry sp:Spawn -> Result[DSession, String
     pump_output s read_fd registry
   Ok s
 
-def _find_osc133_d buf:Array[u8] n:i64 -> i64
+pub def _find_osc133_d buf:Array[u8] n:i64 -> i64
   ## Matches "\x1b]133;D" = [27, 93, 49, 51, 51, 59, 68]
   if n < 7
     return n
@@ -738,7 +812,7 @@ def _find_osc133_d buf:Array[u8] n:i64 -> i64
     i += 1
   n
 
-def _read_pty_blocking fd:i64 max_len:i64 -> Array[u8]
+pub def _read_pty_blocking fd:i64 max_len:i64 -> Array[u8]
   if fd < 0 or max_len <= 0
     return []
   mut out: Array[u8] = []
@@ -768,7 +842,7 @@ def _read_pty_blocking fd:i64 max_len:i64 -> Array[u8]
     ffi.free buf
   out
 
-def pump_output s:DSession read_fd:i64 registry:Registry -> ()
+pub def pump_output s:DSession read_fd:i64 registry:Registry -> ()
   while true
     mut buf = _read_pty_blocking read_fd 65536
     if buf.is_empty
@@ -873,10 +947,10 @@ def pump_output s:DSession read_fd:i64 registry:Registry -> ()
 
 ## What the window's terminal is put back to when a pane's PTY changes
 ## under it: off the alternate screen, modes reset, mouse reports off.
-const PANE_RESET: Array[u8] = [27, 91, 63, 49, 48, 52, 57, 108, 27, 91, 33, 112, 27, 91, 63, 49, 48, 48, 48, 108, 27, 91, 63, 49, 48, 48, 50, 108, 27, 91, 63, 49, 48, 48, 51, 108, 27, 91, 63, 49, 48, 48, 54, 108, 27, 91, 63, 50, 48, 48, 52, 108, 27, 91, 63, 50, 53, 104, 13, 10]
+pub const PANE_RESET: Array[u8] = [27, 91, 63, 49, 48, 52, 57, 108, 27, 91, 33, 112, 27, 91, 63, 49, 48, 48, 48, 108, 27, 91, 63, 49, 48, 48, 50, 108, 27, 91, 63, 49, 48, 48, 51, 108, 27, 91, 63, 49, 48, 48, 54, 108, 27, 91, 63, 50, 48, 48, 52, 108, 27, 91, 63, 50, 53, 104, 13, 10]
 
 ## Moves `from`'s attached window to `to`, `prefix` written to it first.
-def move_client r_from:DSession to:DSession prefix:Array[u8] -> ()
+pub def move_client r_from:DSession to:DSession prefix:Array[u8] -> ()
   mut sh1 = r_from.shared.raw_lock
   mut r_gen = sh1.client_gen
   mut taken: Option[(UnixStream, u64)] = None
@@ -896,12 +970,12 @@ def move_client r_from:DSession to:DSession prefix:Array[u8] -> ()
   to.shared.raw_store sh2
   to.shared.unlock
 
-def signal_group pgid:u32 sig:i64 -> ()
+pub def signal_group pgid:u32 sig:i64 -> ()
   if pgid > 1
     _ = libc.kill (-(pgid as i64)) sig
 
 ## Ends a job's PTY: its old shell (and whatever's left in it) goes.
-def end_job_pty s:DSession -> ()
+pub def end_job_pty s:DSession -> ()
   if let Some(pg) = foreground_pgid s
     signal_group pg (libc.SIGHUP)
   if let Some(p) = s.shell_pid
@@ -912,7 +986,7 @@ def end_job_pty s:DSession -> ()
   s.child.raw_store cg
   s.child.unlock
 
-def _write_session_bytes s:DSession data:Array[u8] -> ()
+pub def _write_session_bytes s:DSession data:Array[u8] -> ()
   if data.is_empty
     return ()
   mut wfd_g = s.write_fd.raw_lock
@@ -924,7 +998,7 @@ def _write_session_bytes s:DSession data:Array[u8] -> ()
 
 ## A job's command ended (`status`): kept in jobs.rs; in the foreground the
 ## pane's shell comes back; the PTY goes.
-def job_ended s:DSession l:JobLink status:i64 registry:Registry -> ()
+pub def job_ended s:DSession l:JobLink status:i64 registry:Registry -> ()
   mut jg = s.job.raw_lock
   mut had = jg.is_some
   jg = None
@@ -966,7 +1040,7 @@ def job_ended s:DSession l:JobLink status:i64 registry:Registry -> ()
   end_job_pty s
 
 ## The session holding job `job`'s PTY, and its link.
-def find_job registry:Registry job:u64 -> Option[(DSession, JobLink)]
+pub def find_job registry:Registry job:u64 -> Option[(DSession, JobLink)]
   mut rg = registry.raw_lock
   mut found: Option[(DSession, JobLink)] = None
   for k in rg.keys
@@ -1204,7 +1278,7 @@ pub def job_text job:u64 -> Option[(String, bool, bool)]
   mut c = c_opt?
   Some (c.0, c.1, l.fg)
 
-def proc_info s:DSession -> ProcInfo
+pub def proc_info s:DSession -> ProcInfo
   mut pgid = foreground_pgid s
   mut job = foreground_job s
   mut dir = match pgid
@@ -1252,7 +1326,7 @@ def proc_info s:DSession -> ProcInfo
     return ProcInfo { job: "", cwd: use_dir, shell: np.0, pid: np.1 }
   ProcInfo { job: job, cwd: dir, shell: shell, pid: s.shell_pid ?? 0 }
 
-def foreground_job s:DSession -> String
+pub def foreground_job s:DSession -> String
   mut pg_opt = foreground_pgid s
   if pg_opt.is_none
     return ""
@@ -1264,7 +1338,7 @@ def foreground_job s:DSession -> String
 ## `cmd` run on the host through flatpak-spawn (its environment, folder
 ## and arguments carried over; the default program is the user's login shell
 ## there).
-def host_command cmd:pty.CommandBuilder -> pty.CommandBuilder
+pub def host_command cmd:pty.CommandBuilder -> pty.CommandBuilder
   mut h = pty.CommandBuilder.new "flatpak-spawn"
   h.arg "--host"
   h.arg "--watch-bus"
@@ -1286,7 +1360,7 @@ def host_command cmd:pty.CommandBuilder -> pty.CommandBuilder
   h
 
 ## The terminal's foreground process group.
-def foreground_pgid s:DSession -> Option[u32]
+pub def foreground_pgid s:DSession -> Option[u32]
   mut mg = s.master.raw_lock
   res = mg.process_group_leader
   s.master.raw_store mg
@@ -1294,7 +1368,7 @@ def foreground_pgid s:DSession -> Option[u32]
   res
 
 ## The emulator thread: libghostty types stay on the thread that made them.
-def emulate rx:Channel[Emu] cols:u16 rows:u16 lines:u32 -> ()
+pub def emulate rx:Channel[Emu] cols:u16 rows:u16 lines:u32 -> ()
   mut term_res = Terminal.new (Options { cols: cols, rows: rows, max_scrollback: snapshot.scrollback_bytes lines })
   if term_res.is_err
     return ()
@@ -1312,7 +1386,7 @@ def emulate rx:Channel[Emu] cols:u16 rows:u16 lines:u32 -> ()
         _ = reply.send (snapshot.snapshot term)
   term.free
 
-def resize s:DSession cols:u16 rows:u16 -> ()
+pub def resize s:DSession cols:u16 rows:u16 -> ()
   mut nc = if cols > 1 then cols else 1
   mut nr = if rows > 1 then rows else 1
   mut sz_g = s.size.raw_lock
@@ -1332,17 +1406,17 @@ def resize s:DSession cols:u16 rows:u16 -> ()
   s.master.raw_store mg
   s.master.unlock
 
-def _parse_json_bytes payload:Array[u8] -> Result[json.Json, String]
+pub def _parse_json_bytes payload:Array[u8] -> Result[json.Json, String]
   s = libc.bytes_to_string payload
   json.try_parse s
 
-def _session_info_to_json info:SessionInfo -> json.Json
+pub def _session_info_to_json info:SessionInfo -> json.Json
   json.from_entries [("id", json.from_str info.id), ("attached", json.from_bool info.attached), ("created", json.from_i64 (trunc_i64 info.created))]
 
-def _proc_info_to_json p:ProcInfo -> json.Json
+pub def _proc_info_to_json p:ProcInfo -> json.Json
   json.from_entries [("job", json.from_str p.job), ("cwd", json.from_str p.cwd), ("shell", json.from_str p.shell), ("pid", json.from_i64 (p.pid as i64))]
 
-def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
+pub def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
   mut stream = stream_in
   mut (tag, payload) = (read_frame stream)?
   mut reattach = tag == T_ATTACH
@@ -1487,7 +1561,7 @@ def handle_client stream_in:UnixStream registry:Registry -> Result[(), String]
 ## An attached window's input (keys, resizes) until it goes away: to
 ## whichever session is under `key` now (a pane's PTY changes when its
 ## command goes to the background or comes back).
-def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -> ()
+pub def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -> ()
   mut stream = stream_in
   while true
     mut fr = read_frame stream
@@ -1530,19 +1604,19 @@ def attached_loop registry:Registry key:String stream_in:UnixStream my_gen:u64 -
 ## old one hands its listening socket, every PTY and every attached window's
 ## connection to the new executable across exec (same process, so the shells
 ## stay its children), with each screen as a snapshot for the new emulators.
-struct SessionState
-  id: String
-  fd: i64
-  pid: Option[u32]
-  created: u64
-  cols: u16
-  rows: u16
-  lines: u32
-  snapshot: String
-  client_fd: Option[i64]
-  running: Option[RunningCell]
+pub struct SessionState
+  pub id: String
+  pub fd: i64
+  pub pid: Option[u32]
+  pub created: u64
+  pub cols: u16
+  pub rows: u16
+  pub lines: u32
+  pub snapshot: String
+  pub client_fd: Option[i64]
+  pub running: Option[RunningCell]
 
-def _session_state_to_json s:SessionState -> json.Json
+pub def _session_state_to_json s:SessionState -> json.Json
   mut pid_j = match s.pid
     Some(p) -> json.from_i64 (p as i64)
     None -> json.null_val
@@ -1607,7 +1681,7 @@ pub def exec_new_build registry:Registry exe:String -> String
     s.size.raw_store sz_g
     s.size.unlock
     _ = s.rec_mu.raw_lock
-    mut running: Option[u64] = None
+    mut running: Option[RunningCell] = None
     unsafe
       running = G_REC_POOL[s.rec_id].running_cell
     s.rec_mu.unlock
@@ -1682,8 +1756,10 @@ pub def resume state_path:String registry:Registry -> Result[UnixListener, Strin
         run_cell = RunningCell.of_shell p
     if let Some(r) = run_cell
       rec.resume_running r
+    mut rec_id = _alloc_rec rec
     s = DSession
-      rec: Mutex.new rec
+      rec_id: rec_id
+      rec_mu: Mutex.new 0
       job: Mutex.new _empty_opt_job
       hidden: AtomicBool.new false
       id: id

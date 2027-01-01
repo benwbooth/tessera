@@ -7,7 +7,7 @@ import datetime
 import libc
 import process
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -33,13 +33,13 @@ def _ben_fmt_float val:f64 prec:i64 -> String
     fs = "0$fs"
   "$sgn$w_out.$fs"
 pub struct Recorder
-  file: fs.File
-  start: i64
+  pub file: fs.File
+  pub start: i64
   ## The end of a UTF-8 character cut off by the last chunk.
-  carry: Array[u8]
-  path: String
+  pub carry: Array[u8]
+  pub path: String
 
-def _utf8_valid_prefix_len bytes:Array[u8] -> i64
+pub def _utf8_valid_prefix_len bytes:Array[u8] -> i64
   n = bytes.length
   mut i: i64 = 0
   while i < n
@@ -82,7 +82,7 @@ impl Recorder
       r.event "o" screen
     Some r
 
-  def event inout self kind:String text:String -> ()
+  pub def event inout self kind:String text:String -> ()
     mut t = ((os_monotonic_ms - self.start) as f64) / 1000.0
     _ = self.file.write_all ("[${_ben_fmt_float t 6}, ${json.stringify (json.from_str kind)}, ${json.stringify (json.from_str text)}]\n".bytes)
 
@@ -115,7 +115,7 @@ impl Recorder
 
 
 @test
-def test_writes_asciicast -> ()
+pub def test_writes_asciicast -> ()
   mut dir = (env.temp_dir).join "tessera-rec-${process.id}"
   mut p = dir.join "a.cast"
   mut r = (Recorder.start "$p" 80 24 "\x1b[2J\$ ").unwrap

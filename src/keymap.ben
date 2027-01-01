@@ -1,7 +1,7 @@
 ## Auto-ported from keymap.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 import ghostty_vt
-from ghostty_vt import Key
-from ghostty_vt import Mods
+pub from ghostty_vt import Key
+pub from ghostty_vt import Mods
 
 pub const QT_SHIFT: u32 = 0x02000000
 pub const QT_CTRL: u32 = 0x04000000

@@ -1,0 +1,278 @@
+## Auto-ported QML Component `tst_editkeys_vi` from tst_editkeys_vi.qml via ben-port v3 (QML -> BenUI).
+import ui
+import json
+import ui.EditKeys as EditKeys
+
+pub struct tst_editkeys_viProps
+  pub controller: json.Json
+  pub id: String
+  pub text: String
+  pub title: String
+  pub name: String
+  pub source: String
+  pub placeholderText: String
+  pub displayText: String
+  pub currentText: String
+  pub selectedText: String
+  pub iconUrl: String
+  pub macStyle: String
+  pub elide: String
+  pub font: String
+  pub visible: bool
+  pub shown: bool
+  pub enabled: bool
+  pub checked: bool
+  pub running: bool
+  pub highlighted: bool
+  pub monoIcon: bool
+  pub down: bool
+  pub pressed: bool
+  pub hovered: bool
+  pub containsMouse: bool
+  pub active: bool
+  pub moving: bool
+  pub atYEnd: bool
+  pub atYBeginning: bool
+  pub canToggle: bool
+  pub restored: bool
+  pub focus: bool
+  pub activeFocus: bool
+  pub interactive: bool
+  pub destructive: bool
+  pub clip: bool
+  pub wrapMode: bool
+  pub vertical: bool
+  pub horizontal: bool
+  pub dark: bool
+  pub echoMode: i64
+  pub currentIndex: i64
+  pub cursorPosition: i64
+  pub selectionStart: i64
+  pub selectionEnd: i64
+  pub count: i64
+  pub columns: i64
+  pub columnSpacing: i64
+  pub rowSpacing: i64
+  pub flags: i64
+  pub visibility: i64
+  pub x: i64
+  pub y: i64
+  pub position: f64
+  pub contentX: f64
+  pub contentY: f64
+  pub width: i64
+  pub height: i64
+  pub minimumWidth: i64
+  pub minimumHeight: i64
+  pub maximumWidth: i64
+  pub maximumHeight: i64
+  pub cellWidth: i64
+  pub cellHeight: i64
+  pub contentWidth: i64
+  pub contentHeight: i64
+  pub implicitWidth: i64
+  pub implicitHeight: i64
+  pub implicitContentWidth: i64
+  pub implicitContentHeight: i64
+  pub indicator_width: i64
+  pub spacing: i64
+  pub padding: i64
+  pub leftPadding: i64
+  pub rightPadding: i64
+  pub topPadding: i64
+  pub bottomPadding: i64
+  pub radius: i64
+  pub size: i64
+  pub z: i64
+  pub opacity: f64
+  pub color: ui.Color
+  pub accent: ui.Color
+  pub menu: json.Json
+  pub subMenu: json.Json
+  pub popup: json.Json
+  pub parent: json.Json
+  pub contentItem: json.Json
+  pub cursorRectangle: json.Json
+  pub childrenRect: json.Json
+  pub modelData: json.Json
+  pub fill_w: bool
+  pub fill_h: bool
+  pub anchors_fill: String
+  pub anchors_center_in: String
+  pub action: String
+  pub buttons: Array[ui.El]
+  pub body: Array[ui.El]
+  pub children: Array[ui.El]
+
+pub def default_tst_editkeys_vi_props -> tst_editkeys_viProps
+  mut _def_p = tst_editkeys_viProps
+    controller: json.null_val
+    id: ""
+    text: ""
+    title: ""
+    name: ""
+    source: ""
+    placeholderText: ""
+    displayText: ""
+    currentText: ""
+    selectedText: ""
+    iconUrl: ""
+    macStyle: ""
+    elide: ""
+    font: ""
+    visible: true
+    shown: false
+    enabled: true
+    checked: false
+    running: false
+    highlighted: false
+    monoIcon: false
+    down: false
+    pressed: false
+    hovered: false
+    containsMouse: false
+    active: false
+    moving: false
+    atYEnd: false
+    atYBeginning: false
+    canToggle: false
+    restored: false
+    focus: false
+    activeFocus: false
+    interactive: true
+    destructive: false
+    clip: false
+    wrapMode: false
+    vertical: false
+    horizontal: false
+    dark: false
+    echoMode: 0
+    currentIndex: 0
+    cursorPosition: 0
+    selectionStart: 0
+    selectionEnd: 0
+    count: 0
+    columns: 0
+    columnSpacing: 0
+    rowSpacing: 0
+    flags: 0
+    visibility: 0
+    x: 0
+    y: 0
+    position: 0.0
+    contentX: 0.0
+    contentY: 0.0
+    width: 0
+    height: 0
+    minimumWidth: 0
+    minimumHeight: 0
+    maximumWidth: 16384
+    maximumHeight: 16384
+    cellWidth: 100
+    cellHeight: 100
+    contentWidth: 0
+    contentHeight: 0
+    implicitWidth: 0
+    implicitHeight: 0
+    implicitContentWidth: 0
+    implicitContentHeight: 0
+    indicator_width: 20
+    spacing: 0
+    padding: 0
+    leftPadding: 0
+    rightPadding: 0
+    topPadding: 0
+    bottomPadding: 0
+    radius: 0
+    size: 13
+    z: 0
+    opacity: 1.0
+    color: ui.color_none
+    accent: ui.color_none
+    menu: json.null_val
+    subMenu: json.null_val
+    popup: json.null_val
+    parent: json.null_val
+    contentItem: json.null_val
+    cursorRectangle: json.empty_obj
+    childrenRect: json.empty_obj
+    modelData: json.null_val
+    fill_w: false
+    fill_h: false
+    anchors_fill: ""
+    anchors_center_in: ""
+    action: ""
+    buttons: []
+    body: []
+    children: []
+  _def_p
+
+pub def on_tst_editkeys_vi_key inout props:tst_editkeys_viProps k:String="" text:String="" mods:String="" -> ()
+  mut ev = Dict { "key": k, "text": text, "modifiers": "${(if (not mods.is_empty) == true then (mods.parse[i64] ?? 0) else 0)}" }
+  if (((not ()) and (text.length == 1)) and (text >= " "))
+    p = 0
+    ()
+    ()
+
+pub def on_tst_editkeys_vi_r_type inout props:tst_editkeys_viProps s:String="" -> ()
+  for c in ((json.parse s).items)
+    ()
+
+pub def on_tst_editkeys_vi_test_flow inout props:tst_editkeys_viProps -> ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  mut line = ""
+  mut qcb_val = fn (k, i)
+    line = "${((k.to_i64) + (i.to_i64))}"
+    line
+  f = qcb_val
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+
+pub def render_tst_editkeys_vi props_in:tst_editkeys_viProps -> ui.El
+  mut props = props_in
+  if not props.visible
+    return (ui.Box width=0 height=0)
+  mut pair = EditKeys.default_EditKeys_props
+  pair.controller = props.controller
+  pair.id = "ek"
+  pair.edit = ""
+  pair.keys = "vi"
+  mut ek = pair
+  mut elem = EditKeys.render_EditKeys pair
+  if pair.visible
+    elem.id = "ek"
+  mut rkids_val: Array[ui.El] = [ui.TextArea id="edit" width=400 height=300, elem]
+  for _rk in props.children
+    rkids_val.push _rk
+  return (ui.Box width=400 height=300 children=rkids_val action=props.action)
+
+pub def render -> ui.El
+  return (render_tst_editkeys_vi default_tst_editkeys_vi_props)

@@ -26,56 +26,56 @@ import find
 import settings
 import image_places
 import contrast
-from bridge import Frame
-from bridge import Run
-from ghostty_vt import Format
-from ghostty_vt import Formatter
-from ghostty_vt import FormatterOptions
-from ghostty_vt import CellIterator
-from ghostty_vt import CursorVisualStyle
-from ghostty_vt import Dirty
-from ghostty_vt import RenderState
-from ghostty_vt import RowIterator
-from ghostty_vt import CellWide
-from ghostty_vt import RowSemanticPrompt
-from ghostty_vt import Screen
-from ghostty_vt import Autoscroll
-from ghostty_vt import AutoscrollTickEvent
-from ghostty_vt import DragEvent
-from ghostty_vt import Geometry
-from ghostty_vt import Gesture
-from ghostty_vt import PressEvent
-from ghostty_vt import ReleaseEvent
-from ghostty_vt import Selection
-from ghostty_vt import RgbColor
-from ghostty_vt import ConformanceLevel
-from ghostty_vt import DeviceAttributeFeature
-from ghostty_vt import DeviceAttributes
-from ghostty_vt import DeviceType
-from ghostty_vt import Mode
-from ghostty_vt import TerminalOptions as Options
-from ghostty_vt import Point
-from ghostty_vt import PointCoordinate
-from ghostty_vt import PrimaryDeviceAttributes
-from ghostty_vt import ScrollViewport
-from ghostty_vt import SecondaryDeviceAttributes
-from ghostty_vt import Terminal
-from app_net import UnixStream
-from snapshot import scrollback_bytes
-from net import UnixStream
-from cells import ExecScan
-from ghostty_vt import Behavior
-from ghostty_vt import Behaviors
-from record import Recorder
-from settings import hex_rgb
-from ghostty_vt import CursorStyle
-from cells import decode_b64_text
-from cells import strip_zsh_marker
-from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+pub from bridge import Frame
+pub from bridge import Run
+pub from ghostty_vt import Format
+pub from ghostty_vt import Formatter
+pub from ghostty_vt import FormatterOptions
+pub from ghostty_vt import CellIterator
+pub from ghostty_vt import CursorVisualStyle
+pub from ghostty_vt import Dirty
+pub from ghostty_vt import RenderState
+pub from ghostty_vt import RowIterator
+pub from ghostty_vt import CellWide
+pub from ghostty_vt import RowSemanticPrompt
+pub from ghostty_vt import Screen
+pub from ghostty_vt import Autoscroll
+pub from ghostty_vt import AutoscrollTickEvent
+pub from ghostty_vt import DragEvent
+pub from ghostty_vt import Geometry
+pub from ghostty_vt import Gesture
+pub from ghostty_vt import PressEvent
+pub from ghostty_vt import ReleaseEvent
+pub from ghostty_vt import Selection
+pub from ghostty_vt import RgbColor
+pub from ghostty_vt import ConformanceLevel
+pub from ghostty_vt import DeviceAttributeFeature
+pub from ghostty_vt import DeviceAttributes
+pub from ghostty_vt import DeviceType
+pub from ghostty_vt import Mode
+pub from ghostty_vt import TerminalOptions as Options
+pub from ghostty_vt import Point
+pub from ghostty_vt import PointCoordinate
+pub from ghostty_vt import PrimaryDeviceAttributes
+pub from ghostty_vt import ScrollViewport
+pub from ghostty_vt import SecondaryDeviceAttributes
+pub from ghostty_vt import Terminal
+pub from app_net import UnixStream
+pub from snapshot import scrollback_bytes
+pub from net import UnixStream
+pub from cells import ExecScan
+pub from ghostty_vt import Behavior
+pub from ghostty_vt import Behaviors
+pub from record import Recorder
+pub from settings import hex_rgb
+pub from ghostty_vt import CursorStyle
+pub from cells import decode_b64_text
+pub from cells import strip_zsh_marker
+pub from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-from ghostty_hooks import tessera_fd_read_nb, tessera_fd_write_nb, tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty
+pub from ghostty_hooks import tessera_fd_read_nb, tessera_fd_write_nb, tessera_vt_alloc_slot, tessera_vt_free_slot, tessera_vt_set_size, tessera_vt_take_outbox_len, tessera_vt_copy_outbox, tessera_vt_take_flag, tessera_vt_set_flag, tessera_vt_take_clipboard_len, tessera_vt_copy_clipboard, tessera_vt_set_theme_colors, tessera_vt_grid_ref_hyperlink, tessera_vt_row_set_dirty, tessera_vt_rs_set_dirty
 
-def _find_bytes hay:Array[u8] pat:Array[u8] -> Option[i64]
+pub def _find_bytes hay:Array[u8] pat:Array[u8] -> Option[i64]
   plen = pat.length
   if plen == 0
     return Some 0
@@ -96,7 +96,7 @@ def _find_bytes hay:Array[u8] pat:Array[u8] -> Option[i64]
     i += 1
   None
 
-def _find_byte hay:Array[u8] pred:(fn (u8) -> bool) -> Option[i64]
+pub def _find_byte hay:Array[u8] pred:(fn (u8) -> bool) -> Option[i64]
   mut i: i64 = 0
   while i < hay.length
     if pred hay[i]
@@ -104,7 +104,7 @@ def _find_byte hay:Array[u8] pred:(fn (u8) -> bool) -> Option[i64]
     i += 1
   None
 
-def _arr_pos_i64 a:Array[u16] cx:u16 -> Option[i64]
+pub def _arr_pos_i64 a:Array[u16] cx:u16 -> Option[i64]
   mut i: i64 = 0
   while i < a.length
     if a[i] >= cx
@@ -112,7 +112,7 @@ def _arr_pos_i64 a:Array[u16] cx:u16 -> Option[i64]
     i += 1
   None
 
-def _take_outbox slot:i64 -> Array[u8]
+pub def _take_outbox slot:i64 -> Array[u8]
   if slot == 0
     return []
   n = tessera_vt_take_outbox_len slot
@@ -130,7 +130,7 @@ def _take_outbox slot:i64 -> Array[u8]
       ffi.free p
   out
 
-def _take_clipboard slot:i64 -> Option[String]
+pub def _take_clipboard slot:i64 -> Option[String]
   if slot == 0
     return None
   n = tessera_vt_take_clipboard_len slot
@@ -147,7 +147,7 @@ def _take_clipboard slot:i64 -> Option[String]
       ffi.free p
   Some res
 
-def _cp_to_utf8 cp:i64 -> String
+pub def _cp_to_utf8 cp:i64 -> String
   if cp < 0 or cp > 0x10ffff
     return ""
   if cp < 0x80
@@ -167,14 +167,14 @@ def _cp_to_utf8 cp:i64 -> String
   b3 = 0x80 | (cp & 0x3f)
   "${str_from_byte b0}${str_from_byte b1}${str_from_byte b2}${str_from_byte b3}"
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -204,140 +204,140 @@ pub const FLAG_FAINT: u32 = 16
 pub const FLAG_HAS_BG: u32 = 32
 pub const FLAG_INVISIBLE: u32 = 64
 ## Find highlight colors (as iTerm2: yellow matches, orange current one).
-const MATCH_BG: u32 = 0xf2cc60
-const MATCH_CURRENT_BG: u32 = 0xff9632
-const MATCH_FG: u32 = 0x1a1a1a
-const SCROLLBACK: i64 = 10000
-enum Backend
+pub const MATCH_BG: u32 = 0xf2cc60
+pub const MATCH_CURRENT_BG: u32 = 0xff9632
+pub const MATCH_FG: u32 = 0x1a1a1a
+pub const SCROLLBACK: i64 = 10000
+pub enum Backend
   ## A shell in tesserad, this computer's ("" host) or another's over SSH.
   Daemon(stream: UnixStream, reader: FrameReader, id: String, host: String)
 
 pub struct Session
-  backend: Backend
-  term: Terminal
-  rs: RenderState
-  rows_it: RowIterator
-  cells_it: CellIterator
-  key_enc: ghostty_vt.KeyEncoder
-  key_ev: ghostty_vt.KeyEvent
-  mouse_enc: ghostty_vt.MouseEncoder
-  mouse_ev: ghostty_vt.MouseEvent
-  gesture: Gesture
-  press: PressEvent
-  release: ReleaseEvent
-  drag: DragEvent
-  autotick: AutoscrollTickEvent
-  selecting: bool
-  buttons: u8
+  pub backend: Backend
+  pub term: Terminal
+  pub rs: RenderState
+  pub rows_it: RowIterator
+  pub cells_it: CellIterator
+  pub key_enc: ghostty_vt.KeyEncoder
+  pub key_ev: ghostty_vt.KeyEvent
+  pub mouse_enc: ghostty_vt.MouseEncoder
+  pub mouse_ev: ghostty_vt.MouseEvent
+  pub gesture: Gesture
+  pub press: PressEvent
+  pub release: ReleaseEvent
+  pub drag: DragEvent
+  pub autotick: AutoscrollTickEvent
+  pub selecting: bool
+  pub buttons: u8
   ## The last pointer-motion report, so the same cell isn't sent again
   ## (Qt repeats hover events while the pointer rests).
-  last_motion: Array[u8]
+  pub last_motion: Array[u8]
   ## Since when a repaint has waited for the program's frame to finish
   ## (synchronized output, mode 2026).
-  sync_held: Option[i64]
-  vt_slot: i64
-  events: Array[json.Json]
+  pub sync_held: Option[i64]
+  pub vt_slot: i64
+  pub events: Array[json.Json]
   ## Shell integration's prompt marks (OSC 133): the last one seen
   ## ('A' prompt, 'B' input, 'C' command running, 'D' done), and the tail
   ## of the last read in case a mark is split across reads.
-  mark: u8
-  mark_tail: Array[u8]
+  pub mark: u8
+  pub mark_tail: Array[u8]
   ## When the running command started (mark C), for its duration.
-  command_started: Option[i64]
+  pub command_started: Option[i64]
   ## A TesseraAliases report being read (it may span reads).
-  alias_buf: Option[Array[u8]]
+  pub alias_buf: Option[Array[u8]]
   ## An iTerm2 inline image (OSC 1337 File=) being read.
-  file_buf: Option[Array[u8]]
+  pub file_buf: Option[Array[u8]]
   ## A command's output that began as an image file, until it ends.
-  raw_image: Option[Array[u8]]
+  pub raw_image: Option[Array[u8]]
   ## The command just started: its first output bytes are checked.
-  output_starts: bool
+  pub output_starts: bool
   ## The running command's output (for a rich view), and the last
   ## finished one's: (kind, text).
-  cmd_out: Option[Array[u8]]
+  pub cmd_out: Option[Array[u8]]
   ## Outputs of commands still running under a nested one (a shell started
   ## in the shell: its commands are cells of their own).
-  cmd_outer: Array[Array[u8]]
-  last_rich: (String, String)
+  pub cmd_outer: Array[Array[u8]]
+  pub last_rich: (String, String)
   ## Notebook cells (one per command), the next command's line (from the
   ## shell integration), and the picture the running command printed.
-  cells: Cells
+  pub cells: Cells
   ## Single-entry cache for bounded display outputs: ((id, tag, raw_len, cols), rendered).
-  cell_cache: Option[((u64, u8, i64, u16), String)]
+  pub cell_cache: Option[((u64, u8, i64, u16), String)]
   ## The session whose kept cells a restored screen brings back.
-  cells_from: Option[String]
+  pub cells_from: Option[String]
   ## Kept cells being read (in the background, never on the window's
   ## thread): they come on this, and a byte on `wake` says so.
-  cells_coming: Option[Channel[String]]
-  wake: (UnixStream, UnixStream)
-  pending_command: String
-  command_buf: Option[Array[u8]]
+  pub cells_coming: Option[Channel[String]]
+  pub wake: (UnixStream, UnixStream)
+  pub pending_command: String
+  pub command_buf: Option[Array[u8]]
   ## Shell integration's reports of what each command runs with.
-  execs: ExecScan
-  cell_image: Option[Array[u8]]
-  exited: bool
-  last_cursor_row: Option[u16]
+  pub execs: ExecScan
+  pub cell_image: Option[Array[u8]]
+  pub exited: bool
+  pub last_cursor_row: Option[u16]
   ## And its column: a cursor moving along its row (backspacing over
   ## blanks) changes nothing else, but must be drawn.
-  last_cursor_x: Option[u16]
-  last_full_size: (u16, u16)
-  selected: String
-  t0: i64
+  pub last_cursor_x: Option[u16]
+  pub last_full_size: (u16, u16)
+  pub selected: String
+  pub t0: i64
   ## Selection colors from the theme (None: reverse video).
-  sel_bg: Option[u32]
-  sel_fg: Option[u32]
-  force_full: bool
-  opts: Options2
-  selected_html: String
-  selected_vt: String
-  log: Option[File]
+  pub sel_bg: Option[u32]
+  pub sel_fg: Option[u32]
+  pub force_full: bool
+  pub opts: Options2
+  pub selected_html: String
+  pub selected_vt: String
+  pub log: Option[File]
   ## A recording of the output (asciicast), while one is made.
-  rec: Option[Recorder]
-  clipboard: Option[String]
-  find: Option[FindState]
-  taken: bool
+  pub rec: Option[Recorder]
+  pub clipboard: Option[String]
+  pub find: Option[FindState]
+  pub taken: bool
   ## Minimum-contrast results per (fg, bg) pair.
-  contrast_cache: Dict[(u32, u32), u32]
+  pub contrast_cache: Dict[(u32, u32), u32]
   ## Each viewport row's kitty placeholder runs (kept for rows not re-read).
-  ph_rows: Array[Array[PhRun]]
-  triggers: Array[(regex.Regex, TriggerSpec)]
+  pub ph_rows: Array[Array[PhRun]]
+  pub triggers: Array[(regex.Regex, TriggerSpec)]
   ## Screen row up to which output has been checked by triggers.
-  trigger_row: i64
+  pub trigger_row: i64
   ## Trigger highlights: (row, start, end, color), sorted by row.
-  highlights: Array[(i64, u16, u16, u32)]
-  cur_size: (u16, u16, u32, u32)
+  pub highlights: Array[(i64, u16, u16, u32)]
+  pub cur_size: (u16, u16, u32, u32)
 
-struct FindState
-  re: regex.Regex
-  matches: Array[find.Match]
-  current: Option[i64]
+pub struct FindState
+  pub re: regex.Regex
+  pub matches: Array[find.Match]
+  pub current: Option[i64]
 
 ## Behaviors from the profile and global settings.
 @derive(FromJson)
 @serde(default)
-struct Options2
-  mouse_reporting: bool
-  alternate_scroll: bool
-  allow_title: bool
-  bracketed_paste: bool
-  alt_mode: String
-  word_chars: String
-  triple_click_wrapped: bool
-  clipboard_access: bool
-  copy_trailing_newline: bool
+pub struct Options2
+  pub mouse_reporting: bool
+  pub alternate_scroll: bool
+  pub allow_title: bool
+  pub bracketed_paste: bool
+  pub alt_mode: String
+  pub word_chars: String
+  pub triple_click_wrapped: bool
+  pub clipboard_access: bool
+  pub copy_trailing_newline: bool
   ## iTerm2's Minimum Contrast, 0 (off) to 1.
-  minimum_contrast: f64
-  triggers: Array[TriggerSpec]
+  pub minimum_contrast: f64
+  pub triggers: Array[TriggerSpec]
 
 ## A trigger: when output matches `regex`, do `action` (highlight, notify,
 ## send, bell) with `param` (a color for highlight, text for send/notify).
 @derive(FromJson, Default)
 @serde(default)
-struct TriggerSpec
-  regex: String
-  action: String
-  param: String
-  enabled: bool
+pub struct TriggerSpec
+  pub regex: String
+  pub action: String
+  pub param: String
+  pub enabled: bool
 
 impl TriggerSpec
   pub def default -> TriggerSpec
@@ -438,7 +438,7 @@ pub def write_blocking inout stream:UnixStream tag:u8 payload:Array[u8] -> ()
           break
       ffi.free tmp
 
-def rgb c:RgbColor -> u32
+pub def rgb c:RgbColor -> u32
   (((trunc_u32 c.r) << 16) | ((trunc_u32 c.g) << 8)) | (trunc_u32 c.b)
 
 impl Session
@@ -452,7 +452,7 @@ impl Session
       Backend.Daemon(_, _, mut id, _) ->
         id
 
-  def write_input inout self bytes:Array[u8] -> ()
+  pub def write_input inout self bytes:Array[u8] -> ()
     if bytes.is_empty or self.exited
       return ()
     match self.backend
@@ -463,7 +463,7 @@ impl Session
   pub def wake_fd self -> i64
     app_net.raw self.wake.0
 
-  def _fd_ready fd:i64 -> bool
+  pub def _fd_ready fd:i64 -> bool
     if fd < 0
       return false
     mut ready = false
@@ -618,7 +618,7 @@ impl Session
     sig
 
   ## Follow the prompt marks in `data`; an event when the state changes.
-  def scan_marks inout self data:Array[u8] -> ()
+  pub def scan_marks inout self data:Array[u8] -> ()
     mut PAT: Array[u8] = [27, 93, 49, 51, 51, 59]
     mut hay = self.mark_tail
     hay.extend_from_slice data
@@ -665,7 +665,7 @@ impl Session
     self.mark is 65 | 66 | 68
 
   ## The shell integration's alias report (OSC 1337;TesseraAliases=<base64>).
-  def scan_aliases inout self data:Array[u8] -> ()
+  pub def scan_aliases inout self data:Array[u8] -> ()
     mut PAT: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 84, 101, 115, 115, 101, 114, 97, 65, 108, 105, 97, 115, 101, 115, 61]
     mut rest: Array[u8] = data
     while true
@@ -693,7 +693,7 @@ impl Session
 
   ## Pictures in the output, made into kitty images the terminal shows:
   ## iTerm2's inline images, and a command's output that is an image file.
-  def transform_images inout self data:Array[u8] -> Array[u8]
+  pub def transform_images inout self data:Array[u8] -> Array[u8]
     mut FILE: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 70, 105, 108, 101, 61]
     mut START: Array[u8] = [27, 93, 49, 51, 51, 59, 67]
     mut END: Array[u8] = [27, 93, 49, 51, 51, 59, 68]
@@ -776,7 +776,7 @@ impl Session
 
   ## Keep each command's output (between its marks), and when it ends,
   ## tell the window if it's something with a rich view (JSON, a table, ...).
-  def capture_output inout self data:Array[u8] -> ()
+  pub def capture_output inout self data:Array[u8] -> ()
     mut START: Array[u8] = [27, 93, 49, 51, 51, 59, 67]
     mut END: Array[u8] = [27, 93, 49, 51, 51, 59, 68]
     mut CMD: Array[u8] = [27, 93, 49, 51, 51, 55, 59, 84, 101, 115, 115, 101, 114, 97, 67, 111, 109, 109, 97, 110, 100, 61]
@@ -952,7 +952,7 @@ impl Session
       _ ->
         cells.strip_frame (strip_zsh_marker (cells.render_text c.raw cols))
 
-  def process_output inout self data:Array[u8] -> ()
+  pub def process_output inout self data:Array[u8] -> ()
     self.scan_marks data
     self.scan_aliases data
     mut transformed = self.transform_images data
@@ -1527,11 +1527,11 @@ impl Session
       self.force_full = true
 
   ## Row of the top of the view, counted from the top of the scrollback.
-  def view_top self -> i64
+  pub def view_top self -> i64
     (find.screen_row self.term (Point.Viewport (PointCoordinate { x: 0, y: 0 }))) ?? 0
 
   ## Scroll so the current match is in view (centered when it wasn't).
-  def reveal_current inout self -> ()
+  pub def reveal_current inout self -> ()
     extracted = self.find.and_then fn (f:FindState)
       f.current.map (fn (i) = f.matches[i])
     if extracted.is_none
@@ -1546,7 +1546,7 @@ impl Session
 
   ## Text of one screen row (0 = top of the scrollback), and each
   ## character's cell column.
-  def row_text self row:i64 -> (String, Array[u16])
+  pub def row_text self row:i64 -> (String, Array[u16])
     mut cols = self.term.cols ?? 0
     mut text = ""
     mut at: Array[u16] = []
@@ -1568,7 +1568,7 @@ impl Session
           at.push x
     (text, at)
 
-  def total_rows self -> i64
+  pub def total_rows self -> i64
     self.term.total_rows ?? 0
 
   ## What Ctrl+click at this spot opens: an OSC 8 hyperlink, a URL in the
@@ -1667,7 +1667,7 @@ impl Session
     ""
 
   ## Screen rows where a shell prompt starts (shell integration, OSC 133).
-  def prompt_rows self -> Array[i64]
+  pub def prompt_rows self -> Array[i64]
     mut total = self.total_rows
     (0..total).filter fn (y)
       (((self.term.grid_ref (Point.Screen (PointCoordinate { x: 0, y: trunc_u32 y }))).ok.and_then (fn (r) = r.row.ok)).and_then (fn (r) = r.semantic_prompt.ok)) == (Some RowSemanticPrompt.Prompt)
@@ -1722,7 +1722,7 @@ impl Session
     self.selected
 
   ## Check finished lines of new output against the profile's triggers.
-  def run_triggers inout self -> ()
+  pub def run_triggers inout self -> ()
     if self.triggers.is_empty
       return ()
     mut total = self.total_rows
@@ -2031,23 +2031,23 @@ impl Session
 
 ## Word boundaries for double-click: the usual separators, minus the
 ## characters the user counts as part of words.
-def boundary_chars word_chars:Array[String] -> Array[String]
+pub def boundary_chars word_chars:Array[String] -> Array[String]
   (_ben_utf8_chars " \t'\"`()[]{}<>|;:,.=!?*&^%\$#@~/\\+-_").filter (fn (c:String) = not (word_chars.contains c))
 
-def format_selection_as term:Terminal sel:Selection fmt:Format style:bool -> String
+pub def format_selection_as term:Terminal sel:Selection fmt:Format style:bool -> String
   mut opts = FormatterOptions { emit: fmt, has_sel: true, sel: sel, trim: true, unwrap: true, style: style }
   let Ok(mut f) = Formatter.new term opts else
     return ""
   ((f.format_alloc None).map (fn (b) = b)) ?? ""
 
-def format_selection term:Terminal sel:Selection -> String
+pub def format_selection term:Terminal sel:Selection -> String
   mut opts = FormatterOptions { emit: Format.Plain, has_sel: true, sel: sel, trim: true, unwrap: true }
   let Ok(mut f) = Formatter.new term opts else
     return ""
   ((f.format_alloc None).map (fn (b) = b)) ?? ""
 
 @test
-def test_keeps_at_least_the_configured_lines -> ()
+pub def test_keeps_at_least_the_configured_lines -> ()
   for (mut cols, mut lines) in [(80, 1000), (200, 5000), (300, 2000)]
     mut t = (Terminal.new (Options { cols: cols, rows: 24, max_scrollback: scrollback_bytes lines })).unwrap
     for i in 0..((trunc_i64 lines) * 3)
@@ -2057,7 +2057,7 @@ def test_keeps_at_least_the_configured_lines -> ()
 test "keeps_at_least_the_configured_lines"
   test_keeps_at_least_the_configured_lines
 
-def test_dummy_session cols:u16 rows:u16 -> (Session, i64)
+pub def test_dummy_session cols:u16 rows:u16 -> (Session, i64)
   pfds = libc.pipe
   rfd = pfds[0]
   wfd = pfds[1]
@@ -2071,7 +2071,7 @@ def test_dummy_session cols:u16 rows:u16 -> (Session, i64)
   (s, rfd)
 
 @test
-def test_viewport_mouse_and_focus_recovery -> ()
+pub def test_viewport_mouse_and_focus_recovery -> ()
   mut (s, rfd) = test_dummy_session 80 24
   for i in 0..60
     s.term.vt_write "line $i\r\n".bytes
@@ -2104,16 +2104,16 @@ def test_viewport_mouse_and_focus_recovery -> ()
 test "viewport_mouse_and_focus_recovery"
   test_viewport_mouse_and_focus_recovery
 
-def r_path r:Option[Recorder] -> String
+pub def r_path r:Option[Recorder] -> String
   (r.map (fn (r:Recorder) = r.path)) ?? ""
 
 ## Modifiers that keep the mouse the terminal's while a program reads it:
 ## Shift (any terminal's way), and Ctrl+Alt (or Super+Alt), the rectangle
 ## selection, which went to tessh's editor instead of selecting.
 ## Shift, Ctrl, Alt, Meta and the like on their own (Qt key codes).
-def is_modifier qt_key:i32 -> bool
+pub def is_modifier qt_key:i32 -> bool
   ((qt_key >= 0x01000020) and (qt_key <= 0x01000026)) or ((qt_key == 0x01000053) or (qt_key == 0x01000054) or (qt_key == 0x01000056) or (qt_key == 0x01000057) or (qt_key == 0x01001103))
 
-def keeps_mouse mods:key.Mods -> bool
+pub def keeps_mouse mods:key.Mods -> bool
   (mods.contains ghostty_vt.Mods.SHIFT) or ((mods.contains ghostty_vt.Mods.ALT) and ((mods.contains ghostty_vt.Mods.CTRL) or (mods.contains ghostty_vt.Mods.SUPER)))
 

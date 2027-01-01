@@ -4,7 +4,7 @@ import json
 import path
 import libc
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -22,7 +22,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -42,25 +42,25 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -86,7 +86,7 @@ def _ben_utf8_chars s:String -> Array[String]
 ## names and versions, quoted strings, redirections. Pipes and && / ; end a
 ## line. (As treetop's process details, crates/core/src/command.rs there.)
 @derive(Debug, Eq)
-enum Kind
+pub enum Kind
   ## The program's folder.
   Dir
   ## The program's name (bold).
@@ -112,7 +112,7 @@ enum Kind
 
 impl Kind
   ## (color, alpha over the text color); None = the text color at that alpha.
-  def color self dark:bool -> (Option[String], f64)
+  pub def color self dark:bool -> (Option[String], f64)
     match (self, dark)
       (Kind.Dir | Kind.Eq, true) -> (None, 0.45)
       (Kind.Dir | Kind.Eq, false) -> (None, 0.5)
@@ -143,15 +143,15 @@ impl Kind
       _ -> panic "non-exhaustive match"
 
 
-type Spans = Array[(Kind, String)]
-def push inout out:Spans k:Kind t:String -> ()
+pub type Spans = Array[(Kind, String)]
+pub def push inout out:Spans k:Kind t:String -> ()
   if not t.is_empty
     out.push (k, t)
 
-def nix32 c:u8 -> bool
+pub def nix32 c:u8 -> bool
   ((c >= 48) and (c <= 57)) or (((c >= 97) and (c <= 122)) and (not ((c == 101) or (c == 111) or (c == 116) or (c == 117))))
 
-def _find_any_char s:String seps:Array[String] -> Option[i64]
+pub def _find_any_char s:String seps:Array[String] -> Option[i64]
   mut best: i64 = -1
   for sep in seps
     idx = str_index_of s sep
@@ -160,7 +160,7 @@ def _find_any_char s:String seps:Array[String] -> Option[i64]
   if best >= 0 then Some best else None
 
 ## Where each /nix/store entry's "name-version" is in `s` (byte ranges).
-def store_entries s:String -> Array[(i64, i64)]
+pub def store_entries s:String -> Array[(i64, i64)]
   mut P = "/nix/store/"
   mut b = libc.string_to_bytes s
   mut found: Array[(i64, i64)] = []
@@ -189,7 +189,7 @@ def store_entries s:String -> Array[(i64, i64)]
 
 ## Spans of `kind`, with any store entry's name and version picked out
 ## (the version from the first "-" followed by a digit, as Nix has it).
-def store inout out:Spans kind:Kind s:String -> ()
+pub def store inout out:Spans kind:Kind s:String -> ()
   mut last: i64 = 0
   for (mut a, mut z) in store_entries s
     push out kind s[last:a]
@@ -211,7 +211,7 @@ def store inout out:Spans kind:Kind s:String -> ()
     last = z
   push out kind s[last:]
 
-def path inout out:Spans tok:String -> ()
+pub def path inout out:Spans tok:String -> ()
   mut entries = store_entries tok
   mut entry_last = (not entries.is_empty) and (entries[-1].1 == tok.length)
   found_idx = str_rfind tok "/"
@@ -224,7 +224,7 @@ def path inout out:Spans tok:String -> ()
   store out Kind.FilePath tok
 
 ## -?[0-9][0-9.,:<extra>]*
-def numeric t_in:String extra:String -> bool
+pub def numeric t_in:String extra:String -> bool
   mut t = if t_in.starts_with "-" then t_in[1:] else t_in
   if t.is_empty
     return false
@@ -238,10 +238,10 @@ def numeric t_in:String extra:String -> bool
       return false
   true
 
-def quoted t:String -> bool
+pub def quoted t:String -> bool
   (t.length >= 2) and ((((t.starts_with "'") and (t.ends_with "'")) or ((t.starts_with "\"") and (t.ends_with "\""))) or (t.starts_with "\$'"))
 
-def value inout out:Spans v:String -> ()
+pub def value inout out:Spans v:String -> ()
   if quoted v
     push out Kind.Quoted v
   elif ((v.find "://") ?? 0) > 0
@@ -253,13 +253,13 @@ def value inout out:Spans v:String -> ()
   else
     push out Kind.Value v
 
-def is_flag tok:String -> bool
+pub def is_flag tok:String -> bool
   if not (tok.starts_with "-" and tok.length > 1)
     return false
   mut b1 = str_byte_at tok 1
   not (b1 >= 48 and b1 <= 57)
 
-def ident s:String -> bool
+pub def ident s:String -> bool
   if s.is_empty
     return false
   mut b0 = str_byte_at s 0
@@ -273,7 +273,7 @@ def ident s:String -> bool
   true
 
 ## One argument's spans.
-def arg inout out:Spans tok:String -> ()
+pub def arg inout out:Spans tok:String -> ()
   if is_flag tok
     if let Some(eq) = tok.find "="
       if eq > 0
@@ -301,7 +301,7 @@ def arg inout out:Spans tok:String -> ()
     push out Kind.Plain tok
 
 @derive(Debug, Eq)
-enum Tok
+pub enum Tok
   Word(String)
   ## | || && ; & ( )
   Sep(String)
@@ -310,7 +310,7 @@ enum Tok
 
 ## The line as the shell would split it, each word as written (quotes and
 ## backslashes kept).
-def tokens line:String -> Array[Tok]
+pub def tokens line:String -> Array[Tok]
   mut cs: Array[String] = _ben_utf8_chars line
   mut out: Array[Tok] = []
   mut w = ""
@@ -388,7 +388,7 @@ def tokens line:String -> Array[Tok]
   out
 
 ## A word quoted for the shell, when it needs to be (argv shown as a line).
-def shell_quote s:String -> String
+pub def shell_quote s:String -> String
   mut safe = (not s.is_empty) and ((_ben_utf8_chars s).all (fn (c:String) = (str_byte_at c 0 >= 48 and str_byte_at c 0 <= 57) or (str_byte_at c 0 >= 65 and str_byte_at c 0 <= 90) or (str_byte_at c 0 >= 97 and str_byte_at c 0 <= 122) or ("-_./:=@%+,".contains c)))
   if safe
     s
@@ -396,7 +396,7 @@ def shell_quote s:String -> String
     "'${s.replace "'" "'\\''"}'"
 
 ## The program word: its folder dim, its name bold.
-def program inout out:Spans w:String -> ()
+pub def program inout out:Spans w:String -> ()
   if quoted w
     push out Kind.Prog w
     return ()
@@ -405,20 +405,20 @@ def program inout out:Spans w:String -> ()
   store out Kind.Dir w[:slash]
   push out Kind.Prog w[slash:]
 
-def _tok_word_at toks:Array[Tok] idx:i64 -> Option[String]
+pub def _tok_word_at toks:Array[Tok] idx:i64 -> Option[String]
   if idx < 0 or idx >= toks.length
     return None
   match toks[idx]
     Tok.Word(v) -> Some v
     _ -> None
 
-def _tok_is_word t:Tok -> bool
+pub def _tok_is_word t:Tok -> bool
   match t
     Tok.Word(_) -> true
     _ -> false
 
 ## The lines: [spans per line].
-def layout toks:Array[Tok] -> Array[Spans]
+pub def layout toks:Array[Tok] -> Array[Spans]
   mut lines: Array[Spans] = []
   mut line: Spans = []
   mut at_start = true
@@ -576,11 +576,11 @@ pub def pretty_html line_in:String argv_json:String dark:bool text_hex:String ->
     html_lines.push (spans_html.join "")
   html_lines.join "<br>"
 
-def text l:Spans -> String
+pub def text l:Spans -> String
   (l.map (fn (pair:(Kind, String)) = pair.1)).join ""
 
 @test
-def test_splits_like_a_shell -> ()
+pub def test_splits_like_a_shell -> ()
   mut t = tokens "FOO=1 grep -r 'a b' \"c\\\"d\" src 2>/dev/null | wc -l && echo done"
   mut words: Array[String] = t.map fn (x:Tok)
     match x
@@ -596,7 +596,7 @@ test "splits_like_a_shell"
   test_splits_like_a_shell
 
 @test
-def test_lays_out_a_line_a_word -> ()
+pub def test_lays_out_a_line_a_word -> ()
   mut l = layout (tokens "/usr/bin/python3 -u --model m.gguf -v x.py | tee out.log")
   mut t: Array[String] = l.map text
   assert_eq t ["/usr/bin/python3 \\", "    -u \\", "    --model m.gguf \\", "    -v x.py |", "tee \\", "    out.log"]
@@ -605,7 +605,7 @@ test "lays_out_a_line_a_word"
   test_lays_out_a_line_a_word
 
 @test
-def test_short_stays_one_line -> ()
+pub def test_short_stays_one_line -> ()
   mut h = pretty_html "ls -la" "" true "#dddddd"
   assert (not (h.contains "<br>"))
   assert (h.contains "<b>ls</b>")
@@ -614,7 +614,7 @@ test "short_stays_one_line"
   test_short_stays_one_line
 
 @test
-def test_argv_is_quoted -> ()
+pub def test_argv_is_quoted -> ()
   mut h = pretty_html "" "[[\"echo\",\"a b\"],[\"wc\",\"-w\"]]" true "#dddddd"
   assert (h.contains "'a&nbsp;b'")
   assert (h.contains "<b>wc</b>")

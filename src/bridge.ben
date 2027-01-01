@@ -34,13 +34,13 @@ import detect
 import manual
 import launchers
 import gui_link
-from session import session_open
-from session import Session
-from cells import Exec
-from sync import AtomicBool
-from sync import Ordering
+pub from session import session_open
+pub from session import Session
+pub from cells import Exec
+pub from sync import AtomicBool
+pub from sync import Ordering
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -58,7 +58,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -78,25 +78,25 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -115,16 +115,16 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-type Local = Mutex[Option[String]]
+pub type Local = Mutex[Option[String]]
 
-type Cache = Mutex[Dict[String, (json.Json, bool)]]
+pub type Cache = Mutex[Dict[String, (json.Json, bool)]]
 
 ## The Rust <-> C++/QML boundary.
 ## 
@@ -133,38 +133,38 @@ type Cache = Mutex[Dict[String, (json.Json, bool)]]
 ## as textures. Everything else — the daemon connection, libghostty-vt, input
 ## encoding — lives in Rust behind the `Session` type.
 pub struct Run
-  row: u16
-  col: u16
+  pub row: u16
+  pub col: u16
   ## Width in cells (a wide character is 2).
-  width: u16
-  text: String
-  fg: u32
-  bg: u32
+  pub width: u16
+  pub text: String
+  pub fg: u32
+  pub bg: u32
   ## FLAG_* bits (see session.rs).
-  flags: u32
+  pub flags: u32
 
 pub struct Frame
-  cols: u16
-  rows: u16
-  default_fg: u32
-  default_bg: u32
-  dirty_rows: Array[u16]
-  runs: Array[Run]
-  cursor_visible: bool
-  cursor_x: i32
-  cursor_y: i32
+  pub cols: u16
+  pub rows: u16
+  pub default_fg: u32
+  pub default_bg: u32
+  pub dirty_rows: Array[u16]
+  pub runs: Array[Run]
+  pub cursor_visible: bool
+  pub cursor_x: i32
+  pub cursor_y: i32
   ## 0 block, 1 bar, 2 underline, 3 hollow block
-  cursor_style: u8
-  cursor_color: u32
-  cursor_text: String
-  cursor_wide: bool
-  scroll_total: u64
-  scroll_offset: u64
-  scroll_len: u64
+  pub cursor_style: u8
+  pub cursor_color: u32
+  pub cursor_text: String
+  pub cursor_wide: bool
+  pub scroll_total: u64
+  pub scroll_offset: u64
+  pub scroll_len: u64
   ## Dirty rows where a shell prompt starts (mark indicators).
-  mark_rows: Array[u16]
+  pub mark_rows: Array[u16]
   ## Pictures on screen (kitty graphics), in device pixels from the grid.
-  images: Array[ImagePlace]
+  pub images: Array[ImagePlace]
 
 impl Frame
   pub def default -> Frame
@@ -190,24 +190,24 @@ impl Frame
   pub def default_val -> Frame = Frame.default
 
 pub struct ImagePlace
-  id: u32
-  generation: u64
-  x: i32
-  y: i32
-  width: u32
-  height: u32
-  src_x: u32
-  src_y: u32
-  src_w: u32
-  src_h: u32
-  z: i32
+  pub id: u32
+  pub generation: u64
+  pub x: i32
+  pub y: i32
+  pub width: u32
+  pub height: u32
+  pub src_x: u32
+  pub src_y: u32
+  pub src_w: u32
+  pub src_h: u32
+  pub z: i32
 
 pub struct ImagePixels
-  width: u32
-  height: u32
-  rgba: Array[u8]
+  pub width: u32
+  pub height: u32
+  pub rgba: Array[u8]
 
-def _hex_nib b:i64 -> i64
+pub def _hex_nib b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
   if b >= 65 and b <= 70
@@ -226,9 +226,9 @@ pub def parse_hex_rgb s:String fallback:u32=0 -> u32
       return trunc_u32 ((r << 16) | (g << 8) | b)
   fallback
 
-static mut _TESSERA_SESSION: String = ""
-static mut _TESSERA_ICON_PATH: String = ""
-static mut _TESSERA_TEST_EVENTS: Array[String] = []
+pub static mut _TESSERA_SESSION: String = ""
+pub static mut _TESSERA_ICON_PATH: String = ""
+pub static mut _TESSERA_TEST_EVENTS: Array[String] = []
 
 ## Pure BenLang bridge entrypoint (replaces C++ Qt runner)
 pub def tessera_create_app session:String -> ()
@@ -252,9 +252,9 @@ pub def tessera_exec -> i32
 pub def tessera_set_icon path:String -> ()
   _TESSERA_ICON_PATH = path
 
-static mut _MONO_FAMILIES_JSON: String = ""
+pub static mut _MONO_FAMILIES_JSON: String = ""
 
-def _find_fontconfig_lib -> i64
+pub def _find_fontconfig_lib -> i64
   unsafe
     # Only check if libfontconfig is already loaded in the process (0ms, never triggers /nix/store dlopen scan)
     self_h = ffi.dlopen ""
@@ -345,13 +345,13 @@ pub def tessera_monospace_families -> String
     _MONO_FAMILIES_JSON = json.stringify (json.from_array jarr)
   _MONO_FAMILIES_JSON
 
-static mut _CTRL_MTX: Mutex[i64] = Mutex.new 0
-static mut _CTRL_REV: i32 = 0
-static mut _CTRL_PACK_STATUS: String = ""
-static mut _CTRL_HELP_STATUS: String = ""
-static mut _CTRL_SIG_QUEUE: Array[(String, String, String, String)] = []
+pub static mut _CTRL_MTX: Mutex[i64] = Mutex.new 0
+pub static mut _CTRL_REV: i32 = 0
+pub static mut _CTRL_PACK_STATUS: String = ""
+pub static mut _CTRL_HELP_STATUS: String = ""
+pub static mut _CTRL_SIG_QUEUE: Array[(String, String, String, String)] = []
 
-def _push_ctrl_sig name:String a1:String a2:String a3:String -> ()
+pub def _push_ctrl_sig name:String a1:String a2:String a3:String -> ()
   _ = _CTRL_MTX.raw_lock
   _CTRL_SIG_QUEUE.push (name, a1, a2, a3)
   _CTRL_MTX.unlock
@@ -370,11 +370,11 @@ pub def ctrl_drain_signals -> Array[(String, String, String, String)]
   out
 
 pub struct Controller
-  mut inner: ControllerRust
-  mut dirty: bool
-  mut emitted_signals: Array[String]
+  pub mut inner: ControllerRust
+  pub mut dirty: bool
+  pub mut emitted_signals: Array[String]
 
-static mut _CTRL_QUEUE_MTX: Mutex[i64] = Mutex.new 0
+pub static mut _CTRL_QUEUE_MTX: Mutex[i64] = Mutex.new 0
 
 impl Controller
   pub def from_rust inner:ControllerRust -> Controller
@@ -465,9 +465,9 @@ impl Controller
 
 @derive(Default)
 pub struct ControllerRust
-  revision: i32
-  pack_status: String
-  help_status: String
+  pub revision: i32
+  pub pack_status: String
+  pub help_status: String
 
 impl ControllerRust
   pub def default -> ControllerRust
@@ -479,7 +479,7 @@ impl ControllerRust
 
 extern "C" def malloc_trim pad:i32 -> i32
 
-def _has_whitespace s:String -> bool
+pub def _has_whitespace s:String -> bool
   mut i: i64 = 0
   while i < s.length
     b = str_byte_at s i
@@ -488,15 +488,15 @@ def _has_whitespace s:String -> bool
     i += 1
   false
 
-static mut _JK_LOCAL: String = ""
-static mut _JK_HOSTS: Dict[String, String] = Dict {}
-static mut _JK_BUSY: Dict[String, bool] = Dict {}
-static mut _KNOWN_STARSHIP: Dict[String, bool] = Dict {}
-static mut _KERNEL_EVENTS_SET: bool = false
-static mut _AI_JOBS_MTX: Mutex[i64] = Mutex.new 0
-static mut _AI_JOBS_MAP: Dict[String, AtomicBool] = Dict {}
+pub static mut _JK_LOCAL: String = ""
+pub static mut _JK_HOSTS: Dict[String, String] = Dict {}
+pub static mut _JK_BUSY: Dict[String, bool] = Dict {}
+pub static mut _KNOWN_STARSHIP: Dict[String, bool] = Dict {}
+pub static mut _KERNEL_EVENTS_SET: bool = false
+pub static mut _AI_JOBS_MTX: Mutex[i64] = Mutex.new 0
+pub static mut _AI_JOBS_MAP: Dict[String, AtomicBool] = Dict {}
 
-def qs s:String -> String = s
+pub def qs s:String -> String = s
 
 impl Controller
   ## Run `f` in the background (`ordered`: after the calls queued before
@@ -520,11 +520,11 @@ impl Controller
         background.spawn job
 
 
-static mut _SETTINGS_JSON_CACHE: String = ""
-static mut _HAS_STARSHIP_CACHED: i64 = -1
-static mut _PROMPT_FMT_CACHE: String = ""
-static mut _STARSHIP_CACHE_MTX: Mutex[i64] = Mutex.new 0
-static mut _STARSHIP_CACHE: Dict[String, (i64, String)] = Dict {}
+pub static mut _SETTINGS_JSON_CACHE: String = ""
+pub static mut _HAS_STARSHIP_CACHED: i64 = -1
+pub static mut _PROMPT_FMT_CACHE: String = ""
+pub static mut _STARSHIP_CACHE_MTX: Mutex[i64] = Mutex.new 0
+pub static mut _STARSHIP_CACHE: Dict[String, (i64, String)] = Dict {}
 
 impl Controller
   pub def settings self -> String
@@ -1930,7 +1930,7 @@ impl Controller
 ## when empty.
 ## Kernels' events reach QML (jupyter_event) from tesserad's event
 ## connections, set up once.
-def ensure_kernel_events c:Controller -> ()
+pub def ensure_kernel_events c:Controller -> ()
   if _KERNEL_EVENTS_SET
     return ()
   _KERNEL_EVENTS_SET = true
@@ -1941,7 +1941,7 @@ def ensure_kernel_events c:Controller -> ()
     ()
 
 ## As JavaScript's encodeURIComponent (an SSH host in an ssh:// path).
-def percent_encode s:String -> String
+pub def percent_encode s:String -> String
   mut parts: Array[String] = []
   for b in s.bytes
     bi = b as i64
@@ -1955,7 +1955,7 @@ def percent_encode s:String -> String
 ## A path the window has: "ssh://<host, URL-encoded>/<path>" for a file on
 ## another host (a remote pane's), else a plain path or file:// URL here.
 ## (host, path), "" host for this computer.
-def host_path s:String -> (String, String)
+pub def host_path s:String -> (String, String)
   text = s
   prefix_str = "ssh://"
   if let Some(mut rest) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
@@ -1971,7 +1971,7 @@ def host_path s:String -> (String, String)
 ## SSH (it's the window's thread).
 ## A file action (open, trash, copy...), here or on the file's host: "" or
 ## what went wrong. (In the background: copies over scp take a while.)
-def file_action_now op:String path:String arg:String -> String
+pub def file_action_now op:String path:String arg:String -> String
   mut (host, p) = host_path path
   if (not host.is_empty) and ((op == "open") or (op == "gif") or (op == "reveal"))
     if (op == "reveal") and (not (_has_whitespace host))
@@ -2013,7 +2013,7 @@ def file_action_now op:String path:String arg:String -> String
   mut arg = if ((not host.is_empty) and (arg.starts_with "ssh://")) == true then (host_path arg).1 else arg
   on_host path "action" (Dict { "action": op, "arg": arg }) (fn (p) = files.action op p arg)
 
-def on_host path:String op:String params_in:json.Json local:fn (String) -> String -> String
+pub def on_host path:String op:String params_in:json.Json local:fn (String) -> String -> String
   mut params = params_in
   mut (host, p) = host_path path
   if host.is_empty
@@ -2035,7 +2035,7 @@ def on_host path:String op:String params_in:json.Json local:fn (String) -> Strin
       ts_val = Dict { "error": e }
       "$ts_val"
 
-def local_path s:String -> String
+pub def local_path s:String -> String
   mut s = s
   mut p = do
     text = s
@@ -2049,7 +2049,7 @@ def local_path s:String -> String
   else
     p
 
-def percent_decode s:String -> String
+pub def percent_decode s:String -> String
   mut b = s.bytes
   mut out: Array[u8] = []
   mut i = 0

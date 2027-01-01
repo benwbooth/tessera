@@ -6,18 +6,18 @@ import ghostty_vt
 import find
 import pty
 import shell_integration
-from ghostty_vt import Format
-from ghostty_vt import Formatter
-from ghostty_vt import FormatterOptions
-from ghostty_vt import GridRef
-from ghostty_vt import Selection
-from ghostty_vt import Terminal
-from ghostty_vt import TerminalOptions as Options
-from pty import native_pty_system
-from pty import CommandBuilder
-from pty import PtySize
+pub from ghostty_vt import Format
+pub from ghostty_vt import Formatter
+pub from ghostty_vt import FormatterOptions
+pub from ghostty_vt import GridRef
+pub from ghostty_vt import Selection
+pub from ghostty_vt import Terminal
+pub from ghostty_vt import TerminalOptions as Options
+pub from pty import native_pty_system
+pub from pty import CommandBuilder
+pub from pty import PtySize
 
-def _empty_sel -> Selection
+pub def _empty_sel -> Selection
   Selection
     start_ref: GridRef { node: 0, x: 0, y: 0 }
     end_ref: GridRef { node: 0, x: 0, y: 0 }
@@ -32,12 +32,12 @@ pub def snapshot term:Terminal -> Array[u8]
   f.free
   res
 
-def plain t:Terminal -> String
+pub def plain t:Terminal -> String
   mut r = find.rows t
   r.lines.join "\n"
 
 @test
-def test_round_trip -> ()
+pub def test_round_trip -> ()
   mut a = (Terminal.new (Options { cols: 40, rows: 10, max_scrollback: 1 << 20 })).unwrap
   for i in 0..30
     a.vt_write (libc.string_to_bytes "\x1b[3${(i % 7) + 1}mline $i\x1b[0m plain\r\n")
@@ -57,7 +57,7 @@ def test_round_trip -> ()
 test "round_trip"
   test_round_trip
 
-def _drain_pty_into t:Terminal rx:Channel[Array[u8]] ms:i64 -> ()
+pub def _drain_pty_into t:Terminal rx:Channel[Array[u8]] ms:i64 -> ()
   mut r_end = os_monotonic_ms + ms
   while true
     mut now = os_monotonic_ms
@@ -69,7 +69,7 @@ def _drain_pty_into t:Terminal rx:Channel[Array[u8]] ms:i64 -> ()
     else
       break
 
-def _spawn_pty_with_env sz:PtySize cmd:CommandBuilder -> Result[(i64, i64), String]
+pub def _spawn_pty_with_env sz:PtySize cmd:CommandBuilder -> Result[(i64, i64), String]
   pair = (pty.openpty sz)?
   master_fd = pair.master_fd
   slave_fd = pair.slave_fd
@@ -141,7 +141,7 @@ def _spawn_pty_with_env sz:PtySize cmd:CommandBuilder -> Result[(i64, i64), Stri
     return Err "fork failed"
   Ok (master_fd, pid)
 
-def _waitpid_blocking pid:i64 -> ()
+pub def _waitpid_blocking pid:i64 -> ()
   if pid <= 0
     return ()
   unsafe
@@ -153,7 +153,7 @@ def _waitpid_blocking pid:i64 -> ()
         ffi.free st_buf
 
 @test
-def test_zoom_bash -> ()
+pub def test_zoom_bash -> ()
   mut sz = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }
   mut cmd = CommandBuilder.new ((env.var "ZOOM_SHELL").ok ?? "bash")
   cmd.arg "-il"

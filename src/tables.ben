@@ -9,7 +9,7 @@ import process
 import sqlite
 import sync
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -17,23 +17,23 @@ def _ben_trim_end_matches s:String pat:String -> String
     cur = cur[0:(cur.length - pat.length)]
   cur
 
-struct Table
-  path: String
-  db: Path
-  columns: Array[String]
-  numeric: Array[bool]
-  rows: i64
-  done: bool
-  error: String
-  size: i64
-  mtime: i64
-  dirty: bool
-  delim: i64
+pub struct Table
+  pub path: String
+  pub db: Path
+  pub columns: Array[String]
+  pub numeric: Array[bool]
+  pub rows: i64
+  pub done: bool
+  pub error: String
+  pub size: i64
+  pub mtime: i64
+  pub dirty: bool
+  pub delim: i64
 
-static mut _TABLES: Dict[String, Table] = Dict {}
-static mut _NEXT_ID: i64 = 0
+pub static mut _TABLES: Dict[String, Table] = Dict {}
+pub static mut _NEXT_ID: i64 = 0
 
-def _delimiter path:String first:String -> i64
+pub def _delimiter path:String first:String -> i64
   mut lower = path.to_ascii_lower
   if (lower.ends_with ".tsv") or (lower.ends_with ".tab")
     return 9
@@ -53,15 +53,15 @@ def _delimiter path:String first:String -> i64
       best_c = c
   best_c
 
-def _dir -> Path
+pub def _dir -> Path
   d = (env.get "XDG_RUNTIME_DIR") ?? "${env.temp_dir}"
   (Path d).join "tessera-tables"
 
-def _quote_ident s:String -> String
+pub def _quote_ident s:String -> String
   esc = s.replace "\"" "\"\""
   "\"$esc\""
 
-def _parse_csv_records text:String delim:i64 -> Array[Array[String]]
+pub def _parse_csv_records text:String delim:i64 -> Array[Array[String]]
   mut records: Array[Array[String]] = []
   mut row: Array[String] = []
   mut field = ""
@@ -111,7 +111,7 @@ def _parse_csv_records text:String delim:i64 -> Array[Array[String]]
     records.push row
   records
 
-def _format_csv_record fields:Array[String] delim:i64 -> String
+pub def _format_csv_record fields:Array[String] delim:i64 -> String
   dstr = str_from_byte delim
   mut parts: Array[String] = []
   for f in fields
@@ -122,25 +122,25 @@ def _format_csv_record fields:Array[String] delim:i64 -> String
       parts.push f
   (parts.join dstr) + "\n"
 
-def _json_str_arr xs:Array[String] -> json.Json
+pub def _json_str_arr xs:Array[String] -> json.Json
   mut out: Array[json.Json] = []
   for x in xs
     out.push (json.from_str x)
   json.from_array out
 
-def _json_bool_arr xs:Array[bool] -> json.Json
+pub def _json_bool_arr xs:Array[bool] -> json.Json
   mut out: Array[json.Json] = []
   for x in xs
     out.push (json.from_bool x)
   json.from_array out
 
-def _json_i64_arr xs:Array[i64] -> json.Json
+pub def _json_i64_arr xs:Array[i64] -> json.Json
   mut out: Array[json.Json] = []
   for x in xs
     out.push (json.from_i64 x)
   json.from_array out
 
-def _table_json t:Table -> String
+pub def _table_json t:Table -> String
   json.stringify (json.from_entries [
     ("columns", _json_str_arr t.columns),
     ("numeric", _json_bool_arr t.numeric),
@@ -151,7 +151,7 @@ def _table_json t:Table -> String
     ("dirty", json.from_bool t.dirty)
   ])
 
-def _err_json msg:String -> String
+pub def _err_json msg:String -> String
   json.stringify (json.from_entries [
     ("columns", json.empty_arr),
     ("rows", json.from_i64 0),
@@ -159,7 +159,7 @@ def _err_json msg:String -> String
     ("error", json.from_str msg)
   ])
 
-def _import_table path:String db:Path size:i64 mtime:i64 -> Table
+pub def _import_table path:String db:Path size:i64 mtime:i64 -> Table
   mut t = Table
     path
     db
@@ -285,7 +285,7 @@ pub def open_table path:String -> String
   _TABLES[path] = t
   _table_json t
 
-def _columns_of c:sqlite.SqliteConn -> Array[String]
+pub def _columns_of c:sqlite.SqliteConn -> Array[String]
   mut out: Array[String] = []
   if let Ok(mut st) = c.prepare "SELECT * FROM t LIMIT 0"
     n = st.column_count
@@ -298,7 +298,7 @@ def _columns_of c:sqlite.SqliteConn -> Array[String]
     _ = st.finalize
   out
 
-def _writable path:String -> Result[(Table, sqlite.SqliteConn), String]
+pub def _writable path:String -> Result[(Table, sqlite.SqliteConn), String]
   if let Some(t) = _TABLES.get path
     if not t.done
       return Err "Still reading it: a moment."
@@ -615,7 +615,7 @@ pub def is_table path:String -> bool
   (l.ends_with ".csv") or (l.ends_with ".tsv") or (l.ends_with ".tab")
 
 @test
-def test_reads_sorts_filters_queries -> ()
+pub def test_reads_sorts_filters_queries -> ()
   mut d = env.temp_dir.join "tessera-table-${process.id}"
   _ = fs.mkdir_p "$d"
   mut f = d.join "people.csv"

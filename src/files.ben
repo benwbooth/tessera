@@ -10,7 +10,7 @@ import dbus
 import libc
 import ffi
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -28,21 +28,21 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -61,27 +61,27 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-struct StatFull
-  ok: bool
-  ino: u64
-  nlink: u64
-  mode: u32
-  uid: u32
-  gid: u32
-  size: i64
-  blocks: i64
-  atime: i64
-  mtime: i64
-  ctime: i64
+pub struct StatFull
+  pub ok: bool
+  pub ino: u64
+  pub nlink: u64
+  pub mode: u32
+  pub uid: u32
+  pub gid: u32
+  pub size: i64
+  pub blocks: i64
+  pub atime: i64
+  pub mtime: i64
+  pub ctime: i64
 
-def _stat_full path_s:String follow:bool -> Result[StatFull, String]
+pub def _stat_full path_s:String follow:bool -> Result[StatFull, String]
   mut sym_name = if follow then "stat" else "lstat"
   mut res = StatFull { ok: false, ino: 0, nlink: 0, mode: 0, uid: 0, gid: 0, size: 0, blocks: 0, atime: 0, mtime: 0, ctime: 0 }
   mut err_no: i64 = 0
@@ -118,7 +118,7 @@ def _stat_full path_s:String follow:bool -> Result[StatFull, String]
     return Err (libc.strerror err_no)
   Ok res
 
-def _chmod_raw path_s:String mode_v:i64 -> Result[(), String]
+pub def _chmod_raw path_s:String mode_v:i64 -> Result[(), String]
   mut rc: i64 = -1
   mut err_no: i64 = 0
   unsafe
@@ -135,7 +135,7 @@ def _chmod_raw path_s:String mode_v:i64 -> Result[(), String]
     return Err (libc.strerror err_no)
   Ok ()
 
-def _lseek_fd fd:i64 off:i64 -> i64
+pub def _lseek_fd fd:i64 off:i64 -> i64
   mut res: i64 = -1
   unsafe
     fn_ls = ffi.dlsym (ffi.dlopen "") "lseek"
@@ -143,22 +143,22 @@ def _lseek_fd fd:i64 off:i64 -> i64
       res = ffi.call3 fn_ls fd off 0
   res
 
-def _empty_id_map -> Dict[u32, String]
+pub def _empty_id_map -> Dict[u32, String]
   mut d: Dict[u32, String] = Dict {}
   d
 
-static mut _USERS_MAP: Mutex[Option[Dict[u32, String]]] = Mutex.new None
-static mut _GROUPS_MAP: Mutex[Option[Dict[u32, String]]] = Mutex.new None
+pub static mut _USERS_MAP: Mutex[Option[Dict[u32, String]]] = Mutex.new None
+pub static mut _GROUPS_MAP: Mutex[Option[Dict[u32, String]]] = Mutex.new None
 
-def mode_of m:StatFull -> u32
+pub def mode_of m:StatFull -> u32
   m.mode
 
-def owner_of m:StatFull -> (u32, u32)
+pub def owner_of m:StatFull -> (u32, u32)
   (m.uid, m.gid)
 
 ## What ls -i, -s, -l's link count, -c and -u show: inode, 1K blocks,
 ## links, change and access times; and what kind of special file it is.
-def more_of m:StatFull -> (u64, u64, u64, i64, i64, String)
+pub def more_of m:StatFull -> (u64, u64, u64, i64, i64, String)
   mut fmt = (m.mode as i64) & 61440
   mut kind = ""
   if fmt == 4096
@@ -173,7 +173,7 @@ def more_of m:StatFull -> (u64, u64, u64, i64, i64, String)
   (m.ino, trunc_u64 blk, m.nlink, m.ctime, m.atime, kind)
 
 ## uid -> name and gid -> name, from /etc/passwd and /etc/group.
-def names file:String -> Dict[u32, String]
+pub def names file:String -> Dict[u32, String]
   mut mtx = if (file == "/etc/passwd") == true then _USERS_MAP else _GROUPS_MAP
   if let Some(d) = mtx.get
     return d
@@ -187,7 +187,7 @@ def names file:String -> Dict[u32, String]
   d
 
 ## `ls -l`'s mode column: drwxr-xr-x, with setuid/sticky marks.
-def mode_string m:u32 is_dir:bool is_link:bool -> String
+pub def mode_string m:u32 is_dir:bool is_link:bool -> String
   mut s = ""
   branch_val = do
     if (is_link and true)
@@ -212,7 +212,7 @@ def mode_string m:u32 is_dir:bool is_link:bool -> String
   s
 
 ## What a file is, by its name (for icons and colors, as lsd does).
-def kind_of name:String is_dir:bool exec:bool -> String
+pub def kind_of name:String is_dir:bool exec:bool -> String
   if (is_dir and true)
     return "folder"
   split_src = name
@@ -231,23 +231,23 @@ def kind_of name:String is_dir:bool exec:bool -> String
     _ if exec -> "executable"
     _ -> "file"
 
-struct LineIndex
-  size: u64
-  mtime: Option[i64]
+pub struct LineIndex
+  pub size: u64
+  pub mtime: Option[i64]
   ## Where each line starts (the first is 0).
-  starts: Array[u64]
-  done: bool
-  error: String
+  pub starts: Array[u64]
+  pub done: bool
+  pub error: String
 
-def _empty_indexes -> Dict[String, Mutex[LineIndex]]
+pub def _empty_indexes -> Dict[String, Mutex[LineIndex]]
   mut d: Dict[String, Mutex[LineIndex]] = Dict {}
   d
 
-static mut _FILES_INDEXES: Mutex[Dict[String, Mutex[LineIndex]]] = Mutex.new _empty_indexes
-def indexes -> Mutex[Dict[String, Mutex[LineIndex]]]
+pub static mut _FILES_INDEXES: Mutex[Dict[String, Mutex[LineIndex]]] = Mutex.new _empty_indexes
+pub def indexes -> Mutex[Dict[String, Mutex[LineIndex]]]
   _FILES_INDEXES
 
-def _is_valid_utf8 bs:Array[u8] -> bool
+pub def _is_valid_utf8 bs:Array[u8] -> bool
   mut i: i64 = 0
   mut n = bs.length
   while i < n
@@ -459,7 +459,7 @@ pub def save_edited path:String text:String crlf:bool -> String
 
 ## Whether a file reads as text: by its kind, else (no telling kind) its
 ## first bytes: no NULs, and UTF-8.
-def is_text p:Path kind:String size:u64 -> bool
+pub def is_text p:Path kind:String size:u64 -> bool
   match kind
     "text" | "config" | "code" -> true
     "image" | "video" | "audio" | "archive" | "document" | "folder" -> false
@@ -535,7 +535,7 @@ pub def unused_name dir:Path base:String -> Path
     n += 1
   dir.join "$stem ($n)$ext"
 
-def copy_tree r_from:Path to:Path -> Result[(), String]
+pub def copy_tree r_from:Path to:Path -> Result[(), String]
   if r_from.is_dir
     (fs.mkdir_p "$to").map_err (fn (e) = "$e")?
     for name in fs.list_dir "$r_from"
@@ -544,7 +544,7 @@ def copy_tree r_from:Path to:Path -> Result[(), String]
   else
     (fs.copy_file "$r_from" "$to").map_err (fn (e) = "$e")
 
-def _spawn_cmd prog:String args:Array[String] -> Result[(), String]
+pub def _spawn_cmd prog:String args:Array[String] -> Result[(), String]
   mut c = process.Command.new prog
   _ = c.args args
   _ = c.stdin 2
@@ -553,7 +553,7 @@ def _spawn_cmd prog:String args:Array[String] -> Result[(), String]
   (c.spawn.map (fn (_) = ())).map_err (fn (e) = "Couldn't run $prog: $e")
 
 ## Run it in `dir`, waiting: "" or what it said went wrong.
-def run_in inout cmd:process.Command dir:Path -> Result[(), String]
+pub def run_in inout cmd:process.Command dir:Path -> Result[(), String]
   _ = cmd.current_dir "$dir"
   _ = cmd.stdin 2
   mut o = (cmd.output.map_err (fn (e) = "$e"))?
@@ -564,7 +564,7 @@ def run_in inout cmd:process.Command dir:Path -> Result[(), String]
     Err (if (e.is_empty) == true then "It failed." else e)
 
 ## Its MIME type, as the desktop has it ("inode/directory" for a folder).
-def mime_of path:String -> String
+pub def mime_of path:String -> String
   if (Path path).is_dir
     return "inode/directory"
   p_lower = path.to_ascii_lower
@@ -611,7 +611,7 @@ def mime_of path:String -> String
       "application/octet-stream"
 
 ## mimeapps.list files, most important first (XDG: config dirs, then data dirs' applications/).
-def mimeapps_lists -> Array[Path]
+pub def mimeapps_lists -> Array[Path]
   mut home = (env.var "HOME").ok ?? ""
   mut cfg = ((env.var "XDG_CONFIG_HOME").ok.filter (fn (s:String) = not s.is_empty)) ?? "$home/.config"
   mut v: Array[Path] = [(Path cfg).join "mimeapps.list"]
@@ -625,7 +625,7 @@ def mimeapps_lists -> Array[Path]
 
 ## The default app's desktop id for `mime` (`xdg-mime query default`):
 ## the first [Default Applications] entry naming an installed app.
-def default_app mime:String -> String
+pub def default_app mime:String -> String
   for f in mimeapps_lists
     mut text = (fs.read_text "$f") ?? ""
     mut in_defaults = false
@@ -648,7 +648,7 @@ def default_app mime:String -> String
   ""
 
 ## `xdg-mime default ID MIME`: the user's mimeapps.list gets ID first.
-def set_default_app id:String mime:String -> Result[(), String]
+pub def set_default_app id:String mime:String -> Result[(), String]
   mut lists = mimeapps_lists
   mut f = lists[0]
   mut text = (fs.read_text "$f") ?? ""
@@ -683,7 +683,7 @@ def set_default_app id:String mime:String -> Result[(), String]
   (fs.write_text "$f" ((out.join "\n") + "\n")).map_err (fn (e) = "$e")
 
 ## The folders .desktop files are in: the user's first.
-def app_dirs -> Array[Path]
+pub def app_dirs -> Array[Path]
   mut home = (env.var "HOME").ok ?? ""
   mut xd = (env.var "XDG_DATA_HOME").ok.map (fn (_p) = Path _p)
   mut out: Array[Path] = [(xd ?? ((Path home).join ".local/share")).join "applications"]
@@ -693,7 +693,7 @@ def app_dirs -> Array[Path]
       out.push ((Path d).join "applications")
   out
 
-def desktop_file id:String -> Option[Path]
+pub def desktop_file id:String -> Option[Path]
   for d in app_dirs
     mut f = d.join id
     if f.is_file
@@ -701,7 +701,7 @@ def desktop_file id:String -> Option[Path]
   None
 
 ## A .desktop file's [Desktop Entry] keys.
-def desktop_entry file:Path -> Dict[String, String]
+pub def desktop_entry file:Path -> Dict[String, String]
   mut out: Dict[String, String] = Dict {}
   mut inside = false
   for l_raw in str_lines ((fs.read_text "$file") ?? "")
@@ -795,7 +795,7 @@ pub def apps_for path:String -> String
 
 ## A .desktop Exec line's words, as a shell splits them: quotes ('' and
 ## "") and backslashes taken off. (Here, not a crate: tessh shares this file.)
-def exec_words s:String -> Result[Array[String], String]
+pub def exec_words s:String -> Result[Array[String], String]
   mut out: Array[String] = []
   mut w = ""
   mut has = false
@@ -847,7 +847,7 @@ def exec_words s:String -> Result[Array[String], String]
   Ok out
 
 ## A word quoted for sh, when it needs it.
-def sh_quote a:String -> String
+pub def sh_quote a:String -> String
   if a.is_empty
     return "''"
   mut safe = true
@@ -865,7 +865,7 @@ def sh_quote a:String -> String
     "'" + (a.replace "'" "'\\''") + "'"
 
 ## Start the app `id` on `path`: its Exec line with the file put in.
-def open_with id:String path_in:String -> Result[(), String]
+pub def open_with id:String path_in:String -> Result[(), String]
   mut abs = (fs.canonicalize path_in).ok ?? path_in
   mut path = abs
   mut file_opt = desktop_file id
@@ -919,14 +919,14 @@ def open_with id:String path_in:String -> Result[(), String]
     argv = [me, "--new-window", "--run", (argv.map (fn (a:String) = sh_quote a)).join " "]
   _spawn_cmd argv[0] argv[1:]
 
-def on_path name:String -> bool
+pub def on_path name:String -> bool
   (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
 ## `prog`, or nixpkgs' `attr` through `nix run` when it isn't installed;
 ## neither: "needs-nix:<prog>", for the window to say what Nix is and how to
 ## install it.
-def tool prog:String attr:String -> Result[process.Command, String]
+pub def tool prog:String attr:String -> Result[process.Command, String]
   if on_path prog
     Ok (process.Command.new prog)
   elif on_path "nix"
@@ -1099,7 +1099,7 @@ pub def action op:String path:String arg:String -> String
   res.err ?? ""
 
 @test
-def test_modes -> ()
+pub def test_modes -> ()
   assert_eq (mode_string 0o40755 true false) "drwxr-xr-x"
   assert_eq (mode_string 0o100644 false false) "-rw-r--r--"
   assert_eq (mode_string 0o104755 false false) "-rwsr-xr-x"
@@ -1109,7 +1109,7 @@ test "modes"
   test_modes
 
 @test
-def test_actions -> ()
+pub def test_actions -> ()
   mut d = env.temp_dir.join "tessera-files-${process.id}"
   _ = fs.remove_dir_all "$d"
   (fs.mkdir_p "$d").unwrap
@@ -1130,7 +1130,7 @@ test "actions"
   test_actions
 
 @test
-def test_streams_lines -> ()
+pub def test_streams_lines -> ()
   mut d = env.temp_dir.join "tessera-lines-${process.id}"
   (fs.mkdir_p "$d").unwrap
   mut f = d.join "big.txt"
@@ -1162,7 +1162,7 @@ test "streams_lines"
   test_streams_lines
 
 @test
-def test_edits_keep_line_ends -> ()
+pub def test_edits_keep_line_ends -> ()
   mut d = env.temp_dir.join "tessera-edit-${process.id}"
   (fs.mkdir_p "$d").unwrap
   mut f = d.join "w.txt"
@@ -1179,7 +1179,7 @@ test "edits_keep_line_ends"
   test_edits_keep_line_ends
 
 @test
-def test_json_laid_out_in_order -> ()
+pub def test_json_laid_out_in_order -> ()
   assert_eq (pretty_json "{\"b\":1,\"a\":[1, 2],\"e\":{ },\"s\":\"x,{y}\\\"z\"}") "{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2\n  ],\n  \"e\": {},\n  \"s\": \"x,{y}\\\"z\"\n}"
 
 test "json_laid_out_in_order"

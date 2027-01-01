@@ -8,16 +8,16 @@ import ui_core
 import ui_js
 import ui_scene
 
-static mut G_FRAME_ANIM: i64 = -1
+pub static mut G_FRAME_ANIM: i64 = -1
 
-def _on_frame_tick _a:Array[ui_js.Val] -> ui_js.Val
+pub def _on_frame_tick _a:Array[ui_js.Val] -> ui_js.Val
   dt_s = if G_FRAME_ANIM >= 0 and ui_core.alive G_FRAME_ANIM then ui_core.peek_num G_FRAME_ANIM "frameTime" else 0.016
   keep = qml_bridge.step_frame dt_s
   if not keep and G_FRAME_ANIM >= 0 and ui_core.alive G_FRAME_ANIM
     ui_core.write_raw G_FRAME_ANIM "running" (ui_js.bool false)
   ui_js.Val.Undef
 
-def _on_idle_pump _a:Array[ui_js.Val] -> ui_js.Val
+pub def _on_idle_pump _a:Array[ui_js.Val] -> ui_js.Val
   qml_bridge.pump
   ui_js.Val.Undef
 

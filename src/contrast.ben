@@ -1,6 +1,6 @@
 ## Auto-ported from contrast.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -21,7 +21,7 @@ def _ben_utf8_chars s:String -> Array[String]
   out
 ## Minimum contrast (iTerm2's setting): text too close to its background
 ## is moved toward black or white, just far enough to be readable.
-def channel v:u32 -> f64
+pub def channel v:u32 -> f64
   mut c = ((trunc_i64 v) as f64) / 255.0
   if c <= 0.03928
     c / 12.92
@@ -47,7 +47,7 @@ pub def ratio a:u32 b:u32 -> f64
   mut (la, lb) = (luminance a, luminance b)
   ((if (la > lb) == true then la else lb) + 0.05) / ((if (la < lb) == true then la else lb) + 0.05)
 
-def mix a:u32 b:u32 t:f64 -> u32
+pub def mix a:u32 b:u32 t:f64 -> u32
   helper = fn (s:u32)
     mut x = (trunc_i64 ((a >> s) & 0xff)) as f64
     mut y = (trunc_i64 ((b >> s) & 0xff)) as f64
@@ -103,7 +103,7 @@ pub def ensure fg:u32 bg:u32 target:f64 -> u32
   ((toward first).or_else (fn () = toward second)) ?? (if ((ratio first bg) >= (ratio second bg)) == true then first else second)
 
 @test
-def test_known_ratios -> ()
+pub def test_known_ratios -> ()
   assert ((math_fabs ((ratio 0x000000 0xffffff) - 21.0)) < 0.01)
   assert ((math_fabs ((ratio 0x777777 0x777777) - 1.0)) < 1.0e-9)
 
@@ -111,7 +111,7 @@ test "known_ratios"
   test_known_ratios
 
 @test
-def test_readable_text_is_untouched -> ()
+pub def test_readable_text_is_untouched -> ()
   assert_eq (ensure 0x657b83 0xfdf6e3 (target 0.15)) 0x657b83
   assert_eq (ensure 0xeee8d5 0xfdf6e3 (target 0.0)) 0xeee8d5
 
@@ -119,7 +119,7 @@ test "readable_text_is_untouched"
   test_readable_text_is_untouched
 
 @test
-def test_faint_text_is_pushed_just_far_enough -> ()
+pub def test_faint_text_is_pushed_just_far_enough -> ()
   mut t = target 0.15
   mut out = ensure 0xeee8d5 0xfdf6e3 t
   assert ((ratio out 0xfdf6e3) >= t)
@@ -132,7 +132,7 @@ test "faint_text_is_pushed_just_far_enough"
   test_faint_text_is_pushed_just_far_enough
 
 @test
-def test_drawing_glyphs -> ()
+pub def test_drawing_glyphs -> ()
   assert (is_drawing "\u{e0b6}")
   assert (is_drawing "\u{e0b4}")
   assert (is_drawing "\u{2588}")
@@ -143,7 +143,7 @@ test "drawing_glyphs"
   test_drawing_glyphs
 
 @test
-def test_full_setting_gives_black_or_white -> ()
+pub def test_full_setting_gives_black_or_white -> ()
   assert_eq (ensure 0x808080 0xfdf6e3 (target 1.0)) 0x000000
 
 test "full_setting_gives_black_or_white"

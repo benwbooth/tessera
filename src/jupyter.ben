@@ -16,30 +16,30 @@ import syntax
 import procinfo
 import prompt
 import settings
-from crypto import HmacSha256 as Hmac
-from net import TcpStream
-from sync import AtomicBool
-from sync import Ordering
-from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+pub from crypto import HmacSha256 as Hmac
+pub from net import TcpStream
+pub from sync import AtomicBool
+pub from sync import Ordering
+pub from net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def _jstr s:String -> String = "${json.from_str s}"
+pub def _jstr s:String -> String = "${json.from_str s}"
 
-def _append_text_file path_s:String content:String -> ()
+pub def _append_text_file path_s:String content:String -> ()
   fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_APPEND)) 420
   if fd >= 0
     _ = libc.write_str fd content
     _ = libc.close fd
 
-def _write_bytes_file path_s:String data:Array[u8] -> ()
+pub def _write_bytes_file path_s:String data:Array[u8] -> ()
   fd = libc.open path_s ((libc.O_WRONLY) | (libc.O_CREAT) | (libc.O_TRUNC)) 420
   if fd >= 0
     _ = libc.write_bytes fd data
     _ = libc.close fd
 
-def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
-def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
+pub def _str_of_bytes bs:Array[u8] -> String = libc.bytes_to_string bs
+pub def _bytes_of_str s:String -> Array[u8] = libc.string_to_bytes s
 
-def _proc_env -> Dict[String, String]
+pub def _proc_env -> Dict[String, String]
   mut d: Dict[String, String] = Dict {}
   if let Ok(bs) = fs.read_bytes "/proc/self/environ"
     mut cur = ""
@@ -54,7 +54,7 @@ def _proc_env -> Dict[String, String]
         cur += str_from_byte (b as i64)
   d
 
-def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
+pub def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
   mut cur = _proc_env
   for k in cur.keys
     if not (env_map.contains_key k)
@@ -64,7 +64,7 @@ def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> (
     pairs.push (k, (env_map.get k) ?? "")
   _ = cmd.envs pairs
 
-def _tcp_set_nodelay fd:i64 -> ()
+pub def _tcp_set_nodelay fd:i64 -> ()
   if fd < 0
     return ()
   unsafe
@@ -75,20 +75,20 @@ def _tcp_set_nodelay fd:i64 -> ()
       _ = ffi.call5 fn_ss fd 6 1 opt 4
       ffi.free opt
 
-def _tcp_try_clone fd:i64 -> Result[TcpStream, String]
+pub def _tcp_try_clone fd:i64 -> Result[TcpStream, String]
   d = libc.fcntl fd 1030 0
   if d < 0
     return Err "dup failed"
   Ok (TcpStream { fd: d })
 
-def _tcp_shutdown fd:i64 -> ()
+pub def _tcp_shutdown fd:i64 -> ()
   if fd >= 0
     unsafe
       fn_sh = ffi.dlsym (ffi.dlopen "") "shutdown"
       if fn_sh != 0
         _ = ffi.call2 fn_sh fd 2
 
-def _tcp_write_bytes fd:i64 data:Array[u8] -> Result[(), String]
+pub def _tcp_write_bytes fd:i64 data:Array[u8] -> Result[(), String]
   if data.is_empty
     return Ok ()
   if fd < 0
@@ -102,7 +102,7 @@ def _tcp_write_bytes fd:i64 data:Array[u8] -> Result[(), String]
     off += w
   Ok ()
 
-def _tcp_read_exact fd:i64 count:i64 -> Result[Array[u8], String]
+pub def _tcp_read_exact fd:i64 count:i64 -> Result[Array[u8], String]
   if count <= 0
     return Ok []
   if fd < 0
@@ -116,13 +116,13 @@ def _tcp_read_exact fd:i64 count:i64 -> Result[Array[u8], String]
       out.push b
   Ok out
 
-def _u32_be v:i64 -> Array[u8]
+pub def _u32_be v:i64 -> Array[u8]
   [trunc_u8 ((v >> 24) & 255), trunc_u8 ((v >> 16) & 255), trunc_u8 ((v >> 8) & 255), trunc_u8 (v & 255)]
 
-def _u64_be v:i64 -> Array[u8]
+pub def _u64_be v:i64 -> Array[u8]
   [trunc_u8 ((v >> 56) & 255), trunc_u8 ((v >> 48) & 255), trunc_u8 ((v >> 40) & 255), trunc_u8 ((v >> 32) & 255), trunc_u8 ((v >> 24) & 255), trunc_u8 ((v >> 16) & 255), trunc_u8 ((v >> 8) & 255), trunc_u8 (v & 255)]
 
-def _read_u64_be bs:Array[u8] -> i64
+pub def _read_u64_be bs:Array[u8] -> i64
   if bs.length < 8
     return 0
   mut acc: i64 = 0
@@ -132,10 +132,10 @@ def _read_u64_be bs:Array[u8] -> i64
     i += 1
   acc
 
-def _fnv_hex items:Array[String] -> String
+pub def _fnv_hex items:Array[String] -> String
   crypto.sha256 (items.join "\0")[:16]
 
-def _find_parts_marker parts:Array[Array[u8]] -> Option[i64]
+pub def _find_parts_marker parts:Array[Array[u8]] -> Option[i64]
   mut marker: Array[u8] = [60, 73, 68, 83, 124, 77, 83, 71, 62]
   mut i: i64 = 0
   while i < parts.length
@@ -144,7 +144,7 @@ def _find_parts_marker parts:Array[Array[u8]] -> Option[i64]
     i += 1
   None
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -169,7 +169,7 @@ def _ben_fmt_float val:f64 prec:i64 -> String
   while fs.length < prec
     fs = "0$fs"
   "$sgn$w_out.$fs"
-def _ben_fmt_dec val:i64 width:i64 -> String
+pub def _ben_fmt_dec val:i64 width:i64 -> String
   mut neg = false
   mut v = val
   if v < 0
@@ -182,7 +182,7 @@ def _ben_fmt_dec val:i64 width:i64 -> String
   if neg
     return "-$s"
   s
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -200,7 +200,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -220,32 +220,32 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -265,14 +265,14 @@ def _ben_utf8_chars s:String -> Array[String]
     i = end
   out
 @derive(Default, Eq)
-struct Style
-  fg: Option[String]
-  bg: Option[String]
-  bold: bool
-  dim: bool
-  italic: bool
-  underline: bool
-  inverse: bool
+pub struct Style
+  pub fg: Option[String]
+  pub bg: Option[String]
+  pub bold: bool
+  pub dim: bool
+  pub italic: bool
+  pub underline: bool
+  pub inverse: bool
 
 impl Style
   pub def default -> Style
@@ -287,11 +287,11 @@ impl Style
   pub def default_val -> Style = Style.default
 
 
-def palette n:u32 -> String
+pub def palette n:u32 -> String
   "var(--vt-palette-$n)"
 
 
-def open st:Style -> String
+pub def open st:Style -> String
   mut (fg, bg) = if (st.inverse) == true then (st.bg, st.fg.or_else (fn () = (Some (palette 7)))) else (st.fg, st.bg)
   mut css = ""
   if let Some(mut f) = fg
@@ -313,7 +313,7 @@ def open st:Style -> String
 
 
 pub struct Zmtp
-  stream: TcpStream
+  pub stream: TcpStream
 
 impl Zmtp
   ## Connect and greet as `socket_type` ("DEALER", "SUB").
@@ -391,7 +391,7 @@ impl Zmtp
     mut cloned = (_tcp_try_clone self.stream.fd)?
     Ok (Zmtp { stream: cloned })
 
-  def write_frame inout self body:Array[u8] more:bool command:bool -> Result[(), String]
+  pub def write_frame inout self body:Array[u8] more:bool command:bool -> Result[(), String]
     mut flags: i64 = 0
     if more
       flags = flags | 1
@@ -408,7 +408,7 @@ impl Zmtp
     (_tcp_write_bytes self.stream.fd head)?
     _tcp_write_bytes self.stream.fd body
 
-  def read_frame inout self -> Result[(bool, bool, Array[u8]), String]
+  pub def read_frame inout self -> Result[(bool, bool, Array[u8]), String]
     mut f = (_tcp_read_exact self.stream.fd 1)?
     mut len: i64 = 0
     if ((f[0] as i64) & 2) != 0
@@ -455,7 +455,7 @@ impl Zmtp
     _tcp_shutdown self.stream.fd
 
 
-def random_hex bytes:i64 -> String
+pub def random_hex bytes:i64 -> String
   if bytes <= 0
     return ""
   if let Ok(bs) = crypto.random_bytes bytes
@@ -463,7 +463,7 @@ def random_hex bytes:i64 -> String
   crypto.sha256 "${os_monotonic_ms}"[:(bytes * 2)]
 
 ## Now as ISO 8601 (UTC), the way Jupyter dates its messages.
-def iso_now -> String
+pub def iso_now -> String
   mut ms = datetime.now_utc.timestamp_millis
   mut secs = ms / 1000
   mut rem_ms = ms % 1000
@@ -489,12 +489,12 @@ def iso_now -> String
   mut sub_us = rem_ms * 1000
   "${_ben_fmt_dec y 4}-${_ben_fmt_dec m 2}-${_ben_fmt_dec d 2}T${_ben_fmt_dec (rem / 3600) 2}:${_ben_fmt_dec ((rem % 3600) / 60) 2}:${_ben_fmt_dec (rem % 60) 2}.${_ben_fmt_dec sub_us 6}Z"
 
-struct Signer
-  key: Array[u8]
-  session: String
+pub struct Signer
+  pub key: Array[u8]
+  pub session: String
 
 impl Signer
-  def sign self parts:Array[Array[u8]] -> String
+  pub def sign self parts:Array[Array[u8]] -> String
     if self.key.is_empty
       return ""
     mut mac = (crypto.HmacSha256.new_from_slice self.key).expect "hmac key"
@@ -507,11 +507,11 @@ impl Signer
     hex
 
   ## A message ready to send; returns its id too.
-  def message self msg_type:String content:json.Json -> (String, Array[Array[u8]])
+  pub def message self msg_type:String content:json.Json -> (String, Array[Array[u8]])
     self.reply msg_type content [123, 125]
 
   ## A message in answer to another (its header as the parent).
-  def reply self msg_type:String content:json.Json parent_header:Array[u8] -> (String, Array[Array[u8]])
+  pub def reply self msg_type:String content:json.Json parent_header:Array[u8] -> (String, Array[Array[u8]])
     mut id = random_hex 16
     mut hdr_j = json.from_entries [("msg_id", json.from_str id), ("username", json.from_str "tessera"), ("session", json.from_str self.session), ("date", json.from_str iso_now), ("msg_type", json.from_str msg_type), ("version", json.from_str "5.3")]
     mut r_header = _bytes_of_str (json.stringify hdr_j)
@@ -524,13 +524,13 @@ impl Signer
     (id, [ids_marker, sig_bytes, r_header, parent, meta, c_bytes])
 
   ## A received message's own header (raw), if it's signed right.
-  def header_of self parts:Array[Array[u8]] -> Option[Array[u8]]
+  pub def header_of self parts:Array[Array[u8]] -> Option[Array[u8]]
     mut at = (_find_parts_marker parts)?
     mut rest = parts[(at + 1):]
     if rest.length >= 5 then (Some rest[1]) else None
 
   ## (msg_type, parent msg_id, content) of a received message, if it's signed right.
-  def parse self parts:Array[Array[u8]] -> Option[(String, String, json.Json)]
+  pub def parse self parts:Array[Array[u8]] -> Option[(String, String, json.Json)]
     mut at = (_find_parts_marker parts)?
     mut rest = parts[(at + 1):]
     if rest.length < 5
@@ -550,14 +550,14 @@ impl Signer
 
 @derive(Debug)
 pub struct Spec
-  name: String
-  display: String
-  language: String
-  argv: Array[String]
-  env: Dict[String, String]
-  interrupt_message: bool
+  pub name: String
+  pub display: String
+  pub language: String
+  pub argv: Array[String]
+  pub env: Dict[String, String]
+  pub interrupt_message: bool
 
-def data_dirs -> Array[Path]
+pub def data_dirs -> Array[Path]
   mut v = []
   if let Some(mut p) = env.get "JUPYTER_PATH"
     v.extend (env.split_paths p)
@@ -573,7 +573,7 @@ def data_dirs -> Array[Path]
     v.push (Path d)
   v
 
-def read_spec name:String path:Path -> Option[Spec]
+pub def read_spec name:String path:Path -> Option[Spec]
   mut v: json.Json = (json.try_parse ((fs.read_text (path.join "kernel.json")).ok?)).ok?
   mut argv: Array[String] = (v["argv"].as_array?).filter_map fn (a:json.Json)
     a.as_str.map (fn (_s) = "$_s")
@@ -590,7 +590,7 @@ def read_spec name:String path:Path -> Option[Spec]
     a.replace "{resource_dir}" "$path"
   Some (Spec { name: name, display: v["display_name"].as_str ?? name, language: v["language"].as_str ?? "", argv: call_res, env: env_dict, interrupt_message: v["interrupt_mode"].as_str == (Some "message") })
 
-def on_path program:String -> bool
+pub def on_path program:String -> bool
   (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join program).is_file)
 
@@ -618,21 +618,21 @@ pub def needs_nix name:String -> bool
   (specs.find (fn (s:Spec) = s.name == name)).is_some_and fn (s:Spec)
     s.argv.first.is_some_and (fn (a:String) = (a == "nix") or (a == "@kernel-json"))
 
-def _empty_specs_cache -> Option[(i64, Array[Spec])] = None
-def _empty_ports_u16 -> Array[u16] = []
-def _empty_zmtp_opt -> Option[Zmtp] = None
-def _empty_bytes_opt -> Option[Array[u8]] = None
-def _empty_json_opt -> Option[json.Json] = None
-def _empty_seen_opt -> Option[(Dict[String, String], String)] = None
-def _empty_str_arr -> Array[String] = []
-def _empty_unacked_map -> Dict[String, (String, String, i64, u32)] = Dict {}
-def _empty_str_map -> Dict[String, String] = Dict {}
-def _empty_cells_arr -> Array[(String, String, u32, String)] = []
-def _empty_kernels_map -> Dict[String, Kernel] = Dict {}
+pub def _empty_specs_cache -> Option[(i64, Array[Spec])] = None
+pub def _empty_ports_u16 -> Array[u16] = []
+pub def _empty_zmtp_opt -> Option[Zmtp] = None
+pub def _empty_bytes_opt -> Option[Array[u8]] = None
+pub def _empty_json_opt -> Option[json.Json] = None
+pub def _empty_seen_opt -> Option[(Dict[String, String], String)] = None
+pub def _empty_str_arr -> Array[String] = []
+pub def _empty_unacked_map -> Dict[String, (String, String, i64, u32)] = Dict {}
+pub def _empty_str_map -> Dict[String, String] = Dict {}
+pub def _empty_cells_arr -> Array[(String, String, u32, String)] = []
+pub def _empty_kernels_map -> Dict[String, Kernel] = Dict {}
 
 ## Python packages the Nix kernel comes with.
 pub const NIX_PYTHON_PACKAGES: String = "ipykernel numpy pandas matplotlib"
-static mut _JUPYTER_SPECS_CACHE: Mutex[Option[(i64, Array[Spec])]] = Mutex.new _empty_specs_cache
+pub static mut _JUPYTER_SPECS_CACHE: Mutex[Option[(i64, Array[Spec])]] = Mutex.new _empty_specs_cache
 
 ## Every kernel there is: installed kernelspecs, then Python with ipykernel
 ## (when no spec names it), then Python from Nix (fetched the first time).
@@ -684,7 +684,7 @@ pub def specs -> Array[Spec]
   out
 
 ## How a fetched kernel starts.
-enum How
+pub enum How
   ## A nixpkgs package's own kernelspec (share/jupyter/kernels/<name>),
   ## read when it starts (the package built then).
   KernelJson(attr: String, kernel: String)
@@ -698,17 +698,17 @@ enum How
   ## R with IRkernel.
   R
 
-struct Fetched
-  name: String
-  display: String
-  language: String
-  how: How
-  interrupt_message: bool
+pub struct Fetched
+  pub name: String
+  pub display: String
+  pub language: String
+  pub how: How
+  pub interrupt_message: bool
 
-const CF: String = "{connection_file}"
+pub const CF: String = "{connection_file}"
 ## One kernel per language, where nixpkgs or PyPI has one (each fetched
 ## the first time it starts).
-const FETCHED: Array[Fetched] = [Fetched { name: "tessera-bash", display: "Bash (bash_kernel, Nix)", language: "bash", how: How.PyNix ["bash-kernel"] ["bashInteractive"] ["-m", "bash_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-zsh", display: "Zsh (zsh-jupyter-kernel, uv)", language: "zsh", how: How.Uv ["zsh-jupyter-kernel"] ["zsh"] ["-m", "zsh_jupyter_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-powershell", display: "PowerShell (powershell_kernel, uv)", language: "powershell", how: How.Uv ["powershell_kernel", "ipykernel"] ["powershell"] ["-m", "powershell_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-xonsh", display: "xonsh (uv)", language: "xonsh", how: How.Uv ["xonsh", "xontrib-jupyter"] [] ["-m", "xonsh_jupyter.kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-c", display: "C23 (xeus-cpp, Nix)", language: "c", how: How.KernelJson "xeus-cpp" "xc23", interrupt_message: false }, Fetched { name: "tessera-cpp", display: "C++23 (xeus-cpp, Nix)", language: "cpp", how: How.KernelJson "xeus-cpp" "xcpp23", interrupt_message: false }, Fetched { name: "tessera-r", display: "R (IRkernel, Nix)", language: "r", how: How.R, interrupt_message: false }, Fetched { name: "tessera-ruby", display: "Ruby (IRuby, Nix)", language: "ruby", how: How.Shell ["iruby"] ["iruby", "kernel", CF], interrupt_message: false }, Fetched { name: "tessera-haskell", display: "Haskell (IHaskell, Nix)", language: "haskell", how: How.Shell ["ihaskell"] ["ihaskell", "kernel", CF], interrupt_message: false }, Fetched { name: "tessera-rust", display: "Rust (evcxr, Nix)", language: "rust", how: How.Shell ["evcxr", "cargo", "rustc"] ["evcxr_jupyter", "--control_file", CF], interrupt_message: false }, Fetched { name: "tessera-go", display: "Go (gophernotes, Nix)", language: "go", how: How.Shell ["gophernotes", "go"] ["gophernotes", CF], interrupt_message: false }, Fetched { name: "tessera-deno", display: "TypeScript/JavaScript (Deno, Nix)", language: "typescript", how: How.Shell ["deno"] ["deno", "jupyter", "--kernel", "--conn", CF], interrupt_message: false }, Fetched { name: "tessera-julia", display: "Julia (IJulia, Nix)", language: "julia", how: How.Shell ["julia"] ["julia", "-e", "import Pkg; Base.find_package(\"IJulia\") === nothing && Pkg.add(\"IJulia\"); import IJulia; IJulia.run_kernel()", CF], interrupt_message: false }, Fetched { name: "tessera-lua", display: "Lua (ilua, uv)", language: "lua", how: How.Uv ["ilua", "setuptools"] ["lua"] ["-m", "ilua.app", "-c", CF], interrupt_message: true }, Fetched { name: "tessera-nix", display: "Nix (nix-kernel, Nix)", language: "nix", how: How.PyNix ["nix-kernel"] [] ["-m", "nix-kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-octave", display: "Octave (octave_kernel, uv)", language: "octave", how: How.Uv ["octave_kernel"] ["octave"] ["-m", "octave_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-kotlin", display: "Kotlin (kotlin-jupyter-kernel, uv)", language: "kotlin", how: How.Uv ["kotlin-jupyter-kernel"] ["jdk"] ["-m", "run_kotlin_kernel", CF], interrupt_message: false }, Fetched { name: "tessera-scala", display: "Scala (almond, Nix)", language: "scala", how: How.Shell ["coursier", "jdk"] ["cs", "launch", "--fork", "almond", "--", "--connection-file", CF], interrupt_message: false }, Fetched { name: "tessera-scheme", display: "Scheme (calysto_scheme, uv)", language: "scheme", how: How.Uv ["calysto_scheme"] [] ["-m", "calysto_scheme", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-gnuplot", display: "gnuplot (gnuplot_kernel, uv)", language: "gnuplot", how: How.Uv ["gnuplot_kernel"] ["gnuplot"] ["-m", "gnuplot_kernel", "-f", CF], interrupt_message: false }]
+pub const FETCHED: Array[Fetched] = [Fetched { name: "tessera-bash", display: "Bash (bash_kernel, Nix)", language: "bash", how: How.PyNix ["bash-kernel"] ["bashInteractive"] ["-m", "bash_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-zsh", display: "Zsh (zsh-jupyter-kernel, uv)", language: "zsh", how: How.Uv ["zsh-jupyter-kernel"] ["zsh"] ["-m", "zsh_jupyter_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-powershell", display: "PowerShell (powershell_kernel, uv)", language: "powershell", how: How.Uv ["powershell_kernel", "ipykernel"] ["powershell"] ["-m", "powershell_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-xonsh", display: "xonsh (uv)", language: "xonsh", how: How.Uv ["xonsh", "xontrib-jupyter"] [] ["-m", "xonsh_jupyter.kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-c", display: "C23 (xeus-cpp, Nix)", language: "c", how: How.KernelJson "xeus-cpp" "xc23", interrupt_message: false }, Fetched { name: "tessera-cpp", display: "C++23 (xeus-cpp, Nix)", language: "cpp", how: How.KernelJson "xeus-cpp" "xcpp23", interrupt_message: false }, Fetched { name: "tessera-r", display: "R (IRkernel, Nix)", language: "r", how: How.R, interrupt_message: false }, Fetched { name: "tessera-ruby", display: "Ruby (IRuby, Nix)", language: "ruby", how: How.Shell ["iruby"] ["iruby", "kernel", CF], interrupt_message: false }, Fetched { name: "tessera-haskell", display: "Haskell (IHaskell, Nix)", language: "haskell", how: How.Shell ["ihaskell"] ["ihaskell", "kernel", CF], interrupt_message: false }, Fetched { name: "tessera-rust", display: "Rust (evcxr, Nix)", language: "rust", how: How.Shell ["evcxr", "cargo", "rustc"] ["evcxr_jupyter", "--control_file", CF], interrupt_message: false }, Fetched { name: "tessera-go", display: "Go (gophernotes, Nix)", language: "go", how: How.Shell ["gophernotes", "go"] ["gophernotes", CF], interrupt_message: false }, Fetched { name: "tessera-deno", display: "TypeScript/JavaScript (Deno, Nix)", language: "typescript", how: How.Shell ["deno"] ["deno", "jupyter", "--kernel", "--conn", CF], interrupt_message: false }, Fetched { name: "tessera-julia", display: "Julia (IJulia, Nix)", language: "julia", how: How.Shell ["julia"] ["julia", "-e", "import Pkg; Base.find_package(\"IJulia\") === nothing && Pkg.add(\"IJulia\"); import IJulia; IJulia.run_kernel()", CF], interrupt_message: false }, Fetched { name: "tessera-lua", display: "Lua (ilua, uv)", language: "lua", how: How.Uv ["ilua", "setuptools"] ["lua"] ["-m", "ilua.app", "-c", CF], interrupt_message: true }, Fetched { name: "tessera-nix", display: "Nix (nix-kernel, Nix)", language: "nix", how: How.PyNix ["nix-kernel"] [] ["-m", "nix-kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-octave", display: "Octave (octave_kernel, uv)", language: "octave", how: How.Uv ["octave_kernel"] ["octave"] ["-m", "octave_kernel", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-kotlin", display: "Kotlin (kotlin-jupyter-kernel, uv)", language: "kotlin", how: How.Uv ["kotlin-jupyter-kernel"] ["jdk"] ["-m", "run_kotlin_kernel", CF], interrupt_message: false }, Fetched { name: "tessera-scala", display: "Scala (almond, Nix)", language: "scala", how: How.Shell ["coursier", "jdk"] ["cs", "launch", "--fork", "almond", "--", "--connection-file", CF], interrupt_message: false }, Fetched { name: "tessera-scheme", display: "Scheme (calysto_scheme, uv)", language: "scheme", how: How.Uv ["calysto_scheme"] [] ["-m", "calysto_scheme", "-f", CF], interrupt_message: false }, Fetched { name: "tessera-gnuplot", display: "gnuplot (gnuplot_kernel, uv)", language: "gnuplot", how: How.Uv ["gnuplot_kernel"] ["gnuplot"] ["-m", "gnuplot_kernel", "-f", CF], interrupt_message: false }]
 ## Hand changes to a shell (pid): its folder (cd), exports set and unset,
 ## applied there before its next command and prompt (shell/tessera.*), and
 ## its environment as the kernels see it updated now.
@@ -904,14 +904,14 @@ pub def nix_cached argv:Array[String] status:fn (String) -> () -> Option[(Array[
   argv.extend (rest.skip 1)
   Some (argv, bins.join ":")
 
-def nix_shell attrs:Array[String] -> Array[String]
+pub def nix_shell attrs:Array[String] -> Array[String]
   mut v = ["nix", "shell", "--quiet"]
   v.extend (attrs.map (fn (a:String) = "nixpkgs#$a"))
   v.push "-c"
   v
 
 impl Fetched
-  def spec self -> Spec
+  pub def spec self -> Spec
     helper = fn (a:Array[String])
       a.map (fn (x:String) = x)
     mut argv = match self.how
@@ -960,7 +960,7 @@ impl Fetched
 
 ## A kernelspec inside a nixpkgs package: built now (the first time), its
 ## kernel.json read. (argv, env)
-def resolve_kernel_json attr:String kernel:String -> Result[(Array[String], Dict[String, String]), String]
+pub def resolve_kernel_json attr:String kernel:String -> Result[(Array[String], Dict[String, String]), String]
   mut nix_c = process.Command.new "nix"
   _ = nix_c.args ["build", "--quiet", "--no-link", "--print-out-paths", "nixpkgs#$attr"]
   mut out = (nix_c.output.map_err (fn (e:String) = e))?
@@ -987,65 +987,65 @@ pub def specs_json -> String
 ## {"type":"complete","request":id,"matches":[...],"start":n,"end":n}
 pub type Sink = fn (json.Json) -> ()
 pub struct Kernel
-  signer: Signer
-  shell: Mutex[Option[Zmtp]]
-  control: Mutex[Option[Zmtp]]
-  child: Mutex[Option[process.Child]]
+  pub signer: Signer
+  pub shell: Mutex[Option[Zmtp]]
+  pub control: Mutex[Option[Zmtp]]
+  pub child: Mutex[Option[process.Child]]
   ## Message id -> the cell (or completion request) it was for.
-  pending: Mutex[Dict[String, String]]
-  spec: Spec
-  conn_file: Path
-  gone: sync.AtomicBool
+  pub pending: Mutex[Dict[String, String]]
+  pub spec: Spec
+  pub conn_file: Path
+  pub gone: sync.AtomicBool
   ## It has answered kernel_info: it runs code now.
-  ready: sync.AtomicBool
-  stdin: Mutex[Option[Zmtp]]
+  pub ready: sync.AtomicBool
+  pub stdin: Mutex[Option[Zmtp]]
   ## Requests answered, oldest first (forgotten after 200).
-  answered: Mutex[Array[String]]
+  pub answered: Mutex[Array[String]]
   ## The cell its last run was for (its own stdout goes there).
-  running: Mutex[String]
+  pub running: Mutex[String]
   ## The header of the input request being answered.
-  asking: Mutex[Option[Array[u8]]]
+  pub asking: Mutex[Option[Array[u8]]]
   ## That request as the notebook was told it: told again to a window
   ## that comes back while it's unanswered (a tessh program running in
   ## the terminal waits on it; the window it was for may be gone).
-  asked: Mutex[Option[json.Json]]
+  pub asked: Mutex[Option[json.Json]]
   ## Where its events go (to say it was stopped).
-  sink: Sink
+  pub sink: Sink
   ## busy / idle, as it last said, and since when; when it started.
-  state: Mutex[String]
-  state_at: Mutex[i64]
+  pub state: Mutex[String]
+  pub state_at: Mutex[i64]
   ## Cells sent that it hasn't said a word about yet: message id ->
   ## (cell, code, when sent or last woken, wakes). (ipykernel can sit on a
   ## request that comes while it's finishing starting up, idle, until
   ## something else wakes it: the card waited for good. See
   ## wake_if_stuck.)
-  unacked: Mutex[Dict[String, (String, String, i64, u32)]]
+  pub unacked: Mutex[Dict[String, (String, String, i64, u32)]]
   ## Its ports (shell, iopub, stdin, control, hb).
-  ports: Array[u16]
-  _port_lease: KernelPorts
-  started: i64
+  pub ports: Array[u16]
+  pub _port_lease: KernelPorts
+  pub started: i64
   ## The environment and folder it has (as started, then as synced).
-  synced: Mutex[(Dict[String, String], String)]
-  pane_pid: sync.AtomicUsize
-  context: Mutex[(u32, String)]
-  requested_cwd: Mutex[String]
-  cells: Mutex[Array[(String, String, u32, String)]]
-  executing: sync.AtomicBool
+  pub synced: Mutex[(Dict[String, String], String)]
+  pub pane_pid: sync.AtomicUsize
+  pub context: Mutex[(u32, String)]
+  pub requested_cwd: Mutex[String]
+  pub cells: Mutex[Array[(String, String, u32, String)]]
+  pub executing: sync.AtomicBool
   ## A shell kernel's own environment and folder, as last looked at (just
   ## before a cell: what the cell changes is told from it), and whether a
   ## look is under way.
-  seen: Mutex[Option[(Dict[String, String], String)]]
-  looking: sync.AtomicBool
+  pub seen: Mutex[Option[(Dict[String, String], String)]]
+  pub looking: sync.AtomicBool
 
-struct KernelPorts
-  _0: Array[u16]
+pub struct KernelPorts
+  pub _0: Array[u16]
 
-def KernelPorts _0:Array[u16] -> KernelPorts
+pub def KernelPorts _0:Array[u16] -> KernelPorts
   KernelPorts { _0 }
 
-static mut PORTS: Mutex[Array[u16]] = Mutex.new _empty_ports_u16
+pub static mut PORTS: Mutex[Array[u16]] = Mutex.new _empty_ports_u16
 impl KernelPorts
-  def reserve -> Result[(KernelPorts, Array[TcpListener]), String]
+  pub def reserve -> Result[(KernelPorts, Array[TcpListener]), String]
     lock = PORTS
     mut used = lock.raw_lock
     mut lock_held = true
@@ -1074,11 +1074,11 @@ impl KernelPorts
 
 
 impl KernelPorts
-  def drop inout self -> ()
+  pub def drop inout self -> ()
     PORTS.with_lock (fn (guard) = guard.retain (fn (port) = not (self._0.contains port)))
 
 ## iopub content as an nbformat output.
-def as_output msg_type:String c:json.Json -> Option[json.Json]
+pub def as_output msg_type:String c:json.Json -> Option[json.Json]
   match msg_type
     "stream" ->
       Some (json.from_entries [("output_type", json.from_str "stream"), ("name", c["name"]), ("text", c["text"])])
@@ -1284,7 +1284,7 @@ impl Kernel
 
   ## The kernel asking for input (Python's input(), R's readline, ...):
   ## {"type": "input", cell, prompt, password}; input_reply answers.
-  def spawn_stdin_reader self stdin_in:Zmtp sink:Sink -> ()
+  pub def spawn_stdin_reader self stdin_in:Zmtp sink:Sink -> ()
     stdin = stdin_in
     k = self
     task = fn ()
@@ -1325,7 +1325,7 @@ impl Kernel
         (sm.send parts).is_ok
       None -> false
 
-  def spawn_readers self iopub_in:Zmtp shell_in:Zmtp sink:Sink -> ()
+  pub def spawn_readers self iopub_in:Zmtp shell_in:Zmtp sink:Sink -> ()
     iopub = iopub_in
     mut shell = shell_in
     k = self
@@ -1384,7 +1384,7 @@ impl Kernel
     self.spawn_shell_reader shell sink
 
   ## Replies on the shell connection (kernel_info, execute, complete).
-  def spawn_shell_reader self shell_in:Zmtp sink:Sink -> ()
+  pub def spawn_shell_reader self shell_in:Zmtp sink:Sink -> ()
     shell = shell_in
     k = self
     task = fn ()
@@ -1437,11 +1437,11 @@ impl Kernel
       ()
     spawn task
 
-  def send_shell self msg_type:String content:json.Json tag:String -> bool
+  pub def send_shell self msg_type:String content:json.Json tag:String -> bool
     (self.send_shell_id msg_type content tag).is_some
 
   ## As send_shell; the message's id when it went.
-  def send_shell_id self msg_type:String content:json.Json tag:String -> Option[String]
+  pub def send_shell_id self msg_type:String content:json.Json tag:String -> Option[String]
     mut (id, parts) = self.signer.message msg_type content
     self.pending.with_lock (fn (guard) = guard.insert id tag)
     lock = self.shell
@@ -1457,7 +1457,7 @@ impl Kernel
         if (sm.send parts).is_ok then Some id else None
       None -> None
 
-  def send_execute self cell:String code:String -> bool
+  pub def send_execute self cell:String code:String -> bool
     mut fields: Array[(String, json.Json)] = [("code", json.from_str code), ("silent", json.from_bool false), ("store_history", json.from_bool true), ("user_expressions", json.from_entries []), ("allow_stdin", json.from_bool true), ("stop_on_error", json.from_bool true)]
     if (self.spec.language == "bensh") or (self.spec.language == "tessh")
       fields.push ("tessera_tty", json.from_bool true)
@@ -1471,7 +1471,7 @@ impl Kernel
   ## unanswered, it's woken by a connection of another (ipykernel picks
   ## up the waiting request then; the answers come back as usual), up to
   ## three times; still nothing, the cell's given up on.
-  def wake_if_stuck self -> ()
+  pub def wake_if_stuck self -> ()
     mut idle_for = if (self.state.get == "idle") == true then (os_monotonic_ms - self.state_at.get) else 0
     if idle_for < (2 * 1000)
       return ()
@@ -1535,7 +1535,7 @@ impl Kernel
       self.next_cell
     true
 
-  def next_cell self -> ()
+  pub def next_cell self -> ()
     lock = self.cells
     mut queue = lock.raw_lock
     mut lock_held = true
@@ -1600,12 +1600,12 @@ impl Kernel
   pub def execute_quiet self code:String -> bool
     (self.execute_quiet_id code).is_some
 
-  def execute_quiet_id self code:String -> Option[String]
+  pub def execute_quiet_id self code:String -> Option[String]
     self.send_shell_id "execute_request" (json.from_entries [("code", json.from_str code), ("silent", json.from_bool false), ("store_history", json.from_bool false), ("user_expressions", json.from_entries []), ("allow_stdin", json.from_bool false), ("stop_on_error", json.from_bool false)]) ""
 
   ## A cell hands control back only after its directory has been read and
   ## handed to the pane. This belongs to the backend, even with no window.
-  def finish_cell self done_in:json.Json -> ()
+  pub def finish_cell self done_in:json.Json -> ()
     done_snap = done_in
     look = look_at self "after"
     k = self
@@ -1771,15 +1771,15 @@ impl Kernel
 
 
 impl Kernel
-  def drop inout self -> ()
+  pub def drop inout self -> ()
     self.stop
 
-def is_cpp language:String -> bool
+pub def is_cpp language:String -> bool
   language.to_lower is "c++" | "cpp" | "cxx"
 
 ## What a kernel runs (quietly) as it comes up: for C++ the whole standard
 ## library (as import std; would give), for C its usual headers.
-def preamble language:String -> Option[String]
+pub def preamble language:String -> Option[String]
   if is_cpp language
     return Some "#if __has_include(<bits/stdc++.h>)\n#include <bits/stdc++.h>\n#else\n#include <algorithm>\n#include <chrono>\n#include <cmath>\n#include <cstdio>\n#include <cstdlib>\n#include <format>\n#include <fstream>\n#include <functional>\n#include <iostream>\n#include <map>\n#include <memory>\n#include <numeric>\n#include <optional>\n#include <print>\n#include <ranges>\n#include <set>\n#include <sstream>\n#include <string>\n#include <string_view>\n#include <unordered_map>\n#include <unordered_set>\n#include <utility>\n#include <vector>\n#endif"
   if language.eq_ignore_ascii_case "c"
@@ -1787,8 +1787,8 @@ def preamble language:String -> Option[String]
   None
 
 ## Variables a kernel keeps its own (the shell's would confuse it).
-const SKIP_ENV: Array[String] = ["PS1", "PS2", "PROMPT", "RPROMPT", "SHLVL", "_", "OLDPWD", "PWD", "COLUMNS", "LINES", "TERM", "JPY_PARENT_PID", "TESSERA_SHELL_INTEGRATION"]
-def c_str s:String -> String
+pub const SKIP_ENV: Array[String] = ["PS1", "PS2", "PROMPT", "RPROMPT", "SHLVL", "_", "OLDPWD", "PWD", "COLUMNS", "LINES", "TERM", "JPY_PARENT_PID", "TESSERA_SHELL_INTEGRATION"]
+pub def c_str s:String -> String
   mut o = "\""
   for b in (_bytes_of_str s)
     bi = b as i64
@@ -1803,7 +1803,7 @@ def c_str s:String -> String
   o += "\""
   o
 
-def hs_str s:String -> String
+pub def hs_str s:String -> String
   mut o = "\""
   for c in _ben_utf8_chars s
     if c == "\""
@@ -1819,13 +1819,13 @@ def hs_str s:String -> String
   o += "\""
   o
 
-def sq s:String -> String
+pub def sq s:String -> String
   formatted = s.replace "'" "'\\''"
   "'$formatted'"
 
 ## Setting variables, clearing them and changing folder, in `language`
 ## (None: it can't, so it keeps what it started with).
-def sync_code language:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> Option[String]
+pub def sync_code language:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> Option[String]
   mut out: Array[String] = []
   match language.to_lower
     "python" ->
@@ -2221,7 +2221,7 @@ def sync_code language:String set:Array[(String, String)] unset:Array[String] cd
       return None
   Some (out.join "\n")
 
-static mut KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels_map
+pub static mut KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels_map
 ## Start a kernel for `key` in `cwd`, with a shell's environment (its pid;
 ## 0: Tessera's own).
 pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
@@ -2235,7 +2235,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
         sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "dead"), ("message", json.from_str e)])
   spawn task
 
-def get key:String -> Option[Kernel]
+pub def get key:String -> Option[Kernel]
   KERNELS.get.get key
 
 pub def has key:String -> bool
@@ -2263,7 +2263,7 @@ pub def sync key:String pid:u32 cwd:String -> bool
   k.context.set (pid, cwd)
   true
 
-def env_dir -> Path
+pub def env_dir -> Path
   (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)) ?? "/tmp").join "tessera-env"
 
 pub def pending_cwd pid:u32 -> Option[String]
@@ -2334,11 +2334,11 @@ pub def same_directory a:String b:String -> bool
     (Ok(mut a), Ok(mut b)) -> a == b
     _ -> (Path a) == (Path b)
 
-def sh_quote s:String -> String
+pub def sh_quote s:String -> String
   formatted = s.replace "'" "'\\''"
   "'$formatted'"
 
-def exports_environment language:String -> bool
+pub def exports_environment language:String -> bool
   language.to_lower is "bensh" | "tessh" | "bash" | "zsh" | "sh" | "xonsh" | "powershell"
 
 ## Ask the runtime itself: wrappers (bash_kernel, Octave, evcxr, etc.) can
@@ -2389,7 +2389,7 @@ pub def cwd_probe_code language:String file:String -> Option[String]
     _ -> return None
   Some match_val
 
-static mut _LUA_MODULES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
+pub static mut _LUA_MODULES: Mutex[Dict[String, String]] = Mutex.new _empty_str_map
 
 ## Lua has no chdir in its core library. Supply LuaFileSystem for the
 ## interpreter's exact ABI, so Lua and Fennel use a real in-process chdir.
@@ -2424,11 +2424,11 @@ pub def lua_cpath version:String existing:Option[String] -> Result[String, Strin
   formatted_2 = existing ?? ""
   Ok "$path;$formatted_2;;"
 
-static mut G_LOOK_AT_N: sync.AtomicUsize = sync.AtomicUsize.new 0
+pub static mut G_LOOK_AT_N: sync.AtomicUsize = sync.AtomicUsize.new 0
 
 ## Ask a shell's kernel for its exported environment and folder (queued
 ## after whatever it's running); the returned closure waits for the answer.
-def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String], String)]]
+pub def look_at k:Kernel what:String -> Option[fn () -> Option[(Dict[String, String], String)]]
   mut dir = env_dir
   fs.mkdir_p dir
   mut n = G_LOOK_AT_N.fetch_add 1 0
@@ -2598,7 +2598,7 @@ pub def stop_all -> ()
 ## Text with ANSI colors (SGR) as HTML for Qt rich text: each run in a span,
 ## colors as var(--vt-palette-N) for the theme's (or #rrggbb). Unlike a
 ## terminal, a background stops at the text: it never fills a line.
-def _push_escaped inout out:String c:String -> ()
+pub def _push_escaped inout out:String c:String -> ()
   if c == "<"
     out += "&lt;"
   elif c == ">"
@@ -2618,7 +2618,7 @@ def _push_escaped inout out:String c:String -> ()
   else
     out += c
 
-def _sgr_256_or_rgb nums:Array[i64] inout i:i64 -> Option[String]
+pub def _sgr_256_or_rgb nums:Array[i64] inout i:i64 -> Option[String]
   if (i + 1) >= nums.length
     return None
   kind = nums[i + 1]
@@ -2754,7 +2754,7 @@ pub def ansi_to_html text:String -> String
   out
 
 @test
-def test_signing_and_parsing -> ()
+pub def test_signing_and_parsing -> ()
   mut key1: Array[u8] = [115, 101, 99, 114, 101, 116]
   mut s = Signer { key: key1, session: "s" }
   mut (id, parts) = s.message "execute_request" (json.from_entries [("code", json.from_str "1+1")])
@@ -2778,7 +2778,7 @@ test "signing_and_parsing"
   test_signing_and_parsing
 
 @test
-def test_ansi_html -> ()
+pub def test_ansi_html -> ()
   mut h = ansi_to_html "a \x1b[31mred\x1b[0m\n\x1b[43mx\x1b[49m <b>"
   assert (h.contains "<span style=\"color:var(--vt-palette-1);\">red</span>")
   assert (h.contains "<span style=\"background-color:var(--vt-palette-3);\">x</span>")
@@ -2796,7 +2796,7 @@ test "ansi_html"
   test_ansi_html
 
 @test
-def test_dates -> ()
+pub def test_dates -> ()
   mut d = iso_now
   assert_eq d.length 27
   assert ((d.starts_with "20") and (d.ends_with "Z"))

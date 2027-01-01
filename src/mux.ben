@@ -8,11 +8,11 @@ import encoding
 import net
 import client
 import proto
-from net import UnixStream, UnixListener
+pub from net import UnixStream, UnixListener
 
-type Out = Mutex[i64]
+pub type Out = Mutex[i64]
 
-def _mux_shutdown fd:i64 -> ()
+pub def _mux_shutdown fd:i64 -> ()
   if fd < 0
     return ()
   unsafe
@@ -21,14 +21,14 @@ def _mux_shutdown fd:i64 -> ()
     if fn_sd != 0
       _ = ffi.call2 fn_sd fd 2
 
-def _mux_write_fd fd:i64 s:String -> bool
+pub def _mux_write_fd fd:i64 s:String -> bool
   if fd < 0
     return false
   if s.is_empty
     return true
   (net.unix_write fd s) >= 0
 
-def _mux_read_line fd:i64 inout out:String -> i64
+pub def _mux_read_line fd:i64 inout out:String -> i64
   if fd < 0
     return 0
   out = ""
@@ -52,14 +52,14 @@ def _mux_read_line fd:i64 inout out:String -> i64
       ffi.free buf
   n_read
 
-def send out:Out line:String -> bool
+pub def send out:Out line:String -> bool
   mut ok = false
   out.with_lock fn (inout fd:i64)
     ok = _mux_write_fd fd "$line\n"
   ok
 
 ## Copies one connection's bytes to the line stream until it closes.
-def pump r_in:UnixStream id:u64 out:Out -> ()
+pub def pump r_in:UnixStream id:u64 out:Out -> ()
   mut r_from = r_in
   mut buf: Array[u8] = []
   mut bi: i64 = 0

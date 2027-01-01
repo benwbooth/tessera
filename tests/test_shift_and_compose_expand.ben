@@ -18,15 +18,15 @@ import ui_items
 import ui_js
 import ui_scene
 
-def _bytes_to_str bs:Array[u8] -> String
+pub def _bytes_to_str bs:Array[u8] -> String
   mut s = ""
   for b in bs
     s += str_from_byte (trunc_i64 b)
   s
 
-static mut G_EX_LOG: Array[String] = []
+pub static mut G_EX_LOG: Array[String] = []
 
-def _mock_term_key_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
+pub def _mock_term_key_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
   rel_s = if is_release then "rel" else "prs"
   G_EX_LOG.push "${rel_s}:${key}:${mods}:${scan}:${vkey}:${text}"
   true
@@ -104,10 +104,10 @@ test "terminal_lshift_rshift_press_release_and_kitty_encoding"
   assert_eq G_EX_LOG[2] "prs:16777248:33554432:62:65506:"
   assert_eq G_EX_LOG[3] "rel:16777248:0:62:65506:"
 
-static mut G_EXP_EDIT: i64 = -1
-static mut G_EXP_SHIFT_SIDE: i64 = 0
+pub static mut G_EXP_EDIT: i64 = -1
+pub static mut G_EXP_SHIFT_SIDE: i64 = 0
 
-def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
+pub def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
   if args.length == 0
     return ui_js.undef
   ev = args[0]
@@ -125,7 +125,7 @@ def _exp_on_key_pressed args:Array[ui_js.Val] -> ui_js.Val
     G_EXP_SHIFT_SIDE = 0
   ui_js.undef
 
-def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
+pub def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
   if args.length == 0
     return ui_js.undef
   ev = args[0]
@@ -140,12 +140,12 @@ def _exp_on_key_released args:Array[ui_js.Val] -> ui_js.Val
     G_EXP_SHIFT_SIDE = 0
   ui_js.undef
 
-def _bind_edit_h ed_c:i64 fl_c:i64 -> ui_js.Val
+pub def _bind_edit_h ed_c:i64 fl_c:i64 -> ui_js.Val
   ch = ui_core.read_num ed_c "contentHeight"
   fh = ui_core.read_num fl_c "height"
   ui_js.num (if ch > fh then ch else fh)
 
-def _bind_box_ih ed_c:i64 -> ui_js.Val
+pub def _bind_box_ih ed_c:i64 -> ui_js.Val
   ch = ui_core.read_num ed_c "contentHeight"
   base = if ch > 18.0 then ch else 18.0
   capped = if base < 180.0 then base else 180.0
@@ -270,7 +270,7 @@ test "history_merge_rev_no_double_free"
     assert (s1.starts_with "[")
     i += 1
 
-def _find_node_by_type j:json.Json tname:String -> Option[json.Json]
+pub def _find_node_by_type j:json.Json tname:String -> Option[json.Json]
   if (j.get "t").to_str == tname
     return Some j
   c = j.get "c"
@@ -280,7 +280,7 @@ def _find_node_by_type j:json.Json tname:String -> Option[json.Json]
       return r
   None
 
-def _find_node_by_id j:json.Json id_name:String -> Option[json.Json]
+pub def _find_node_by_id j:json.Json id_name:String -> Option[json.Json]
   if (j.get "id").to_str == id_name
     return Some j
   c = j.get "c"

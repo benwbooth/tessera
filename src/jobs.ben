@@ -15,36 +15,36 @@ import daemon
 import procinfo
 
 ## Output kept per job; past it the oldest goes (`dropped` counts it).
-const MAX_OUT: i64 = 4 << 20
+pub const MAX_OUT: i64 = 4 << 20
 ## Finished jobs kept (the oldest finished go first).
-const MAX_DONE: i64 = 100
-struct Job
-  id: u64
+pub const MAX_DONE: i64 = 100
+pub struct Job
+  pub id: u64
   ## The notebook it belongs to (its kernel key) and its card.
-  owner: String
-  cell: String
-  command: String
-  pid: u32
-  started: u64
-  ended: u64
-  status: Option[i32]
+  pub owner: String
+  pub cell: String
+  pub command: String
+  pub pid: u32
+  pub started: u64
+  pub ended: u64
+  pub status: Option[i32]
   ## (stream: 1 stdout, 2 stderr; text), in order.
-  out: Array[(u8, String)]
+  pub out: Array[(u8, String)]
   ## Bytes of output so far (the offset after the last chunk), and how
   ## many of them were let go.
-  total: u64
-  dropped: u64
-  exec: json.Json
+  pub total: u64
+  pub dropped: u64
+  pub exec: json.Json
   ## A card's command moved to the background with its terminal (its
   ## output is that terminal's, read from tesserad's cell for it; `text`
   ## once it's done).
-  tty: bool
-  text: String
+  pub tty: bool
+  pub text: String
 
 @derive(Default)
-struct Jobs
-  next: u64
-  list: Array[Mutex[Job]]
+pub struct Jobs
+  pub next: u64
+  pub list: Array[Mutex[Job]]
 
 impl Jobs
   pub def default -> Jobs
@@ -53,15 +53,15 @@ impl Jobs
       list: []
   pub def default_val -> Jobs = Jobs.default
 
-static mut _JOBS_MUTEX: Mutex[Jobs] = Mutex.new (Jobs { next: 0, list: [] })
+pub static mut _JOBS_MUTEX: Mutex[Jobs] = Mutex.new (Jobs { next: 0, list: [] })
 
-def jobs -> Mutex[Jobs]
+pub def jobs -> Mutex[Jobs]
   _JOBS_MUTEX
 
-def now_ms -> u64
+pub def now_ms -> u64
   ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = trunc_u64 d)) ?? 0
 
-def _find_job id:u64 -> Option[Mutex[Job]]
+pub def _find_job id:u64 -> Option[Mutex[Job]]
   mut js = _JOBS_MUTEX.raw_lock
   mut res: Option[Mutex[Job]] = None
   for j in js.list
@@ -76,7 +76,7 @@ def _find_job id:u64 -> Option[Mutex[Job]]
   _JOBS_MUTEX.unlock
   res
 
-def user_name -> String
+pub def user_name -> String
   mut u = ""
   unsafe
     h = ffi.dlopen ""
@@ -93,7 +93,7 @@ def user_name -> String
 
 ## The program that runs a job's line: tessh for a tessh notebook, else the
 ## pane's shell (what `pid` runs), else sh.
-def runner lang:String pid:u32 -> String
+pub def runner lang:String pid:u32 -> String
   if (lang == "bensh") or (lang == "tessh")
     if let Some(mut p) = syntax.bensh_program
       return "${p.display}"
@@ -106,7 +106,7 @@ def runner lang:String pid:u32 -> String
   pid
   "sh"
 
-def append job:Mutex[Job] stream:u8 text:String -> ()
+pub def append job:Mutex[Job] stream:u8 text:String -> ()
   lock = job
   mut j = lock.raw_lock
   mut lock_held = true
@@ -128,7 +128,7 @@ def append job:Mutex[Job] stream:u8 text:String -> ()
     size -= t.length
     j.dropped += trunc_u64 t.length
 
-def _bytes_utf8_split bs:Array[u8] -> (String, Array[u8])
+pub def _bytes_utf8_split bs:Array[u8] -> (String, Array[u8])
   mut cut = bs.length
   mut i = bs.length - 1
   mut back: i64 = 0
@@ -159,7 +159,7 @@ def _bytes_utf8_split bs:Array[u8] -> (String, Array[u8])
     ri += 1
   (text, rem)
 
-def read_into job:Mutex[Job] stream:u8 r_in:process.ChildPipe -> ()
+pub def read_into job:Mutex[Job] stream:u8 r_in:process.ChildPipe -> ()
   r = r_in
   task = fn ()
     mut carry: Array[u8] = []
@@ -287,7 +287,7 @@ pub def start p:json.Json -> json.Json
     j2.unlock
   json.from_entries [("id", json.from_i64 (trunc_i64 id)), ("pid", json.from_i64 (pid as i64)), ("exec", exec)]
 
-def facts j:Job -> json.Json
+pub def facts j:Job -> json.Json
   mut fg = (j.tty and j.status.is_none) and (daemon.job_fg j.id)
   mut st_j = match j.status
     Some(c) -> json.from_i64 (c as i64)
@@ -518,7 +518,7 @@ pub def forget id:u64 -> ()
   _JOBS_MUTEX.raw_store js
   _JOBS_MUTEX.unlock
 
-def wait_done id:u64 -> json.Json
+pub def wait_done id:u64 -> json.Json
   for _ in 0..200
     mut v = output id 0 true
     if not (v["running"].as_bool ?? true)
@@ -528,7 +528,7 @@ def wait_done id:u64 -> json.Json
   json.null_val
 
 @test
-def test_runs_and_keeps_output -> ()
+pub def test_runs_and_keeps_output -> ()
   mut r = start (json.from_entries [("command", json.from_str "echo out; echo err >&2; exit 3"), ("lang", json.from_str "sh"), ("cwd", json.from_str "/"), ("owner", json.from_str "nb"), ("cell", json.from_str "c1")])
   mut id = r["id"].as_u64.unwrap
   assert_eq r["exec"]["cwd"].as_str (Some "/")
@@ -553,7 +553,7 @@ test "runs_and_keeps_output"
   test_runs_and_keeps_output
 
 @test
-def test_stops -> ()
+pub def test_stops -> ()
   mut r = start (json.from_entries [("command", json.from_str "sleep 30"), ("lang", json.from_str "sh"), ("cwd", json.from_str "/tmp"), ("owner", json.from_str "nb2")])
   mut id = r["id"].as_u64.unwrap
   assert (stop id)

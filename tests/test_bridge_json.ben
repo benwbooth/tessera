@@ -6,9 +6,9 @@ import qml_bridge
 import ui_controls_basic
 import ui_core
 import ui_js
-from bridge import Controller, ControllerRust
+pub from bridge import Controller, ControllerRust
 
-def _assert_valid_json label:String s:String -> json.Json
+pub def _assert_valid_json label:String s:String -> json.Json
   r = json.try_parse s
   if r.is_err
     eprint "INVALID JSON for $label: $s"

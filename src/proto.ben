@@ -48,36 +48,36 @@ pub const T_CELL: u8 = 114
 
 @derive(Json, FromJson, Debug)
 pub struct Create
-  cols: u16
-  rows: u16
-  cwd: String
+  pub cols: u16
+  pub rows: u16
+  pub cwd: String
   @serde(default)
-  command: String
+  pub command: String
   @serde(default)
-  term: String
+  pub term: String
   @serde(default)
-  input: String
+  pub input: String
   @serde(default)
-  scrollback: u32
+  pub scrollback: u32
 
 @derive(Json, FromJson, Debug)
 pub struct Attach
-  id: String
-  cols: u16
-  rows: u16
+  pub id: String
+  pub cols: u16
+  pub rows: u16
 
 @derive(Json, FromJson, Debug)
 pub struct Resize
-  cols: u16
-  rows: u16
+  pub cols: u16
+  pub rows: u16
 
 @derive(Json, FromJson, Debug)
 pub struct SessionInfo
-  id: String
-  attached: bool
-  created: u64
+  pub id: String
+  pub attached: bool
+  pub created: u64
 
-def _read_exact_fd fd:i64 count:i64 -> Result[Array[u8], String]
+pub def _read_exact_fd fd:i64 count:i64 -> Result[Array[u8], String]
   if count <= 0
     return Ok []
   if fd < 0
@@ -118,7 +118,7 @@ pub def read_frame r:net.UnixStream -> Result[(u8, Array[u8]), String]
 ## Incremental frame decoder for the GUI's non-blocking socket.
 @derive(Default)
 pub struct FrameReader
-  buf: Array[u8]
+  pub buf: Array[u8]
 
 impl FrameReader
   pub def default -> FrameReader

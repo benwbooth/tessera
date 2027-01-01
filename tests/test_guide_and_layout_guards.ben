@@ -14,7 +14,7 @@ import ui_core
 import ui_items
 import ui_js
 
-def _find_by_type_and_prop root:i64 tname:String prop:String want:String -> i64
+pub def _find_by_type_and_prop root:i64 tname:String prop:String want:String -> i64
   if not (ui_core.alive root)
     return -1
   tn = ui_core.OBJS[root].type_name
@@ -27,7 +27,7 @@ def _find_by_type_and_prop root:i64 tname:String prop:String want:String -> i64
       return found
   -1
 
-def _abs_x item:i64 stop:i64 -> f64
+pub def _abs_x item:i64 stop:i64 -> f64
   mut cur = item
   mut ax = 0.0
   while cur >= 0 and cur != stop and (ui_core.alive cur)

@@ -1,0 +1,468 @@
+## Auto-ported QML Component `tst_vikeys` from tst_vikeys.qml via ben-port v3 (QML -> BenUI).
+import ui
+import json
+import regex
+import ui.ExCommands as ExCommands
+import ui.ViKeys as ViKeys
+
+pub def _qml_dict_to_json d:Dict[String, String] -> json.Json
+  mut pairs: Array[(String, json.Json)] = []
+  for (k, v) in d
+    pairs.push (k, json.from_str v)
+  return json.from_entries pairs
+
+pub def _qml_index_of s:String needle:String pos:i64 -> i64
+  mut lo = if pos < 0 then 0 else pos
+  if lo > s.length
+    return -1
+  r = str_index_of s[lo:] needle
+  return if r < 0 then -1 else (lo + r)
+
+pub def _qml_rx p:String -> String = p
+
+pub def _qml_char_at s:String idx:i64 -> String
+  if idx < 0 or idx >= s.length
+    return ""
+  b0 = str_byte_at s idx
+  mut w: i64 = 1
+  if b0 >= 240
+    w = 4
+  elif b0 >= 224
+    w = 3
+  elif b0 >= 192
+    w = 2
+  mut en = idx + w
+  if en > s.length
+    en = s.length
+  return s[idx:en]
+
+pub struct tst_vikeysProps
+  pub controller: json.Json
+  pub id: String
+  pub text: String
+  pub title: String
+  pub name: String
+  pub source: String
+  pub placeholderText: String
+  pub displayText: String
+  pub currentText: String
+  pub selectedText: String
+  pub iconUrl: String
+  pub macStyle: String
+  pub elide: String
+  pub font: String
+  pub visible: bool
+  pub shown: bool
+  pub enabled: bool
+  pub checked: bool
+  pub running: bool
+  pub highlighted: bool
+  pub monoIcon: bool
+  pub down: bool
+  pub pressed: bool
+  pub hovered: bool
+  pub containsMouse: bool
+  pub active: bool
+  pub moving: bool
+  pub atYEnd: bool
+  pub atYBeginning: bool
+  pub canToggle: bool
+  pub restored: bool
+  pub focus: bool
+  pub activeFocus: bool
+  pub interactive: bool
+  pub destructive: bool
+  pub clip: bool
+  pub wrapMode: bool
+  pub vertical: bool
+  pub horizontal: bool
+  pub dark: bool
+  pub echoMode: i64
+  pub currentIndex: i64
+  pub cursorPosition: i64
+  pub selectionStart: i64
+  pub selectionEnd: i64
+  pub count: i64
+  pub columns: i64
+  pub columnSpacing: i64
+  pub rowSpacing: i64
+  pub flags: i64
+  pub visibility: i64
+  pub x: i64
+  pub y: i64
+  pub position: f64
+  pub contentX: f64
+  pub contentY: f64
+  pub width: i64
+  pub height: i64
+  pub minimumWidth: i64
+  pub minimumHeight: i64
+  pub maximumWidth: i64
+  pub maximumHeight: i64
+  pub cellWidth: i64
+  pub cellHeight: i64
+  pub contentWidth: i64
+  pub contentHeight: i64
+  pub implicitWidth: i64
+  pub implicitHeight: i64
+  pub implicitContentWidth: i64
+  pub implicitContentHeight: i64
+  pub indicator_width: i64
+  pub spacing: i64
+  pub padding: i64
+  pub leftPadding: i64
+  pub rightPadding: i64
+  pub topPadding: i64
+  pub bottomPadding: i64
+  pub radius: i64
+  pub size: i64
+  pub z: i64
+  pub opacity: f64
+  pub color: ui.Color
+  pub accent: ui.Color
+  pub menu: json.Json
+  pub subMenu: json.Json
+  pub popup: json.Json
+  pub parent: json.Json
+  pub contentItem: json.Json
+  pub cursorRectangle: json.Json
+  pub childrenRect: json.Json
+  pub modelData: json.Json
+  pub fill_w: bool
+  pub fill_h: bool
+  pub anchors_fill: String
+  pub anchors_center_in: String
+  pub action: String
+  pub buttons: Array[ui.El]
+  pub body: Array[ui.El]
+  pub children: Array[ui.El]
+
+pub def default_tst_vikeys_props -> tst_vikeysProps
+  mut _def_p = tst_vikeysProps
+    controller: json.null_val
+    id: ""
+    text: ""
+    title: ""
+    name: ""
+    source: ""
+    placeholderText: ""
+    displayText: ""
+    currentText: ""
+    selectedText: ""
+    iconUrl: ""
+    macStyle: ""
+    elide: ""
+    font: ""
+    visible: true
+    shown: false
+    enabled: true
+    checked: false
+    running: false
+    highlighted: false
+    monoIcon: false
+    down: false
+    pressed: false
+    hovered: false
+    containsMouse: false
+    active: false
+    moving: false
+    atYEnd: false
+    atYBeginning: false
+    canToggle: false
+    restored: false
+    focus: false
+    activeFocus: false
+    interactive: true
+    destructive: false
+    clip: false
+    wrapMode: false
+    vertical: false
+    horizontal: false
+    dark: false
+    echoMode: 0
+    currentIndex: 0
+    cursorPosition: 0
+    selectionStart: 0
+    selectionEnd: 0
+    count: 0
+    columns: 0
+    columnSpacing: 0
+    rowSpacing: 0
+    flags: 0
+    visibility: 0
+    x: 0
+    y: 0
+    position: 0.0
+    contentX: 0.0
+    contentY: 0.0
+    width: 0
+    height: 0
+    minimumWidth: 0
+    minimumHeight: 0
+    maximumWidth: 16384
+    maximumHeight: 16384
+    cellWidth: 100
+    cellHeight: 100
+    contentWidth: 0
+    contentHeight: 0
+    implicitWidth: 0
+    implicitHeight: 0
+    implicitContentWidth: 0
+    implicitContentHeight: 0
+    indicator_width: 20
+    spacing: 0
+    padding: 0
+    leftPadding: 0
+    rightPadding: 0
+    topPadding: 0
+    bottomPadding: 0
+    radius: 0
+    size: 13
+    z: 0
+    opacity: 1.0
+    color: ui.color_none
+    accent: ui.color_none
+    menu: json.null_val
+    subMenu: json.null_val
+    popup: json.null_val
+    parent: json.null_val
+    contentItem: json.null_val
+    cursorRectangle: json.empty_obj
+    childrenRect: json.empty_obj
+    modelData: json.null_val
+    fill_w: false
+    fill_h: false
+    anchors_fill: ""
+    anchors_center_in: ""
+    action: ""
+    buttons: []
+    body: []
+    children: []
+  _def_p
+
+pub def on_tst_vikeys_tokens inout props:tst_vikeysProps s:String="" -> ()
+  mut out = json.empty_arr
+  mut i = 0
+  while (i < s.length)
+    if ((_qml_char_at s i) == "<")
+      j = (_qml_index_of s ">" i)
+      name = (if ((j > i)) == true then s[i:(j + 1)] else "")
+      if (regex.is_match name (_qml_rx "^<(esc|cr|bs|C-[a-z\\[])>\$"))
+        out.push (json.from_str name)
+        i = j
+        i
+        continue
+    out.push (json.from_str (_qml_char_at s i))
+    i += 1
+  return out
+
+pub def on_tst_vikeys_press inout props:tst_vikeysProps tk:String="" -> ()
+  mut ev = json.null_val
+  if (tk == "<esc>")
+    ev = (_qml_dict_to_json (Dict { "key": "Key_Escape", "text": "\x1b", "modifiers": "${0}" }))
+    ev
+  elif (tk == "<cr>")
+    ev = (_qml_dict_to_json (Dict { "key": "Key_Return", "text": "\r", "modifiers": "${0}" }))
+    ev
+  elif (tk == "<bs>")
+    ev = (_qml_dict_to_json (Dict { "key": "Key_Backspace", "text": "\b", "modifiers": "${0}" }))
+    ev
+  elif (tk.starts_with "<C-")
+    ev = (_qml_dict_to_json (Dict { "key": "${(if (((_qml_char_at tk 3) == "[")) == true then ("Key_BracketLeft".parse[i64] ?? 0) else (str_byte_at tk.to_upper 3))}", "text": "", "modifiers": "${67108864}" }))
+    ev
+  else
+    ev = (_qml_dict_to_json (Dict { "key": "${(str_byte_at tk.to_upper 0)}", "text": tk, "modifiers": "${0}" }))
+    ev
+  if ()
+    return ()
+  p = 0
+  if (tk == "<cr>")
+    ()
+    ()
+  elif (tk == "<bs>")
+    if (p > 0)
+      ()
+  elif (tk.length == 1)
+    ()
+    ()
+
+pub def on_tst_vikeys_start inout props:tst_vikeysProps text_in:String="" -> ()
+  mut text = text_in
+  p = (str_index_of text "|")
+  text = (text.replace "|" "")
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+
+pub def on_tst_vikeys_shown inout props:tst_vikeysProps -> ()
+  t = ""
+  p = 0
+  return "${t[0:p]}|${t[p:]}"
+
+pub def on_tst_vikeys_check inout props:tst_vikeysProps before:String="" keys:String="" after:String="" mode:String="" -> ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  if true
+    ()
+
+pub def on_tst_vikeys_test_motions_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "w", "b": "|foo bar.baz", "k": "w", "a": "foo |bar.baz" }, Dict { "tag": "3w", "b": "|foo bar.baz", "k": "3w", "a": "foo bar.|baz" }, Dict { "tag": "W", "b": "|foo bar.baz qux", "k": "W", "a": "foo |bar.baz qux" }, Dict { "tag": "2W", "b": "|foo bar.baz qux", "k": "2W", "a": "foo bar.baz |qux" }, Dict { "tag": "e", "b": "|foo bar", "k": "e", "a": "fo|o bar" }, Dict { "tag": "b", "b": "foo ba|r", "k": "b", "a": "foo |bar" }, Dict { "tag": "ge", "b": "foo ba|r", "k": "ge", "a": "fo|o bar" }, Dict { "tag": "w over lines", "b": "fo|o\n  bar", "k": "w", "a": "foo\n  |bar" }, Dict { "tag": "w to empty line", "b": "fo|o\n\nbar", "k": "w", "a": "foo\n|\nbar" }, Dict { "tag": "\$", "b": "|foo bar", "k": "\$", "a": "foo ba|r" }, Dict { "tag": "0", "b": "  foo b|ar", "k": "0", "a": "|  foo bar" }, Dict { "tag": "^", "b": "  foo b|ar", "k": "^", "a": "  |foo bar" }, Dict { "tag": "f", "b": "|a,b,c", "k": "f,", "a": "a|,b,c" }, Dict { "tag": "2f", "b": "|a,b,c", "k": "2f,", "a": "a,b|,c" }, Dict { "tag": "f;", "b": "|a,b,c", "k": "f,;", "a": "a,b|,c" }, Dict { "tag": "f;,", "b": "|a,b,c", "k": "f,;,", "a": "a|,b,c" }, Dict { "tag": "t", "b": "|a,b,c", "k": "t,", "a": "|a,b,c" }, Dict { "tag": "t;", "b": "|a,b,c", "k": "t,;", "a": "a,|b,c" }, Dict { "tag": "F", "b": "a,b,|c", "k": "F,", "a": "a,b|,c" }, Dict { "tag": "T", "b": "a,b,|c", "k": "T,", "a": "a,b,|c" }, Dict { "tag": "%", "b": "|f(a, (b))", "k": "%", "a": "f(a, (b)|)" }, Dict { "tag": "% back", "b": "f(a, (b)|)", "k": "%", "a": "f|(a, (b))" }, Dict { "tag": "j col", "b": "ab|cd\nx\nabcdef", "k": "jj", "a": "abcd\nx\nab|cdef" }, Dict { "tag": "k", "b": "abc\nab|c", "k": "k", "a": "ab|c\nabc" }, Dict { "tag": "G", "b": "|a\nb\n  c", "k": "G", "a": "a\nb\n  |c" }, Dict { "tag": "2G", "b": "|a\n  b\nc", "k": "2G", "a": "a\n  |b\nc" }, Dict { "tag": "gg", "b": "a\nb\n|c", "k": "gg", "a": "|a\nb\nc" }, Dict { "tag": "}", "b": "|a\nb\n\nc", "k": "}", "a": "a\nb\n|\nc" }, Dict { "tag": "{", "b": "a\n\nb\n|c", "k": "{", "a": "a\n|\nb\nc" }, Dict { "tag": ")", "b": "|One two. Three.", "k": ")", "a": "One two. |Three." }, Dict { "tag": "(", "b": "One two. Thr|ee.", "k": "(", "a": "One two. |Three." }, Dict { "tag": "+", "b": "|a\n  b", "k": "+", "a": "a\n  |b" }, Dict { "tag": "|", "b": "|abcdef", "k": "4|", "a": "abc|def" }, Dict { "tag": "mark", "b": "a|bc\ndef", "k": "majl`a", "a": "a|bc\ndef" }, Dict { "tag": "mark line", "b": "  a|bc\ndef", "k": "majl'a", "a": "  |abc\ndef" }]
+
+pub def on_tst_vikeys_test_motions inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_operators_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "dw", "b": "|foo bar", "k": "dw", "a": "|bar" }, Dict { "tag": "d2w", "b": "|a b c", "k": "d2w", "a": "|c" }, Dict { "tag": "2dw", "b": "|a b c", "k": "2dw", "a": "|c" }, Dict { "tag": "dw at line end", "b": "foo |bar\nbaz", "k": "dw", "a": "foo| \nbaz" }, Dict { "tag": "de", "b": "|foo bar", "k": "de", "a": "| bar" }, Dict { "tag": "d\$", "b": "fo|o bar\nx", "k": "d\$", "a": "f|o\nx" }, Dict { "tag": "D", "b": "fo|o bar", "k": "D", "a": "f|o" }, Dict { "tag": "dd", "b": "a\n|b\nc", "k": "dd", "a": "a\n|c" }, Dict { "tag": "2dd", "b": "|a\nb\nc", "k": "2dd", "a": "|c" }, Dict { "tag": "dd last", "b": "a\n|b", "k": "dd", "a": "|a" }, Dict { "tag": "dj", "b": "|a\nb\nc", "k": "dj", "a": "|c" }, Dict { "tag": "dk", "b": "a\nb\n|c", "k": "dk", "a": "|a" }, Dict { "tag": "dG", "b": "a\n|b\nc", "k": "dG", "a": "|a" }, Dict { "tag": "dt", "b": "|abc,def", "k": "dt,", "a": "|,def" }, Dict { "tag": "df", "b": "|abc,def", "k": "df,", "a": "|def" }, Dict { "tag": "d%", "b": "x|(a(b))y", "k": "d%", "a": "x|y" }, Dict { "tag": "d}", "b": "|a\nb\n\nc", "k": "d}", "a": "|\n\nc" }, Dict { "tag": "cw", "b": "|foo bar", "k": "cwxy<esc>", "a": "x|y bar" }, Dict { "tag": "cw one char", "b": "|a bar", "k": "cwx<esc>", "a": "|x bar" }, Dict { "tag": "cc", "b": "a\n  |bc\nd", "k": "ccx<esc>", "a": "a\n  |x\nd" }, Dict { "tag": "C", "b": "fo|o bar", "k": "Cx<esc>", "a": "fo|x" }, Dict { "tag": "s", "b": "|abc", "k": "2sx<esc>", "a": "|xc" }, Dict { "tag": "S", "b": "  a|bc", "k": "Sx<esc>", "a": "  |x" }, Dict { "tag": "x", "b": "|abc", "k": "x", "a": "|bc" }, Dict { "tag": "3x", "b": "|abcd", "k": "3x", "a": "|d" }, Dict { "tag": "X", "b": "ab|c", "k": "X", "a": "a|c" }, Dict { "tag": "yw p", "b": "|foo bar", "k": "ywP", "a": "foo| foo bar" }, Dict { "tag": "yy p", "b": "|a\nb", "k": "yyp", "a": "a\n|a\nb" }, Dict { "tag": "yy P", "b": "a\n|b", "k": "yyP", "a": "a\n|b\nb" }, Dict { "tag": "yy p last", "b": "a\n|b", "k": "yyp", "a": "a\nb\n|b" }, Dict { "tag": "3p", "b": "|ab", "k": "yl3p", "a": "aaa|ab" }, Dict { "tag": "ddp", "b": "|a\nb", "k": "ddp", "a": "b\n|a" }, Dict { "tag": "xp", "b": "|ab", "k": "xp", "a": "b|a" }, Dict { "tag": "register", "b": "|foo bar", "k": "\"ayiwwdiw\"ap", "a": "foo fo|o" }, Dict { "tag": "black hole", "b": "|foo bar", "k": "yiww\"_diwp", "a": "foo fo|o" }, Dict { "tag": ">>", "b": "|a\nb", "k": ">>", "a": "    |a\nb" }, Dict { "tag": "2>>", "b": "|a\nb", "k": "2>>", "a": "    |a\n    b" }, Dict { "tag": ">j", "b": "|a\nb\nc", "k": ">j", "a": "    |a\n    b\nc" }, Dict { "tag": "<<", "b": "    |a", "k": "<<", "a": "|a" }, Dict { "tag": "gUiw", "b": "f|oo bar", "k": "gUiw", "a": "|FOO bar" }, Dict { "tag": "guu", "b": "F|OO BAR", "k": "guu", "a": "f|oo bar" }, Dict { "tag": "gUU", "b": "f|oo", "k": "gUU", "a": "F|OO" }, Dict { "tag": "g~w", "b": "|aBc d", "k": "g~w", "a": "|AbC d" }, Dict { "tag": "g??", "b": "|abc", "k": "g??", "a": "|nop" }, Dict { "tag": "~", "b": "|abc", "k": "~~", "a": "AB|c" }, Dict { "tag": "3~", "b": "|abcd", "k": "3~", "a": "ABC|d" }, Dict { "tag": "r", "b": "|abc", "k": "rx", "a": "|xbc" }, Dict { "tag": "3r", "b": "|abcd", "k": "3rx", "a": "xx|xd" }, Dict { "tag": "r enter", "b": "a|bc", "k": "r<cr>", "a": "a\n|c" }, Dict { "tag": "J", "b": "|a\n  b", "k": "J", "a": "a| b" }, Dict { "tag": "3J", "b": "|a\nb\nc", "k": "3J", "a": "a b| c" }, Dict { "tag": "gJ", "b": "|a\n  b", "k": "gJ", "a": "a|  b" }, Dict { "tag": "R", "b": "|abcd", "k": "Rxy<esc>", "a": "x|ycd" }, Dict { "tag": "C-a", "b": "x |9 y", "k": "<C-a>", "a": "x 1|0 y" }, Dict { "tag": "C-a after", "b": "|x 41", "k": "<C-a>", "a": "x 4|2" }, Dict { "tag": "5C-x", "b": "|3", "k": "5<C-x>", "a": "-|2" }, Dict { "tag": "C-a hex", "b": "|0xff", "k": "<C-a>", "a": "0x10|0" }, Dict { "tag": "o", "b": "  |a\nb", "k": "ox<esc>", "a": "  a\n  |x\nb" }, Dict { "tag": "O", "b": "a\n|b", "k": "Ox<esc>", "a": "a\n|x\nb" }, Dict { "tag": "3i", "b": "|z", "k": "3iab<esc>", "a": "ababa|bz" }, Dict { "tag": "A", "b": "|ab", "k": "Ac<esc>", "a": "ab|c" }, Dict { "tag": "I", "b": "  a|b", "k": "Ic<esc>", "a": "  |cab" }]
+
+pub def on_tst_vikeys_test_operators inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_objects_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "diw", "b": "foo b|ar baz", "k": "diw", "a": "foo | baz" }, Dict { "tag": "daw", "b": "foo b|ar baz", "k": "daw", "a": "foo |baz" }, Dict { "tag": "daw last", "b": "foo b|ar", "k": "daw", "a": "fo|o" }, Dict { "tag": "ciw", "b": "foo b|ar baz", "k": "ciwX<esc>", "a": "foo |X baz" }, Dict { "tag": "yiw", "b": "foo b|ar", "k": "yiw\$p", "a": "foo barba|r" }, Dict { "tag": "diW", "b": "x a.b|-c y", "k": "diW", "a": "x | y" }, Dict { "tag": "daW", "b": "x a.b|-c y", "k": "daW", "a": "x |y" }, Dict { "tag": "di\"", "b": "say \"he|llo\" now", "k": "di\"", "a": "say \"|\" now" }, Dict { "tag": "da\"", "b": "say \"he|llo\" now", "k": "da\"", "a": "say |now" }, Dict { "tag": "ci\" ahead", "b": "|x = \"a\"", "k": "ci\"b<esc>", "a": "x = \"|b\"" }, Dict { "tag": "di'", "b": "a 'b|c' d", "k": "di'", "a": "a '|' d" }, Dict { "tag": "di`", "b": "a `b|c` d", "k": "di`", "a": "a `|` d" }, Dict { "tag": "di(", "b": "f(a, |b)", "k": "di(", "a": "f(|)" }, Dict { "tag": "dib", "b": "f(a, |b)", "k": "dib", "a": "f(|)" }, Dict { "tag": "da(", "b": "f(a, |b)", "k": "da(", "a": "|f" }, Dict { "tag": "di) nested", "b": "f(a, (|b))", "k": "di)", "a": "f(a, (|))" }, Dict { "tag": "d2i(", "b": "f(a, (|b))", "k": "d2i(", "a": "f(|)" }, Dict { "tag": "ci( ahead", "b": "|f(a)", "k": "ci(x<esc>", "a": "f(|x)" }, Dict { "tag": "di[", "b": "[1, |2]", "k": "di[", "a": "[|]" }, Dict { "tag": "di{", "b": "{ a |}", "k": "di{", "a": "{|}" }, Dict { "tag": "diB lines", "b": "f {\n  |a\n  b\n}", "k": "diB", "a": "f {\n|}" }, Dict { "tag": "ci{ lines", "b": "f {\n  |a\n  b\n}", "k": "ci{x<esc>", "a": "f {\n  |x\n}" }, Dict { "tag": "da{", "b": "x{ |a }y", "k": "da{", "a": "x|y" }, Dict { "tag": "di<", "b": "Vec<St|ring>", "k": "di<", "a": "Vec<|>" }, Dict { "tag": "dit", "b": "<a><b>x|y</b></a>", "k": "dit", "a": "<a><b>|</b></a>" }, Dict { "tag": "dat", "b": "<a><b>x|y</b></a>", "k": "dat", "a": "<a>|</a>" }, Dict { "tag": "d2it", "b": "<a><b>x|y</b></a>", "k": "d2it", "a": "<a>|</a>" }, Dict { "tag": "dit attrs", "b": "<p class=\"x\">a|b</p>", "k": "dit", "a": "<p class=\"x\">|</p>" }, Dict { "tag": "dip", "b": "a\n|b\n\nc", "k": "dip", "a": "|\nc" }, Dict { "tag": "dap", "b": "a\n|b\n\nc", "k": "dap", "a": "|c" }, Dict { "tag": "yip", "b": "|a\nb\n\nc", "k": "yipGp", "a": "a\nb\n\nc\n|a\nb" }, Dict { "tag": "dis", "b": "One. Tw|o three. Four.", "k": "dis", "a": "One. | Four." }, Dict { "tag": "das", "b": "One. Tw|o three. Four.", "k": "das", "a": "One. |Four." }, Dict { "tag": ">ip", "b": "|a\nb\n\nc", "k": ">ip", "a": "    |a\n    b\n\nc" }, Dict { "tag": "gUi\"", "b": "\"a|b\"", "k": "gUi\"", "a": "\"|AB\"" }]
+
+pub def on_tst_vikeys_test_objects inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_surround_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "ysiw)", "b": "f|oo bar", "k": "ysiw)", "a": "|(foo) bar" }, Dict { "tag": "ysiw(", "b": "f|oo bar", "k": "ysiw(", "a": "|( foo ) bar" }, Dict { "tag": "ysiw\"", "b": "f|oo bar", "k": "ysiw\"", "a": "|\"foo\" bar" }, Dict { "tag": "ysaw] trims", "b": "f|oo bar", "k": "ysaw]", "a": "|[foo] bar" }, Dict { "tag": "ys2w", "b": "|a b c", "k": "ys2w'", "a": "|'a b' c" }, Dict { "tag": "yse", "b": "|foo bar", "k": "yseb", "a": "|(foo) bar" }, Dict { "tag": "ysiw tag", "b": "f|oo", "k": "ysiw<em>", "a": "|<em>foo</em>" }, Dict { "tag": "ysiwt", "b": "f|oo", "k": "ysiwtb<cr>", "a": "|<b>foo</b>" }, Dict { "tag": "yss", "b": "  a |b  ", "k": "yss)", "a": "  |(a b)  " }, Dict { "tag": "ysip linewise", "b": "|a\nb", "k": "ysip{", "a": "|{\n    a\n    b\n}" }, Dict { "tag": "ds\"", "b": "x \"a|b\" y", "k": "ds\"", "a": "x |ab y" }, Dict { "tag": "ds(", "b": "f( a|b )", "k": "ds(", "a": "f|ab" }, Dict { "tag": "ds)", "b": "f( a|b )", "k": "ds)", "a": "f| ab " }, Dict { "tag": "dsb", "b": "f(a|b)", "k": "dsb", "a": "f|ab" }, Dict { "tag": "dst", "b": "<b>a|b</b>", "k": "dst", "a": "|ab" }, Dict { "tag": "cs\"'", "b": "x \"a|b\" y", "k": "cs\"'", "a": "x |'ab' y" }, Dict { "tag": "cs)]", "b": "f(a|b)", "k": "cs)]", "a": "f|[ab]" }, Dict { "tag": "cs)[", "b": "f(a|b)", "k": "cs)[", "a": "f|[ ab ]" }, Dict { "tag": "cs]{", "b": "[a|b]", "k": "cs]}", "a": "|{ab}" }, Dict { "tag": "cst\"", "b": "<p>a|b</p>", "k": "cst\"", "a": "|\"ab\"" }, Dict { "tag": "cs\"t", "b": "\"a|b\"", "k": "cs\"<i>", "a": "|<i>ab</i>" }, Dict { "tag": "visual S", "b": "a |bc d", "k": "vlS]", "a": "a |[bc] d" }, Dict { "tag": "visual S tag", "b": "a |bc d", "k": "vlS<b>", "a": "a |<b>bc</b> d" }, Dict { "tag": "V S", "b": "|a\nb", "k": "VjS(", "a": "|(\n    a\n    b\n)" }, Dict { "tag": "dot ysiw", "b": "|a b", "k": "ysiw)W.", "a": "(a) |(b)" }]
+
+pub def on_tst_vikeys_test_surround inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_visual_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "vd", "b": "|abcd", "k": "vld", "a": "|cd" }, Dict { "tag": "v\$d", "b": "a|bc\nd", "k": "vey", "a": "a|bc\nd" }, Dict { "tag": "viw y", "b": "foo b|ar", "k": "viwy\$p", "a": "foo barba|r" }, Dict { "tag": "vi( c", "b": "f(a|b)", "k": "vi(cx<esc>", "a": "f(|x)" }, Dict { "tag": "vi( i( grows", "b": "((a|b))", "k": "vi(i(d", "a": "(|)" }, Dict { "tag": "Vd", "b": "a\n|b\nc", "k": "Vd", "a": "a\n|c" }, Dict { "tag": "Vjd", "b": "|a\nb\nc", "k": "Vjd", "a": "|c" }, Dict { "tag": "V>", "b": "|a\nb", "k": "Vj>", "a": "    |a\n    b" }, Dict { "tag": "vU", "b": "|abc", "k": "vlU", "a": "|ABc" }, Dict { "tag": "v~", "b": "|aBc", "k": "v\$~", "a": "|AbC" }, Dict { "tag": "vr", "b": "|abc", "k": "vlrx", "a": "|xxc" }, Dict { "tag": "vJ", "b": "|a\nb\nc", "k": "VjjJ", "a": "a b| c" }, Dict { "tag": "vo", "b": "a|bcd", "k": "vlohd", "a": "|d" }, Dict { "tag": "vp", "b": "|foo bar", "k": "yiwwviwp", "a": "foo |foo" }, Dict { "tag": "esc", "b": "|abc", "k": "vl<esc>x", "a": "a|c" }, Dict { "tag": "gv", "b": "|abc", "k": "vl<esc>gvd", "a": "|c" }, Dict { "tag": "block d", "b": "|abc\nabc\nabc", "k": "<C-v>jjld", "a": "|c\nc\nc" }, Dict { "tag": "block I", "b": "|ab\nab", "k": "<C-v>jI# <esc>", "a": "|# ab\n# ab" }, Dict { "tag": "block A", "b": "|ab\nab", "k": "<C-v>jlA;<esc>", "a": "ab|;\nab;" }, Dict { "tag": "block c", "b": "a|bc\nabc", "k": "<C-v>jcX<esc>", "a": "a|Xc\naXc" }, Dict { "tag": "block y p", "b": "|ab\ncd", "k": "<C-v>jy\$p", "a": "ab|a\ncdc" }, Dict { "tag": "block r", "b": "|ab\nab", "k": "<C-v>jrx", "a": "|xb\nxb" }, Dict { "tag": "block \$A", "b": "|a\nabc", "k": "<C-v>j\$A;<esc>", "a": "a|;\nabc;" }]
+
+pub def on_tst_vikeys_test_visual inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_dot_undo_data inout props:tst_vikeysProps -> ()
+  return [Dict { "tag": "dw.", "b": "|a b c", "k": "dw.", "a": "|c" }, Dict { "tag": "x.", "b": "|abc", "k": "x..", "a": "|" }, Dict { "tag": "ciw.", "b": "|a b", "k": "ciwX<esc>w.", "a": "X |X" }, Dict { "tag": "3.", "b": "|abcdef", "k": "x3.", "a": "|ef" }, Dict { "tag": "A.", "b": "|a\nb", "k": "A;<esc>j.", "a": "a;\nb|;" }, Dict { "tag": "dd.", "b": "|a\nb\nc", "k": "dd.", "a": "|c" }, Dict { "tag": "u", "b": "|a b c", "k": "dwdwu", "a": "|b c" }, Dict { "tag": "uu", "b": "|a b c", "k": "dwdwuu", "a": "|a b c" }, Dict { "tag": "u insert", "b": "|a", "k": "ciwhello<esc>u", "a": "|a" }, Dict { "tag": "C-r", "b": "|a b c", "k": "dwdwuu<C-r>", "a": "|b c" }, Dict { "tag": "u J", "b": "|a\nb", "k": "Ju", "a": "|a\nb" }, Dict { "tag": "u surround", "b": "f|oo", "k": "ysiw)u", "a": "|foo" }, Dict { "tag": "x x u", "b": "|abc", "k": "xxu", "a": "|bc" }]
+
+pub def on_tst_vikeys_test_dot_undo inout props:tst_vikeysProps d:String="" -> ()
+  ()
+
+pub def on_tst_vikeys_test_modes inout props:tst_vikeysProps -> ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+
+pub def on_tst_vikeys_test_misc inout props:tst_vikeysProps -> ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  ()
+  mut went = 0
+  mut qcb_val = fn (d)
+    went = (d.to_i64)
+    went
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  ()
+  mut line = ""
+  ()
+  mut qcb_val_2 = fn (k, i)
+    line = "${((k.to_i64) + (i.to_i64))}"
+    line
+  conn = qcb_val_2
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  ()
+  ()
+  ()
+  for tk in (json.null_val.items)
+    ()
+  ()
+  ()
+  ()
+  ()
+
+pub def on_tst_vikeys_test_clipboard inout props:tst_vikeysProps -> ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+  ()
+
+pub def on_tst_vikeys_test_block_rects inout props:tst_vikeysProps -> ()
+  ()
+  ()
+
+pub def render_tst_vikeys props_in:tst_vikeysProps -> ui.El
+  mut props = props_in
+  if not props.visible
+    return (ui.Box width=0 height=0)
+  mut pair = ExCommands.default_ExCommands_props
+  pair.controller = props.controller
+  pair.id = "exc"
+  pair.edit = ""
+  pair.keyHandler = (fn (e) = ())
+  pair.viKeys = ""
+  mut exc = pair
+  mut elem = ExCommands.render_ExCommands pair
+  if pair.visible
+    elem.id = "exc"
+  mut pair_2 = ViKeys.default_ViKeys_props
+  pair_2.controller = props.controller
+  pair_2.id = "vik"
+  pair_2.edit = ""
+  pair_2.ex = exc
+  mut vik = pair_2
+  mut elem_2 = ViKeys.render_ViKeys pair_2
+  if pair_2.visible
+    elem_2.id = "vik"
+  mut rkids_val: Array[ui.El] = [ui.TextArea id="edit" width=400 height=300, (if (false) == true then (ui.TextArea id="other") else (ui.Box width=0 height=0)), elem, elem_2]
+  for _rk in props.children
+    rkids_val.push _rk
+  return (ui.Box width=400 height=300 children=rkids_val action=props.action)
+
+pub def render -> ui.El
+  return (render_tst_vikeys default_tst_vikeys_props)

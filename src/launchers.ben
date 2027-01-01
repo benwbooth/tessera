@@ -6,19 +6,19 @@ import process
 
 @derive(Json)
 pub struct Shell
-  name: String
-  path: String
+  pub name: String
+  pub path: String
 
 @derive(Json)
 pub struct Launchers
-  shells: Array[Shell]
-  ssh_hosts: Array[String]
+  pub shells: Array[Shell]
+  pub ssh_hosts: Array[String]
 
 pub def launchers -> Launchers
   Launchers { shells: shells, ssh_hosts: ssh_hosts }
 
 ## Login shells from /etc/shells plus common ones on PATH, one per name.
-def shells -> Array[Shell]
+pub def shells -> Array[Shell]
   mut paths: Array[String] = (((str_lines ((fs.read_text "/etc/shells") ?? "")).map (fn (_s) = _s.trim)).filter (fn (l) = (not l.is_empty) and (not (l.starts_with "#")))).map (fn (_s) = "$_s")
   mut path_var = (env.get "PATH") ?? ""
   mut names: Array[String] = (if (false) == true then ["pwsh.exe", "powershell.exe", "cmd.exe", "wsl.exe", "bash.exe", "nu.exe"] else ["bash", "zsh", "fish", "nu", "xonsh", "elvish", "pwsh", "dash", "ksh", "tcsh"])
@@ -43,7 +43,7 @@ def shells -> Array[Shell]
     out.push (Shell { name: name, path: p })
   out
 
-def _split_ssh_kv line:String -> (String, String)
+pub def _split_ssh_kv line:String -> (String, String)
   n = line.length
   mut i: i64 = 0
   while i < n
@@ -61,14 +61,14 @@ def _split_ssh_kv line:String -> (String, String)
   (line.to_lower, "")
 
 ## Host aliases from ~/.ssh/config (and files it Includes), without patterns.
-def ssh_hosts -> Array[String]
+pub def ssh_hosts -> Array[String]
   mut home = Path ((env.get "HOME") ?? "")
   mut hosts: Array[String] = []
   mut seen: Dict[String, bool] = Dict {}
   read_ssh_config (home.join ".ssh/config") home hosts seen 0
   hosts
 
-def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Dict[String, bool] depth:u32 -> ()
+pub def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Dict[String, bool] depth:u32 -> ()
   file_key = "${file.display}"
   if (depth > 4) or (seen.contains file_key)
     return ()
@@ -107,7 +107,7 @@ def read_ssh_config file:Path home:Path inout hosts:Array[String] inout seen:Dic
         ()
 
 @test
-def test_ssh_config_hosts -> ()
+pub def test_ssh_config_hosts -> ()
   mut dir = env.temp_dir.join "tessera-ssh-${process.id}"
   (fs.mkdir_p (dir.join ".ssh/conf.d")).unwrap
   (fs.write_text (dir.join ".ssh/config") "Include conf.d/*\nHost web db\n  User x\nHost *.internal\nHost=box\n").unwrap

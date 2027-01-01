@@ -11,10 +11,10 @@ import process
 import encoding
 import jupyter
 import prompt
-from sync import AtomicBool
-from sync import Ordering
+pub from sync import AtomicBool
+pub from sync import Ordering
 
-def _proc_env -> Dict[String, String]
+pub def _proc_env -> Dict[String, String]
   mut d: Dict[String, String] = Dict {}
   if let Ok(bs) = fs.read_bytes "/proc/self/environ"
     mut cur = ""
@@ -29,7 +29,7 @@ def _proc_env -> Dict[String, String]
         cur += str_from_byte (b as i64)
   d
 
-def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
+pub def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> ()
   mut cur = _proc_env
   for k in cur.keys
     if not (env_map.contains_key k)
@@ -38,13 +38,13 @@ def _apply_clean_env inout cmd:process.Command env_map:Dict[String, String] -> (
     cmd.env_keys.push k
     cmd.env_vals.push ((env_map.get k) ?? "")
 
-def _str_of_bytes bs:Array[u8] -> String
+pub def _str_of_bytes bs:Array[u8] -> String
   libc.bytes_to_string bs
 
-def _bytes_of_str s:String -> Array[u8]
+pub def _bytes_of_str s:String -> Array[u8]
   libc.string_to_bytes s
 
-def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
+pub def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
   if needle.is_empty or hay.length < needle.length
     return None
   mut i: i64 = 0
@@ -62,7 +62,7 @@ def _find_sub_bytes hay:Array[u8] needle:Array[u8] -> Option[i64]
     i += 1
   None
 
-def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
+pub def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
   mut i = start
   while i < bs.length
     if bs[i] == target
@@ -70,7 +70,7 @@ def _find_byte bs:Array[u8] start:i64 target:u8 -> Option[i64]
     i += 1
   None
 
-def _ends_with_prefix_len bs:Array[u8] pat:Array[u8] -> i64
+pub def _ends_with_prefix_len bs:Array[u8] pat:Array[u8] -> i64
   mut max_l = pat.length
   if (bs.length + 1) < max_l
     max_l = bs.length + 1
@@ -90,7 +90,7 @@ def _ends_with_prefix_len bs:Array[u8] pat:Array[u8] -> i64
     l -= 1
   0
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -110,9 +110,9 @@ def _ben_utf8_chars s:String -> Array[String]
     i = end
   out
 pub type Sink = fn (json.Json) -> ()
-const DONE: Array[u8] = [27, 93, 55, 55, 55, 55, 59, 116, 101, 115, 115, 101, 114, 97, 45, 100, 111, 110, 101, 59]
+pub const DONE: Array[u8] = [27, 93, 55, 55, 55, 55, 59, 116, 101, 115, 115, 101, 114, 97, 45, 100, 111, 110, 101, 59]
 ## The shells it can run, by the names their programs go by: (program, nixpkgs attr, display).
-def known shell:String -> Option[(String, String, String)]
+pub def known shell:String -> Option[(String, String, String)]
   match_val = match shell
     "bash" -> ("bash", "bashInteractive", "bash")
     "zsh" -> ("zsh", "zsh", "zsh")
@@ -131,7 +131,7 @@ def known shell:String -> Option[(String, String, String)]
     _ -> return None
   Some match_val
 
-def stateless shell:String -> bool
+pub def stateless shell:String -> bool
   (shell == "nu") or (shell == "elvish") or (shell == "tcsh") or (shell == "ben")
 
 ## The kernels it offers (for the notebook's list): "tessera-sh-<shell>".
@@ -144,7 +144,7 @@ pub def is_spec name:String -> bool
   prefix_str = "tessera-sh-"
   (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).is_some_and (fn (s) = (known s).is_some)
 
-def on_path prog:String -> Option[String]
+pub def on_path prog:String -> Option[String]
   call_res = (env.get "PATH").and_then fn (p)
     ((env.split_paths p).map (fn (d) = d.join prog)).find (fn (f) = f.is_file)
   call_res.map (fn (f) = "$f")
@@ -157,7 +157,7 @@ pub def needs_nix spec:String -> bool
   (known shell).is_some_and (fn (pair) = (on_path pair.0).is_none)
 
 ## The program: installed, else from Nix (built once, kept).
-def program shell:String status:fn (String) -> () -> Option[String]
+pub def program shell:String status:fn (String) -> () -> Option[String]
   mut (prog, pkg, _) = (known shell)?
   if let Some(mut p) = on_path prog
     return Some p
@@ -167,13 +167,13 @@ def program shell:String status:fn (String) -> () -> Option[String]
   status "Getting $prog with Nix (the first time only)…"
   (jupyter.nix_cached argv (fn (_) = ())).map (fn (pair) = pair.0[0])
 
-def q s:String -> String
+pub def q s:String -> String
   formatted = s.replace "'" "'\\''"
   "'$formatted'"
 
 ## The loop the shell runs: read a line of base64 from `fifo`, run it, write
 ## the environment and folder to `dir`, print the mark with the status.
-def loop_script shell:String dir:Path -> String
+pub def loop_script shell:String dir:Path -> String
   mut d = "$dir"
   ts_val = dir.join "in"
   mut fifo = "$ts_val"
@@ -199,7 +199,7 @@ def loop_script shell:String dir:Path -> String
 
 ## Code that sets the environment and folder, in the shell's words (the
 ## pane's shell's, before a run).
-def prelude shell:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> String
+pub def prelude shell:String set:Array[(String, String)] unset:Array[String] cd:Option[String] -> String
   helper = fn (a:String)
     mut cond = (not a.is_empty)
     if cond
@@ -277,11 +277,11 @@ def prelude shell:String set:Array[(String, String)] unset:Array[String] cd:Opti
     out.push match_val_3
   out.join "\n"
 
-const SKIP: Array[String] = ["PS1", "PS2", "PROMPT", "RPROMPT", "SHLVL", "_", "OLDPWD", "PWD", "COLUMNS", "LINES", "TERM", "TESSERA_SHELL_INTEGRATION", "LAST_RETURN_CODE", "XONSH_VERSION", "XONSH_INTERACTIVE", "fish_pid"]
-def skip k:String -> bool
+pub const SKIP: Array[String] = ["PS1", "PS2", "PROMPT", "RPROMPT", "SHLVL", "_", "OLDPWD", "PWD", "COLUMNS", "LINES", "TERM", "TESSERA_SHELL_INTEGRATION", "LAST_RETURN_CODE", "XONSH_VERSION", "XONSH_INTERACTIVE", "fish_pid"]
+pub def skip k:String -> bool
   ((((((SKIP.contains k) or (k.starts_with "__tessera")) or (k.starts_with "BASH_FUNC_")) or (k.starts_with "ZSH")) or (k.starts_with "__fish")) or (k.starts_with "PSModule")) or (k.starts_with "POWERSHELL")
 
-def read_env path:Path -> Option[Dict[String, String]]
+pub def read_env path:Path -> Option[Dict[String, String]]
   mut raw = (fs.read_bytes path).ok?
   mut d: Dict[String, String] = Dict {}
   mut cur = ""
@@ -296,43 +296,43 @@ def read_env path:Path -> Option[Dict[String, String]]
       cur += str_from_byte (b as i64)
   Some d
 
-struct Run
+pub struct Run
   ## "" for one of Tessera's own (the environment brought in).
-  cell: String
-  code: String
+  pub cell: String
+  pub code: String
 
 pub struct Kernel
-  shell: String
-  display: String
-  prog: String
-  dir: Path
-  child: Mutex[Option[process.Child]]
+  pub shell: String
+  pub display: String
+  pub prog: String
+  pub dir: Path
+  pub child: Mutex[Option[process.Child]]
   ## The pipe the loop reads (opened once it's up).
-  feed: Mutex[Option[process.ChildPipe]]
-  runs: Mutex[Array[Run]]
-  executing: sync.AtomicBool
+  pub feed: Mutex[Option[process.ChildPipe]]
+  pub runs: Mutex[Array[Run]]
+  pub executing: sync.AtomicBool
   ## Its environment and folder after the last run.
-  state: Mutex[(Dict[String, String], String)]
+  pub state: Mutex[(Dict[String, String], String)]
   ## What the pane's shell had when last brought in (to send only changes).
-  given: Mutex[(Dict[String, String], String)]
-  pane_pid: Mutex[u32]
-  count: Mutex[i64]
-  busy: Mutex[String]
-  started: i64
-  sink: Sink
+  pub given: Mutex[(Dict[String, String], String)]
+  pub pane_pid: Mutex[u32]
+  pub count: Mutex[i64]
+  pub busy: Mutex[String]
+  pub started: i64
+  pub sink: Sink
 
-def _empty_kernels -> Dict[String, Kernel]
+pub def _empty_kernels -> Dict[String, Kernel]
   mut d: Dict[String, Kernel] = Dict {}
   d
 
-static mut _SHELLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels
-def kernels -> Mutex[Dict[String, Kernel]]
+pub static mut _SHELLK_KERNELS: Mutex[Dict[String, Kernel]] = Mutex.new _empty_kernels
+pub def kernels -> Mutex[Dict[String, Kernel]]
   _SHELLK_KERNELS
 
 pub def has key:String -> bool
   kernels.with_lock (fn (guard) = guard.contains_key key)
 
-def get key:String -> Option[Kernel]
+pub def get key:String -> Option[Kernel]
   kernels.with_lock (fn (guard) = guard.get key)
 
 ## Start `tessera-sh-<shell>` for a notebook (key), in the pane's shell's
@@ -387,7 +387,7 @@ pub def start key:String spec:String cwd:String pid:u32 sink:Sink -> ()
   spawn task
 
 impl Kernel
-  def spawn_loop self cwd:String -> Result[(), String]
+  pub def spawn_loop self cwd:String -> Result[(), String]
     mut fifo = self.dir.join "in"
     mut mk_rc: i64 = -1
     unsafe
@@ -504,7 +504,7 @@ impl Kernel
       spawn task_2
     Ok ()
 
-  def emit self stream:String data:Array[u8] -> ()
+  pub def emit self stream:String data:Array[u8] -> ()
     if data.is_empty
       return ()
     mut cell = self.runs.with_lock (fn (guard:Array[Run]) = if guard.is_empty then "" else guard[0].cell)
@@ -515,7 +515,7 @@ impl Kernel
     self.sink (json.from_entries [("type", json.from_str "output"), ("cell", json.from_str cell), ("output", out_obj)])
 
   ## A run ended: its status, and what it changed back to the pane's shell.
-  def finished self status:i64 -> ()
+  pub def finished self status:i64 -> ()
     mut run = self.runs.with_lock (fn (inout runs:Array[Run]) -> Option[Run] = if runs.is_empty then None else (Some (runs.remove 0)))
     mut after = (read_env (self.dir.join "env"), (fs.read_text (self.dir.join "pwd")).ok)
     mut (was_env, was_pwd) = self.state.get
@@ -572,13 +572,13 @@ impl Kernel
       self.sink (json.from_entries [("type", json.from_str "status"), ("state", json.from_str "idle")])
     self.dispatch
 
-  def send self cell:String code:String -> bool
+  pub def send self cell:String code:String -> bool
     self.runs.with_lock (fn (inout runs:Array[Run]) = runs.push (Run { cell: cell, code: code }))
     if not (self.executing.swap true 0)
       self.dispatch
     true
 
-  def dispatch self -> ()
+  pub def dispatch self -> ()
     lock = self.runs
     mut runs = lock.raw_lock
     mut lock_held = true
@@ -608,7 +608,7 @@ impl Kernel
 
   ## nushell, elvish, tcsh: each run its own process, in the environment
   ## and folder the last one left (nushell's written back by it).
-  def run_afresh self code:String -> ()
+  pub def run_afresh self code:String -> ()
     k = self
     task = fn ()
       mut (env_map, cwd) = k.state.get
@@ -698,7 +698,7 @@ impl Kernel
     spawn task
 
   ## The pane's shell's environment and folder, what changed since last time.
-  def sync self pid:u32 cwd:String -> ()
+  pub def sync self pid:u32 cwd:String -> ()
     self.pane_pid.set pid
     let Some(mut env_pairs) = prompt.shell_env pid else
       return ()
@@ -746,7 +746,7 @@ impl Kernel
     mut code = prelude self.shell set unset cd
     _ = self.send "" code
 
-  def interrupt self -> ()
+  pub def interrupt self -> ()
     mut pid = (self.child.get.map (fn (c:process.Child) = c.id)) ?? 0
     if pid == 0
       return ()
@@ -756,7 +756,7 @@ impl Kernel
     for k in call_res
       _ = libc.kill (k as i64) libc.SIGINT
 
-  def stop self -> ()
+  pub def stop self -> ()
     _mtx_f = self.feed
     mut fd_opt = _mtx_f.raw_lock
     if let Some(f_in) = fd_opt
@@ -833,7 +833,7 @@ pub def running -> Array[json.Json]
       out.push (json.from_entries [("key", json.from_str key), ("name", json.from_str "tessera-sh-${k.shell}"), ("display", json.from_str k.display), ("language", json.from_str k.shell), ("state", json.from_str k.busy.get), ("pid", json.from_i64 (pid as i64)), ("rss_kb", json.from_i64 rss), ("seconds", json.from_i64 ((os_monotonic_ms - k.started) / 1000))])
   out
 
-def run_in shell:String codes:Array[String] -> Array[(String, i64)]
+pub def run_in shell:String codes:Array[String] -> Array[(String, i64)]
   chan = make_chan[json.Json] 0
   mut (tx, rx) = (chan, chan)
   mut tx = Mutex.new tx
@@ -869,7 +869,7 @@ def run_in shell:String codes:Array[String] -> Array[(String, i64)]
   out
 
 @test
-def test_bash_keeps_state -> ()
+pub def test_bash_keeps_state -> ()
   mut r = run_in "bash" ["x=41; cd /tmp", "echo \$((x+1)) \$PWD", "false"]
   assert_eq r[1].0 "42 /tmp"
   assert_eq r[2].1 1
@@ -878,7 +878,7 @@ test "bash_keeps_state"
   test_bash_keeps_state
 
 @test
-def test_queued_cells_report_their_own_directories -> ()
+pub def test_queued_cells_report_their_own_directories -> ()
   chan = make_chan[json.Json] 0
   mut (tx, rx) = (chan, chan)
   mut tx = Mutex.new tx

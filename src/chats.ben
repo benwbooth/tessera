@@ -6,7 +6,7 @@ import path
 import datetime
 import settings
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -25,18 +25,18 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-def dir -> Path
+pub def dir -> Path
   settings.state_dir.join "assistant"
 
 ## Ids are made by the panel; keep them to a safe file name.
-def path id:String -> Option[Path]
+pub def path id:String -> Option[Path]
   mut cond = (id.is_empty or (id.length > 64))
   if not cond
     call_res = (_ben_utf8_chars id).all fn (c:String)
@@ -47,17 +47,17 @@ def path id:String -> Option[Path]
     return None
   Some (dir.join "$id.json")
 
-def now -> u64
+pub def now -> u64
   ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
 
 ## What a message shows (the question as typed, not with the terminal's lines added).
-def shown m:json.Json -> String
+pub def shown m:json.Json -> String
   call_res = (((m.get_opt "shown").and_then (fn (_jv:json.Json) = _jv.as_str)).filter (fn (s:String) = not s.is_empty)).or_else fn ()
     (m.get_opt "content").and_then (fn (_jv:json.Json) = _jv.as_str)
   call_res ?? ""
 
 ## A title from the first question: its first line, at most 80 characters.
-def title_of messages:Array[json.Json] -> String
+pub def title_of messages:Array[json.Json] -> String
   call_res = messages.find fn (m:json.Json)
     ((m.get_opt "role").and_then (fn (_jv:json.Json) = _jv.as_str)) == (Some "user")
   mut first = (call_res.map shown) ?? ""
@@ -94,7 +94,7 @@ pub def delete id:String -> ()
   if let Some(mut p) = path id
     fs.remove_file p
 
-def all -> Array[json.Json]
+pub def all -> Array[json.Json]
   call_res = (fs.read_dir dir).flatten.flatten.filter fn (e)
     ext = e.path.extension
     (if (ext.is_empty) == true then None else Some ext).is_some_and (fn (x:String) = x == "json")
@@ -104,7 +104,7 @@ def all -> Array[json.Json]
     -t
   out
 
-def summary v:json.Json -> json.Json
+pub def summary v:json.Json -> json.Json
   Dict { "id": (v.get_opt "id") ?? json.null_val, "title": (v.get_opt "title") ?? json.null_val, "updated": (v.get_opt "updated") ?? json.null_val, "count": ((v.get_opt "messages").and_then (fn (_jv:json.Json) = _jv.as_array)).map_or 0 (fn (a) = a.length) }
 
 ## Every conversation, newest first: [{id, title, updated, count}].
@@ -135,7 +135,7 @@ pub def search query:String -> Array[json.Json]
   out
 
 ## The line around the first message that has `word`, trimmed to ~100 characters.
-def snippet texts:Array[String] word:String -> String
+pub def snippet texts:Array[String] word:String -> String
   for t in texts
     mut lower = t.to_lower
     let Some(mut at) = lower.find word else
@@ -158,7 +158,7 @@ def snippet texts:Array[String] word:String -> String
   ""
 
 @test
-def test_titles_and_snippets -> ()
+pub def test_titles_and_snippets -> ()
   mut m = [Dict { "role": "user", "content": "how do I list files\n\n(The terminal's last lines:)", "shown": "how do I list files" }]
   assert_eq (title_of m) "how do I list files"
   assert_eq (title_of []) "New conversation"

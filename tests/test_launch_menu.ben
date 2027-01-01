@@ -3,7 +3,7 @@ import fs
 import json
 import process
 
-def find_menu node:json.Json kind:String -> Option[json.Json]
+pub def find_menu node:json.Json kind:String -> Option[json.Json]
   if (node.get "t").to_str == kind
     return Some node
   for child in (node.get "c").items
@@ -12,7 +12,7 @@ def find_menu node:json.Json kind:String -> Option[json.Json]
       return found
   None
 
-def check_cascade path:String -> ()
+pub def check_cascade path:String -> ()
   window = (json.try_parse (fs.read_to_string path).unwrap).unwrap.items[0]
   root = window.get "root"
   parent = (find_menu root "AppMenu").unwrap

@@ -1,0 +1,10 @@
+## Auto-ported from main.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import env
+import process
+import nix_command_not_found
+
+## The standalone handler for zsh and bash (bensh and Tessera have it
+## built in).
+pub def main -> ()
+  mut code = nix_command_not_found.cli (env.args_os.skip 1)
+  process.exit code

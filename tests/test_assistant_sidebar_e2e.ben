@@ -14,10 +14,10 @@ import math
 import process
 import string
 
-def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
-def _proof_dir -> String = "/tmp/tessera-assistant-sidebar-proof"
+pub def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+pub def _proof_dir -> String = "/tmp/tessera-assistant-sidebar-proof"
 
-def _setup_env td:String -> (String, String, String, String, String, String, String)
+pub def _setup_env td:String -> (String, String, String, String, String, String, String)
   cfg_dir = "$td/cfg"
   data_dir = "$td/data"
   state_dir = "$td/state"
@@ -41,7 +41,7 @@ def _setup_env td:String -> (String, String, String, String, String, String, Str
   _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
   (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir)
 
-def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
+pub def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
   script_path = "$td/$script_name.txt"
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
@@ -71,7 +71,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
   assert (not (out.stderr.contains "TypeError"))
   out
 
-def _copy_proof out_dir:String name:String -> ()
+pub def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
   dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
@@ -81,7 +81,7 @@ def _copy_proof out_dir:String name:String -> ()
       print "FAIL: failed to copy proof screenshot $src: $e"
       assert false
 
-def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+pub def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   raw = (fs.read_to_string "$out_dir/$name.json").unwrap
   j = (json.try_parse raw).unwrap
   win = j.items[0]
@@ -90,7 +90,7 @@ def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   root = win.get "root"
   (ww, wh, root)
 
-def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+pub def _find_by_id j:json.Json id_name:String -> Option[json.Json]
   if (j.get "id").to_str == id_name
     return Some j
   for child in (j.get "c").items
@@ -99,7 +99,7 @@ def _find_by_id j:json.Json id_name:String -> Option[json.Json]
       return r
   None
 
-def _find_by_type j:json.Json tname:String -> Option[json.Json]
+pub def _find_by_type j:json.Json tname:String -> Option[json.Json]
   if (j.get "t").to_str == tname
     return Some j
   for child in (j.get "c").items
@@ -108,7 +108,7 @@ def _find_by_type j:json.Json tname:String -> Option[json.Json]
       return r
   None
 
-def _read_window_json state_dir:String -> json.Json
+pub def _read_window_json state_dir:String -> json.Json
   p = "$state_dir/tessera/window.json"
   raw = (fs.read_to_string p).unwrap
   (json.try_parse raw).unwrap

@@ -4,20 +4,20 @@ import json
 import fs
 import env
 import path
-from path import Path
+pub from path import Path
 import libc
 import sync
 import process
 import pty
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -36,14 +36,14 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-def _ben_encode_utf16 s:String -> Array[u16]
+pub def _ben_encode_utf16 s:String -> Array[u16]
   mut out: Array[u16] = []
   n = s.length
   mut i: i64 = 0
@@ -69,7 +69,7 @@ def _ben_encode_utf16 s:String -> Array[u16]
     i += step
   out
 ## The servers tried for a language, in order.
-def candidates lang:String -> Array[Array[String]]
+pub def candidates lang:String -> Array[Array[String]]
   match lang
     "ben" ->
       [["ben", "lang", "lsp"]]
@@ -114,7 +114,7 @@ def candidates lang:String -> Array[Array[String]]
     _ ->
       []
 
-def on_path name:String -> bool
+pub def on_path name:String -> bool
   (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
@@ -123,7 +123,7 @@ pub def server_for lang:String -> Option[Array[String]]
   ((candidates lang).find (fn (c:Array[String]) = on_path c[0])).map fn (c:Array[String])
     c.map (fn (s:String) = s)
 
-def language_id lang:String -> String
+pub def language_id lang:String -> String
   match lang
     "ben" ->
       "ben"
@@ -139,7 +139,7 @@ def language_id lang:String -> String
       mut l = lang
       l
 
-def extension lang:String -> String
+pub def extension lang:String -> String
   match lang
     "ben" ->
       "ben"
@@ -182,27 +182,27 @@ def extension lang:String -> String
     _ ->
       "sh"
 
-struct Server
-  stdin: Mutex[process.ChildPipe]
-  _child: Mutex[process.Child]
-  next_id: Mutex[i64]
-  pending: Mutex[Dict[i64, Channel[json.Json]]]
+pub struct Server
+  pub stdin: Mutex[process.ChildPipe]
+  pub _child: Mutex[process.Child]
+  pub next_id: Mutex[i64]
+  pub pending: Mutex[Dict[i64, Channel[json.Json]]]
   ## The latest diagnostics per document, and who wants to hear of them.
-  diagnostics: Mutex[Dict[String, json.Json]]
-  listeners: Mutex[Array[Channel[(String, json.Json)]]]
-  versions: Mutex[Dict[String, i64]]
-  dead: sync.AtomicBool
+  pub diagnostics: Mutex[Dict[String, json.Json]]
+  pub listeners: Mutex[Array[Channel[(String, json.Json)]]]
+  pub versions: Mutex[Dict[String, i64]]
+  pub dead: sync.AtomicBool
 
-def _empty_pending -> Dict[i64, Channel[json.Json]] = Dict {}
-def _empty_diags -> Dict[String, json.Json] = Dict {}
-def _empty_listeners -> Array[Channel[(String, json.Json)]] = []
-def _empty_versions -> Dict[String, i64] = Dict {}
-def _empty_servers -> Dict[String, Server] = Dict {}
+pub def _empty_pending -> Dict[i64, Channel[json.Json]] = Dict {}
+pub def _empty_diags -> Dict[String, json.Json] = Dict {}
+pub def _empty_listeners -> Array[Channel[(String, json.Json)]] = []
+pub def _empty_versions -> Dict[String, i64] = Dict {}
+pub def _empty_servers -> Dict[String, Server] = Dict {}
 
-static mut _SERVERS: Mutex[Dict[String, Server]] = Mutex.new _empty_servers
+pub static mut _SERVERS: Mutex[Dict[String, Server]] = Mutex.new _empty_servers
 
 impl Server
-  def send self msg:json.Json -> bool
+  pub def send self msg:json.Json -> bool
     mut body = json.stringify msg
     mut w = self.stdin.raw_lock
     mut res = (w.write_all "Content-Length: ${body.length}\r\n\r\n$body").is_ok
@@ -210,10 +210,10 @@ impl Server
     self.stdin.unlock
     res
 
-  def notify self method:String params:json.Json -> ()
+  pub def notify self method:String params:json.Json -> ()
     _ = self.send (json.from_entries [("jsonrpc", json.from_str "2.0"), ("method", json.from_str method), ("params", params)])
 
-  def request self method:String params:json.Json timeout:i64 -> Option[json.Json]
+  pub def request self method:String params:json.Json timeout:i64 -> Option[json.Json]
     mut n = self.next_id.raw_lock
     n += 1
     mut id = n
@@ -238,7 +238,7 @@ impl Server
     self.pending.unlock
     r
 
-def read_messages out_in:process.ChildPipe server:Server -> ()
+pub def read_messages out_in:process.ChildPipe server:Server -> ()
   mut r = out_in
   while true
     mut len: i64 = 0
@@ -298,7 +298,7 @@ def read_messages out_in:process.ChildPipe server:Server -> ()
         mut result = if m == "workspace/configuration" then (json.from_array ((msg["params"]["items"].as_array ?? []).map (fn (_:json.Json) = json.null_val))) else json.null_val
         _ = server.send (json.from_entries [("jsonrpc", json.from_str "2.0"), ("id", msg["id"]), ("result", result)])
 
-def start lang:String root:String -> Option[Server]
+pub def start lang:String root:String -> Option[Server]
   mut key = "$lang\0$root"
   mut sg = _SERVERS.raw_lock
   mut existing = sg.get key
@@ -337,12 +337,12 @@ def start lang:String root:String -> Option[Server]
 ## The editor's text as a document of the server's language: a file in the
 ## shell's folder that's never written (its name only gives the server
 ## context for relative paths).
-def doc_uri lang:String root:String editor:String -> String
+pub def doc_uri lang:String root:String editor:String -> String
   formatted = _ben_trim_end_matches root "/"
   "file://$formatted/.tessera-input-$editor.${extension lang}"
 
 ## Send the editor's text (opening the document the first time).
-def sync server:Server lang:String uri:String text:String -> ()
+pub def sync server:Server lang:String uri:String text:String -> ()
   mut versions = server.versions.raw_lock
   mut v_opt = versions.get uri
   if v_opt.is_none
@@ -358,7 +358,7 @@ def sync server:Server lang:String uri:String text:String -> ()
     server.notify "textDocument/didChange" (json.from_entries [("textDocument", json.from_entries [("uri", json.from_str uri), ("version", json.from_i64 v)]), ("contentChanges", json.from_array [json.from_entries [("text", json.from_str text)]])])
 
 ## UTF-16 offset -> LSP position (line, character in UTF-16).
-def position text:String offset:i64 -> (u32, u32)
+pub def position text:String offset:i64 -> (u32, u32)
   mut line: i64 = 0
   mut col: i64 = 0
   mut n: i64 = 0
@@ -374,7 +374,7 @@ def position text:String offset:i64 -> (u32, u32)
     n += u16_n
   (trunc_u32 line, trunc_u32 col)
 
-def offset text:String line:u64 character:u64 -> i64
+pub def offset text:String line:u64 character:u64 -> i64
   mut n = 0
   for (mut i, mut l) in (text.split "\n").enumerate
     if (trunc_u64 i) == line
@@ -394,7 +394,7 @@ pub enum Ask
   Complete(i64)
 
 ## The folder a server is pointed at.
-def project_root root:String -> String
+pub def project_root root:String -> String
   mut MARKERS: Array[String] = [".git", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "package.json", "tsconfig.json", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "CMakeLists.txt", "compile_commands.json", "meson.build", "Makefile"]
   mut home = (env.var "HOME").ok ?? ""
   mut cur = Path root
@@ -481,7 +481,7 @@ pub def ask lang:String root_in:String editor:String text:String what:Ask -> Opt
 
 ## Hover/documentation contents (string, MarkupContent, MarkedString or a
 ## list of them) as Markdown.
-def markdown v:json.Json -> String
+pub def markdown v:json.Json -> String
   if let Some(s) = v.as_str
     return s
   if let Some(a) = v.as_array
@@ -499,7 +499,7 @@ def markdown v:json.Json -> String
   ""
 
 @test
-def test_positions -> ()
+pub def test_positions -> ()
   assert_eq (position "ab\ncd" 4) (1, 1)
   assert_eq (offset "ab\ncd" 1 1) 4
   assert_eq (markdown (json.from_entries [("kind", json.from_str "markdown"), ("value", json.from_str "**x**")])) "**x**"
@@ -508,7 +508,7 @@ test "positions"
   test_positions
 
 @test
-def test_bash_server -> ()
+pub def test_bash_server -> ()
   mut root = "${env.temp_dir.display}"
   mut text = "for f in \$(ls *.txt); do echo \$f; done"
   mut d = ask "bash" root "t" text Ask.Diagnostics

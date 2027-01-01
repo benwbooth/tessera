@@ -36,34 +36,34 @@ import path
 import process
 import string
 
-def REPO_DIR -> String = "/home/ben/src/tessera"
-def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
+pub def REPO_DIR -> String = "/home/ben/src/tessera"
+pub def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
 
-struct CmdResult
-  rc: i64
-  stdout: String
-  stderr: String
+pub struct CmdResult
+  pub rc: i64
+  pub stdout: String
+  pub stderr: String
 
-struct ProbeResult
-  cmd: CmdResult
-  out_dir: String
-  crashes: Array[String]
-  js_errors: Array[String]
-  combined_log: String
+pub struct ProbeResult
+  pub cmd: CmdResult
+  pub out_dir: String
+  pub crashes: Array[String]
+  pub js_errors: Array[String]
+  pub combined_log: String
 
-struct Point
-  found: bool
-  x: i64
-  y: i64
+pub struct Point
+  pub found: bool
+  pub x: i64
+  pub y: i64
 
-struct SuiteState
-  passed: i64
-  failed: i64
-  failures: Array[String]
-  baseline_js: Array[String]
-  has_baseline_js: bool
+pub struct SuiteState
+  pub passed: i64
+  pub failed: i64
+  pub failures: Array[String]
+  pub baseline_js: Array[String]
+  pub has_baseline_js: bool
 
-def fmt_secs ms:i64 -> String
+pub def fmt_secs ms:i64 -> String
   centis = if ms < 0 then 0 else (ms / 10)
   whole = centis / 100
   frac = centis % 100
@@ -71,19 +71,19 @@ def fmt_secs ms:i64 -> String
     return "${whole}.0${frac}s"
   "${whole}.${frac}s"
 
-def str_in_array xs:Array[String] needle:String -> bool
+pub def str_in_array xs:Array[String] needle:String -> bool
   for x in xs
     if x == needle
       return true
   false
 
-def any_contains xs:Array[String] substr:String -> bool
+pub def any_contains xs:Array[String] substr:String -> bool
   for x in xs
     if x.contains substr
       return true
   false
 
-def expand_home raw:String -> String
+pub def expand_home raw:String -> String
   if raw == "~"
     return env.get_env_or "HOME" "/tmp"
   if raw.starts_with "~/"
@@ -91,7 +91,7 @@ def expand_home raw:String -> String
     return "$home/${raw[2:]}"
   raw
 
-def resolve_binary repo:String -> String
+pub def resolve_binary repo:String -> String
   ov = env.get_env_or "TESSERA_BIN" ""
   if (not ov.is_empty) and (path.new ov).is_file
     return ov
@@ -114,13 +114,13 @@ def resolve_binary repo:String -> String
     return local_bin
   ""
 
-def is_word_byte b:i64 -> bool
+pub def is_word_byte b:i64 -> bool
   (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95
 
-def is_ws_byte b:i64 -> bool
+pub def is_ws_byte b:i64 -> bool
   b == 32 or b == 9 or b == 10 or b == 13
 
-def normalize_ws_lower s:String -> String
+pub def normalize_ws_lower s:String -> String
   lo = s.to_lower
   n = lo.length
   mut parts: Array[String] = []
@@ -138,7 +138,7 @@ def normalize_ws_lower s:String -> String
     i += 1
   parts.join ""
 
-def has_word_token text:String tok:String -> bool
+pub def has_word_token text:String tok:String -> bool
   n = text.length
   m = tok.length
   if m == 0 or m > n
@@ -153,14 +153,14 @@ def has_word_token text:String tok:String -> bool
     i += 1
   false
 
-def line_has_fatal_js_error line:String -> bool
+pub def line_has_fatal_js_error line:String -> bool
   norm = normalize_ws_lower line
   for tok in ["referenceerror", "syntaxerror", "rangeerror", "uncaught error", "unhandled js"]
     if has_word_token norm tok
       return true
   false
 
-def extract_js_errors stdout:String stderr:String -> Array[String]
+pub def extract_js_errors stdout:String stderr:String -> Array[String]
   mut out: Array[String] = []
   combined = "$stderr\n$stdout"
   for line in (combined.split "\n")
@@ -172,14 +172,14 @@ def extract_js_errors stdout:String stderr:String -> Array[String]
         out.push t
   out
 
-def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
+pub def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
   mut out: Array[String] = []
   for e in js_list
     if not (str_in_array baseline e)
       out.push e
   out
 
-def list_crash_files crash_dir:String -> Array[String]
+pub def list_crash_files crash_dir:String -> Array[String]
   mut out: Array[String] = []
   if not (fs.path_exists crash_dir)
     return out
@@ -191,14 +191,14 @@ def list_crash_files crash_dir:String -> Array[String]
       out.push name
   out
 
-def tail_text s:String max_len:i64 -> String
+pub def tail_text s:String max_len:i64 -> String
   n = s.length
   if n <= max_len
     return s
   s[(n - max_len):n]
 
 ## File-backed subprocess runner using `/bin/sh` redirection + `timeout` to avoid 64KB pipe deadlocks.
-def exec_to_files bin:String args:Array[String] stdout_log:String stderr_log:String timeout_sec:i64 cwd:String td:String crash_dir:String script_path:String out_dir:String isolate_xdg:bool -> CmdResult
+pub def exec_to_files bin:String args:Array[String] stdout_log:String stderr_log:String timeout_sec:i64 cwd:String td:String crash_dir:String script_path:String out_dir:String isolate_xdg:bool -> CmdResult
   _ = fs.remove_file stdout_log
   _ = fs.remove_file stderr_log
   mut cmd = process.Command.new "/bin/sh"
@@ -244,7 +244,7 @@ def exec_to_files bin:String args:Array[String] stdout_log:String stderr_log:Str
     Err(e) ->
       CmdResult { rc: -1, stdout: "", stderr: e }
 
-def run_cli bin:String args:Array[String] td:String name:String timeout_sec:i64 -> (CmdResult, Array[String])
+pub def run_cli bin:String args:Array[String] td:String name:String timeout_sec:i64 -> (CmdResult, Array[String])
   cdir = "$td/${name}_crashes"
   out_log = "$td/${name}.stdout.log"
   err_log = "$td/${name}.stderr.log"
@@ -252,12 +252,12 @@ def run_cli bin:String args:Array[String] td:String name:String timeout_sec:i64 
   crashes = list_crash_files cdir
   (r, crashes)
 
-def run_ben_test repo:String rel_test:String td:String name:String timeout_sec:i64 -> CmdResult
+pub def run_ben_test repo:String rel_test:String td:String name:String timeout_sec:i64 -> CmdResult
   out_log = "$td/${name}.stdout.log"
   err_log = "$td/${name}.stderr.log"
   exec_to_files BEN_BIN ["lang", "test", "$repo/$rel_test"] out_log err_log timeout_sec repo td "" "" "" false
 
-def run_probe bin:String td:String name:String script_lines:Array[String] timeout_sec:i64 -> ProbeResult
+pub def run_probe bin:String td:String name:String script_lines:Array[String] timeout_sec:i64 -> ProbeResult
   spath = "$td/${name}.probe"
   odir = "$td/${name}_out"
   cdir = "$td/${name}_crashes"
@@ -276,7 +276,7 @@ def run_probe bin:String td:String name:String script_lines:Array[String] timeou
     js_errors: js_errs
     combined_log: combined
 
-def sha256_file file_path:String -> String
+pub def sha256_file file_path:String -> String
   if not (path.new file_path).is_file
     return ""
   raw = (fs.read_bytes file_path).value_or []
@@ -284,7 +284,7 @@ def sha256_file file_path:String -> String
     return ""
   crypto.sha256_hex raw
 
-def check_png file_path:String min_size:i64 -> (bool, i64, String)
+pub def check_png file_path:String min_size:i64 -> (bool, i64, String)
   if not (path.new file_path).is_file
     return (false, 0, "missing file")
   raw = (fs.read_bytes file_path).value_or []
@@ -296,7 +296,7 @@ def check_png file_path:String min_size:i64 -> (bool, i64, String)
     return (false, sz, "invalid PNG magic bytes")
   (true, sz, "valid PNG")
 
-def load_json_file file_path:String -> json.Json
+pub def load_json_file file_path:String -> json.Json
   if not (path.new file_path).is_file
     return json.parse ""
   raw = (fs.read_text file_path) ?? ""
@@ -304,7 +304,7 @@ def load_json_file file_path:String -> json.Json
     return json.parse ""
   json.parse raw
 
-def find_clickable clicks:json.Json substr:String -> Point
+pub def find_clickable clicks:json.Json substr:String -> Point
   if not clicks.is_array
     return Point { found: false, x: 0, y: 0 }
   for item in clicks.items
@@ -316,7 +316,7 @@ def find_clickable clicks:json.Json substr:String -> Point
         return Point { found: true, x: cx, y: cy }
   Point { found: false, x: 0, y: 0 }
 
-def walk_count_type node:json.Json type_name:String -> i64
+pub def walk_count_type node:json.Json type_name:String -> i64
   if not node.is_object
     return 0
   mut cnt: i64 = if (node.s "t") == type_name then 1 else 0
@@ -324,7 +324,7 @@ def walk_count_type node:json.Json type_name:String -> i64
     cnt += walk_count_type child type_name
   cnt
 
-def walk_collect_texts node:json.Json inout out:Array[String] -> ()
+pub def walk_collect_texts node:json.Json inout out:Array[String] -> ()
   if not node.is_object
     return ()
   if node.has "text"
@@ -334,7 +334,7 @@ def walk_collect_texts node:json.Json inout out:Array[String] -> ()
   for child in (node.arr "c")
     walk_collect_texts child out
 
-def walk_collect_textedit_texts node:json.Json edit_id:String inout out:Array[String] -> ()
+pub def walk_collect_textedit_texts node:json.Json edit_id:String inout out:Array[String] -> ()
   if not node.is_object
     return ()
   if (node.s "t") == "TextEdit" and (node.s "id") == edit_id
@@ -342,7 +342,7 @@ def walk_collect_textedit_texts node:json.Json edit_id:String inout out:Array[St
   for child in (node.arr "c")
     walk_collect_textedit_texts child edit_id out
 
-def collect_menu_labels clicks:json.Json -> Array[String]
+pub def collect_menu_labels clicks:json.Json -> Array[String]
   mut out: Array[String] = []
   if not clicks.is_array
     return out
@@ -355,7 +355,7 @@ def collect_menu_labels clicks:json.Json -> Array[String]
           out.push lbl
   out
 
-def capture_baseline_js inout st:SuiteState pr:ProbeResult -> ()
+pub def capture_baseline_js inout st:SuiteState pr:ProbeResult -> ()
   if not st.has_baseline_js
     st.has_baseline_js = true
     for e in pr.js_errors
@@ -363,7 +363,7 @@ def capture_baseline_js inout st:SuiteState pr:ProbeResult -> ()
         st.baseline_js.push e
   ()
 
-def check_probe_health st:SuiteState pr:ProbeResult check_new_js:bool -> String
+pub def check_probe_health st:SuiteState pr:ProbeResult check_new_js:bool -> String
   if pr.cmd.rc != 0
     return "rc=${pr.cmd.rc}: ${tail_text pr.combined_log 240}"
   if not pr.crashes.is_empty
@@ -374,7 +374,7 @@ def check_probe_health st:SuiteState pr:ProbeResult check_new_js:bool -> String
       return "${new_js.length} new JS error(s): ${new_js[0]}"
   ""
 
-def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
+pub def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
   dt = fmt_secs (os_monotonic_ms - t0_ms)
   if ok
     st.passed += 1
@@ -385,7 +385,7 @@ def record_test inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 
     print "  [FAIL] $name ($dt) — $detail"
   ()
 
-def main -> ()
+pub def main -> ()
   suite_t0 = os_monotonic_ms
   repo = env.get_env_or "TESSERA_REPO" REPO_DIR
   bin = resolve_binary repo

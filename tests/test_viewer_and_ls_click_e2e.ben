@@ -15,15 +15,15 @@ import json
 import process
 import string
 
-def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
-def _proof_dir -> String = "/tmp/benshell-viewer-e2e-proof"
+pub def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+pub def _proof_dir -> String = "/tmp/benshell-viewer-e2e-proof"
 
-struct GridLayout
-  cols: i64
-  rows: i64
-  col_widths: Array[i64]
+pub struct GridLayout
+  pub cols: i64
+  pub rows: i64
+  pub col_widths: Array[i64]
 
-def _compute_grid widths:Array[i64] avail_in:i64 -> GridLayout
+pub def _compute_grid widths:Array[i64] avail_in:i64 -> GridLayout
   n = widths.length
   if n == 0
     return GridLayout { cols: 1, rows: 0, col_widths: [0] }
@@ -78,7 +78,7 @@ def _compute_grid widths:Array[i64] avail_in:i64 -> GridLayout
     cols += 1
   GridLayout { cols: best_cols, rows: best_rows, col_widths: best_ws }
 
-def _item_grid_xy g:GridLayout idx:i64 tv_x:f64 tv_y:f64 cw:f64 ch:f64 ls_first_row:i64 -> (i64, i64)
+pub def _item_grid_xy g:GridLayout idx:i64 tv_x:f64 tv_y:f64 cw:f64 ch:f64 ls_first_row:i64 -> (i64, i64)
   c = idx / g.rows
   r = idx % g.rows
   mut cur_c: i64 = 3
@@ -90,7 +90,7 @@ def _item_grid_xy g:GridLayout idx:i64 tv_x:f64 tv_y:f64 cw:f64 ch:f64 ls_first_
   py = trunc_i64 (tv_y + 6.0 + (((ls_first_row + r) as f64) + 0.5) * ch)
   (px, py)
 
-def _setup_env td:String -> (String, String, String, String, String, String, String, String, String)
+pub def _setup_env td:String -> (String, String, String, String, String, String, String, String, String)
   cfg_dir = "$td/cfg"
   data_dir = "$td/data"
   state_dir = "$td/state"
@@ -177,7 +177,7 @@ ${bt3}
   _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
   (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir, mock_bin, xdg_log)
 
-def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String mock_bin:String script_name:String lines:Array[String] -> process.Output
+pub def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String mock_bin:String script_name:String lines:Array[String] -> process.Output
   script_path = "$td/$script_name.txt"
   _ = fs.write script_path ((lines.join "\n") + "\n")
   old_path = env.get_env_or "PATH" "/usr/bin:/bin"
@@ -217,7 +217,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
         assert false
   out
 
-def _copy_proof out_dir:String name:String -> ()
+pub def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
   dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
@@ -227,7 +227,7 @@ def _copy_proof out_dir:String name:String -> ()
       print "FAIL: failed to copy proof screenshot $src: $e"
       assert false
 
-def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+pub def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   raw = (fs.read_to_string "$out_dir/$name.json").unwrap
   j = (json.try_parse raw).unwrap
   win = j.items[0]
@@ -236,7 +236,7 @@ def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   root = win.get "root"
   (ww, wh, root)
 
-def _find_by_type j:json.Json tname:String -> Option[json.Json]
+pub def _find_by_type j:json.Json tname:String -> Option[json.Json]
   if (j.get "t").to_str == tname
     return Some j
   for child in (j.get "c").items
@@ -245,7 +245,7 @@ def _find_by_type j:json.Json tname:String -> Option[json.Json]
       return r
   None
 
-def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+pub def _find_by_id j:json.Json id_name:String -> Option[json.Json]
   if (j.get "id").to_str == id_name
     return Some j
   for child in (j.get "c").items
@@ -254,7 +254,7 @@ def _find_by_id j:json.Json id_name:String -> Option[json.Json]
       return r
   None
 
-def _png_differs p1:String p2:String -> bool
+pub def _png_differs p1:String p2:String -> bool
   b1 = (fs.read_bytes p1).unwrap
   b2 = (fs.read_bytes p2).unwrap
   if b1.length != b2.length

@@ -10,10 +10,10 @@ import json
 import process
 import string
 
-def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
-def _proof_dir -> String = "/tmp/benshell-scroll-drag-proof"
+pub def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+pub def _proof_dir -> String = "/tmp/benshell-scroll-drag-proof"
 
-def _seed_history home_dir:String -> ()
+pub def _seed_history home_dir:String -> ()
   mut hist_txt = ""
   mut h: i64 = 1
   while h <= 25
@@ -22,7 +22,7 @@ def _seed_history home_dir:String -> ()
     h += 1
   _ = fs.write "$home_dir/.ben_history" hist_txt
 
-def _setup_env td:String -> (String, String, String, String, String, String, String)
+pub def _setup_env td:String -> (String, String, String, String, String, String, String)
   cfg_dir = "$td/cfg"
   data_dir = "$td/data"
   state_dir = "$td/state"
@@ -54,7 +54,7 @@ def _setup_env td:String -> (String, String, String, String, String, String, Str
   _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
   (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir, home_dir)
 
-def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
+pub def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String home_dir:String script_name:String lines:Array[String] -> process.Output
   script_path = "$td/$script_name.txt"
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
@@ -93,7 +93,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
         print "WARN_STARTUP_QML [$script_name]: $ln"
   out
 
-def _copy_proof out_dir:String name:String -> ()
+pub def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
   dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
@@ -102,7 +102,7 @@ def _copy_proof out_dir:String name:String -> ()
     Err e ->
       print "WARN: failed to copy proof screenshot $src: $e"
 
-def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+pub def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   raw = (fs.read_to_string "$out_dir/$name.json").unwrap
   j = (json.try_parse raw).unwrap
   win = j.items[0]
@@ -111,7 +111,7 @@ def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   root = win.get "root"
   (ww, wh, root)
 
-def _find_by_type j:json.Json tname:String -> Option[json.Json]
+pub def _find_by_type j:json.Json tname:String -> Option[json.Json]
   if (j.get "t").to_str == tname
     return Some j
   for child in (j.get "c").items
@@ -120,7 +120,7 @@ def _find_by_type j:json.Json tname:String -> Option[json.Json]
       return r
   None
 
-def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+pub def _find_by_id j:json.Json id_name:String -> Option[json.Json]
   if (j.get "id").to_str == id_name
     return Some j
   for child in (j.get "c").items
@@ -129,12 +129,12 @@ def _find_by_id j:json.Json id_name:String -> Option[json.Json]
       return r
   None
 
-def _item_op j:json.Json -> f64
+pub def _item_op j:json.Json -> f64
   if j.has "op"
     return (j.get "op").to_f64
   1.0
 
-def _png_differs p1:String p2:String -> bool
+pub def _png_differs p1:String p2:String -> bool
   b1 = (fs.read_bytes p1).unwrap
   b2 = (fs.read_bytes p2).unwrap
   if b1.length != b2.length
@@ -146,7 +146,7 @@ def _png_differs p1:String p2:String -> bool
     i += 1
   false
 
-def _add_drag lines:Array[String] x0:i64 y0:i64 x1:i64 y1:i64 steps:i64 -> Array[String]
+pub def _add_drag lines:Array[String] x0:i64 y0:i64 x1:i64 y1:i64 steps:i64 -> Array[String]
   mut out = lines
   out.push "move $x0 $y0"
   out.push "wait 60"

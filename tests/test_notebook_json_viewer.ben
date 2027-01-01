@@ -8,10 +8,10 @@ import json
 import process
 import sync
 
-def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
-def _proof_dir -> String = "/tmp/tessera-json-viewer-proof"
+pub def _tessera_bin -> String = "/home/ben/.local/bin/tessera"
+pub def _proof_dir -> String = "/tmp/tessera-json-viewer-proof"
 
-def _setup_env td:String -> (String, String, String, String, String, String)
+pub def _setup_env td:String -> (String, String, String, String, String, String)
   cfg_dir = "$td/cfg"
   data_dir = "$td/data"
   state_dir = "$td/state"
@@ -46,7 +46,7 @@ def _setup_env td:String -> (String, String, String, String, String, String)
   _ = fs.write "$cfg_dir/tessera/settings.json" settings_json
   (cfg_dir, data_dir, state_dir, crash_dir, out_dir, work_dir)
 
-def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String script_name:String lines:Array[String] -> process.Output
+pub def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_dir:String out_dir:String work_dir:String script_name:String lines:Array[String] -> process.Output
   script_path = "$td/$script_name.txt"
   _ = fs.write script_path ((lines.join "\n") + "\n")
   mut cmd = process.Command.new "timeout"
@@ -71,7 +71,7 @@ def _run_probe td:String cfg_dir:String data_dir:String state_dir:String crash_d
   assert out.status.success
   out
 
-def _copy_proof out_dir:String name:String -> ()
+pub def _copy_proof out_dir:String name:String -> ()
   src = "$out_dir/$name.png"
   dst = "${_proof_dir}/$name.png"
   match fs.read_bytes src
@@ -80,7 +80,7 @@ def _copy_proof out_dir:String name:String -> ()
     Err e ->
       print "WARN: failed to copy proof screenshot $src: $e"
 
-def _check_no_crashes crash_dir:String stderr:String label:String -> ()
+pub def _check_no_crashes crash_dir:String stderr:String label:String -> ()
   crashes = (fs.read_dir crash_dir) ?? []
   if crashes.length > 0
     print "FAIL [$label]: found ${crashes.length} crash report(s) in $crash_dir"
@@ -93,7 +93,7 @@ def _check_no_crashes crash_dir:String stderr:String label:String -> ()
   assert (not (stderr.contains "fileLines"))
   assert (not (stderr.contains "ReferenceError:"))
 
-def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
+pub def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   raw = (fs.read_to_string "$out_dir/$name.json").unwrap
   j = (json.try_parse raw).unwrap
   win = j.items[0]
@@ -102,7 +102,7 @@ def _parse_dump out_dir:String name:String -> (f64, f64, json.Json)
   root = win.get "root"
   (ww, wh, root)
 
-def _find_by_id j:json.Json id_name:String -> Option[json.Json]
+pub def _find_by_id j:json.Json id_name:String -> Option[json.Json]
   if (j.get "id").to_str == id_name
     return Some j
   for child in (j.get "c").items
@@ -111,7 +111,7 @@ def _find_by_id j:json.Json id_name:String -> Option[json.Json]
       return r
   None
 
-def _find_by_type j:json.Json tname:String -> Option[json.Json]
+pub def _find_by_type j:json.Json tname:String -> Option[json.Json]
   if (j.get "t").to_str == tname
     return Some j
   for child in (j.get "c").items
@@ -120,7 +120,7 @@ def _find_by_type j:json.Json tname:String -> Option[json.Json]
       return r
   None
 
-def _find_by_text_contains j:json.Json sub:String -> Option[json.Json]
+pub def _find_by_text_contains j:json.Json sub:String -> Option[json.Json]
   t = (j.get "text").to_str
   if (not t.is_empty) and (t.contains sub)
     return Some j
@@ -130,14 +130,14 @@ def _find_by_text_contains j:json.Json sub:String -> Option[json.Json]
       return r
   None
 
-def _collect_texts j:json.Json inout out:Array[String] -> ()
+pub def _collect_texts j:json.Json inout out:Array[String] -> ()
   t = (j.get "text").to_str
   if not t.is_empty
     out.push t
   for child in (j.get "c").items
     _collect_texts child out
 
-def _center n:json.Json -> (i64, i64)
+pub def _center n:json.Json -> (i64, i64)
   cx = trunc_i64 ((n.get "x").to_f64 + ((n.get "w").to_f64 / 2.0))
   cy = trunc_i64 ((n.get "y").to_f64 + ((n.get "h").to_f64 / 2.0))
   (cx, cy)

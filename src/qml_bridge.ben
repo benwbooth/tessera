@@ -14,45 +14,45 @@ import ui_core
 import ui_items
 import ui_js
 import ui_scene
-from bridge import Controller, ControllerRust
-from path import Path
-from terminal_canvas import TermView
+pub from bridge import Controller, ControllerRust
+pub from path import Path
+pub from terminal_canvas import TermView
 
-static mut G_REGISTERED: bool = false
-static mut G_CTRL_OBJ: i64 = -1
-static mut G_CTRL_INIT: bool = false
-static mut G_CTRL: Option[Controller] = None
-static mut G_TERM_ITEMS: Array[i64] = []
-static mut G_TERM_VIEWS: Array[TermView] = []
-static mut G_CLIP_FILES: Array[String] = []
-static mut G_CLIP_CUT: bool = false
-static mut G_LAST_COPIED_IMAGE: String = ""
-static mut G_SH_DOCS: Map[i64, i64] = {}
-static mut G_CTRL_TAP_ARMED: bool = false
-static mut G_CTRL_TAP_RIGHT: bool = false
-static mut G_CTRL_TAP_SINCE_MS: i64 = 0
-static mut G_CTRL_TAP_PENDING_WIN: i64 = -1
-static mut G_CTRL_TAP_PENDING_RIGHT: bool = false
-static mut G_CTRL_TAP_PENDING_DUE_MS: i64 = 0
+pub static mut G_REGISTERED: bool = false
+pub static mut G_CTRL_OBJ: i64 = -1
+pub static mut G_CTRL_INIT: bool = false
+pub static mut G_CTRL: Option[Controller] = None
+pub static mut G_TERM_ITEMS: Array[i64] = []
+pub static mut G_TERM_VIEWS: Array[TermView] = []
+pub static mut G_CLIP_FILES: Array[String] = []
+pub static mut G_CLIP_CUT: bool = false
+pub static mut G_LAST_COPIED_IMAGE: String = ""
+pub static mut G_SH_DOCS: Map[i64, i64] = {}
+pub static mut G_CTRL_TAP_ARMED: bool = false
+pub static mut G_CTRL_TAP_RIGHT: bool = false
+pub static mut G_CTRL_TAP_SINCE_MS: i64 = 0
+pub static mut G_CTRL_TAP_PENDING_WIN: i64 = -1
+pub static mut G_CTRL_TAP_PENDING_RIGHT: bool = false
+pub static mut G_CTRL_TAP_PENDING_DUE_MS: i64 = 0
 
-struct _SHBaseSpan
-  start: i64
-  length: i64
-  color: i64
-  bold: bool
-  italic: bool
+pub struct _SHBaseSpan
+  pub start: i64
+  pub length: i64
+  pub color: i64
+  pub bold: bool
+  pub italic: bool
 
-struct _SHOverlaySpan
-  start: i64
-  length: i64
-  kind: String
+pub struct _SHOverlaySpan
+  pub start: i64
+  pub length: i64
+  pub kind: String
 
-struct _SHRawErr
-  start: i64
-  length: i64
-  color: i64
+pub struct _SHRawErr
+  pub start: i64
+  pub length: i64
+  pub color: i64
 
-def _rehighlight sh:i64 -> ui_js.Val
+pub def _rehighlight sh:i64 -> ui_js.Val
   if sh < 0 or not (ui_core.alive sh)
     return ui_js.Val.Undef
   doc_v = ui_core.read sh "document"
@@ -242,7 +242,7 @@ def _rehighlight sh:i64 -> ui_js.Val
   ui_core.mark_dirty
   ui_js.Val.Undef
 
-def _init_syntax_highlighter sh:i64 -> ()
+pub def _init_syntax_highlighter sh:i64 -> ()
   sh_c = sh
   _ = ui_core.effect sh false (fn () -> ui_js.Val = _rehighlight sh_c)
 
@@ -250,7 +250,7 @@ def _init_syntax_highlighter sh:i64 -> ()
 ## between, 120ms debounce) and call win.ctrlTapped(right) on the root window.
 ## Qt::Key_Control = 16777249; Shift|Alt|Meta = 33554432|134217728|268435456.
 ## Wayland scancode = evdev + 8: LCtrl=37, RCtrl=105 (also 0x11d=285).
-def _ctrl_tap_key_hook win_id:i64 qt_key:i64 scancode:i64 mods:i64 is_release:bool -> bool
+pub def _ctrl_tap_key_hook win_id:i64 qt_key:i64 scancode:i64 mods:i64 is_release:bool -> bool
   if not is_release
     if qt_key != 16777249
       G_CTRL_TAP_ARMED = false
@@ -279,7 +279,7 @@ def _ctrl_tap_key_hook win_id:i64 qt_key:i64 scancode:i64 mods:i64 is_release:bo
     G_CTRL_TAP_PENDING_DUE_MS = os_monotonic_ms + 120
     return false
 
-def _ctrl -> Controller
+pub def _ctrl -> Controller
   match G_CTRL
     Some(c) -> c
     None ->
@@ -287,27 +287,27 @@ def _ctrl -> Controller
       G_CTRL = Some c
       c
 
-def _save_ctrl c:Controller -> ()
+pub def _save_ctrl c:Controller -> ()
   G_CTRL = Some c
 
-def _arg_str r:ui_js.HostReq idx:i64 -> String
+pub def _arg_str r:ui_js.HostReq idx:i64 -> String
   if idx < r.args.length then ui_js.to_str r.args[idx] else ""
 
-def _arg_bool r:ui_js.HostReq idx:i64 -> bool
+pub def _arg_bool r:ui_js.HostReq idx:i64 -> bool
   if idx < r.args.length then ui_js.truthy r.args[idx] else false
 
-def _arg_i32 r:ui_js.HostReq idx:i64 -> i32
+pub def _arg_i32 r:ui_js.HostReq idx:i64 -> i32
   if idx < r.args.length then (ui_js.to_i64 r.args[idx]) as i32 else 0
 
-def _arg_i64 r:ui_js.HostReq idx:i64 -> i64
+pub def _arg_i64 r:ui_js.HostReq idx:i64 -> i64
   if idx < r.args.length then ui_js.to_i64 r.args[idx] else 0
 
-def _arg_f64 r:ui_js.HostReq idx:i64 -> f64
+pub def _arg_f64 r:ui_js.HostReq idx:i64 -> f64
   if idx < r.args.length then ui_js.to_num r.args[idx] else 0.0
 
-def _round_i64 x:f64 -> i64 = trunc_i64 (math.floor (x + 0.5))
+pub def _round_i64 x:f64 -> i64 = trunc_i64 (math.floor (x + 0.5))
 
-def _sync_ctrl_props obj:i64 -> ()
+pub def _sync_ctrl_props obj:i64 -> ()
   if obj < 0 or not (ui_core.alive obj)
     return
   rev = bridge.ctrl_revision
@@ -320,1188 +320,1188 @@ def _sync_ctrl_props obj:i64 -> ()
   if (ui_core.peek_str obj "helpStatus") != hs
     ui_core.write_raw obj "helpStatus" (ui_js.str hs)
 
-def _init_controller obj:i64 -> ()
+pub def _init_controller obj:i64 -> ()
   G_CTRL_OBJ = obj
   _ = _ctrl
   _sync_ctrl_props obj
 
-def ctrl_settings r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_settings r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.settings
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_set_setting r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_set_setting r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.set_setting (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_profile r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_profile r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.profile (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_set_profile r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_set_profile r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.set_profile (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_add_profile r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_add_profile r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.add_profile (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_remove_profile r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_remove_profile r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.remove_profile (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_arrangements r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_arrangements r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.arrangements
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_save_arrangement r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_save_arrangement r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.save_arrangement (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_delete_arrangement r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_delete_arrangement r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.delete_arrangement (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_last_layout r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_last_layout r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.last_layout
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_save_last_layout r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_save_last_layout r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.save_last_layout (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_window_geometry r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_window_geometry r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.window_geometry
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_save_window_geometry r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_save_window_geometry r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.save_window_geometry (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_write_file r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_write_file r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.write_file (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_session_job r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_session_job r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.session_job (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_session_info r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_session_info r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.session_info (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_list_dir r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_list_dir r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.list_dir (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_action r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_action r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_action (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_find_program r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_find_program r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.find_program (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_apps r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_apps r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_apps (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_home_dir r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_home_dir r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.home_dir
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_is_admin r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_is_admin r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.is_admin
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_new_admin_window r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_new_admin_window r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.new_admin_window
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_syntax r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_syntax r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.syntax (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_code_syntax r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_code_syntax r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.code_syntax (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_complete_tessh r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_complete_tessh r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.complete_tessh (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_complete r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_complete r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.complete (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3) (_arg_str r 4) (_arg_i32 r 5) (_arg_str r 6)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_download_command_help r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_download_command_help r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.download_command_help
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_daemon_state r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_daemon_state r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.daemon_state
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_update_daemon r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_update_daemon r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.update_daemon (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_stop_daemon r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_stop_daemon r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.stop_daemon (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_history_all r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_history_all r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.history_all (_arg_str r 0) (_arg_i32 r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_history_langs r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_history_langs r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.history_langs (_arg_str r 0) (_arg_i32 r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_history_add r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_history_add r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.history_add (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_running r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_running r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_running (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_kernels r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_kernels r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_kernels (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_start r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_start r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_start (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_str r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_attach r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_attach r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_attach (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_notebook_read r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_notebook_read r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.notebook_read (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_notebook_write r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_notebook_write r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.notebook_write (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_upload_files r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_upload_files r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.upload_files (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_host_home r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_host_home r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.host_home (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_allow_tesserad_install r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_allow_tesserad_install r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.allow_tesserad_install (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_host_error r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_host_error r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.host_error (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_connect_host r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_connect_host r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.connect_host (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_input r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_input r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_input (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_sync r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_sync r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_sync (_arg_str r 0) (_arg_i32 r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_item_doc r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_item_doc r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.item_doc (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_kept_cell r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_kept_cell r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.kept_cell (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_exit_meaning r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_exit_meaning r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.exit_meaning (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_shell_launch_line r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_shell_launch_line r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.shell_launch_line (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_shell_chain r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_shell_chain r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.shell_chain (_arg_str r 0) (_arg_i32 r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_shell_hand_back r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_shell_hand_back r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.shell_hand_back (_arg_i32 r 0) (_arg_i32 r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_export r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_export r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_export (_arg_str r 0) (_arg_i32 r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_job_call r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_job_call r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.job_call (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_process_exec r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_process_exec r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.process_exec (_arg_str r 0) (_arg_i32 r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_execute r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_execute r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_execute (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_complete r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_complete r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_complete (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_interrupt r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_interrupt r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_interrupt (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_jupyter_stop r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_jupyter_stop r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.jupyter_stop (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_read_for_edit r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_read_for_edit r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_read_for_edit (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_save_edited r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_save_edited r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_save_edited (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_bool r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_open r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_open r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_open (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_query r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_query r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_query (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_edit_cell r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_edit_cell r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_edit_cell (_arg_str r 0) (_arg_str r 1) (_arg_i64 r 2) (_arg_str r 3) (_arg_str r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_add_row r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_add_row r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_add_row (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_delete_rows r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_delete_rows r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_delete_rows (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_exec r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_exec r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_exec (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_save r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_save r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_save (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_table_close r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_table_close r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.table_close (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_line_index r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_line_index r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_line_index (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_lines r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_lines r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_lines (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_i32 r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_file_json_pretty r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_file_json_pretty r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.file_json_pretty (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_read_text_file r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_read_text_file r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.read_text_file (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_write_text_file r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_write_text_file r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.write_text_file (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ansi_html r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ansi_html r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.ansi_html (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_markdown_html r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_markdown_html r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.markdown_html (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_tessh_manual_html r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_tessh_manual_html r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.tessh_manual_html (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_guide_page r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_guide_page r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.guide_page (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_guides_search r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_guides_search r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.guides_search (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_guide_choices r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_guide_choices r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.guide_choices (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_guide_progress r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_guide_progress r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.guide_progress (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_guide_list r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_guide_list r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.guide_list
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_history_search r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_history_search r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.history_search (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_request_prompt_info r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_request_prompt_info r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.request_prompt_info (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_run r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_run r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_run (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_lsp_ask r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_lsp_ask r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.lsp_ask (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4) (_arg_i32 r 5) (_arg_str r 6)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_lsp_available r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_lsp_available r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.lsp_available (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_test_key r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_test_key r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.test_key (_arg_i32 r 0) (_arg_i32 r 1) (_arg_str r 2) (_arg_i32 r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_test_mouse r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_test_mouse r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.test_mouse (_arg_i32 r 0) (_arg_f64 r 1) (_arg_f64 r 2) (_arg_i32 r 3) (_arg_i32 r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_test_wheel r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_test_wheel r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.test_wheel (_arg_f64 r 0) (_arg_f64 r 1) (_arg_i32 r 2) (_arg_i32 r 3) (_arg_i32 r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_cancel r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_cancel r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_cancel (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_chats_list r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_chats_list r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.chats_list (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_chats_search r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_chats_search r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.chats_search (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_chat_load r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_chat_load r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.chat_load (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_chat_save r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_chat_save r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.chat_save (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_chat_delete r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_chat_delete r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.chat_delete (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_ready r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_ready r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.ai_ready (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_ai_hearth_info r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_hearth_info r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_hearth_info
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_assistant_models r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_assistant_models r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_assistant_models
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_presets r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_presets r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.ai_presets
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_ai_set_key r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_set_key r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.ai_set_key (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_ai_has_key r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_has_key r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.ai_has_key (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_ai_list_models r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_list_models r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_list_models (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ai_autodetect r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ai_autodetect r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ai_autodetect
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_prompt_presets r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_presets r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_presets
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_preset r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_preset r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_preset (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_tessera_config r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_tessera_config r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_tessera_config
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_user_config r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_user_config r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_user_config
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_save_prompt_config r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_save_prompt_config r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.save_prompt_config (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_modules r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_modules r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_modules (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_set_module r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_set_module r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_set_module (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_request_prompt_preview r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_request_prompt_preview r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.request_prompt_preview (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_has_starship r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_has_starship r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.has_starship
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_has_starship_on r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_has_starship_on r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.has_starship_on (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_request_starship r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_request_starship r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.request_starship (_arg_str r 0) (_arg_str r 1) (_arg_i32 r 2) (_arg_f64 r 3) (_arg_i32 r 4) (_arg_i32 r 5) (_arg_str r 6)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_prompt_star_modules r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_star_modules r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_star_modules
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_format_modules r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_format_modules r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prompt_format_modules
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prompt_choices r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prompt_choices r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.prompt_choices (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_str r 4)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_request_prompt_modules r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_request_prompt_modules r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.request_prompt_modules (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_i32 r 3) (_arg_f64 r 4) (_arg_i32 r 5) (_arg_str r 6)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_command_help_count r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_command_help_count r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.command_help_count
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.num (res as f64)
 
-def ctrl_syntax_languages r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_syntax_languages r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.syntax_languages
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_download_guides r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_download_guides r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.download_guides
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_download_grammars r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_download_grammars r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.download_grammars
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_ensure_language r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_ensure_language r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.ensure_language (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_language_installed r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_language_installed r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.language_installed (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_grammar_count r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_grammar_count r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.grammar_count
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.num (res as f64)
 
-def ctrl_pretty_command r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_pretty_command r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.pretty_command (_arg_str r 0) (_arg_str r 1) (_arg_bool r 2) (_arg_str r 3)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_shell_syntax r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_shell_syntax r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.shell_syntax (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_detect_language r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_detect_language r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.detect_language (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_detect_content r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_detect_content r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.detect_content (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_doc_html r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_doc_html r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.doc_html (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_detect_file r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_detect_file r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.detect_file (_arg_str r 0) (_arg_str r 1) (_arg_str r 2)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_shell_doubt r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_shell_doubt r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.shell_doubt (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_rank_languages r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_rank_languages r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.rank_languages (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_runnable_languages r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_runnable_languages r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.runnable_languages
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_snippet_command r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_snippet_command r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.snippet_command (_arg_str r 0) (_arg_str r 1) (_arg_str r 2) (_arg_str r 3) (_arg_str r 4) (_arg_str r 5)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_language_for r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_language_for r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.language_for (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_new_window r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_new_window r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.new_window
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_new_window_with_tab r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_new_window_with_tab r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.new_window_with_tab (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_initial_tab r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_initial_tab r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.initial_tab
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_restore_allowed r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_restore_allowed r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.restore_allowed
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.bool res
 
-def ctrl_launchers r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_launchers r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.launchers
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_state_folder r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_state_folder r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.state_folder
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prune_snapshots r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prune_snapshots r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.prune_snapshots (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_save_window_session r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_save_window_session r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.save_window_session
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_download_theme_pack r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_download_theme_pack r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.download_theme_pack
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_kill_session r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_kill_session r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.kill_session (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_notify r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_notify r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.notify (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_themes r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_themes r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.themes
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_theme r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_theme r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.theme (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_import_theme r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_import_theme r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.import_theme (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_delete_theme r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_delete_theme r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.delete_theme (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_monospace_families r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_monospace_families r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.monospace_families
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_config_folder r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_config_folder r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.config_folder
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_restorable_sessions r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_restorable_sessions r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.restorable_sessions (_arg_str r 0) (_arg_str r 1)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_screenshot_path r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_screenshot_path r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.screenshot_path
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_then_command r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_then_command r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.then_command
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_find_query r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_find_query r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.find_query
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_prefs_page r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_prefs_page r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.prefs_page
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_screenshot_delay r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_screenshot_delay r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.screenshot_delay
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.num (res as f64)
 
-def ctrl_test_env r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_test_env r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.test_env (_arg_str r 0)
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_trim_memory r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_trim_memory r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   c.trim_memory
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.Val.Undef
 
-def ctrl_open_doc r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_open_doc r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.open_doc
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_startup_command r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_startup_command r:ui_js.HostReq -> ui_js.Val
   mut c = _ctrl
   res = c.startup_command
   _save_ctrl c
   _sync_ctrl_props G_CTRL_OBJ
   ui_js.str res
 
-def ctrl_exec_request _r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_exec_request _r:ui_js.HostReq -> ui_js.Val
   c = _ctrl
   ui_js.str (c.exec_request)
 
-def ctrl_start_gui_link _r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_start_gui_link _r:ui_js.HostReq -> ui_js.Val
   c = _ctrl
   c.start_gui_link
   ui_js.Val.Undef
 
-def ctrl_gui_link_touch _r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_gui_link_touch _r:ui_js.HostReq -> ui_js.Val
   c = _ctrl
   c.gui_link_touch
   ui_js.Val.Undef
 
-def ctrl_set_activation_token r:ui_js.HostReq -> ui_js.Val
+pub def ctrl_set_activation_token r:ui_js.HostReq -> ui_js.Val
   c = _ctrl
   c.set_activation_token (_arg_str r 0)
   ui_js.Val.Undef
 
 ## ── TerminalView (retained custom item backed by TermView / libghostty-vt) ──
 
-def _tv_index item:i64 -> i64
+pub def _tv_index item:i64 -> i64
   mut i: i64 = 0
   while i < G_TERM_ITEMS.length
     if G_TERM_ITEMS[i] == item
@@ -1509,13 +1509,13 @@ def _tv_index item:i64 -> i64
     i += 1
   -1
 
-def _rgb_to_hex c:u32 -> String
+pub def _rgb_to_hex c:u32 -> String
   r = (trunc_i64 (c >> 16)) & 255
   g = (trunc_i64 (c >> 8)) & 255
   b = (trunc_i64 c) & 255
   "#" + (ui_js.hex2 r) + (ui_js.hex2 g) + (ui_js.hex2 b)
 
-def _sync_tv_props item:i64 inout tv:TermView -> ()
+pub def _sync_tv_props item:i64 inout tv:TermView -> ()
   if not (ui_core.alive item)
     return
   if (ui_core.peek_str item "sessionId") != tv.session_id
@@ -1576,7 +1576,7 @@ def _sync_tv_props item:i64 inout tv:TermView -> ()
   if (ui_core.peek_str item "background") != bg_hex
     ui_core.write_raw item "background" (ui_js.color (ui_js.parse_color bg_hex))
 
-def _sync_tv_focus item:i64 inout tv:TermView -> bool
+pub def _sync_tv_focus item:i64 inout tv:TermView -> bool
   new_focused = ui_core.peek_bool item "activeFocus"
   if new_focused != tv.focused
     tv.focused = new_focused
@@ -1589,7 +1589,7 @@ def _sync_tv_focus item:i64 inout tv:TermView -> bool
     return true
   false
 
-def _on_tv_active_focus item:i64 -> ui_js.Val
+pub def _on_tv_active_focus item:i64 -> ui_js.Val
   idx = _tv_index item
   if idx < 0
     return ui_js.Val.Undef
@@ -1599,7 +1599,7 @@ def _on_tv_active_focus item:i64 -> ui_js.Val
     ui_core.mark_dirty
   ui_js.Val.Undef
 
-def _apply_item_settings_to_tv item:i64 inout tv:TermView -> bool
+pub def _apply_item_settings_to_tv item:i64 inout tv:TermView -> bool
   ff = ui_core.peek_str item "fontFamily"
   mut metrics_dirty = false
   if not ff.is_empty and ff != "undefined" and ff != tv.font_family
@@ -1641,7 +1641,7 @@ def _apply_item_settings_to_tv item:i64 inout tv:TermView -> bool
   _ = _sync_tv_focus item tv
   cell_changed
 
-def _init_terminal_view item:i64 -> ()
+pub def _init_terminal_view item:i64 -> ()
   if (_tv_index item) >= 0
     return
   home = env.get "HOME" ?? "/tmp"
@@ -1657,7 +1657,7 @@ def _init_terminal_view item:i64 -> ()
   ui_core.set_value wh "acceptedModifiers" (ui_js.num 4261412864.0)
   ui_core.on wh "wheel" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _on_tv_wheel item _q_args)
 
-def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
+pub def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
   mut tv = G_TERM_VIEWS[idx]
   metrics_dirty = _apply_item_settings_to_tv item tv
   if not tv.opened
@@ -1705,7 +1705,7 @@ def _ensure_tv_open idx:i64 item:i64 iw:i64 ih:i64 -> ()
     _sync_tv_props item tv
   G_TERM_VIEWS[idx] = tv
 
-def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
+pub def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   iw = _round_i64 w
   ih = _round_i64 h
   if iw <= 0 or ih <= 0
@@ -1727,7 +1727,7 @@ def paint_terminal_view item:i64 cid:i64 sx:f64 sy:f64 w:f64 h:f64 -> ()
   if (ui_core.peek_num item "cellHeight") != ch_p
     ui_core.write_raw item "cellHeight" (ui_js.num ch_p)
 
-def _ui_btn_to_term btn:i64 -> u8
+pub def _ui_btn_to_term btn:i64 -> u8
   if btn == 1
     return 1
   if btn == 2
@@ -1736,7 +1736,7 @@ def _ui_btn_to_term btn:i64 -> u8
     return 3
   0
 
-def _open_url_external url:String -> ()
+pub def _open_url_external url:String -> ()
   if url.is_empty
     return
   mut cmd = process.Command.new "xdg-open"
@@ -1746,7 +1746,7 @@ def _open_url_external url:String -> ()
   _ = cmd.stderr 2
   _ = cmd.spawn
 
-def _tv_sync_selection item:i64 inout tv:TermView sidx:i64 copy_now:bool -> ()
+pub def _tv_sync_selection item:i64 inout tv:TermView sidx:i64 copy_now:bool -> ()
   sel = terminal_canvas.SESSIONS[sidx].selected_text
   had_sel = tv.has_selection
   tv.has_selection = not sel.is_empty
@@ -1761,7 +1761,7 @@ def _tv_sync_selection item:i64 inout tv:TermView sidx:i64 copy_now:bool -> ()
 ## ui_scene signature: (item, kind, lx, ly, btn) -> bool
 ## kind: 0 = press, 1 = drag move, 2 = release, 3 = dblclick, 4 = unpressed hover move
 ## btn: 1 = left, 2 = right, 4 = middle, 0 = none
-def pointer_terminal_view item:i64 kind:i64 lx:f64 ly:f64 btn:i64 -> bool
+pub def pointer_terminal_view item:i64 kind:i64 lx:f64 ly:f64 btn:i64 -> bool
   idx = _tv_index item
   if idx < 0
     return false
@@ -1892,7 +1892,7 @@ def pointer_terminal_view item:i64 kind:i64 lx:f64 ly:f64 btn:i64 -> bool
     return false
   false
 
-def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
+pub def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool scan:i64 vkey:i64 -> bool
   idx = _tv_index item
   if idx < 0
     return false
@@ -1948,10 +1948,10 @@ def key_terminal_view_ex item:i64 key:i64 mods:i64 text:String is_release:bool s
   ui_core.mark_dirty
   ok
 
-def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
+pub def key_terminal_view item:i64 key:i64 mods:i64 text:String -> bool
   key_terminal_view_ex item key mods text false 0 0
 
-def _tv_forward_wheel_to_pty item:i64 inout tv:TermView sidx:i64 lx:f64 ly:f64 dy:f64 qt_mods:u32 is_end:bool -> ()
+pub def _tv_forward_wheel_to_pty item:i64 inout tv:TermView sidx:i64 lx:f64 ly:f64 dy:f64 qt_mods:u32 is_end:bool -> ()
   tv.stop_scroll_glide
   if terminal_canvas.SESSIONS[sidx].scrolls_locally qt_mods
     tv.wheel_accum = 0.0
@@ -1993,7 +1993,7 @@ def _tv_forward_wheel_to_pty item:i64 inout tv:TermView sidx:i64 lx:f64 ly:f64 d
     ensure_frame_anim_running
     ui_core.mark_dirty
 
-def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
+pub def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
   idx = _tv_index item
   if idx < 0
     return ui_js.Val.Undef
@@ -2038,7 +2038,7 @@ def _on_tv_wheel item:i64 args:Array[ui_js.Val] -> ui_js.Val
   _ = ui_js.set ev "accepted" (ui_js.bool true)
   ui_js.Val.Undef
 
-def wheel_terminal_view item:i64 lx:f64 ly:f64 dy:f64 -> bool
+pub def wheel_terminal_view item:i64 lx:f64 ly:f64 dy:f64 -> bool
   idx = _tv_index item
   if idx < 0
     return false
@@ -2066,7 +2066,7 @@ def wheel_terminal_view item:i64 lx:f64 ly:f64 dy:f64 -> bool
   true
 
 
-def tv_sendText r:ui_js.HostReq -> ui_js.Val
+pub def tv_sendText r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     mut tv = G_TERM_VIEWS[idx]
@@ -2075,7 +2075,7 @@ def tv_sendText r:ui_js.HostReq -> ui_js.Val
     ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_pasteText r:ui_js.HostReq -> ui_js.Val
+pub def tv_pasteText r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     mut tv = G_TERM_VIEWS[idx]
@@ -2084,7 +2084,7 @@ def tv_pasteText r:ui_js.HostReq -> ui_js.Val
     ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_paste r:ui_js.HostReq -> ui_js.Val
+pub def tv_paste r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     txt = ui.clipboard_get
@@ -2095,7 +2095,7 @@ def tv_paste r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_copy r:ui_js.HostReq -> ui_js.Val
+pub def tv_copy r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2105,7 +2105,7 @@ def tv_copy r:ui_js.HostReq -> ui_js.Val
         _ = ui.clipboard_set sel
   ui_js.Val.Undef
 
-def tv_selectedText r:ui_js.HostReq -> ui_js.Val
+pub def tv_selectedText r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2113,7 +2113,7 @@ def tv_selectedText r:ui_js.HostReq -> ui_js.Val
       return ui_js.str terminal_canvas.SESSIONS[sidx].selected_text
   ui_js.str ""
 
-def tv_contentsText r:ui_js.HostReq -> ui_js.Val
+pub def tv_contentsText r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2121,7 +2121,7 @@ def tv_contentsText r:ui_js.HostReq -> ui_js.Val
       return ui_js.str terminal_canvas.SESSIONS[sidx].contents_text
   ui_js.str ""
 
-def tv_killSession r:ui_js.HostReq -> ui_js.Val
+pub def tv_killSession r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2133,7 +2133,7 @@ def tv_killSession r:ui_js.HostReq -> ui_js.Val
     G_TERM_VIEWS[idx] = tv
   ui_js.Val.Undef
 
-def tv_reportsAllKeys r:ui_js.HostReq -> ui_js.Val
+pub def tv_reportsAllKeys r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2141,7 +2141,7 @@ def tv_reportsAllKeys r:ui_js.HostReq -> ui_js.Val
       return ui_js.bool terminal_canvas.SESSIONS[sidx].reports_all_keys
   ui_js.bool false
 
-def tv_scrollToBottom r:ui_js.HostReq -> ui_js.Val
+pub def tv_scrollToBottom r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2151,7 +2151,7 @@ def tv_scrollToBottom r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_scrollLines r:ui_js.HostReq -> ui_js.Val
+pub def tv_scrollLines r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2161,7 +2161,7 @@ def tv_scrollLines r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_selectAll r:ui_js.HostReq -> ui_js.Val
+pub def tv_selectAll r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2171,7 +2171,7 @@ def tv_selectAll r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_clearScrollback r:ui_js.HostReq -> ui_js.Val
+pub def tv_clearScrollback r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2181,7 +2181,7 @@ def tv_clearScrollback r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_clearScreen r:ui_js.HostReq -> ui_js.Val
+pub def tv_clearScreen r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2191,7 +2191,7 @@ def tv_clearScreen r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_resetTerminal r:ui_js.HostReq -> ui_js.Val
+pub def tv_resetTerminal r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2201,7 +2201,7 @@ def tv_resetTerminal r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_restart r:ui_js.HostReq -> ui_js.Val
+pub def tv_restart r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     G_TERM_VIEWS[idx].dispose
@@ -2210,7 +2210,7 @@ def tv_restart r:ui_js.HostReq -> ui_js.Val
     ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_showMessage r:ui_js.HostReq -> ui_js.Val
+pub def tv_showMessage r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2220,14 +2220,14 @@ def tv_showMessage r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_receiveKey r:ui_js.HostReq -> ui_js.Val
+pub def tv_receiveKey r:ui_js.HostReq -> ui_js.Val
   _ = key_terminal_view_ex r.h (_arg_i64 r 0) (_arg_i64 r 1) (_arg_str r 2) (_arg_bool r 3) (_arg_i64 r 4) (_arg_i64 r 5)
   ui_js.Val.Undef
 
-def tv_receiveText r:ui_js.HostReq -> ui_js.Val
+pub def tv_receiveText r:ui_js.HostReq -> ui_js.Val
   tv_sendText r
 
-def tv_find r:ui_js.HostReq -> ui_js.Val
+pub def tv_find r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2237,7 +2237,7 @@ def tv_find r:ui_js.HostReq -> ui_js.Val
       return ui_js.num (n as f64)
   ui_js.num 0.0
 
-def tv_findStep r:ui_js.HostReq -> ui_js.Val
+pub def tv_findStep r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2247,7 +2247,7 @@ def tv_findStep r:ui_js.HostReq -> ui_js.Val
       return ui_js.num (n as f64)
   ui_js.num -1.0
 
-def tv_findRefresh r:ui_js.HostReq -> ui_js.Val
+pub def tv_findRefresh r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2257,7 +2257,7 @@ def tv_findRefresh r:ui_js.HostReq -> ui_js.Val
       return ui_js.num (n as f64)
   ui_js.num 0.0
 
-def tv_findIndex r:ui_js.HostReq -> ui_js.Val
+pub def tv_findIndex r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2265,7 +2265,7 @@ def tv_findIndex r:ui_js.HostReq -> ui_js.Val
       return ui_js.num ((terminal_canvas.SESSIONS[sidx].find_index) as f64)
   ui_js.num -1.0
 
-def tv_endFind r:ui_js.HostReq -> ui_js.Val
+pub def tv_endFind r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2274,7 +2274,7 @@ def tv_endFind r:ui_js.HostReq -> ui_js.Val
       G_TERM_VIEWS[idx].dirty = true
   ui_js.Val.Undef
 
-def tv_scrollToRow r:ui_js.HostReq -> ui_js.Val
+pub def tv_scrollToRow r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     mut tv = G_TERM_VIEWS[idx]
@@ -2292,7 +2292,7 @@ def tv_scrollToRow r:ui_js.HostReq -> ui_js.Val
       ui_core.mark_dirty
   ui_js.Val.Undef
 
-def tv_jumpToPrompt r:ui_js.HostReq -> ui_js.Val
+pub def tv_jumpToPrompt r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2302,7 +2302,7 @@ def tv_jumpToPrompt r:ui_js.HostReq -> ui_js.Val
       return ui_js.bool ok
   ui_js.bool false
 
-def tv_saveSnapshot r:ui_js.HostReq -> ui_js.Val
+pub def tv_saveSnapshot r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2310,7 +2310,7 @@ def tv_saveSnapshot r:ui_js.HostReq -> ui_js.Val
       return ui_js.bool (terminal_canvas.SESSIONS[sidx].save_snapshot (_arg_str r 0))
   ui_js.bool false
 
-def tv_linkAt r:ui_js.HostReq -> ui_js.Val
+pub def tv_linkAt r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2318,7 +2318,7 @@ def tv_linkAt r:ui_js.HostReq -> ui_js.Val
       return ui_js.str (terminal_canvas.SESSIONS[sidx].link_at (trunc_f32 (_arg_f64 r 0)) (trunc_f32 (_arg_f64 r 1)) (trunc_u32 G_TERM_VIEWS[idx].cw) (trunc_u32 G_TERM_VIEWS[idx].ch) (trunc_u32 G_TERM_VIEWS[idx].pad))
   ui_js.str ""
 
-def tv_selectLastOutput r:ui_js.HostReq -> ui_js.Val
+pub def tv_selectLastOutput r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2327,7 +2327,7 @@ def tv_selectLastOutput r:ui_js.HostReq -> ui_js.Val
       return ui_js.str res
   ui_js.str ""
 
-def tv_lastOutput r:ui_js.HostReq -> ui_js.Val
+pub def tv_lastOutput r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2335,7 +2335,7 @@ def tv_lastOutput r:ui_js.HostReq -> ui_js.Val
       return ui_js.str terminal_canvas.SESSIONS[sidx].last_output
   ui_js.str ""
 
-def tv_cells r:ui_js.HostReq -> ui_js.Val
+pub def tv_cells r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2343,7 +2343,7 @@ def tv_cells r:ui_js.HostReq -> ui_js.Val
       return ui_js.str terminal_canvas.SESSIONS[sidx].cells_json
   ui_js.str "[]"
 
-def tv_cellOutput r:ui_js.HostReq -> ui_js.Val
+pub def tv_cellOutput r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2351,13 +2351,13 @@ def tv_cellOutput r:ui_js.HostReq -> ui_js.Val
       return ui_js.str (terminal_canvas.SESSIONS[sidx].cell_output (trunc_u64 (_arg_i64 r 0)) (_arg_str r 1))
   ui_js.str ""
 
-def tv_cursorRow r:ui_js.HostReq -> ui_js.Val
+pub def tv_cursorRow r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     return ui_js.num ((G_TERM_VIEWS[idx].cursor_y) as f64)
   ui_js.num 0.0
 
-def tv_startLogging r:ui_js.HostReq -> ui_js.Val
+pub def tv_startLogging r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2367,7 +2367,7 @@ def tv_startLogging r:ui_js.HostReq -> ui_js.Val
       return ui_js.bool ok
   ui_js.bool false
 
-def tv_stopLogging r:ui_js.HostReq -> ui_js.Val
+pub def tv_stopLogging r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2376,7 +2376,7 @@ def tv_stopLogging r:ui_js.HostReq -> ui_js.Val
       ui_core.write_raw r.h "logging" (ui_js.bool false)
   ui_js.Val.Undef
 
-def tv_startRecording r:ui_js.HostReq -> ui_js.Val
+pub def tv_startRecording r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2386,7 +2386,7 @@ def tv_startRecording r:ui_js.HostReq -> ui_js.Val
       return ui_js.str res
   ui_js.str ""
 
-def tv_stopRecording r:ui_js.HostReq -> ui_js.Val
+pub def tv_stopRecording r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     sidx = G_TERM_VIEWS[idx].session_idx
@@ -2396,7 +2396,7 @@ def tv_stopRecording r:ui_js.HostReq -> ui_js.Val
       return ui_js.str res
   ui_js.str ""
 
-def _percent_decode_path s:String -> String
+pub def _percent_decode_path s:String -> String
   mut out = ""
   mut i: i64 = 0
   n = s.length
@@ -2427,10 +2427,10 @@ def _percent_decode_path s:String -> String
     i += 1
   out
 
-def _b_at bs:Array[u8] idx:i64 -> i64
+pub def _b_at bs:Array[u8] idx:i64 -> i64
   trunc_i64 bs[idx]
 
-def _detect_image_mime bs:Array[u8] -> String
+pub def _detect_image_mime bs:Array[u8] -> String
   if bs.length >= 8 and (_b_at bs 0) == 137 and (_b_at bs 1) == 80 and (_b_at bs 2) == 78 and (_b_at bs 3) == 71 and (_b_at bs 4) == 13 and (_b_at bs 5) == 10 and (_b_at bs 6) == 26 and (_b_at bs 7) == 10
     return "image/png"
   if bs.length >= 3 and (_b_at bs 0) == 255 and (_b_at bs 1) == 216 and (_b_at bs 2) == 255
@@ -2471,10 +2471,10 @@ pub def copy_image_file_path raw_path:String -> bool
 
 pub def last_copied_image -> String = G_LAST_COPIED_IMAGE
 
-def tv_copyImageFile r:ui_js.HostReq -> ui_js.Val
+pub def tv_copyImageFile r:ui_js.HostReq -> ui_js.Val
   ui_js.bool (copy_image_file_path (_arg_str r 0))
 
-def tv_findCursor r:ui_js.HostReq -> ui_js.Val
+pub def tv_findCursor r:ui_js.HostReq -> ui_js.Val
   idx = _tv_index r.h
   if idx >= 0
     mut tv = G_TERM_VIEWS[idx]
@@ -2492,7 +2492,7 @@ pub def find_cursor_until_for item:i64 -> i64
 
 ## ── FileClip & IconTheme ────────────────────────────────────────────────────
 
-def fc_put r:ui_js.HostReq -> ui_js.Val
+pub def fc_put r:ui_js.HostReq -> ui_js.Val
   G_CLIP_FILES = []
   if r.args.length > 0 and ui_js.is_arr r.args[0]
     for it in ui_js.items r.args[0]
@@ -2503,13 +2503,13 @@ def fc_put r:ui_js.HostReq -> ui_js.Val
   ui_core.emit r.h "changed" []
   ui_js.Val.Undef
 
-def fc_files _r:ui_js.HostReq -> ui_js.Val
+pub def fc_files _r:ui_js.HostReq -> ui_js.Val
   mut arr: Array[ui_js.Val] = []
   for f in G_CLIP_FILES
     arr.push (ui_js.str f)
   ui_js.arr arr
 
-def fc_clear r:ui_js.HostReq -> ui_js.Val
+pub def fc_clear r:ui_js.HostReq -> ui_js.Val
   G_CLIP_FILES = []
   G_CLIP_CUT = false
   ui_core.write_raw r.h "hasFiles" (ui_js.bool false)
@@ -2517,15 +2517,25 @@ def fc_clear r:ui_js.HostReq -> ui_js.Val
   ui_core.emit r.h "changed" []
   ui_js.Val.Undef
 
-def it_setDark r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.set_icon_theme_dark (_arg_bool r 0))
-def it_mono r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.icon_is_mono (_arg_str r 0) 22)
+pub def it_setDark r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.set_icon_theme_dark (_arg_bool r 0))
+pub def it_mono r:ui_js.HostReq -> ui_js.Val = ui_js.bool (ui_canvas.icon_is_mono (_arg_str r 0) 22)
 
 ## ── Periodic pump (PTY output + Controller async signals) ───────────────────
 
-static mut G_PENDING_SIGS: Array[(String, String, String, String)] = []
-static mut G_PENDING_SIG_HEAD: i64 = 0
-static mut G_FRAME_ANIM: i64 = -1
-static mut G_LAST_ACTIVE_MS: i64 = 0
+pub static mut G_PENDING_SIGS: Array[(String, String, String, String)] = []
+pub static mut G_PENDING_SIG_HEAD: i64 = 0
+pub static mut G_FRAME_ANIM: i64 = -1
+pub static mut G_LAST_ACTIVE_MS: i64 = 0
+pub static mut G_PUMP_COUNT: i64 = 0
+
+pub def _fallback_tv_size tv:TermView -> (i64, i64)
+  mut j: i64 = 0
+  while j < G_TERM_VIEWS.length
+    peer = G_TERM_VIEWS[j]
+    if peer.opened and peer.canvas_w > 20 and peer.canvas_h > 20
+      return (peer.canvas_w, peer.canvas_h)
+    j += 1
+  (0, 0)
 
 pub def set_frame_anim fa:i64 -> ()
   G_FRAME_ANIM = fa
@@ -2642,6 +2652,19 @@ pub def pump -> ()
         if iw > 0 and ih > 0
           _ensure_tv_open i item iw ih
           any_dirty = true
+        else
+          cmd_s = ui_core.peek_str item "command"
+          has_cmd = (not cmd_s.is_empty) and cmd_s != "undefined"
+          (fw, fh) = _fallback_tv_size tv
+          if fw > 0 and fh > 0
+            _ensure_tv_open i item fw fh
+            any_dirty = true
+          elif (has_cmd and (G_TERM_ITEMS.length > 1 or G_PUMP_COUNT >= 1)) or (G_TERM_ITEMS.length > 1 and G_PUMP_COUNT >= 1)
+            cw_f = if tv.cw > 0 then tv.cw else 8
+            ch_f = if tv.ch > 0 then tv.ch else 16
+            pad_f = if tv.pad >= 0 then tv.pad else 8
+            _ensure_tv_open i item (80 * cw_f + 2 * pad_f) (24 * ch_f + 2 * pad_f)
+            any_dirty = true
       else
         G_TERM_VIEWS[i] = tv
     else
@@ -2650,6 +2673,7 @@ pub def pump -> ()
         tv.detach
         G_TERM_VIEWS[i] = tv
     i += 1
+  G_PUMP_COUNT += 1
   if any_dirty
     G_LAST_ACTIVE_MS = os_monotonic_ms
     ensure_frame_anim_running

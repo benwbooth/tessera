@@ -7,7 +7,7 @@ import datetime
 import settings
 import syntax
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -28,24 +28,24 @@ def _ben_utf8_chars s:String -> Array[String]
   out
 @derive(Json, FromJson, Debug, Eq)
 pub struct Entry
-  cmd: String
+  pub cmd: String
   ## Unix seconds (0: unknown).
   @serde(default)
-  t: u64
+  pub t: u64
   @serde(default)
-  cwd: String
+  pub cwd: String
   ## The editor's language it was run in ("" for a shell's history file,
   ## or before this was kept: the editor's language now).
   @serde(default, skip_serializing_if = "String::is_empty")
-  lang: String
+  pub lang: String
 
-def own_file -> Path
+pub def own_file -> Path
   settings.state_dir.join "history.jsonl"
 
-def home -> Path
+pub def home -> Path
   ((env.get "HOME").map (fn (_p) = Path _p)) ?? Path ""
 
-def now -> u64
+pub def now -> u64
   ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
 
 ## Record a command run from the editor.
@@ -138,7 +138,7 @@ pub def parse_fish text:String -> Array[Entry]
           out[out.length - 1].t = (parsed ?? 0) as u64
   out
 
-def read_lossy p:Path -> Option[String]
+pub def read_lossy p:Path -> Option[String]
   (fs.read_text "$p").ok
 
 ## Every command, oldest first, each once (at its latest use).
@@ -229,7 +229,7 @@ pub def search query:String default_lang:String -> String
 
 ## The command's syntax colors ([[start, length, kind]], UTF-16) for its
 ## one-line label, where each line break is " ↵ ".
-def label_spans cmd:String lang:String -> json.Json
+pub def label_spans cmd:String lang:String -> json.Json
   mut a: json.Json = (json.try_parse (syntax.analyze lang cmd)) ?? json.Json.Null
   mut at = []
   mut l = 0
@@ -252,7 +252,7 @@ def label_spans cmd:String lang:String -> json.Json
   mut spans: Array[json.Json] = call_res ?? []
   json.from_array spans
 
-def when now:u64 t:u64 cwd:String -> String
+pub def when now:u64 t:u64 cwd:String -> String
   mut ago = do
     if (t == 0) or (t > now)
       ""
@@ -297,7 +297,7 @@ pub def all_json limit:i64 -> String
   json.stringify (json.from_array (a[start:].map (fn (e:Entry) = json.from_str e.cmd)))
 
 @test
-def test_formats -> ()
+pub def test_formats -> ()
   mut z = parse_zsh ": 100:0;ls -la\n: 200:0;for x in a; do\\\necho \$x\\\ndone\n"
   assert_eq z[0] (Entry { cmd: "ls -la", t: 100, cwd: "", lang: "" })
   assert_eq z[1].cmd "for x in a; do\necho \$x\ndone"
@@ -310,7 +310,7 @@ test "formats"
   test_formats
 
 @test
-def test_merged_once_in_time_order -> ()
+pub def test_merged_once_in_time_order -> ()
   mut a = [Entry { cmd: "ls", t: 100, cwd: "", lang: "" }, Entry { cmd: "make", t: 300, cwd: "", lang: "" }]
   mut b = [Entry { cmd: "git", t: 200, cwd: "", lang: "" }, Entry { cmd: "ls", t: 400, cwd: "", lang: "" }]
   mut m: Array[String] = (merge [a, b]).map (fn (e:Entry) = e.cmd)

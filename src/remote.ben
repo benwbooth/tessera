@@ -4,25 +4,25 @@ import json
 import fs
 import env
 import path
-from path import Path
+pub from path import Path
 import libc
 import sync
-from sync import Mutex
+pub from sync import Mutex
 import process
-from process import Command
+pub from process import Command
 import encoding
 import crypto
 import ureq
 import net
-from net import UnixStream
+pub from net import UnixStream
 import settings
 import proto
-from proto import T_VERSION, T_VERSION_REPLY, T_UPGRADE, T_RPC, T_RPC_REPLY, T_CREATE, T_ATTACHED, T_LIST, T_KILL_ID, Create, SessionInfo, write_frame, write_json, read_frame
+pub from proto import T_VERSION, T_VERSION_REPLY, T_UPGRADE, T_RPC, T_RPC_REPLY, T_CREATE, T_ATTACHED, T_LIST, T_KILL_ID, Create, SessionInfo, write_frame, write_json, read_frame
 import mux
 import client
 import files
 
-def _ben_fmt_dec val:i64 width:i64 -> String
+pub def _ben_fmt_dec val:i64 width:i64 -> String
   mut neg = false
   mut v = val
   if v < 0
@@ -36,7 +36,7 @@ def _ben_fmt_dec val:i64 width:i64 -> String
     return "-$s"
   s
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -55,7 +55,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
     out = "0$out"
   out
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -63,7 +63,7 @@ def _ben_trim_start_matches s:String pat:String -> String
     cur = cur[pat.length:]
   cur
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -83,7 +83,7 @@ def _ben_utf8_chars s:String -> Array[String]
     i = end
   out
 
-def _ben_encode_utf16 s:String -> Array[u16]
+pub def _ben_encode_utf16 s:String -> Array[u16]
   mut out: Array[u16] = []
   n = s.length
   mut i: i64 = 0
@@ -109,7 +109,7 @@ def _ben_encode_utf16 s:String -> Array[u16]
     i += step
   out
 
-def _decode_utf16_le raw:Array[u8] -> Result[String, String]
+pub def _decode_utf16_le raw:Array[u8] -> Result[String, String]
   if (raw.length % 2) != 0
     return Err "odd utf16 byte length"
   mut units: Array[i64] = []
@@ -152,7 +152,7 @@ def _decode_utf16_le raw:Array[u8] -> Result[String, String]
   Ok out
 
 ## POSIX shell-word splitter matching `shell_words::split`.
-def _shell_split s:String -> Option[Array[String]]
+pub def _shell_split s:String -> Option[Array[String]]
   mut words: Array[String] = []
   mut word = ""
   mut has_token = false
@@ -225,7 +225,7 @@ def _shell_split s:String -> Option[Array[String]]
   Some words
 
 ## POSIX shell single-word quoter matching `shell_words::quote`.
-def _shell_quote a:String -> String
+pub def _shell_quote a:String -> String
   if a.is_empty
     return "''"
   mut safe = true
@@ -243,32 +243,32 @@ def _shell_quote a:String -> String
     mut rep = a.replace "'" "'\\''"
     "'$rep'"
 
-def _le_u16 b:Array[u8] off:i64 -> u16
+pub def _le_u16 b:Array[u8] off:i64 -> u16
   v = (b[off] as i64) | ((b[off + 1] as i64) << 8)
   trunc_u16 v
 
-def _le_u32 b:Array[u8] off:i64 -> u32
+pub def _le_u32 b:Array[u8] off:i64 -> u32
   v = (b[off] as i64) | ((b[off + 1] as i64) << 8) | ((b[off + 2] as i64) << 16) | ((b[off + 3] as i64) << 24)
   trunc_u32 v
 
-def _le_u64 b:Array[u8] off:i64 -> i64
+pub def _le_u64 b:Array[u8] off:i64 -> i64
   (b[off] as i64) | ((b[off + 1] as i64) << 8) | ((b[off + 2] as i64) << 16) | ((b[off + 3] as i64) << 24) | ((b[off + 4] as i64) << 32) | ((b[off + 5] as i64) << 40) | ((b[off + 6] as i64) << 48) | ((b[off + 7] as i64) << 56)
 
-def _empty_bool_dict -> Dict[String, bool] = Dict {}
-def _empty_lock_dict -> Dict[String, Mutex[()]] = Dict {}
-def _empty_err_dict -> Dict[String, String] = Dict {}
+pub def _empty_bool_dict -> Dict[String, bool] = Dict {}
+pub def _empty_lock_dict -> Dict[String, Mutex[()]] = Dict {}
+pub def _empty_err_dict -> Dict[String, String] = Dict {}
 
 ## Where this host's tesserad listens there (like tmux's /tmp/tmux-UID).
-const REMOTE_SOCKET: String = "\${TESSERA_REMOTE_SOCKET:-/tmp/tessera-\$(id -u)/tesserad.sock}"
+pub const REMOTE_SOCKET: String = "\${TESSERA_REMOTE_SOCKET:-/tmp/tessera-\$(id -u)/tesserad.sock}"
 
 ## (Tests: variables for every command run there, `env A=1 B=2 ...`, so a
 ## test "host" over ssh localhost gets folders of its own.)
-def remote_env -> String
+pub def remote_env -> String
   (((env.var "TESSERA_TEST_SSH_ENV").ok.filter (fn (e:String) = not e.is_empty)).map (fn (e:String) = "env $e ")) ?? ""
 
 ## The local socket forwarded to `host`'s tesserad, and the SSH control
 ## socket, both short (a Unix socket's path is limited to ~100 bytes).
-def paths host:String -> (Path, Path)
+pub def paths host:String -> (Path, Path)
   digest = crypto.sha256_hex host
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p:String) = Path _p)
   mut base = (if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir).join "tessera-ssh"
@@ -287,10 +287,10 @@ pub def connect_ready host:String -> Result[UnixStream, String]
   (UnixStream.connect "$((paths host).0)").map_err (fn (e:String) = "not connected to $host yet ($e)")
 
 ## Hosts where tesserad may be installed this run (the user said so).
-static mut INSTALL_OK: Mutex[Dict[String, bool]] = Mutex.new _empty_bool_dict
-static mut CHECKED: Mutex[Dict[String, bool]] = Mutex.new _empty_bool_dict
-static mut LOCKS_MAP: Mutex[Dict[String, Mutex[()]]] = Mutex.new _empty_lock_dict
-static mut ERRORS_MAP: Mutex[Dict[String, String]] = Mutex.new _empty_err_dict
+pub static mut INSTALL_OK: Mutex[Dict[String, bool]] = Mutex.new _empty_bool_dict
+pub static mut CHECKED: Mutex[Dict[String, bool]] = Mutex.new _empty_bool_dict
+pub static mut LOCKS_MAP: Mutex[Dict[String, Mutex[()]]] = Mutex.new _empty_lock_dict
+pub static mut ERRORS_MAP: Mutex[Dict[String, String]] = Mutex.new _empty_err_dict
 
 ## tesserad may be copied to `host` (asked, and the user said yes).
 pub def allow_install host:String -> ()
@@ -302,7 +302,7 @@ pub def allow_install host:String -> ()
 ## Whether tesserad may be installed on `host`: allowed this run, or
 ## answered once for good (settings' ssh_hosts), or TESSERA_INSTALL_TESSERAD
 ## (tesserad connect, tests).
-def install_allowed host:String -> bool
+pub def install_allowed host:String -> bool
   mut g = INSTALL_OK.raw_lock
   allowed_run = g.get host ?? false
   INSTALL_OK.raw_store g
@@ -319,7 +319,7 @@ def install_allowed host:String -> bool
 pub const MISSING: String = "tesserad-missing:"
 
 ## One setup per host at a time (two panes opening together share it).
-def lock_for_host host:String -> Mutex[()]
+pub def lock_for_host host:String -> Mutex[()]
   mut g = LOCKS_MAP.raw_lock
   mut m = g.get host
   mut out = Mutex.new ()
@@ -348,27 +348,27 @@ pub def last_error host:String -> String
   ERRORS_MAP.unlock
   res
 
-def r_fail host:String msg:String -> String
+pub def r_fail host:String msg:String -> String
   mut g = ERRORS_MAP.raw_lock
   g[host] = msg
   ERRORS_MAP.raw_store g
   ERRORS_MAP.unlock
   "$msg"
 
-def _is_checked host:String -> bool
+pub def _is_checked host:String -> bool
   mut g = CHECKED.raw_lock
   res = g.get host ?? false
   CHECKED.raw_store g
   CHECKED.unlock
   res
 
-def _mark_checked host:String -> ()
+pub def _mark_checked host:String -> ()
   mut g = CHECKED.raw_lock
   g[host] = true
   CHECKED.raw_store g
   CHECKED.unlock
 
-def _clear_error host:String -> ()
+pub def _clear_error host:String -> ()
   mut g = ERRORS_MAP.raw_lock
   _ = g.remove host
   ERRORS_MAP.raw_store g
@@ -394,7 +394,7 @@ pub def connect host:String -> Result[UnixStream, String]
 
 ## Whether tesserad answers through the forwarded socket. (A forward can be
 ## up with nothing at its far end: tesserad there ended, its folder gone.)
-def answers local:Path -> bool
+pub def answers local:Path -> bool
   let Ok(mut s) = UnixStream.connect "$local" else
     return false
   _ = s.set_read_timeout (Some (10 * 1000))
@@ -407,10 +407,10 @@ def answers local:Path -> bool
 
 ## `host` is `user@host`, an alias from ~/.ssh/config, and maybe options
 ## after it ("-p 2222 box"): ssh's arguments for it.
-def host_args host:String -> Array[String]
+pub def host_args host:String -> Array[String]
   (_shell_split host) ?? [host]
 
-def ssh ctl:Path host:String -> Command
+pub def ssh ctl:Path host:String -> Command
   mut c = process.Command.new "ssh"
   _ = c.arg "-S"
   _ = c.arg "$ctl"
@@ -419,7 +419,7 @@ def ssh ctl:Path host:String -> Command
   _ = c.stdin 2
   c
 
-def master_up ctl:Path host:String -> bool
+pub def master_up ctl:Path host:String -> bool
   mut c = process.Command.new "ssh"
   _ = c.arg "-S"
   _ = c.arg "$ctl"
@@ -430,7 +430,7 @@ def master_up ctl:Path host:String -> bool
   _ = c.stderr 2
   c.status.is_ok_and (fn (s:process.ExitStatus) = s.success)
 
-def setup host:String local:Path ctl:Path -> Result[(), String]
+pub def setup host:String local:Path ctl:Path -> Result[(), String]
   if not (master_up ctl host)
     _ = fs.remove_file "$ctl"
     mut c = process.Command.new "ssh"
@@ -516,7 +516,7 @@ def setup host:String local:Path ctl:Path -> Result[(), String]
 ## The local socket forwarded to tesserad's on the host (ssh -O forward on
 ## the shared connection); an error when the sshd won't, or it doesn't
 ## answer.
-def forward host:String ctl:Path local:Path remote_sock:String -> Result[(), String]
+pub def forward host:String ctl:Path local:Path remote_sock:String -> Result[(), String]
   mut cancel_c = process.Command.new "ssh"
   _ = cancel_c.arg "-S"
   _ = cancel_c.arg "$ctl"
@@ -545,7 +545,7 @@ def forward host:String ctl:Path local:Path remote_sock:String -> Result[(), Str
     sync.sleep_ms 50
   Ok ()
 
-enum Started
+pub enum Started
   ## Its socket, and which tesserad runs it: (path, `cksum` "crc size",
   ## os, arch).
   Socket(String, Option[(String, String, String, String)])
@@ -554,11 +554,11 @@ enum Started
 ## The script run there: tesserad from PATH or where Tessera puts it;
 ## started unless running (its socket printed), or exit 127 with
 ## `uname -sm` when there's none.
-def start_script start:bool -> String
+pub def start_script start:bool -> String
   formatted = if start == true then "TESSERA_REMOTE=1 exec \"\$T\" start --socket \"\$S\"" else "exit 0"
   "T=\$(command -v tesserad 2>/dev/null); for d in \"\$HOME/.local/bin\" \"\$HOME\"; do [ -z \"\$T\" ] && [ -x \"\$d/tesserad\" ] && T=\"\$d/tesserad\"; done; if [ -z \"\$T\" ]; then echo \"TESSERAD-MISSING \$(uname -sm)\"; exit 127; fi; echo \"TESSERAD \$T \$(cksum < \"\$T\") \$(uname -sm)\"; S=\"$REMOTE_SOCKET\"; mkdir -p \"\$(dirname \"\$S\")\" && chmod 700 \"\$(dirname \"\$S\")\"; $formatted"
 
-def _parse_tesserad_line rest:String -> Option[(String, String, String, String)]
+pub def _parse_tesserad_line rest:String -> Option[(String, String, String, String)]
   ## Format: "<path> <crc> <size> <os> <arch>" where <path> may contain spaces.
   mut parts = rest.split " "
   if parts.length < 5
@@ -576,7 +576,7 @@ def _parse_tesserad_line rest:String -> Option[(String, String, String, String)]
   path = p_parts.join " "
   Some (path, "$crc $sz", os, arch)
 
-def start_remote ctl:Path host:String start:bool -> Result[Started, String]
+pub def start_remote ctl:Path host:String start:bool -> Result[Started, String]
   mut c = ssh ctl host
   _ = c.arg "--"
   _ = c.arg "${remote_env}sh -c ${_shell_quote (start_script start)}"
@@ -616,7 +616,7 @@ def start_remote ctl:Path host:String start:bool -> Result[Started, String]
 
 ## stderr for a message: PowerShell's CLIXML progress records (it sends
 ## them over SSH) left out, its error lines kept.
-def readable_err s:String -> String
+pub def readable_err s:String -> String
   if not (s.contains "#< CLIXML")
     return s.trim
   mut out: Array[String] = []
@@ -635,7 +635,7 @@ def readable_err s:String -> String
 ## A PowerShell script as a command line any Windows shell (cmd.exe,
 ## PowerShell) runs as it is: -EncodedCommand (UTF-16LE, base64), so nothing
 ## in it needs quoting for either.
-def windows_command script:String -> String
+pub def windows_command script:String -> String
   mut utf16: Array[u8] = []
   for u in _ben_encode_utf16 script
     uv = u as i64
@@ -644,24 +644,24 @@ def windows_command script:String -> String
   "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encoding.STANDARD.encode utf16}"
 
 ## A string for PowerShell, in single quotes.
-def ps_quote s:String -> String
+pub def ps_quote s:String -> String
   formatted = s.replace "'" "''"
   "'$formatted'"
 
 ## Where Tessera puts tesserad on Windows.
-const WINDOWS_DIR: String = "(Join-Path \$env:LOCALAPPDATA 'Tessera\\bin')"
+pub const WINDOWS_DIR: String = "(Join-Path \$env:LOCALAPPDATA 'Tessera\\bin')"
 
 ## start_script, for Windows: tesserad from PATH or Tessera's folder, its
 ## SHA-256 (no cksum there), started (out of the SSH session's job: it
 ## stays when the connection ends).
-def windows_start_script start:bool -> String
+pub def windows_start_script start:bool -> String
   branch_val = if start then "\$true" else "\$false"
   "\$ErrorActionPreference = 'Stop'\n\$dir = $WINDOWS_DIR\n\$t = \$null\n\$c = Get-Command tesserad -ErrorAction SilentlyContinue\nif (\$c) { \$t = \$c.Source } elseif (Test-Path (Join-Path \$dir 'tesserad.exe')) { \$t = Join-Path \$dir 'tesserad.exe' }\n\$arch = \$env:PROCESSOR_ARCHITECTURE\nif (-not \$t) { \"TESSERAD-MISSING Windows \$arch\"; exit 0 }\n\$h = (Get-FileHash -Algorithm SHA256 -LiteralPath \$t).Hash.ToLower()\n\$n = (Get-Item -LiteralPath \$t).Length\n\"TESSERAD \$t sha256:\$h \$n Windows \$arch\"\nif (-not $branch_val) { exit 0 }\n\$env:TESSERA_REMOTE = '1'\n\$sock = Join-Path \$env:LOCALAPPDATA 'Tessera\\daemon.sock'\n# Started through WMI when it isn't running: Windows' sshd ends everything\n# this session starts when the connection closes; WMI's isn't this session's.\n\$running = Get-Process tesserad -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq \$t }\nif (-not \$running) {\n  \$null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('\"{0}\" daemon --socket \"{1}\"' -f \$t, \$sock); CurrentDirectory = \$env:USERPROFILE }\n  for (\$i = 0; \$i -lt 50 -and -not (Test-Path -LiteralPath \$sock); \$i++) { Start-Sleep -Milliseconds 100 }\n}\n& \$t start --socket \$sock\nexit \$LASTEXITCODE\n"
 
 ## scp through the host's shared connection, and the host as scp names it.
 ## (scp speaks SFTP: remote paths are taken as they are, spaces and all,
 ## not through a shell.)
-def scp_to ctl:Path host:String -> (Command, String)
+pub def scp_to ctl:Path host:String -> (Command, String)
   mut scp = process.Command.new "scp"
   _ = scp.args ["-q", "-o", "ControlMaster=no", "-o"]
   _ = scp.arg "ControlPath=${ctl.display}"
@@ -750,7 +750,7 @@ pub def download host:String path:String dir:Path -> Result[Path, String]
   Ok to
 
 ## "sha256:<hex> <size>" for a file here (what Windows hosts report).
-def local_sha256 p:Path -> Option[String]
+pub def local_sha256 p:Path -> Option[String]
   mut b = (fs.read_bytes "$p").ok?
   mut h = crypto.sha256_bytes b
   mut hex_s = ""
@@ -759,7 +759,7 @@ def local_sha256 p:Path -> Option[String]
   Some "sha256:$hex_s ${b.length}"
 
 ## `cksum`'s "crc size" for a file here.
-def local_cksum p:Path -> Option[String]
+pub def local_cksum p:Path -> Option[String]
   mut b = (fs.read_bytes "$p").ok?
   mut crc: u32 = 0
   for x in b
@@ -777,7 +777,7 @@ def local_cksum p:Path -> Option[String]
 
 ## Copies this build's tesserad over one Tessera put there when it differs:
 ## whether it did.
-def update ctl:Path host:String path:String sum:String os:String arch:String -> Result[bool, String]
+pub def update ctl:Path host:String path:String sum:String os:String arch:String -> Result[bool, String]
   let Ok(mut bin) = build_for os arch else
     return Ok false
   mut same = if sum.starts_with "sha256:" then ((local_sha256 bin) == (Some sum)) else ((local_cksum bin) == (Some sum))
@@ -793,7 +793,7 @@ def update ctl:Path host:String path:String sum:String os:String arch:String -> 
 
 ## The running tesserad (through `local`) execs the build at `path` in its
 ## place, its shells kept; deferred by it while kernels run.
-def swap_in local:Path path:String -> ()
+pub def swap_in local:Path path:String -> ()
   let Ok(mut s) = UnixStream.connect "$local" else
     return ()
   _ = s.set_read_timeout (Some (10 * 1000))
@@ -808,7 +808,7 @@ def swap_in local:Path path:String -> ()
 
 ## Where Tessera puts tesserad on `host`: ~/.local/bin, or ~ when that
 ## can't be written.
-def deploy_dir ctl:Path host:String windows:bool -> Result[String, String]
+pub def deploy_dir ctl:Path host:String windows:bool -> Result[String, String]
   mut cmd = if windows then (windows_command "\$d = $WINDOWS_DIR; New-Item -ItemType Directory -Force -Path \$d | Out-Null; \$d") else "${remote_env}sh -c 'mkdir -p \"\$HOME/.local/bin\" 2>/dev/null; if [ -w \"\$HOME/.local/bin\" ]; then echo \"\$HOME/.local/bin\"; else echo \"\$HOME\"; fi'"
   mut c = ssh ctl host
   _ = c.arg "--"
@@ -820,7 +820,7 @@ def deploy_dir ctl:Path host:String windows:bool -> Result[String, String]
   Ok dir
 
 ## Copy a static tesserad for `arch` to the host: ~/.local/bin, or ~.
-def deploy ctl:Path host:String os:String arch:String -> Result[(), String]
+pub def deploy ctl:Path host:String os:String arch:String -> Result[(), String]
   mut bin = ((build_for os arch).map_err (fn (e:String) = r_fail host "$host ($os $arch) has no tesserad, and $e."))?
   mut windows = (platform os arch).is_some_and (fn (p:(String, String)) = p.0 == "windows")
   mut dir = (deploy_dir ctl host windows)?
@@ -888,7 +888,7 @@ pub def build_for os:String arch:String -> Result[Path, String]
     return Ok p
   download_release nos narch name
 
-def local_build os:String arch:String name:String -> Option[Path]
+pub def local_build os:String arch:String name:String -> Option[Path]
   mut cands: Array[Path] = []
   if let Some(p_s) = env.get "TESSERA_TESSERAD_STATIC"
     mut p = Path p_s
@@ -908,7 +908,7 @@ def local_build os:String arch:String name:String -> Option[Path]
 ## from the latest commit). TESSERA_TESSERAD_TAG names another to try first
 ## (a dev build: tesserad-dev). A copy already there is checked for a newer
 ## one (curl -z), so tesserad-dev's stays current.
-def download_release os:String arch:String name:String -> Result[Path, String]
+pub def download_release os:String arch:String name:String -> Result[Path, String]
   opt_val = env.get "HOME"
   mut home = Path ((if opt_val.is_some then Ok opt_val.unwrap else Err "no HOME")?)
   mut tags: Array[String] = []
@@ -947,7 +947,7 @@ def download_release os:String arch:String name:String -> Result[Path, String]
   formatted_2 = tried.join ", "
   Err "there's no $name here, and none to download ($formatted_2)"
 
-def _div_euclid a:i64 b:i64 -> i64
+pub def _div_euclid a:i64 b:i64 -> i64
   mut q = a / b
   mut r = a % b
   if r < 0
@@ -958,7 +958,7 @@ def _div_euclid a:i64 b:i64 -> i64
   q
 
 ## An HTTP date ("Thu, 04 Dec 2026 16:00:00 GMT") for If-Modified-Since.
-def httpdate secs:i64 -> String
+pub def httpdate secs:i64 -> String
   mut days = _div_euclid secs 86400
   mut rem = ((secs % 86400) + 86400) % 86400
   mut z = days + 719468
@@ -978,14 +978,14 @@ def httpdate secs:i64 -> String
 
 ## Whether `p` is a tesserad that runs on `os`/`arch`: a static ELF for
 ## Linux (any distribution), a Mach-O for macOS, a PE .exe for Windows.
-def runs_on p:Path os:String arch:String -> bool
+pub def runs_on p:Path os:String arch:String -> bool
   match os
     "linux" -> elf_static_for p arch
     "macos" -> macho_for p arch
     "windows" -> pe_for p arch
     _ -> false
 
-def macho_for p:Path arch:String -> bool
+pub def macho_for p:Path arch:String -> bool
   let Ok(mut b) = fs.read_bytes "$p" else
     return false
   if b.length < 8
@@ -999,7 +999,7 @@ def macho_for p:Path arch:String -> bool
     _ -> return false
   cpu == want
 
-def pe_for p:Path arch:String -> bool
+pub def pe_for p:Path arch:String -> bool
   let Ok(mut b) = fs.read_bytes "$p" else
     return false
   if b.length < 0x40 or b[0] != 77 or b[1] != 90
@@ -1017,7 +1017,7 @@ def pe_for p:Path arch:String -> bool
   machine == want
 
 ## Whether `p` is an ELF executable for `arch` with no dynamic loader.
-def elf_static_for p:Path arch:String -> bool
+pub def elf_static_for p:Path arch:String -> bool
   let Ok(mut b) = fs.read_bytes "$p" else
     return false
   if b.length < 64 or b[0] != 127 or b[1] != 69 or b[2] != 76 or b[3] != 70 or b[4] != 2 or b[5] != 1
@@ -1042,14 +1042,14 @@ def elf_static_for p:Path arch:String -> bool
   true
 
 @test
-def test_host_args_split -> ()
+pub def test_host_args_split -> ()
   assert_eq (host_args "-p 2222 me@box") ["-p", "2222", "me@box"]
   assert_eq (host_args "nas") ["nas"]
 
 test "host_args_split"
   test_host_args_split
 
-def ssh_localhost tag:String -> ()
+pub def ssh_localhost tag:String -> ()
   mut pid_v = process.id
   mut scratch = env.temp_dir.join "tsr-$tag-$pid_v"
   mut home = scratch.join "home"
@@ -1113,7 +1113,7 @@ def ssh_localhost tag:String -> ()
   _ = fs.remove_tree "$scratch"
 
 @test
-def test_platforms_and_their_builds -> ()
+pub def test_platforms_and_their_builds -> ()
   assert_eq (platform "Linux" "x86_64") (Some ("linux", "x86_64"))
   assert_eq (platform "Linux" "aarch64") (Some ("linux", "aarch64"))
   assert_eq (platform "Darwin" "arm64") (Some ("macos", "aarch64"))
@@ -1154,7 +1154,7 @@ test "platforms_and_their_builds"
 ## The PowerShell sent to Windows hosts, written out for a parser to
 ## check (TESSERA_DUMP_PS=<folder>); and its command line decodes back.
 @test
-def test_windows_scripts -> ()
+pub def test_windows_scripts -> ()
   mut s = windows_start_script true
   assert ((s.contains "Get-FileHash") and (s.contains "& \$t start"))
   mut cmd = windows_command s
@@ -1172,7 +1172,7 @@ test "windows_scripts"
   test_windows_scripts
 
 @test
-def test_this_build_is_not_static -> ()
+pub def test_this_build_is_not_static -> ()
   mut exe = env.current_exe.unwrap
   assert (not (elf_static_for exe process.cpu_arch))
 

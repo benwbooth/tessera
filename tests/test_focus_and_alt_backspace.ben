@@ -12,9 +12,9 @@ import ui_items
 import ui_js
 import ui_scene
 
-static mut G_CL_SUM: i64 = 0
+pub static mut G_CL_SUM: i64 = 0
 
-def _cl_cb c:ui_js.Call -> ui_js.Val
+pub def _cl_cb c:ui_js.Call -> ui_js.Val
   a = ui_js.to_i64 (ui_js.arg c.args 0)
   b = ui_js.to_i64 (ui_js.arg c.args 1)
   G_CL_SUM = a + b
@@ -59,7 +59,7 @@ test "breeze_icon_mono_detection"
   assert (not (ui_canvas.icon_is_mono "application-exit" 16))
   assert (not (ui_canvas.icon_is_mono "utilities-terminal" 16))
 
-def _count_substr hay:String pat:String -> i64
+pub def _count_substr hay:String pat:String -> i64
   if pat.is_empty
     return 0
   mut count: i64 = 0
@@ -72,7 +72,7 @@ def _count_substr hay:String pat:String -> i64
     rest = rest[(pos + pat.length):]
   count
 
-def _read_opt path:String -> String
+pub def _read_opt path:String -> String
   match fs.read_to_string path
     Ok s -> s
     Err _ -> ""

@@ -8,9 +8,9 @@ import sync
 import datetime
 import process
 import syntax
-from sync import Ordering
+pub from sync import Ordering
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -35,21 +35,21 @@ def _ben_fmt_float val:f64 prec:i64 -> String
   while fs.length < prec
     fs = "0$fs"
   "$sgn$w_out.$fs"
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -68,7 +68,7 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-enum How
+pub enum How
   ## The code as the last argument.
   Inline
   ## The code in a file `snippet.<ext>`, `{f}` in the command (`{b}`: a
@@ -77,14 +77,14 @@ enum How
   ## The code on the program's input.
   Stdin
 
-struct Runner
-  program: String
-  cmd: String
-  how: How
+pub struct Runner
+  pub program: String
+  pub cmd: String
+  pub how: How
   ## The nixpkgs package that has it (when nothing is installed).
-  nix: String
+  pub nix: String
 
-def runners lang:String -> Array[Runner]
+pub def runners lang:String -> Array[Runner]
   match lang
     "python" ->
       [Runner { program: "python3", cmd: "python3 -c", how: How.Inline, nix: "python3" }, Runner { program: "python", cmd: "python -c", how: How.Inline, nix: "" }, Runner { program: "uv", cmd: "uv run --no-project python -c", how: How.Inline, nix: "uv" }]
@@ -364,7 +364,7 @@ pub def runnable lang:String -> bool
 
 ## The program `nix run nixpkgs#<pkg>` starts (its mainProgram), where
 ## that's the runner: then it's `nix run`, else `nix shell ... -c`.
-def nix_main pkg:String -> Option[String]
+pub def nix_main pkg:String -> Option[String]
   match_val = match pkg
     "python3" -> "python3"
     "nodejs" -> "node"
@@ -393,7 +393,7 @@ def nix_main pkg:String -> Option[String]
   Some match_val
 
 ## `cmd` (a runner's command, its program first) run from nixpkgs.
-def from_nix pkg:String cmd:String -> String
+pub def from_nix pkg:String cmd:String -> String
   split_src = cmd
   delim = " "
   split_idx = str_index_of split_src delim
@@ -403,19 +403,19 @@ def from_nix pkg:String cmd:String -> String
   else
     "nix shell nixpkgs#$pkg -c $cmd"
 
-def on_path name:String -> bool
+pub def on_path name:String -> bool
   (env.get "PATH").is_some_and fn (p)
     (env.split_paths p).any (fn (d) = (d.join name).is_file)
 
-def quote s:String -> String
+pub def quote s:String -> String
   formatted = s.replace "'" "'\\''"
   "'$formatted'"
 
 ## Tessera's C++ runner (a script in the cache folder, written when it
 ## changes): clang-repl from nixpkgs' latest LLVM, with libc++ and its std
 ## module (built once per compiler), the code as its argument.
-const CXX_RUNNER: String = "#!/bin/sh\n# Tessera's C++ runner: clang-repl (LLVM's C++ interpreter, from nixpkgs)\n# with libc++'s std module, so `import std;` works. Usage: tessera-cxx CODE\nset -e\ndir=\"\${XDG_CACHE_HOME:-\$HOME/.cache}/tessera/cxx\"\nmkdir -p \"\$dir\"\n# (GC roots, so Nix keeps them; fetched once.)\nfor x in clang:llvmPackages_latest.clang-unwrapped^out libcxx:llvmPackages_latest.libcxx^out libcxxdev:llvmPackages_latest.libcxx^dev glibcdev:glibc^dev; do\n  name=\${x%%:*}; attr=\${x#*:}\n  # (A ^dev output's link gets -dev on its name.)\n  if [ ! -e \"\$dir/\$name\" ] && [ ! -e \"\$dir/\$name-dev\" ]; then\n    echo \"tessera: getting \$attr from nixpkgs (once)...\" >&2\n    nix build --quiet \"nixpkgs#\$attr\" --out-link \"\$dir/\$name\" >&2\n  fi\ndone\nat() { if [ -e \"\$dir/\$1\" ]; then readlink -f \"\$dir/\$1\"; else readlink -f \"\$dir/\$1-dev\"; fi; }\nC=\$(at clang); L=\$(at libcxx); D=\$(at libcxxdev); G=\$(at glibcdev)\nflags=\"-std=c++23 -nostdinc++ -isystem \$D/include/c++/v1 -isystem \$G/include\"\npcm=\"\$dir/pcm-\$(basename \"\$C\")\"\nif [ ! -f \"\$pcm/std.pcm\" ]; then\n  echo \"tessera: building C++'s std module (once)...\" >&2\n  mkdir -p \"\$pcm\"\n  \"\$C/bin/clang++\" \$flags -Wno-reserved-module-identifier --precompile -o \"\$pcm/std.pcm.tmp\" \"\$L/share/libc++/v1/std.cppm\" >&2\n  mv \"\$pcm/std.pcm.tmp\" \"\$pcm/std.pcm\"\nfi\nxcc=\"\"\nfor f in \$flags -fprebuilt-module-path=\$pcm -Wno-main; do xcc=\"\$xcc --Xcc=\$f\"; done\nLD_PRELOAD=\"\$L/lib/libc++.so.1 \$L/lib/libc++abi.so.1\${LD_PRELOAD:+ \$LD_PRELOAD}\" exec \"\$C/bin/clang-repl\" \$xcc \"\$@\"\n"
-def cxx_runner -> Option[String]
+pub const CXX_RUNNER: String = "#!/bin/sh\n# Tessera's C++ runner: clang-repl (LLVM's C++ interpreter, from nixpkgs)\n# with libc++'s std module, so `import std;` works. Usage: tessera-cxx CODE\nset -e\ndir=\"\${XDG_CACHE_HOME:-\$HOME/.cache}/tessera/cxx\"\nmkdir -p \"\$dir\"\n# (GC roots, so Nix keeps them; fetched once.)\nfor x in clang:llvmPackages_latest.clang-unwrapped^out libcxx:llvmPackages_latest.libcxx^out libcxxdev:llvmPackages_latest.libcxx^dev glibcdev:glibc^dev; do\n  name=\${x%%:*}; attr=\${x#*:}\n  # (A ^dev output's link gets -dev on its name.)\n  if [ ! -e \"\$dir/\$name\" ] && [ ! -e \"\$dir/\$name-dev\" ]; then\n    echo \"tessera: getting \$attr from nixpkgs (once)...\" >&2\n    nix build --quiet \"nixpkgs#\$attr\" --out-link \"\$dir/\$name\" >&2\n  fi\ndone\nat() { if [ -e \"\$dir/\$1\" ]; then readlink -f \"\$dir/\$1\"; else readlink -f \"\$dir/\$1-dev\"; fi; }\nC=\$(at clang); L=\$(at libcxx); D=\$(at libcxxdev); G=\$(at glibcdev)\nflags=\"-std=c++23 -nostdinc++ -isystem \$D/include/c++/v1 -isystem \$G/include\"\npcm=\"\$dir/pcm-\$(basename \"\$C\")\"\nif [ ! -f \"\$pcm/std.pcm\" ]; then\n  echo \"tessera: building C++'s std module (once)...\" >&2\n  mkdir -p \"\$pcm\"\n  \"\$C/bin/clang++\" \$flags -Wno-reserved-module-identifier --precompile -o \"\$pcm/std.pcm.tmp\" \"\$L/share/libc++/v1/std.cppm\" >&2\n  mv \"\$pcm/std.pcm.tmp\" \"\$pcm/std.pcm\"\nfi\nxcc=\"\"\nfor f in \$flags -fprebuilt-module-path=\$pcm -Wno-main; do xcc=\"\$xcc --Xcc=\$f\"; done\nLD_PRELOAD=\"\$L/lib/libc++.so.1 \$L/lib/libc++abi.so.1\${LD_PRELOAD:+ \$LD_PRELOAD}\" exec \"\$C/bin/clang-repl\" \$xcc \"\$@\"\n"
+pub def cxx_runner -> Option[String]
   call_res = ((env.get "XDG_CACHE_HOME").map (fn (_p) = Path _p)).or_else fn ()
     (env.get "HOME").map (fn (h) = (Path h).join ".cache")
   mut base = call_res?
@@ -429,7 +429,7 @@ def cxx_runner -> Option[String]
   Some (if ((not home.is_empty) and (p.starts_with home)) == true then "~${p[home.length:]}" else p)
 
 ## The installed g++'s major version.
-def gcc_major -> Option[u32]
+pub def gcc_major -> Option[u32]
   if not (on_path "g++")
     return None
   mut o = ((process.Command.new "g++").arg "-dumpversion").output.ok?
@@ -437,7 +437,7 @@ def gcc_major -> Option[u32]
   (if (parsed.is_some) == true then Ok (parsed.unwrap) else Err "parse error").ok
 
 ## Go for yaegi: the standard packages it uses imported (unless it says).
-def go_imports code:String -> String
+pub def go_imports code:String -> String
   if code.contains "import"
     return code
   mut used_parts: Array[String] = []
@@ -449,7 +449,7 @@ def go_imports code:String -> String
 
 ## Rust for rust-script -e (a block): statements as they are, a program's
 ## main called at the end.
-def rust_expr code:String -> String
+pub def rust_expr code:String -> String
   if code.contains "fn main"
     "$code\nmain()"
   else
@@ -457,7 +457,7 @@ def rust_expr code:String -> String
 
 ## Make a bare snippet a whole program where the language needs one
 ## (`fmt.Println("hi")` in Go, `printf(...)` in C).
-def complete_program lang:String code:String -> String
+pub def complete_program lang:String code:String -> String
   match lang
     "go" if not (code.contains "package ") ->
       if code.contains "func main"
@@ -481,7 +481,7 @@ def complete_program lang:String code:String -> String
     "php" -> _ben_trim_start_matches code.trim_start "<?php"
     _ -> code
 
-def snippet_dir -> Path
+pub def snippet_dir -> Path
   opt_val = (env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)
   mut base = if (opt_val.is_some) == true then opt_val.unwrap else env.temp_dir
   base.join "tessera-snip"
@@ -639,7 +639,7 @@ pub def command lang:String code:String cwd:String shell:String -> String
 ## binary beside it, `{d}` its folder (How::Stdin: the code on its input).
 ## A `nix` package runs it inside `nix shell`. In sh-like shells a
 ## here-document on the same line writes the file (the card shows the code).
-def file_command code:String how:How cmd:String nix:String shell:String -> String
+pub def file_command code:String how:How cmd:String nix:String shell:String -> String
   mut SEQ: sync.AtomicUsize = sync.AtomicUsize.new 0
   mut n = (((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0) % 100000
   mut dir = snippet_dir.join "$n${SEQ.fetch_add 1 0}"
@@ -679,7 +679,7 @@ def file_command code:String how:How cmd:String nix:String shell:String -> Strin
       "mkdir -p $d && cat > $f <<'$marker' && $cmd\n$code\n$marker"
 
 ## Packages JavaScript imports (not Node's own modules or relative paths).
-def js_packages code:String -> Array[String]
+pub def js_packages code:String -> Array[String]
   mut out = []
   for l in str_lines code
     for key in ["from '", "from \"", "require('", "require(\"", "import('", "import(\"", "import '", "import \""]
@@ -695,9 +695,9 @@ def js_packages code:String -> Array[String]
           out.push name
   out
 
-const NODE_BUILTINS: Array[String] = ["fs", "path", "os", "http", "https", "url", "util", "crypto", "child_process", "events", "stream", "buffer", "net", "readline", "zlib", "assert", "process", "timers", "dns", "tls", "worker_threads", "querystring"]
+pub const NODE_BUILTINS: Array[String] = ["fs", "path", "os", "http", "https", "url", "util", "crypto", "child_process", "events", "stream", "buffer", "net", "readline", "zlib", "assert", "process", "timers", "dns", "tls", "worker_threads", "querystring"]
 ## Crates Rust code uses that aren't the standard library's.
-def rust_crates code:String -> Array[String]
+pub def rust_crates code:String -> Array[String]
   mut out: Array[String] = []
   for l in (str_lines code).map (fn (s:String) = s.trim_start)
     if l.starts_with ":dep"
@@ -724,7 +724,7 @@ def rust_crates code:String -> Array[String]
   out
 
 ## The top-level modules `code` imports.
-def python_imports code:String -> Array[String]
+pub def python_imports code:String -> Array[String]
   mut out: Array[String] = []
   for raw_l in str_lines code
     l = raw_l.trim_start
@@ -758,7 +758,7 @@ def python_imports code:String -> Array[String]
   out
 
 ## Of the modules `code` imports, those the installed Python can't find.
-def missing_python_modules code:String -> Array[String]
+pub def missing_python_modules code:String -> Array[String]
   mut mods = python_imports code
   if mods.is_empty
     return mods
@@ -772,7 +772,7 @@ def missing_python_modules code:String -> Array[String]
       []
 
 ## The PyPI package with a module (most are named the same).
-def python_package r_module:String -> String
+pub def python_package r_module:String -> String
   match r_module
     "yaml" ->
       "pyyaml"
@@ -857,7 +857,7 @@ pub def shell_doubt text:String aliases_json:String -> bool
     return true
   false
 
-def is_assignment w:String -> bool
+pub def is_assignment w:String -> bool
   eq = str_index_of w "="
   if eq <= 0
     return false
@@ -874,8 +874,8 @@ def is_assignment w:String -> bool
     i += 1
   true
 
-const SHELL_WORDS: Array[String] = ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "select", "time", "coproc", "{", "}", "[[", "]]", "!", "cd", "echo", "export", "unset", "set", "source", ".", "alias", "unalias", "exit", "return", "local", "declare", "typeset", "readonly", "read", "eval", "exec", "pushd", "popd", "dirs", "jobs", "fg", "bg", "wait", "kill", "trap", "type", "which", "hash", "history", "builtin", "command", "test", "[", "true", "false", "printf", "print", "shift", "getopts", "ulimit", "umask", "let", "setopt", "unsetopt", "autoload", "bindkey", "zle", "rehash", "whence", "where", "noglob", "nocorrect", "disown", "suspend", "logout", "break", "continue", "shopt", "enable", "complete", "compdef", "emulate", "zmodload", "zstyle", "exec", "env"]
-def known_command w:String aliases:json.Json -> bool
+pub const SHELL_WORDS: Array[String] = ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "select", "time", "coproc", "{", "}", "[[", "]]", "!", "cd", "echo", "export", "unset", "set", "source", ".", "alias", "unalias", "exit", "return", "local", "declare", "typeset", "readonly", "read", "eval", "exec", "pushd", "popd", "dirs", "jobs", "fg", "bg", "wait", "kill", "trap", "type", "which", "hash", "history", "builtin", "command", "test", "[", "true", "false", "printf", "print", "shift", "getopts", "ulimit", "umask", "let", "setopt", "unsetopt", "autoload", "bindkey", "zle", "rehash", "whence", "where", "noglob", "nocorrect", "disown", "suspend", "logout", "break", "continue", "shopt", "enable", "complete", "compdef", "emulate", "zmodload", "zstyle", "exec", "env"]
+pub def known_command w:String aliases:json.Json -> bool
   if (SHELL_WORDS.contains w) or (aliases.get_opt w).is_some
     return true
   if ((((w.contains "/") or (w.starts_with "~")) or (w.starts_with "\$")) or (w.starts_with "(")) or (w.starts_with "\\")
@@ -946,7 +946,7 @@ pub def rank reply:String recent_json:String -> String
     ""
 
 @test
-def test_doubts -> ()
+pub def test_doubts -> ()
   assert (shell_doubt "print(\"test\")" "{}")
   assert (shell_doubt "print(1)" "{}")
   assert (not (shell_doubt "greet() { echo hi; }" "{}"))
@@ -960,7 +960,7 @@ test "doubts"
   test_doubts
 
 @test
-def test_ranks -> ()
+pub def test_ranks -> ()
   assert_eq (rank "[[\"python\", 0.8], [\"bash\", 0.1]]" "[]") "python"
   assert_eq (rank "[[\"bash\", 0.7], [\"python\", 0.2]]" "[]") ""
   assert_eq (rank "[[\"javascript\", 0.45], [\"typescript\", 0.4]]" "[\"typescript\"]") "typescript"
@@ -972,7 +972,7 @@ test "ranks"
   test_ranks
 
 @test
-def test_commands -> ()
+pub def test_commands -> ()
   mut c = command "python" "print('hi')" "/" "zsh"
   if not c.is_empty
     assert (c.ends_with "'print('\\''hi'\\'')'")
@@ -997,7 +997,7 @@ test "commands"
   test_commands
 
 @test
-def test_shells_print -> ()
+pub def test_shells_print -> ()
   for l in ["fish", "nu", "powershell", "xonsh"]
     formatted = command l "echo hi" "/" "zsh"
     eprint "$l: $formatted"
@@ -1010,7 +1010,7 @@ test "shells_print"
 ## it prints is checked. Slow the first time (Nix fetches compilers).
 ## TESSERA_LANGS=a,b picks some. cargo test -p tesserad -- --ignored languages_run
 ## #[ignore] in main: @test
-def _ignored_test_languages_run -> ()
+pub def _ignored_test_languages_run -> ()
   mut png = "PNG\r\n\u{1a}"
   mut cases: Array[(String, String, String)] = [("elvish", "echo hi-elvish", "hi-elvish"), ("fennel", "(print \"hi-fennel\")", "hi-fennel"), ("forth", ".( hi-forth) cr", "hi-forth"), ("hare", "use fmt;\nexport fn main() void = {\n\tfmt::println(\"hi-hare\")!;\n};", "hi-hare"), ("janet-simple", "(print \"hi-janet\")", "hi-janet"), ("koka", "fun main()\n  println(\"hi-koka\")", "hi-koka"), ("lean", "#eval \"hi-lean\"", "hi-lean"), ("luau", "print(\"hi-luau\")", "hi-luau"), ("odin", "package main\nimport \"core:fmt\"\nmain :: proc() {\n\tfmt.println(\"hi-odin\")\n}", "hi-odin"), ("pascal", "begin\n  writeln('hi-pascal')\nend.", "hi-pascal"), ("sml", "print \"hi-sml\\n\";", "hi-sml"), ("ada", "with Ada.Text_IO;\nprocedure Hello is\nbegin\n   Ada.Text_IO.Put_Line (\"hi-ada\");\nend Hello;", "hi-ada"), ("gleam", "import gleam/io\n\npub fn main() {\n  io.println(\"hi-gleam\")\n}", "hi-gleam"), ("koto", "print \"hi-koto\"", "hi-koto"), ("inko", "import std.stdio (Stdout)\n\ntype async Main {\n  fn async main {\n    Stdout.new.print('hi-inko')\n  }\n}", "hi-inko"), ("amber", "echo(\"hi-amber\")", "hi-amber"), ("uxntal", "|0100 #68 #18 DEO #69 #18 DEO #0a #18 DEO #800f DEO BRK", "hi"), ("nasm", "global _start\nsection .data\nm: db \"hi-nasm\", 10\nsection .text\n_start:\n  mov rax, 1\n  mov rdi, 1\n  mov rsi, m\n  mov rdx, 8\n  syscall\n  mov rax, 60\n  xor rdi, rdi\n  syscall", "hi-nasm"), ("gas", ".global _start\n.data\nm: .ascii \"hi-gas\\n\"\n.text\n_start:\n  mov \$1, %rax\n  mov \$1, %rdi\n  lea m(%rip), %rsi\n  mov \$7, %rdx\n  syscall\n  mov \$60, %rax\n  xor %rdi, %rdi\n  syscall", "hi-gas"), ("llvm", "@s = constant [8 x i8] c\"hi-llvm\\00\"\ndeclare i32 @puts(ptr)\ndefine i32 @main() {\n  call i32 @puts(ptr @s)\n  ret i32 0\n}", "hi-llvm"), ("elisp", "(princ \"hi-elisp\\n\")", "hi-elisp"), ("jsonnet", "{ a: 'hi-jsonnet' }", "hi-jsonnet"), ("nickel", "{ a = \"hi-nickel\" }", "hi-nickel"), ("dhall", "\"hi-dhall\"", "hi-dhall"), ("cue", "a: \"hi-cue\"", "hi-cue"), ("pkl", "a = \"hi-pkl\"", "hi-pkl"), ("rego", "package x\n\nmsg := \"hi-rego\"", "hi-rego"), ("prql", "from t\nselect {a}", "SELECT"), ("scss", "\$c: red;\n.a { color: \$c; }", "color: red"), ("make", "all:\n\t@echo hi-make", "hi-make"), ("cmake", "message(\"hi-cmake\")", "hi-cmake"), ("typst", "= Hi", png), ("dot", "digraph { a -> b }", png), ("latex", "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}", png), ("openscad", "cube(5);", png)]
   call_res = (env.var "TESSERA_LANGS").map fn (s:String)

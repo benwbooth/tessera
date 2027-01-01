@@ -1,7 +1,7 @@
 ## POSIX shell word quoting and splitting (`shell-words` crate parity).
 import string
 
-def _is_safe_word_byte b:i64 -> bool
+pub def _is_safe_word_byte b:i64 -> bool
   (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95 or b == 45 or b == 46 or b == 47 or b == 58 or b == 61 or b == 43 or b == 44 or b == 64 or b == 37
 
 ## Quotes a single word for POSIX `/bin/sh` if it contains whitespace or metacharacters.

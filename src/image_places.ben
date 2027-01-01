@@ -5,11 +5,11 @@ import ffi
 import images
 import image
 import libc
-from ghostty_vt import Compression
-from ghostty_vt import ImageFormat
-from ghostty_vt import PlacementIterator
-from ghostty_vt import Terminal
-from images import png_1x1
+pub from ghostty_vt import Compression
+pub from ghostty_vt import ImageFormat
+pub from ghostty_vt import PlacementIterator
+pub from ghostty_vt import Terminal
+pub from images import png_1x1
 
 ## Where each visible image goes, in device pixels from the grid's origin.
 pub def placements term:Terminal cell_w:u32 cell_h:u32 inout out:Array[ImagePlace] -> ()
@@ -33,7 +33,7 @@ pub def placements term:Terminal cell_w:u32 cell_h:u32 inout out:Array[ImagePlac
       continue
     out.push (bridge.ImagePlace { id: id, generation: img.generation ?? 0, x: (pos.col * (trunc_i32 cell_w)) + (trunc_i32 (p.x_offset ?? 0)), y: (pos.row * (trunc_i32 cell_h)) + (trunc_i32 (p.y_offset ?? 0)), width: size.width, height: size.height, src_x: src.x, src_y: src.y, src_w: src.width, src_h: src.height, z: p.z ?? 0 })
 
-def _zlib_uncompress src:Array[u8] max_out:i64 -> Result[Array[u8], String]
+pub def _zlib_uncompress src:Array[u8] max_out:i64 -> Result[Array[u8], String]
   if src.is_empty
     return Ok []
   mut out: Array[u8] = []
@@ -148,7 +148,7 @@ pub def placeholder_places term:Terminal rows:Array[Array[PhRun]] cell_w:u32 cel
       out.push (bridge.ImagePlace { id: r.image_id, generation: img.generation ?? 0, x: trunc_i32 (math_round ((((trunc_i64 r.x) as f64) * cw) + (x0 - rx))), y: trunc_i32 (math_round ((((trunc_i64 y) as f64) * ch) + (y0 - ry))), width: trunc_u32 (math_round (x1 - x0)), height: trunc_u32 (math_round (y1 - y0)), src_x: trunc_u32 (math_round ((x0 - ox) / s)), src_y: trunc_u32 (math_round ((y0 - oy) / s)), src_w: trunc_u32 (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4), src_h: trunc_u32 (if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6), z: 0 })
 
 @test
-def test_kitty_image_round_trip -> ()
+pub def test_kitty_image_round_trip -> ()
   mut t = (Terminal.new (ghostty_vt.TerminalOptions { cols: 40, rows: 10, max_scrollback: 0 })).unwrap
   (t.resize 40 10 8 16).unwrap
   enable t

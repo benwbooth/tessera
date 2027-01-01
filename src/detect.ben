@@ -7,7 +7,7 @@ import libc
 import process
 import sync
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -33,19 +33,19 @@ def _ben_fmt_float val:f64 prec:i64 -> String
     fs = "0$fs"
   "$sgn$w_out.$fs"
 ## Linguist-style detector in pure BenLang (filename, extension, shebang, and heuristics).
-def _basename path:String -> String
+pub def _basename path:String -> String
   mut i = str_rfind path "/"
   mut j = str_rfind path "\\"
   mut k = if j > i then j else i
   if k >= 0 then path[(k + 1):] else path
 
-def _ext_lower name:String -> String
+pub def _ext_lower name:String -> String
   dot = str_rfind name "."
   if dot <= 0 or dot >= (name.length - 1)
     return ""
   name[(dot + 1):].to_ascii_lower
 
-def _shebang_lang head_str:String -> String
+pub def _shebang_lang head_str:String -> String
   if not (head_str.starts_with "#!")
     return ""
   nl = str_index_of head_str "\n"
@@ -68,14 +68,14 @@ def _shebang_lang head_str:String -> String
     return "php"
   ""
 
-def _is_whitespace_only bytes:Array[u8] -> bool
+pub def _is_whitespace_only bytes:Array[u8] -> bool
   for b in bytes
     v = b as i64
     if v != 32 and v != 9 and v != 10 and v != 13 and v != 12
       return false
   true
 
-def linguist file_name:String head:Array[u8] -> Option[String]
+pub def linguist file_name:String head:Array[u8] -> Option[String]
   mut base = _basename file_name
   if (base.is_empty or (base == ".")) or (base == "..")
     return None
@@ -196,7 +196,7 @@ pub def language_of bytes:Array[u8] -> String
   ""
 
 ## Names that say "plain text".
-def plain_name name:String -> bool
+pub def plain_name name:String -> bool
   mut n = name.to_ascii_lower
   ext = _ext_lower n
   ext == "txt" or ext == "text"
@@ -217,7 +217,7 @@ pub def language_of_file path:String local:bool head_in:String -> String
 ## Java .properties content: every line that isn't blank or a # / !
 ## comment is key=value or key: value (no spaces in the key, no [section]),
 ## at least five of them.
-def looks_like_properties text:String -> bool
+pub def looks_like_properties text:String -> bool
   mut pairs = 0
   mut seen_lines = 0
   for raw_l in str_lines text
@@ -243,7 +243,7 @@ def looks_like_properties text:String -> bool
   pairs >= 5
 
 ## A file's first 64 KB (empty if it can't be read).
-def read_head path:String -> Array[u8]
+pub def read_head path:String -> Array[u8]
   mut buf: Array[u8] = []
   if let Ok(f) = fs.File.open path
     if f.fd >= 0
@@ -265,7 +265,7 @@ def read_head path:String -> Array[u8]
       _ = libc.close f.fd
   buf
 
-def tessera_name label:String -> String
+pub def tessera_name label:String -> String
   match label
     "python" ->
       "python"
@@ -456,7 +456,7 @@ def tessera_name label:String -> String
 
 ## Linguist's name for a language as the name Tessera highlights it by
 ## ("" for none, or a grammar Tessera can't get).
-def linguist_name name:String -> String
+pub def linguist_name name:String -> String
   mut n = match name
     "Text" -> return ""
     "C++" -> "cpp"
@@ -539,7 +539,7 @@ def linguist_name name:String -> String
 
 
 @test
-def test_linguist_by_name -> ()
+pub def test_linguist_by_name -> ()
   assert_eq (linguist "app.properties" [35, 32, 115, 101, 116, 116, 105, 110, 103, 115, 10, 104, 111, 115, 116, 61, 101, 120, 97, 109, 112, 108, 101, 46, 111, 114, 103, 10, 112, 111, 114, 116, 61, 51, 56, 57, 10]) (Some "properties")
   assert_eq (linguist "Jenkinsfile" [112, 105, 112, 101, 108, 105, 110, 101, 32, 123, 32, 97, 103, 101, 110, 116, 32, 97, 110, 121, 32, 125, 10]) (Some "groovy")
   assert_eq (linguist "build.gradle" [112, 108, 117, 103, 105, 110, 115, 32, 123, 32, 105, 100, 32, 39, 106, 97, 118, 97, 39, 32, 125, 10]) (Some "groovy")
@@ -558,7 +558,7 @@ test "linguist_by_name"
   test_linguist_by_name
 
 @test
-def test_knows_common_languages -> ()
+pub def test_knows_common_languages -> ()
   mut xml = [60, 63, 120, 109, 108, 32, 118, 101, 114, 115, 105, 111, 110, 61, 34, 49, 46, 48, 34, 32, 101, 110, 99, 111, 100, 105, 110, 103, 61, 34, 117, 116, 102, 45, 56, 34, 32, 63, 62, 10, 60, 110, 108, 111, 103, 32, 120, 109, 108, 110, 115, 61, 34, 104, 116, 116, 112, 58, 47, 47, 119, 119, 119, 46, 110, 108, 111, 103, 45, 112, 114, 111, 106, 101, 99, 116, 46, 111, 114, 103, 47, 115, 99, 104, 101, 109, 97, 115, 47, 78, 76, 111, 103, 46, 120, 115, 100, 34, 62, 10, 32, 32, 60, 116, 97, 114, 103, 101, 116, 115, 62, 10, 32, 32, 32, 32, 60, 116, 97, 114, 103, 101, 116, 32, 110, 97, 109, 101, 61, 34, 108, 111, 103, 102, 105, 108, 101, 34, 32, 120, 115, 105, 58, 116, 121, 112, 101, 61, 34, 70, 105, 108, 101, 34, 32, 102, 105, 108, 101, 78, 97, 109, 101, 61, 34, 46, 47, 97, 112, 112, 108, 111, 103, 46, 116, 120, 116, 34, 47, 62, 10, 32, 32, 60, 47, 116, 97, 114, 103, 101, 116, 115, 62, 10, 32, 32, 60, 114, 117, 108, 101, 115, 62, 10, 32, 32, 32, 32, 60, 108, 111, 103, 103, 101, 114, 32, 110, 97, 109, 101, 61, 34, 42, 34, 32, 109, 105, 110, 108, 101, 118, 101, 108, 61, 34, 73, 110, 102, 111, 34, 32, 119, 114, 105, 116, 101, 84, 111, 61, 34, 108, 111, 103, 102, 105, 108, 101, 34, 32, 47, 62, 10, 32, 32, 60, 47, 114, 117, 108, 101, 115, 62, 10, 60, 47, 110, 108, 111, 103, 62, 10]
   assert_eq (language_of xml) "xml"
   mut py = [105, 109, 112, 111, 114, 116, 32, 111, 115, 10, 10, 100, 101, 102, 32, 109, 97, 105, 110, 40, 41, 58, 10, 32, 32, 32, 32, 102, 111, 114, 32, 110, 97, 109, 101, 32, 105, 110, 32, 111, 115, 46, 108, 105, 115, 116, 100, 105, 114, 40, 39, 46, 39, 41, 58, 10, 32, 32, 32, 32, 32, 32, 32, 32, 112, 114, 105, 110, 116, 40, 110, 97, 109, 101, 41, 10, 10, 105, 102, 32, 95, 95, 110, 97, 109, 101, 95, 95, 32, 61, 61, 32, 39, 95, 95, 109, 97, 105, 110, 95, 95, 39, 58, 10, 32, 32, 32, 32, 109, 97, 105, 110, 40, 41, 10]
