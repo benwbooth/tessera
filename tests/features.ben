@@ -402,6 +402,10 @@ pub def main -> ()
       print "FAIL: mkdtemp failed: $e"
       process.exit 1
 
+  if let Some(md) = fs.read_text (env.get_env_or "TESSERA_BASH_GUIDE" "")
+    _ = fs.mkdir_p "$td/xdg_state_home/tessera/guides"
+    _ = fs.write_text "$td/xdg_state_home/tessera/guides/bash.md" md
+
   ## ── 1. Manifest & Entry Sanity ───────────────────────────────────────────
   t1 = os_monotonic_ms
   has_manifest = (path.new "$repo/Build.toml").is_file and (path.new "$repo/src/main.ben").is_file and (path.new bin).is_file
