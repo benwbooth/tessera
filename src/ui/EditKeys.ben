@@ -2,814 +2,774 @@
 import ui_core
 import ui_items
 import ui_js
+import ui_qml
 
-pub def _q_env_root -> Arc[ui_js.JsObj]
-  ui_js.new_obj
 
-pub def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
-  _q_e = ui_js.new_obj
-  ui_js.obj_put _q_e "@p" (ui_js.Val.Obj _q_p)
-  _q_e
-
-pub def _q_env_get _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      return _q_cur.vals[_q_k]
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup _q_ctx _q_scope _q_k
-
-pub def _q_env_set _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_v:ui_js.Val -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      _q_cur.vals[_q_k] = _q_v
-      return _q_v
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup_assign _q_ctx _q_scope _q_k _q_v
-
-pub def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_args:Array[ui_js.Val] -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      return ui_js.call _q_cur.vals[_q_k] _q_args
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup_call _q_ctx _q_scope _q_k _q_args
-
-pub def _q_hdl_0 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "c" (ui_js.arg _q_args 0)
-  return (ui_js.call_method (ui_js.new_regexp "[A-Za-z0-9_]" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "c")])
+pub def handle_isWord_0 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "c" (ui_js.arg arguments 0)
+  return (ui_js.call_method (ui_js.new_regexp "[A-Za-z0-9_]" "") "test" [(ui_qml.env_get qmlContext scopeObject locals "c")])
   ui_js.Val.Undef
 
-pub def _q_hdl_1 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  return (ui_js.add (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "lastIndexOf" [(ui_js.str "\n"), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))]) (ui_js.num 1.0))
+pub def handle_lineStart_1 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  return (ui_js.add (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "lastIndexOf" [(ui_js.str "\n"), (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))]) (ui_js.num 1.0))
   ui_js.Val.Undef
 
-pub def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "i" (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "indexOf" [(ui_js.str "\n"), (_q_env_get _q_ctx _q_scope _q_env "p")])
+pub def handle_lineEnd_2 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "i" (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "indexOf" [(ui_js.str "\n"), (ui_qml.env_get qmlContext scopeObject locals "p")])
   mut _q_t0 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.num 0.0))
-    _q_t0 = (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "length")
+  if ui_js.truthy (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "i") (ui_js.num 0.0))
+    _q_t0 = (ui_js.get (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "length")
   else
-    _q_t0 = (_q_env_get _q_ctx _q_scope _q_env "i")
+    _q_t0 = (ui_qml.env_get qmlContext scopeObject locals "i")
   return _q_t0
   ui_js.Val.Undef
 
-pub def _q_hdl_3 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "c" (ui_js.arg _q_args 0)
-  mut _q_t1 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str " "))
+pub def handle_isSpace_3 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "c" (ui_js.arg arguments 0)
+  mut _q_t1 = (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "c") (ui_js.str " "))
   if not (ui_js.truthy _q_t1)
-    _q_t1 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str "\t"))
+    _q_t1 = (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "c") (ui_js.str "\t"))
   return _q_t1
   ui_js.Val.Undef
 
-pub def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "c" (ui_js.arg _q_args 0)
-  mut _q_t2 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str "\n"))
+pub def handle_isBreak_4 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "c" (ui_js.arg arguments 0)
+  mut _q_t2 = (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "c") (ui_js.str "\n"))
   if not (ui_js.truthy _q_t2)
-    _q_t2 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "c") (ui_js.str " "))
+    _q_t2 = (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "c") (ui_js.str " "))
   return _q_t2
   ui_js.Val.Undef
 
-pub def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-  ui_js.obj_put _q_env "s" (_q_env_get _q_ctx _q_scope _q_env "p")
+pub def handle_wordRight_5 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+  ui_js.obj_put locals "s" (ui_qml.env_get qmlContext scopeObject locals "p")
   while true
-    mut _q_t3 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+    mut _q_t3 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
     if ui_js.truthy _q_t3
-      _q_t3 = (_q_env_call _q_ctx _q_scope _q_env "isSpace" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))])
+      _q_t3 = (ui_qml.env_call qmlContext scopeObject locals "isSpace" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))])
     if not (ui_js.truthy _q_t3)
       break
-    _q_t4 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+    _q_t4 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
     _q_t5 = ui_js.add _q_t4 (ui_js.num 1.0)
-    _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t5
+    _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t5
     _ = _q_t4
-  mut _q_t6 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+  mut _q_t6 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
   if ui_js.truthy _q_t6
-    _q_t6 = (_q_env_call _q_ctx _q_scope _q_env "isBreak" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))])
+    _q_t6 = (ui_qml.env_call qmlContext scopeObject locals "isBreak" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))])
   if ui_js.truthy _q_t6
     mut _q_t7 = ui_js.Val.Undef
-    if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "s"))
-      _q_t7 = (_q_env_get _q_ctx _q_scope _q_env "p")
+    if ui_js.truthy (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "s"))
+      _q_t7 = (ui_qml.env_get qmlContext scopeObject locals "p")
     else
-      _q_t7 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))
+      _q_t7 = (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))
     return _q_t7
-  mut _q_t8 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+  mut _q_t8 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
   if ui_js.truthy _q_t8
-    _q_t8 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))])
+    _q_t8 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))])
   if ui_js.truthy _q_t8
     while true
-      mut _q_t9 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+      mut _q_t9 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
       if ui_js.truthy _q_t9
-        _q_t9 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))])
+        _q_t9 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))])
       if not (ui_js.truthy _q_t9)
         break
-      _q_t10 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+      _q_t10 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
       _q_t11 = ui_js.add _q_t10 (ui_js.num 1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t11
+      _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t11
       _ = _q_t10
   else
     while true
-      mut _q_t14 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+      mut _q_t14 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
       if ui_js.truthy _q_t14
-        _q_t14 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))]))
+        _q_t14 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))]))
       mut _q_t13 = _q_t14
       if ui_js.truthy _q_t13
-        _q_t13 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isSpace" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))]))
+        _q_t13 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isSpace" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))]))
       mut _q_t12 = _q_t13
       if ui_js.truthy _q_t12
-        _q_t12 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isBreak" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))]))
+        _q_t12 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isBreak" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))]))
       if not (ui_js.truthy _q_t12)
         break
-      _q_t15 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+      _q_t15 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
       _q_t16 = ui_js.add _q_t15 (ui_js.num 1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t16
+      _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t16
       _ = _q_t15
-  return (_q_env_get _q_ctx _q_scope _q_env "p")
+  return (ui_qml.env_get qmlContext scopeObject locals "p")
   ui_js.Val.Undef
 
-pub def _q_hdl_6 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-  ui_js.obj_put _q_env "s" (_q_env_get _q_ctx _q_scope _q_env "p")
+pub def handle_wordLeft_6 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+  ui_js.obj_put locals "s" (ui_qml.env_get qmlContext scopeObject locals "p")
   while true
-    mut _q_t17 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+    mut _q_t17 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
     if ui_js.truthy _q_t17
-      _q_t17 = (_q_env_call _q_ctx _q_scope _q_env "isSpace" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))])
+      _q_t17 = (ui_qml.env_call qmlContext scopeObject locals "isSpace" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))])
     if not (ui_js.truthy _q_t17)
       break
-    _q_t18 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+    _q_t18 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
     _q_t19 = ui_js.add _q_t18 (ui_js.num -1.0)
-    _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t19
+    _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t19
     _ = _q_t18
-  mut _q_t20 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+  mut _q_t20 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
   if ui_js.truthy _q_t20
-    _q_t20 = (_q_env_call _q_ctx _q_scope _q_env "isBreak" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))])
+    _q_t20 = (ui_qml.env_call qmlContext scopeObject locals "isBreak" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))])
   if ui_js.truthy _q_t20
     mut _q_t21 = ui_js.Val.Undef
-    if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "s"))
-      _q_t21 = (_q_env_get _q_ctx _q_scope _q_env "p")
+    if ui_js.truthy (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "s"))
+      _q_t21 = (ui_qml.env_get qmlContext scopeObject locals "p")
     else
-      _q_t21 = (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))
+      _q_t21 = (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))
     return _q_t21
-  mut _q_t22 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+  mut _q_t22 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
   if ui_js.truthy _q_t22
-    _q_t22 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))])
+    _q_t22 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))])
   if ui_js.truthy _q_t22
     while true
-      mut _q_t23 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+      mut _q_t23 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
       if ui_js.truthy _q_t23
-        _q_t23 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))])
+        _q_t23 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))])
       if not (ui_js.truthy _q_t23)
         break
-      _q_t24 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+      _q_t24 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
       _q_t25 = ui_js.add _q_t24 (ui_js.num -1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t25
+      _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t25
       _ = _q_t24
   else
     while true
-      mut _q_t28 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+      mut _q_t28 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
       if ui_js.truthy _q_t28
-        _q_t28 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))]))
+        _q_t28 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))]))
       mut _q_t27 = _q_t28
       if ui_js.truthy _q_t27
-        _q_t27 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isSpace" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))]))
+        _q_t27 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isSpace" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))]))
       mut _q_t26 = _q_t27
       if ui_js.truthy _q_t26
-        _q_t26 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isBreak" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))]))
+        _q_t26 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isBreak" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))]))
       if not (ui_js.truthy _q_t26)
         break
-      _q_t29 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+      _q_t29 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
       _q_t30 = ui_js.add _q_t29 (ui_js.num -1.0)
-      _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t30
+      _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t30
       _ = _q_t29
-  return (_q_env_get _q_ctx _q_scope _q_env "p")
+  return (ui_qml.env_get qmlContext scopeObject locals "p")
   ui_js.Val.Undef
 
-pub def _q_hdl_7 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-  _q_t31 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+pub def handle_wordEnd_7 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+  _q_t31 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
   _q_t32 = ui_js.add _q_t31 (ui_js.num 1.0)
-  _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t32
+  _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t32
   _ = _q_t31
   while true
-    mut _q_t33 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+    mut _q_t33 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
     if ui_js.truthy _q_t33
-      _q_t33 = (ui_js.lnot (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))]))
+      _q_t33 = (ui_js.lnot (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))]))
     if not (ui_js.truthy _q_t33)
       break
-    _q_t34 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+    _q_t34 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
     _q_t35 = ui_js.add _q_t34 (ui_js.num 1.0)
-    _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t35
+    _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t35
     _ = _q_t34
   while true
-    mut _q_t36 = (ui_js.lt (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+    mut _q_t36 = (ui_js.lt (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)) (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
     if ui_js.truthy _q_t36
-      _q_t36 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))])
+      _q_t36 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))])
     if not (ui_js.truthy _q_t36)
       break
-    _q_t37 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "p"))
+    _q_t37 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "p"))
     _q_t38 = ui_js.add _q_t37 (ui_js.num 1.0)
-    _ = _q_env_set _q_ctx _q_scope _q_env "p" _q_t38
+    _ = ui_qml.env_set qmlContext scopeObject locals "p" _q_t38
     _ = _q_t37
-  return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "p"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length")])
+  return (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_qml.env_get qmlContext scopeObject locals "p"), (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length")])
   ui_js.Val.Undef
 
-pub def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "s" (ui_js.arg _q_args 0)
-  if ui_js.truthy (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText") (ui_js.str ""))
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionStart"), (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionEnd")])
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "p"), (_q_env_get _q_ctx _q_scope _q_env "s")])
-  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "s") "length")))
+pub def handle_insert_8 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "s" (ui_js.arg arguments 0)
+  if ui_js.truthy (ui_js.sne (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText") (ui_js.str ""))
+    _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionStart"), (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionEnd")])
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "p"), (ui_qml.env_get qmlContext scopeObject locals "s")])
+  _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "s") "length")))
   ui_js.Val.Undef
 
-pub def _q_hdl_9 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "a" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "b" (ui_js.arg _q_args 1)
-  ui_js.obj_put _q_env "append" (ui_js.arg _q_args 2)
-  if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "b") (_q_env_get _q_ctx _q_scope _q_env "a"))
-    ui_js.obj_put _q_env "x" (_q_env_get _q_ctx _q_scope _q_env "a")
-    _ = (_q_env_set _q_ctx _q_scope _q_env "a" (_q_env_get _q_ctx _q_scope _q_env "b"))
-    _ = (_q_env_set _q_ctx _q_scope _q_env "b" (_q_env_get _q_ctx _q_scope _q_env "x"))
-  ui_js.obj_put _q_env "cut" (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "b")])
+pub def handle_kill_9 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "a" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "b" (ui_js.arg arguments 1)
+  ui_js.obj_put locals "append" (ui_js.arg arguments 2)
+  if ui_js.truthy (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "b") (ui_qml.env_get qmlContext scopeObject locals "a"))
+    ui_js.obj_put locals "x" (ui_qml.env_get qmlContext scopeObject locals "a")
+    _ = (ui_qml.env_set qmlContext scopeObject locals "a" (ui_qml.env_get qmlContext scopeObject locals "b"))
+    _ = (ui_qml.env_set qmlContext scopeObject locals "b" (ui_qml.env_get qmlContext scopeObject locals "x"))
+  ui_js.obj_put locals "cut" (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "substring" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "b")])
   mut _q_t39 = ui_js.Val.Undef
-  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "append")
-    _q_t39 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "killRing") (_q_env_get _q_ctx _q_scope _q_env "cut"))
+  if ui_js.truthy (ui_qml.env_get qmlContext scopeObject locals "append")
+    _q_t39 = (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "killRing") (ui_qml.env_get qmlContext scopeObject locals "cut"))
   else
-    _q_t39 = (_q_env_get _q_ctx _q_scope _q_env "cut")
-  _ = (_q_env_set _q_ctx _q_scope _q_env "killRing" _q_t39)
-  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "b")])
-  _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (_q_env_get _q_ctx _q_scope _q_env "a"))
+    _q_t39 = (ui_qml.env_get qmlContext scopeObject locals "cut")
+  _ = (ui_qml.env_set qmlContext scopeObject locals "killRing" _q_t39)
+  _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "b")])
+  _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_qml.env_get qmlContext scopeObject locals "a"))
   ui_js.Val.Undef
 
-pub def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-  ui_js.obj_put _q_env "i" (_q_env_get _q_ctx _q_scope _q_env "a")
+pub def handle_indentOf_10 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+  ui_js.obj_put locals "i" (ui_qml.env_get qmlContext scopeObject locals "a")
   while true
-    mut _q_t40 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "i") (ui_js.get (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "length"))
+    mut _q_t40 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "i") (ui_js.get (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "length"))
     if ui_js.truthy _q_t40
-      mut _q_t41 = (ui_js.seq (ui_js.get_idx (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") (_q_env_get _q_ctx _q_scope _q_env "i")) (ui_js.str " "))
+      mut _q_t41 = (ui_js.seq (ui_js.get_idx (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") (ui_qml.env_get qmlContext scopeObject locals "i")) (ui_js.str " "))
       if not (ui_js.truthy _q_t41)
-        _q_t41 = (ui_js.seq (ui_js.get_idx (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") (_q_env_get _q_ctx _q_scope _q_env "i")) (ui_js.str "\t"))
+        _q_t41 = (ui_js.seq (ui_js.get_idx (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") (ui_qml.env_get qmlContext scopeObject locals "i")) (ui_js.str "\t"))
       _q_t40 = _q_t41
     if not (ui_js.truthy _q_t40)
       break
-    _q_t42 = ui_js.num (ui_js.to_num (_q_env_get _q_ctx _q_scope _q_env "i"))
+    _q_t42 = ui_js.num (ui_js.to_num (ui_qml.env_get qmlContext scopeObject locals "i"))
     _q_t43 = ui_js.add _q_t42 (ui_js.num 1.0)
-    _ = _q_env_set _q_ctx _q_scope _q_env "i" _q_t43
+    _ = ui_qml.env_set qmlContext scopeObject locals "i" _q_t43
     _ = _q_t42
-  return (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "i")])
+  return (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "substring" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "i")])
   ui_js.Val.Undef
 
-pub def _q_fn_12 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_new _q_penv
-  ui_js.obj_put _q_env "k" (ui_js.arg _q_args 0)
-  (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "k")) (_q_env_get _q_ctx _q_scope _q_env "next"))
+pub def _q_fn_12 qmlContext:i64 scopeObject:i64 parentEnv:Arc[ui_js.JsObj] arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_new parentEnv
+  ui_js.obj_put locals "k" (ui_js.arg arguments 0)
+  (ui_js.seq (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "k")) (ui_qml.env_get qmlContext scopeObject locals "next"))
 
-pub def _q_hdl_11 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  ui_js.obj_put _q_env "before" (ui_js.call_method (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_get _q_ctx _q_scope _q_env "p")]) "replace" [(ui_js.new_regexp "\\s+\$" ""), (ui_js.str "")])
-  ui_js.obj_put _q_env "ind" (_q_env_call _q_ctx _q_scope _q_env "indentOf" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-  ui_js.obj_put _q_env "opens" (ui_js.call_method (ui_js.new_regexp "[{(\\[:]\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "before")])
+pub def handle_newline_11 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  ui_js.obj_put locals "before" (ui_js.call_method (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "substring" [(ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_get qmlContext scopeObject locals "p")]) "replace" [(ui_js.new_regexp "\\s+\$" ""), (ui_js.str "")])
+  ui_js.obj_put locals "ind" (ui_qml.env_call qmlContext scopeObject locals "indentOf" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+  ui_js.obj_put locals "opens" (ui_js.call_method (ui_js.new_regexp "[{(\\[:]\$" "") "test" [(ui_qml.env_get qmlContext scopeObject locals "before")])
   mut _q_t44 = ui_js.Val.Undef
-  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "opens")
-    _q_t44 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "ind") (_q_env_get _q_ctx _q_scope _q_env "indentUnit"))
+  if ui_js.truthy (ui_qml.env_get qmlContext scopeObject locals "opens")
+    _q_t44 = (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "ind") (ui_qml.env_get qmlContext scopeObject locals "indentUnit"))
   else
-    _q_t44 = (_q_env_get _q_ctx _q_scope _q_env "ind")
-  ui_js.obj_put _q_env "deeper" _q_t44
-  ui_js.obj_put _q_env "next" (ui_js.get_idx (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") (_q_env_get _q_ctx _q_scope _q_env "p"))
-  mut _q_t47 = (_q_env_get _q_ctx _q_scope _q_env "opens")
+    _q_t44 = (ui_qml.env_get qmlContext scopeObject locals "ind")
+  ui_js.obj_put locals "deeper" _q_t44
+  ui_js.obj_put locals "next" (ui_js.get_idx (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") (ui_qml.env_get qmlContext scopeObject locals "p"))
+  mut _q_t47 = (ui_qml.env_get qmlContext scopeObject locals "opens")
   if ui_js.truthy _q_t47
-    _q_t47 = (_q_env_get _q_ctx _q_scope _q_env "next")
+    _q_t47 = (ui_qml.env_get qmlContext scopeObject locals "next")
   mut _q_t46 = _q_t47
   if ui_js.truthy _q_t46
-    _q_t46 = (ui_js.ge (ui_js.call_method (ui_js.str ")]}") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "next")]) (ui_js.num 0.0))
+    _q_t46 = (ui_js.ge (ui_js.call_method (ui_js.str ")]}") "indexOf" [(ui_qml.env_get qmlContext scopeObject locals "next")]) (ui_js.num 0.0))
   mut _q_t45 = _q_t46
   if ui_js.truthy _q_t45
-    _q_t45 = (ui_js.seq (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "before") "slice" [(ui_js.neg (ui_js.num 1.0))]) (ui_js.call_method (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Object") "keys" [(_q_env_get _q_ctx _q_scope _q_env "pairs")]) "find" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_12 _q_ctx _q_scope _q_env _q_call.args))]))
+    _q_t45 = (ui_js.seq (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "before") "slice" [(ui_js.neg (ui_js.num 1.0))]) (ui_js.call_method (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Object") "keys" [(ui_qml.env_get qmlContext scopeObject locals "pairs")]) "find" [(ui_js.fun "" (fn (invocation:ui_js.Call) -> ui_js.Val = _q_fn_12 qmlContext scopeObject locals invocation.args))]))
   if ui_js.truthy _q_t45
-    _ = (_q_env_call _q_ctx _q_scope _q_env "insert" [(ui_js.add (ui_js.add (ui_js.add (ui_js.str "\n") (_q_env_get _q_ctx _q_scope _q_env "deeper")) (ui_js.str "\n")) (_q_env_get _q_ctx _q_scope _q_env "ind"))])
-    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "deeper") "length")))
+    _ = (ui_qml.env_call qmlContext scopeObject locals "insert" [(ui_js.add (ui_js.add (ui_js.add (ui_js.str "\n") (ui_qml.env_get qmlContext scopeObject locals "deeper")) (ui_js.str "\n")) (ui_qml.env_get qmlContext scopeObject locals "ind"))])
+    _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)) (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "deeper") "length")))
     return ui_js.Val.Undef
-  _ = (_q_env_call _q_ctx _q_scope _q_env "insert" [(ui_js.add (ui_js.str "\n") (_q_env_get _q_ctx _q_scope _q_env "deeper"))])
+  _ = (ui_qml.env_call qmlContext scopeObject locals "insert" [(ui_js.add (ui_js.str "\n") (ui_qml.env_get qmlContext scopeObject locals "deeper"))])
   ui_js.Val.Undef
 
-pub def _q_fn_14 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_new _q_penv
-  ui_js.obj_put _q_env "l" (ui_js.arg _q_args 0)
+pub def _q_fn_14 qmlContext:i64 scopeObject:i64 parentEnv:Arc[ui_js.JsObj] arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_new parentEnv
+  ui_js.obj_put locals "l" (ui_js.arg arguments 0)
   mut _q_t48 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "dir") (ui_js.num 0.0))
-    _q_t48 = (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "indentUnit") (_q_env_get _q_ctx _q_scope _q_env "l"))
+  if ui_js.truthy (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "dir") (ui_js.num 0.0))
+    _q_t48 = (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "indentUnit") (ui_qml.env_get qmlContext scopeObject locals "l"))
   else
-    _q_t48 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "l") "replace" [(ui_js.construct (_q_env_get _q_ctx _q_scope _q_env "RegExp") [(ui_js.add (ui_js.add (ui_js.str "^( {1,") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")) (ui_js.str "}|\t)"))]), (ui_js.str "")])
+    _q_t48 = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "l") "replace" [(ui_js.construct (ui_qml.env_get qmlContext scopeObject locals "RegExp") [(ui_js.add (ui_js.add (ui_js.str "^( {1,") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "indentUnit") "length")) (ui_js.str "}|\t)"))]), (ui_js.str "")])
   _q_t48
 
-pub def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "dir" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "s" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionStart")
-  ui_js.obj_put _q_env "e" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionEnd")
-  ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "s")])
-  ui_js.obj_put _q_env "lines" (ui_js.call_method (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "e")])]) "split" [(ui_js.str "\n")])
-  ui_js.obj_put _q_env "out" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "lines") "map" [(ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_14 _q_ctx _q_scope _q_env _q_call.args))])
-  ui_js.obj_put _q_env "block" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "out") "join" [(ui_js.str "\n")])
-  ui_js.obj_put _q_env "pos" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  ui_js.obj_put _q_env "delta" (ui_js.sub (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "out") (ui_js.num 0.0)) "length") (ui_js.get (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "lines") (ui_js.num 0.0)) "length"))
-  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "e")])])
-  _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "block")])
-  if ui_js.truthy (ui_js.sne (_q_env_get _q_ctx _q_scope _q_env "s") (_q_env_get _q_ctx _q_scope _q_env "e"))
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "select" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "block") "length"))])
+pub def handle_shiftLines_13 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "dir" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "s" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionStart")
+  ui_js.obj_put locals "e" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionEnd")
+  ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "s")])
+  ui_js.obj_put locals "lines" (ui_js.call_method (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "substring" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "e")])]) "split" [(ui_js.str "\n")])
+  ui_js.obj_put locals "out" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "lines") "map" [(ui_js.fun "" (fn (invocation:ui_js.Call) -> ui_js.Val = _q_fn_14 qmlContext scopeObject locals invocation.args))])
+  ui_js.obj_put locals "block" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "out") "join" [(ui_js.str "\n")])
+  ui_js.obj_put locals "pos" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  ui_js.obj_put locals "delta" (ui_js.sub (ui_js.get (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "out") (ui_js.num 0.0)) "length") (ui_js.get (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "lines") (ui_js.num 0.0)) "length"))
+  _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "e")])])
+  _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "block")])
+  if ui_js.truthy (ui_js.sne (ui_qml.env_get qmlContext scopeObject locals "s") (ui_qml.env_get qmlContext scopeObject locals "e"))
+    _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "select" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "block") "length"))])
   else
-    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "pos") (_q_env_get _q_ctx _q_scope _q_env "delta"))]))
+    _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "max" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "pos") (ui_qml.env_get qmlContext scopeObject locals "delta"))]))
   ui_js.Val.Undef
 
-pub def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "dir" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-  ui_js.obj_put _q_env "b" (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-  ui_js.obj_put _q_env "line" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "t") "substring" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "b")])
-  ui_js.obj_put _q_env "col" (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "a"))
-  mut _q_t49 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "dir") (ui_js.num 0.0))
+pub def handle_moveLine_15 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "dir" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+  ui_js.obj_put locals "b" (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+  ui_js.obj_put locals "line" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "t") "substring" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "b")])
+  ui_js.obj_put locals "col" (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "a"))
+  mut _q_t49 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "dir") (ui_js.num 0.0))
   if ui_js.truthy _q_t49
-    _q_t49 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 0.0))
+    _q_t49 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 0.0))
   if ui_js.truthy _q_t49
-    ui_js.obj_put _q_env "pa" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0))])
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "pa"), (_q_env_get _q_ctx _q_scope _q_env "b")])
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "pa"), (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "line") (ui_js.str "\n")) (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "t") "substring" [(_q_env_get _q_ctx _q_scope _q_env "pa"), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0))]))])
-    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "pa") (_q_env_get _q_ctx _q_scope _q_env "col")))
+    ui_js.obj_put locals "pa" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0))])
+    _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "pa"), (ui_qml.env_get qmlContext scopeObject locals "b")])
+    _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "pa"), (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "line") (ui_js.str "\n")) (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "t") "substring" [(ui_qml.env_get qmlContext scopeObject locals "pa"), (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0))]))])
+    _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "pa") (ui_qml.env_get qmlContext scopeObject locals "col")))
   else
-    mut _q_t50 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "dir") (ui_js.num 0.0))
+    mut _q_t50 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "dir") (ui_js.num 0.0))
     if ui_js.truthy _q_t50
-      _q_t50 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "t") "length"))
+      _q_t50 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "t") "length"))
     if ui_js.truthy _q_t50
-      ui_js.obj_put _q_env "nb" (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0))])
-      ui_js.obj_put _q_env "next" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "t") "substring" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0)), (_q_env_get _q_ctx _q_scope _q_env "nb")])
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "nb")])
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "next") (ui_js.str "\n")) (_q_env_get _q_ctx _q_scope _q_env "line"))])
-      _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "next") "length")) (ui_js.num 1.0)) (_q_env_get _q_ctx _q_scope _q_env "col")))
+      ui_js.obj_put locals "nb" (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.num 1.0))])
+      ui_js.obj_put locals "next" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "t") "substring" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.num 1.0)), (ui_qml.env_get qmlContext scopeObject locals "nb")])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "nb")])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "next") (ui_js.str "\n")) (ui_qml.env_get qmlContext scopeObject locals "line"))])
+      _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "next") "length")) (ui_js.num 1.0)) (ui_qml.env_get qmlContext scopeObject locals "col")))
   ui_js.Val.Undef
 
-pub def _q_hdl_16 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
-  if ui_js.truthy (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.bor (ui_js.bor (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ControlModifier") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "AltModifier")) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "MetaModifier")))
+pub def handle_smartKey_16 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "e" (ui_js.arg arguments 0)
+  if ui_js.truthy (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.bor (ui_js.bor (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ControlModifier") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "AltModifier")) (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "MetaModifier")))
     return (ui_js.bool false)
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Backtab"))
-    _ = (_q_env_call _q_ctx _q_scope _q_env "shiftLines" [(ui_js.neg (ui_js.num 1.0))])
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Backtab"))
+    _ = (ui_qml.env_call qmlContext scopeObject locals "shiftLines" [(ui_js.neg (ui_js.num 1.0))])
     return (ui_js.bool true)
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Tab"))
-    mut _q_t51 = (ui_js.ge (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText") "indexOf" [(ui_js.str " ")]) (ui_js.num 0.0))
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Tab"))
+    mut _q_t51 = (ui_js.ge (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText") "indexOf" [(ui_js.str " ")]) (ui_js.num 0.0))
     if not (ui_js.truthy _q_t51)
-      _q_t51 = (ui_js.ge (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText") "indexOf" [(ui_js.str "\n")]) (ui_js.num 0.0))
+      _q_t51 = (ui_js.ge (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText") "indexOf" [(ui_js.str "\n")]) (ui_js.num 0.0))
     if ui_js.truthy _q_t51
-      _ = (_q_env_call _q_ctx _q_scope _q_env "shiftLines" [(ui_js.num 1.0)])
+      _ = (ui_qml.env_call qmlContext scopeObject locals "shiftLines" [(ui_js.num 1.0)])
       return (ui_js.bool true)
-    _ = (_q_env_call _q_ctx _q_scope _q_env "insert" [(_q_env_get _q_ctx _q_scope _q_env "indentUnit")])
+    _ = (ui_qml.env_call qmlContext scopeObject locals "insert" [(ui_qml.env_get qmlContext scopeObject locals "indentUnit")])
     return (ui_js.bool true)
-  mut _q_t52 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Return"))
+  mut _q_t52 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Return"))
   if not (ui_js.truthy _q_t52)
-    _q_t52 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Enter"))
+    _q_t52 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Enter"))
   if ui_js.truthy _q_t52
-    _ = (_q_env_call _q_ctx _q_scope _q_env "newline" [])
+    _ = (ui_qml.env_call qmlContext scopeObject locals "newline" [])
     return (ui_js.bool true)
-  mut _q_t54 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Backspace"))
+  mut _q_t54 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Backspace"))
   if ui_js.truthy _q_t54
-    _q_t54 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+    _q_t54 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
   mut _q_t53 = _q_t54
   if ui_js.truthy _q_t53
-    _q_t53 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText"))
+    _q_t53 = (ui_js.lnot (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText"))
   if ui_js.truthy _q_t53
-    ui_js.obj_put _q_env "o" (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))
-    mut _q_t55 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "o"))
+    ui_js.obj_put locals "o" (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))
+    mut _q_t55 = (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "o"))
     if ui_js.truthy _q_t55
-      _q_t55 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p")) (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "o")))
+      _q_t55 = (ui_js.seq (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p")) (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "o")))
     if ui_js.truthy _q_t55
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))])
       return (ui_js.bool true)
-    ui_js.obj_put _q_env "lead" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "t") "substring" [(_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_get _q_ctx _q_scope _q_env "p")])
-    mut _q_t56 = (ui_js.gt (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lead") "length") (ui_js.num 0.0))
+    ui_js.obj_put locals "lead" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "t") "substring" [(ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_get qmlContext scopeObject locals "p")])
+    mut _q_t56 = (ui_js.gt (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "lead") "length") (ui_js.num 0.0))
     if ui_js.truthy _q_t56
-      _q_t56 = (ui_js.call_method (ui_js.new_regexp "^ +\$" "") "test" [(_q_env_get _q_ctx _q_scope _q_env "lead")])
+      _q_t56 = (ui_js.call_method (ui_js.new_regexp "^ +\$" "") "test" [(ui_qml.env_get qmlContext scopeObject locals "lead")])
     if ui_js.truthy _q_t56
-      ui_js.obj_put _q_env "n" (ui_js.add (ui_js.mod (ui_js.sub (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "lead") "length") (ui_js.num 1.0)) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "indentUnit") "length")) (ui_js.num 1.0))
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "n")), (_q_env_get _q_ctx _q_scope _q_env "p")])
+      ui_js.obj_put locals "n" (ui_js.add (ui_js.mod (ui_js.sub (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "lead") "length") (ui_js.num 1.0)) (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "indentUnit") "length")) (ui_js.num 1.0))
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "n")), (ui_qml.env_get qmlContext scopeObject locals "p")])
       return (ui_js.bool true)
     return (ui_js.bool false)
-  ui_js.obj_put _q_env "ch" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "text")
-  if ui_js.truthy (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ch") "length") (ui_js.num 1.0))
+  ui_js.obj_put locals "ch" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "text")
+  if ui_js.truthy (ui_js.sne (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "ch") "length") (ui_js.num 1.0))
     return (ui_js.bool false)
-  mut _q_t58 = (ui_js.ge (ui_js.call_method (ui_js.str ")]}\"'`") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "ch")]) (ui_js.num 0.0))
+  mut _q_t58 = (ui_js.ge (ui_js.call_method (ui_js.str ")]}\"'`") "indexOf" [(ui_qml.env_get qmlContext scopeObject locals "ch")]) (ui_js.num 0.0))
   if ui_js.truthy _q_t58
-    _q_t58 = (ui_js.seq (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p")) (_q_env_get _q_ctx _q_scope _q_env "ch"))
+    _q_t58 = (ui_js.seq (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p")) (ui_qml.env_get qmlContext scopeObject locals "ch"))
   mut _q_t57 = _q_t58
   if ui_js.truthy _q_t57
-    _q_t57 = (ui_js.lnot (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText"))
+    _q_t57 = (ui_js.lnot (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText"))
   if ui_js.truthy _q_t57
-    ui_js.obj_put _q_env "quote" (ui_js.ge (ui_js.call_method (ui_js.str "\"'`") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "ch")]) (ui_js.num 0.0))
-    mut _q_t59 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "quote"))
+    ui_js.obj_put locals "quote" (ui_js.ge (ui_js.call_method (ui_js.str "\"'`") "indexOf" [(ui_qml.env_get qmlContext scopeObject locals "ch")]) (ui_js.num 0.0))
+    mut _q_t59 = (ui_js.lnot (ui_qml.env_get qmlContext scopeObject locals "quote"))
     if not (ui_js.truthy _q_t59)
-      _q_t59 = (ui_js.sne (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))) (ui_js.str "\\"))
+      _q_t59 = (ui_js.sne (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))) (ui_js.str "\\"))
     if ui_js.truthy _q_t59
-      _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))
+      _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))
       return (ui_js.bool true)
-  if ui_js.truthy (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "ch"))
-    ui_js.obj_put _q_env "sel" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectedText")
-    if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "sel")
-      ui_js.obj_put _q_env "a" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionStart")
-      ui_js.obj_put _q_env "b" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "selectionEnd")
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "b")])
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "ch") (_q_env_get _q_ctx _q_scope _q_env "sel")) (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "ch")))])
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "select" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0)), (ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0)) (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "sel") "length"))])
+  if ui_js.truthy (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "ch"))
+    ui_js.obj_put locals "sel" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectedText")
+    if ui_js.truthy (ui_qml.env_get qmlContext scopeObject locals "sel")
+      ui_js.obj_put locals "a" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionStart")
+      ui_js.obj_put locals "b" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "selectionEnd")
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "b")])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "ch") (ui_qml.env_get qmlContext scopeObject locals "sel")) (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "ch")))])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "select" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0)), (ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0)) (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "sel") "length"))])
       return (ui_js.bool true)
-    ui_js.obj_put _q_env "quote" (ui_js.ge (ui_js.call_method (ui_js.str "\"'`") "indexOf" [(_q_env_get _q_ctx _q_scope _q_env "ch")]) (ui_js.num 0.0))
-    mut _q_t60 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))
+    ui_js.obj_put locals "quote" (ui_js.ge (ui_js.call_method (ui_js.str "\"'`") "indexOf" [(ui_qml.env_get qmlContext scopeObject locals "ch")]) (ui_js.num 0.0))
+    mut _q_t60 = (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))
     if not (ui_js.truthy _q_t60)
       _q_t60 = (ui_js.str " ")
-    ui_js.obj_put _q_env "prev" _q_t60
-    mut _q_t61 = (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p"))
+    ui_js.obj_put locals "prev" _q_t60
+    mut _q_t61 = (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p"))
     if not (ui_js.truthy _q_t61)
       _q_t61 = (ui_js.str " ")
-    ui_js.obj_put _q_env "next" _q_t61
-    mut _q_t62 = (_q_env_get _q_ctx _q_scope _q_env "quote")
+    ui_js.obj_put locals "next" _q_t61
+    mut _q_t62 = (ui_qml.env_get qmlContext scopeObject locals "quote")
     if ui_js.truthy _q_t62
-      mut _q_t64 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(_q_env_get _q_ctx _q_scope _q_env "prev")])
+      mut _q_t64 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_qml.env_get qmlContext scopeObject locals "prev")])
       if not (ui_js.truthy _q_t64)
-        _q_t64 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "prev") (ui_js.str "\\"))
+        _q_t64 = (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "prev") (ui_js.str "\\"))
       mut _q_t63 = _q_t64
       if not (ui_js.truthy _q_t63)
-        _q_t63 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(_q_env_get _q_ctx _q_scope _q_env "next")])
+        _q_t63 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_qml.env_get qmlContext scopeObject locals "next")])
       _q_t62 = _q_t63
     if ui_js.truthy _q_t62
       return (ui_js.bool false)
-    mut _q_t65 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "quote"))
+    mut _q_t65 = (ui_js.lnot (ui_qml.env_get qmlContext scopeObject locals "quote"))
     if ui_js.truthy _q_t65
-      _q_t65 = (_q_env_call _q_ctx _q_scope _q_env "isWord" [(_q_env_get _q_ctx _q_scope _q_env "next")])
+      _q_t65 = (ui_qml.env_call qmlContext scopeObject locals "isWord" [(ui_qml.env_get qmlContext scopeObject locals "next")])
     if ui_js.truthy _q_t65
       return (ui_js.bool false)
-    _ = (_q_env_call _q_ctx _q_scope _q_env "insert" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "ch") (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "pairs") (_q_env_get _q_ctx _q_scope _q_env "ch")))])
-    _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))
+    _ = (ui_qml.env_call qmlContext scopeObject locals "insert" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "ch") (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "pairs") (ui_qml.env_get qmlContext scopeObject locals "ch")))])
+    _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))
     return (ui_js.bool true)
   return (ui_js.bool false)
   ui_js.Val.Undef
 
-pub def _q_hdl_17 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
-  mut _q_t66 = (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ControlModifier"))
+pub def handle_emacsKey_17 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "e" (ui_js.arg arguments 0)
+  mut _q_t66 = (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ControlModifier"))
   if ui_js.truthy _q_t66
-    _q_t66 = (ui_js.lnot (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ShiftModifier")))
-  ui_js.obj_put _q_env "ctrl" _q_t66
-  ui_js.obj_put _q_env "alt" (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "AltModifier"))
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "ctrl")
-    _q_t67 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key")
+    _q_t66 = (ui_js.lnot (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ShiftModifier")))
+  ui_js.obj_put locals "ctrl" _q_t66
+  ui_js.obj_put locals "alt" (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "AltModifier"))
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  if ui_js.truthy (ui_qml.env_get qmlContext scopeObject locals "ctrl")
+    _q_t67 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key")
     mut _q_t68: i64 = -1
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_A")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_A")
         _q_t68 = 0
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_E")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_E")
         _q_t68 = 1
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_B")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_B")
         _q_t68 = 2
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_F")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_F")
         _q_t68 = 3
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_P")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_P")
         _q_t68 = 4
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_N")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_N")
         _q_t68 = 5
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_K")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_K")
         _q_t68 = 6
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_U")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_U")
         _q_t68 = 7
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_W")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_W")
         _q_t68 = 8
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Y")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Y")
         _q_t68 = 9
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_H")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_H")
         _q_t68 = 10
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_D")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_D")
         _q_t68 = 11
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Underscore")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Underscore")
         _q_t68 = 12
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Slash")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Slash")
         _q_t68 = 13
     if _q_t68 < 0
-      if ui_js.strict_eq _q_t67 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_T")
+      if ui_js.strict_eq _q_t67 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_T")
         _q_t68 = 14
     mut _q_t69 = false
     while true
       if _q_t69 or _q_t68 == 0
         _q_t69 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 1
         _q_t69 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 2
         _q_t69 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "max" [(ui_js.num 0.0), (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 3
         _q_t69 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 4
         _q_t69 = true
-        ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-        ui_js.obj_put _q_env "col" (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "a"))
-        if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 0.0))
-          ui_js.obj_put _q_env "pa" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0))])
-          _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "pa") (_q_env_get _q_ctx _q_scope _q_env "col")), (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.num 1.0))]))
+        ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+        ui_js.obj_put locals "col" (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "a"))
+        if ui_js.truthy (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 0.0))
+          ui_js.obj_put locals "pa" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0))])
+          _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "pa") (ui_qml.env_get qmlContext scopeObject locals "col")), (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.num 1.0))]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 5
         _q_t69 = true
-        ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-        ui_js.obj_put _q_env "col" (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (_q_env_get _q_ctx _q_scope _q_env "a"))
-        ui_js.obj_put _q_env "b" (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-        if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"))
-          ui_js.obj_put _q_env "nb" (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0))])
-          _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.add (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "b") (ui_js.num 1.0)) (_q_env_get _q_ctx _q_scope _q_env "col")), (_q_env_get _q_ctx _q_scope _q_env "nb")]))
+        ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+        ui_js.obj_put locals "col" (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_qml.env_get qmlContext scopeObject locals "a"))
+        ui_js.obj_put locals "b" (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+        if ui_js.truthy (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"))
+          ui_js.obj_put locals "nb" (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_js.add (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.num 1.0))])
+          _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_js.add (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "b") (ui_js.num 1.0)) (ui_qml.env_get qmlContext scopeObject locals "col")), (ui_qml.env_get qmlContext scopeObject locals "nb")]))
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 6
         _q_t69 = true
         mut _q_t70 = ui_js.Val.Undef
-        if ui_js.truthy (ui_js.seq (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")]) (_q_env_get _q_ctx _q_scope _q_env "p"))
-          _q_t70 = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))])
+        if ui_js.truthy (ui_js.seq (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")]) (ui_qml.env_get qmlContext scopeObject locals "p"))
+          _q_t70 = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))])
         else
-          _q_t70 = (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-        _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_get _q_ctx _q_scope _q_env "p"), _q_t70])
+          _q_t70 = (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_get qmlContext scopeObject locals "p"), _q_t70])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 7
         _q_t69 = true
-        _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_get _q_ctx _q_scope _q_env "p")])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_get qmlContext scopeObject locals "p")])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 8
         _q_t69 = true
-        _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_call _q_ctx _q_scope _q_env "wordLeft" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_get _q_ctx _q_scope _q_env "p")])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_call qmlContext scopeObject locals "wordLeft" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_get qmlContext scopeObject locals "p")])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 9
         _q_t69 = true
-        _ = (_q_env_call _q_ctx _q_scope _q_env "insert" [(_q_env_get _q_ctx _q_scope _q_env "killRing")])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "insert" [(ui_qml.env_get qmlContext scopeObject locals "killRing")])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 10
         _q_t69 = true
-        if ui_js.truthy (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)), (_q_env_get _q_ctx _q_scope _q_env "p")])
+        if ui_js.truthy (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
+          _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)), (ui_qml.env_get qmlContext scopeObject locals "p")])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 11
         _q_t69 = true
-        if ui_js.truthy (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"))
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "p"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))])
+        if ui_js.truthy (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"))
+          _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "p"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 12
         _q_t69 = true
       if _q_t69 or _q_t68 == 13
         _q_t69 = true
-        _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "exc") "undo" [])
+        _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "exc") "undo" [])
         return (ui_js.bool true)
       if _q_t69 or _q_t68 == 14
         _q_t69 = true
-        mut _q_t71 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 0.0))
+        mut _q_t71 = (ui_js.gt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 0.0))
         if ui_js.truthy _q_t71
-          _q_t71 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"))
+          _q_t71 = (ui_js.lt (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"))
         if ui_js.truthy _q_t71
-          ui_js.obj_put _q_env "t" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text")
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))])
-          _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)), (ui_js.add (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (_q_env_get _q_ctx _q_scope _q_env "p")) (ui_js.get_idx (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0))))])
-          _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "p") (ui_js.num 1.0)))
+          ui_js.obj_put locals "t" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text")
+          _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))])
+          _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)), (ui_js.add (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_qml.env_get qmlContext scopeObject locals "p")) (ui_js.get_idx (ui_qml.env_get qmlContext scopeObject locals "t") (ui_js.sub (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0))))])
+          _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "p") (ui_js.num 1.0)))
         return (ui_js.bool true)
       break
-  mut _q_t72 = (_q_env_get _q_ctx _q_scope _q_env "alt")
+  mut _q_t72 = (ui_qml.env_get qmlContext scopeObject locals "alt")
   if ui_js.truthy _q_t72
-    _q_t72 = (ui_js.lnot (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ControlModifier")))
+    _q_t72 = (ui_js.lnot (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ControlModifier")))
   if ui_js.truthy _q_t72
-    _q_t73 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key")
+    _q_t73 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key")
     mut _q_t74: i64 = -1
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_F")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_F")
         _q_t74 = 0
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_B")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_B")
         _q_t74 = 1
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_D")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_D")
         _q_t74 = 2
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Backspace")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Backspace")
         _q_t74 = 3
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Less")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Less")
         _q_t74 = 4
     if _q_t74 < 0
-      if ui_js.strict_eq _q_t73 (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Greater")
+      if ui_js.strict_eq _q_t73 (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Greater")
         _q_t74 = 5
     mut _q_t75 = false
     while true
       if _q_t75 or _q_t74 == 0
         _q_t75 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (_q_env_call _q_ctx _q_scope _q_env "wordRight" [(_q_env_get _q_ctx _q_scope _q_env "p")]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_qml.env_call qmlContext scopeObject locals "wordRight" [(ui_qml.env_get qmlContext scopeObject locals "p")]))
         return (ui_js.bool true)
       if _q_t75 or _q_t74 == 1
         _q_t75 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (_q_env_call _q_ctx _q_scope _q_env "wordLeft" [(_q_env_get _q_ctx _q_scope _q_env "p")]))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_qml.env_call qmlContext scopeObject locals "wordLeft" [(ui_qml.env_get qmlContext scopeObject locals "p")]))
         return (ui_js.bool true)
       if _q_t75 or _q_t74 == 2
         _q_t75 = true
-        _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_get _q_ctx _q_scope _q_env "p"), (_q_env_call _q_ctx _q_scope _q_env "wordRight" [(_q_env_get _q_ctx _q_scope _q_env "p")])])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_get qmlContext scopeObject locals "p"), (ui_qml.env_call qmlContext scopeObject locals "wordRight" [(ui_qml.env_get qmlContext scopeObject locals "p")])])
         return (ui_js.bool true)
       if _q_t75 or _q_t74 == 3
         _q_t75 = true
-        _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_call _q_ctx _q_scope _q_env "wordLeft" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_get _q_ctx _q_scope _q_env "p")])
+        _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_call qmlContext scopeObject locals "wordLeft" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_get qmlContext scopeObject locals "p")])
         return (ui_js.bool true)
       if _q_t75 or _q_t74 == 4
         _q_t75 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.num 0.0))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.num 0.0))
         return (ui_js.bool true)
       if _q_t75 or _q_t74 == 5
         _q_t75 = true
-        _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"))
+        _ = (ui_js.set (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"))
         return (ui_js.bool true)
       break
   return (ui_js.bool false)
   ui_js.Val.Undef
 
-pub def _q_hdl_18 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "ctrl" (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ControlModifier"))
-  ui_js.obj_put _q_env "shift" (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "ShiftModifier"))
-  ui_js.obj_put _q_env "alt" (ui_js.band (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "modifiers") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "AltModifier"))
-  ui_js.obj_put _q_env "p" (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "cursorPosition")
-  mut _q_t77 = (_q_env_get _q_ctx _q_scope _q_env "ctrl")
+pub def handle_vscodeKey_18 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "e" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "ctrl" (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ControlModifier"))
+  ui_js.obj_put locals "shift" (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "ShiftModifier"))
+  ui_js.obj_put locals "alt" (ui_js.band (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "modifiers") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "AltModifier"))
+  ui_js.obj_put locals "p" (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "cursorPosition")
+  mut _q_t77 = (ui_qml.env_get qmlContext scopeObject locals "ctrl")
   if ui_js.truthy _q_t77
-    _q_t77 = (_q_env_get _q_ctx _q_scope _q_env "shift")
+    _q_t77 = (ui_qml.env_get qmlContext scopeObject locals "shift")
   mut _q_t76 = _q_t77
   if ui_js.truthy _q_t76
-    _q_t76 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_K"))
+    _q_t76 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_K"))
   if ui_js.truthy _q_t76
-    _ = (_q_env_call _q_ctx _q_scope _q_env "kill" [(_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "length"), (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "lineEnd" [(_q_env_get _q_ctx _q_scope _q_env "p")]) (ui_js.num 1.0))])])
+    _ = (ui_qml.env_call qmlContext scopeObject locals "kill" [(ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "Math") "min" [(ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "length"), (ui_js.add (ui_qml.env_call qmlContext scopeObject locals "lineEnd" [(ui_qml.env_get qmlContext scopeObject locals "p")]) (ui_js.num 1.0))])])
     return (ui_js.bool true)
-  mut _q_t78 = (_q_env_get _q_ctx _q_scope _q_env "alt")
+  mut _q_t78 = (ui_qml.env_get qmlContext scopeObject locals "alt")
   if ui_js.truthy _q_t78
-    _q_t78 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Up"))
+    _q_t78 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Up"))
   if ui_js.truthy _q_t78
-    _ = (_q_env_call _q_ctx _q_scope _q_env "moveLine" [(ui_js.neg (ui_js.num 1.0))])
+    _ = (ui_qml.env_call qmlContext scopeObject locals "moveLine" [(ui_js.neg (ui_js.num 1.0))])
     return (ui_js.bool true)
-  mut _q_t79 = (_q_env_get _q_ctx _q_scope _q_env "alt")
+  mut _q_t79 = (ui_qml.env_get qmlContext scopeObject locals "alt")
   if ui_js.truthy _q_t79
-    _q_t79 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Down"))
+    _q_t79 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Down"))
   if ui_js.truthy _q_t79
-    _ = (_q_env_call _q_ctx _q_scope _q_env "moveLine" [(ui_js.num 1.0)])
+    _ = (ui_qml.env_call qmlContext scopeObject locals "moveLine" [(ui_js.num 1.0)])
     return (ui_js.bool true)
-  mut _q_t80 = (_q_env_get _q_ctx _q_scope _q_env "ctrl")
+  mut _q_t80 = (ui_qml.env_get qmlContext scopeObject locals "ctrl")
   if ui_js.truthy _q_t80
-    _q_t80 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_Slash"))
+    _q_t80 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_Slash"))
   if ui_js.truthy _q_t80
-    ui_js.obj_put _q_env "a" (_q_env_call _q_ctx _q_scope _q_env "lineStart" [(_q_env_get _q_ctx _q_scope _q_env "p")])
-    if ui_js.truthy (ui_js.seq (ui_js.call_method (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "edit") "text") "substring" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "commentPrefix") "length"))]) (_q_env_get _q_ctx _q_scope _q_env "commentPrefix"))
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "remove" [(_q_env_get _q_ctx _q_scope _q_env "a"), (ui_js.add (_q_env_get _q_ctx _q_scope _q_env "a") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "commentPrefix") "length"))])
+    ui_js.obj_put locals "a" (ui_qml.env_call qmlContext scopeObject locals "lineStart" [(ui_qml.env_get qmlContext scopeObject locals "p")])
+    if ui_js.truthy (ui_js.seq (ui_js.call_method (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "edit") "text") "substring" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "commentPrefix") "length"))]) (ui_qml.env_get qmlContext scopeObject locals "commentPrefix"))
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "remove" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_js.add (ui_qml.env_get qmlContext scopeObject locals "a") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "commentPrefix") "length"))])
     else
-      _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "insert" [(_q_env_get _q_ctx _q_scope _q_env "a"), (_q_env_get _q_ctx _q_scope _q_env "commentPrefix")])
+      _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "insert" [(ui_qml.env_get qmlContext scopeObject locals "a"), (ui_qml.env_get qmlContext scopeObject locals "commentPrefix")])
     return (ui_js.bool true)
-  mut _q_t82 = (_q_env_get _q_ctx _q_scope _q_env "ctrl")
+  mut _q_t82 = (ui_qml.env_get qmlContext scopeObject locals "ctrl")
   if ui_js.truthy _q_t82
-    _q_t82 = (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "e") "key") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Key_D"))
+    _q_t82 = (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "e") "key") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Key_D"))
   mut _q_t81 = _q_t82
   if ui_js.truthy _q_t81
-    _q_t81 = (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "shift"))
+    _q_t81 = (ui_js.lnot (ui_qml.env_get qmlContext scopeObject locals "shift"))
   if ui_js.truthy _q_t81
-    _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "edit") "select" [(_q_env_call _q_ctx _q_scope _q_env "wordLeft" [(_q_env_get _q_ctx _q_scope _q_env "p")]), (_q_env_call _q_ctx _q_scope _q_env "wordRight" [(_q_env_get _q_ctx _q_scope _q_env "p")])])
+    _ = (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "edit") "select" [(ui_qml.env_call qmlContext scopeObject locals "wordLeft" [(ui_qml.env_get qmlContext scopeObject locals "p")]), (ui_qml.env_call qmlContext scopeObject locals "wordRight" [(ui_qml.env_get qmlContext scopeObject locals "p")])])
     return (ui_js.bool true)
   return (ui_js.bool false)
   ui_js.Val.Undef
 
-pub def _q_hdl_19 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "pat" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "back" (ui_js.arg _q_args 1)
-  return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "exc") "search" [(_q_env_get _q_ctx _q_scope _q_env "pat"), (_q_env_get _q_ctx _q_scope _q_env "back")])
+pub def handle_search_19 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "pat" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "back" (ui_js.arg arguments 1)
+  return (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "exc") "search" [(ui_qml.env_get qmlContext scopeObject locals "pat"), (ui_qml.env_get qmlContext scopeObject locals "back")])
   ui_js.Val.Undef
 
-pub def _q_hdl_20 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "reverse" (ui_js.arg _q_args 0)
-  return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "exc") "searchNext" [(_q_env_get _q_ctx _q_scope _q_env "reverse")])
+pub def handle_searchNext_20 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "reverse" (ui_js.arg arguments 0)
+  return (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "exc") "searchNext" [(ui_qml.env_get qmlContext scopeObject locals "reverse")])
   ui_js.Val.Undef
 
-pub def _q_hdl_21 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
-  if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "edit"))
+pub def handle_handle_21 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "e" (ui_js.arg arguments 0)
+  if ui_js.truthy (ui_js.lnot (ui_qml.env_get qmlContext scopeObject locals "edit"))
     return (ui_js.bool false)
-  if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "keys") (ui_js.str "vi"))
-    if ui_js.truthy (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "vik") "handle" [(_q_env_get _q_ctx _q_scope _q_env "e")])
+  if ui_js.truthy (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "keys") (ui_js.str "vi"))
+    if ui_js.truthy (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "vik") "handle" [(ui_qml.env_get qmlContext scopeObject locals "e")])
       return (ui_js.bool true)
-    if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "viNormal")
+    if ui_js.truthy (ui_qml.env_get qmlContext scopeObject locals "viNormal")
       return (ui_js.bool false)
   mut _q_t83 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "keys") (ui_js.str "vscode"))
-    _q_t83 = (_q_env_call _q_ctx _q_scope _q_env "vscodeKey" [(_q_env_get _q_ctx _q_scope _q_env "e")])
+  if ui_js.truthy (ui_js.seq (ui_qml.env_get qmlContext scopeObject locals "keys") (ui_js.str "vscode"))
+    _q_t83 = (ui_qml.env_call qmlContext scopeObject locals "vscodeKey" [(ui_qml.env_get qmlContext scopeObject locals "e")])
   else
-    _q_t83 = (_q_env_call _q_ctx _q_scope _q_env "emacsKey" [(_q_env_get _q_ctx _q_scope _q_env "e")])
-  ui_js.obj_put _q_env "done" _q_t83
-  if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "done"))
-    _ = (_q_env_set _q_ctx _q_scope _q_env "done" (_q_env_call _q_ctx _q_scope _q_env "smartKey" [(_q_env_get _q_ctx _q_scope _q_env "e")]))
-  return (_q_env_get _q_ctx _q_scope _q_env "done")
+    _q_t83 = (ui_qml.env_call qmlContext scopeObject locals "emacsKey" [(ui_qml.env_get qmlContext scopeObject locals "e")])
+  ui_js.obj_put locals "done" _q_t83
+  if ui_js.truthy (ui_js.lnot (ui_qml.env_get qmlContext scopeObject locals "done"))
+    _ = (ui_qml.env_set qmlContext scopeObject locals "done" (ui_qml.env_call qmlContext scopeObject locals "smartKey" [(ui_qml.env_get qmlContext scopeObject locals "e")]))
+  return (ui_qml.env_get qmlContext scopeObject locals "done")
   ui_js.Val.Undef
 
-pub def _q_bind_22 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ek") "edit")
+pub def bind_edit_22 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "ek") "edit")
 
-pub def _q_bind_23 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (_q_env_get _q_ctx _q_scope _q_env "exc")
+pub def bind_ex_23 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_qml.env_get qmlContext scopeObject locals "exc")
 
-pub def _q_bind_24 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ek") "indentUnit")
+pub def bind_indentUnit_24 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "ek") "indentUnit")
 
-pub def _q_hdl_25 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "kind" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "initial" (ui_js.arg _q_args 1)
-  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ek") "commandLine" [(_q_env_get _q_ctx _q_scope _q_env "kind"), (_q_env_get _q_ctx _q_scope _q_env "initial")])
+pub def handle_commandLine_25 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "kind" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "initial" (ui_js.arg arguments 1)
+  (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "ek") "commandLine" [(ui_qml.env_get qmlContext scopeObject locals "kind"), (ui_qml.env_get qmlContext scopeObject locals "initial")])
 
-pub def _q_hdl_26 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_root
-  ui_js.obj_put _q_env "text" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "error" (ui_js.arg _q_args 1)
-  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ek") "message" [(_q_env_get _q_ctx _q_scope _q_env "text")])
+pub def handle_message_26 qmlContext:i64 scopeObject:i64 arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_root
+  ui_js.obj_put locals "text" (ui_js.arg arguments 0)
+  ui_js.obj_put locals "error" (ui_js.arg arguments 1)
+  (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "ek") "message" [(ui_qml.env_get qmlContext scopeObject locals "text")])
 
-pub def _q_bind_27 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ek") "edit")
+pub def bind_edit_27 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "ek") "edit")
 
-pub def _q_bind_28 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "ek") "indentUnit")
+pub def bind_indentUnit_28 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "ek") "indentUnit")
 
-pub def _q_fn_30 _q_ctx:i64 _q_scope:i64 _q_penv:Arc[ui_js.JsObj] _q_args:Array[ui_js.Val] -> ui_js.Val
-  _q_env = _q_env_new _q_penv
-  ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
-  (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "ek") "handle" [(_q_env_get _q_ctx _q_scope _q_env "e")])
+pub def _q_fn_30 qmlContext:i64 scopeObject:i64 parentEnv:Arc[ui_js.JsObj] arguments:Array[ui_js.Val] -> ui_js.Val
+  locals = ui_qml.env_new parentEnv
+  ui_js.obj_put locals "e" (ui_js.arg arguments 0)
+  (ui_js.call_method (ui_qml.env_get qmlContext scopeObject locals "ek") "handle" [(ui_qml.env_get qmlContext scopeObject locals "e")])
 
-pub def _q_bind_29 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (ui_js.fun "" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_fn_30 _q_ctx _q_scope _q_env _q_call.args))
+pub def bind_keyHandler_29 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_js.fun "" (fn (invocation:ui_js.Call) -> ui_js.Val = _q_fn_30 qmlContext scopeObject locals invocation.args))
 
-pub def _q_bind_31 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (_q_env_get _q_ctx _q_scope _q_env "ek")
+pub def bind_viKeys_31 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_qml.env_get qmlContext scopeObject locals "ek")
 
-pub def _q_bind_32 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_pairs_32 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   _q_t87 = ui_js.new_obj
   ui_js.obj_put _q_t87 "(" (ui_js.str ")")
   ui_js.obj_put _q_t87 "[" (ui_js.str "]")
@@ -819,78 +779,78 @@ pub def _q_bind_32 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   ui_js.obj_put _q_t87 "`" (ui_js.str "`")
   (ui_js.Val.Obj _q_t87)
 
-pub def build_EditKeys _q_req:ui_core.BuildReq -> i64
-  _q_ctx = ui_core.ctx_new _q_req.ctx
-  _q_o0 = ui_core.begin_root "EditKeys" "QtObject" _q_req
-  ui_core.set_ctx_root _q_ctx _q_o0
-  ui_core.set_id _q_ctx "ek" _q_o0
-  _ = ui_core.declare _q_o0 "edit" "var" (ui_js.Val.Undef)
-  _ = ui_core.declare _q_o0 "keys" "string" (ui_js.str "")
-  _ = ui_core.declare_readonly _q_o0 "vi" "var" (ui_js.Val.Undef)
-  _q_o1 = ui_core.child "ViKeys" _q_ctx _q_o0
-  ui_core.set_id _q_ctx "vik" _q_o1
-  _ = ui_core.declare_readonly _q_o0 "ex" "var" (ui_js.Val.Undef)
-  _q_o2 = ui_core.child "ExCommands" _q_ctx _q_o0
-  ui_core.set_id _q_ctx "exc" _q_o2
-  _ = ui_core.declare _q_o0 "indentUnit" "string" (ui_js.str "")
-  _ = ui_core.declare _q_o0 "commentPrefix" "string" (ui_js.str "")
-  _ = ui_core.declare_readonly _q_o0 "pairs" "var" (ui_js.Val.Undef)
-  ui_core.declare_signal _q_o0 "commandLine" ["kind", "initial"]
-  ui_core.declare_signal _q_o0 "message" ["text"]
-  ui_core.declare_method _q_o0 "isWord" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_0 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "lineStart" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_1 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "lineEnd" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_2 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "isSpace" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_3 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "isBreak" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_4 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "wordRight" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_5 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "wordLeft" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_6 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "wordEnd" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_7 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "insert" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_8 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "kill" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_9 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "indentOf" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_10 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "newline" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_11 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "shiftLines" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_13 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "moveLine" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_15 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "smartKey" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_16 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "emacsKey" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_17 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "vscodeKey" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_18 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "search" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_19 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "searchNext" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_20 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "handle" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_21 _q_ctx _q_o0 _q_call.args)
-  _q_t84 = ui_js.raw_ref (ui_core.id_of _q_ctx "vik")
+pub def build_EditKeys buildRequest:ui_core.BuildReq -> i64
+  qmlContext = ui_core.ctx_new buildRequest.ctx
+  item_EditKeys_0 = ui_core.begin_root "EditKeys" "QtObject" buildRequest
+  ui_core.set_ctx_root qmlContext item_EditKeys_0
+  ui_core.set_id qmlContext "ek" item_EditKeys_0
+  _ = ui_core.declare item_EditKeys_0 "edit" "var" (ui_js.Val.Undef)
+  _ = ui_core.declare item_EditKeys_0 "keys" "string" (ui_js.str "")
+  _ = ui_core.declare_readonly item_EditKeys_0 "vi" "var" (ui_js.Val.Undef)
+  item_ViKeys_1 = ui_core.child "ViKeys" qmlContext item_EditKeys_0
+  ui_core.set_id qmlContext "vik" item_ViKeys_1
+  _ = ui_core.declare_readonly item_EditKeys_0 "ex" "var" (ui_js.Val.Undef)
+  item_ExCommands_2 = ui_core.child "ExCommands" qmlContext item_EditKeys_0
+  ui_core.set_id qmlContext "exc" item_ExCommands_2
+  _ = ui_core.declare item_EditKeys_0 "indentUnit" "string" (ui_js.str "")
+  _ = ui_core.declare item_EditKeys_0 "commentPrefix" "string" (ui_js.str "")
+  _ = ui_core.declare_readonly item_EditKeys_0 "pairs" "var" (ui_js.Val.Undef)
+  ui_core.declare_signal item_EditKeys_0 "commandLine" ["kind", "initial"]
+  ui_core.declare_signal item_EditKeys_0 "message" ["text"]
+  ui_core.declare_method item_EditKeys_0 "isWord" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_isWord_0 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "lineStart" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_lineStart_1 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "lineEnd" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_lineEnd_2 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "isSpace" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_isSpace_3 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "isBreak" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_isBreak_4 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "wordRight" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_wordRight_5 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "wordLeft" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_wordLeft_6 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "wordEnd" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_wordEnd_7 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "insert" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_insert_8 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "kill" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_kill_9 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "indentOf" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_indentOf_10 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "newline" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_newline_11 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "shiftLines" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_shiftLines_13 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "moveLine" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_moveLine_15 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "smartKey" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_smartKey_16 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "emacsKey" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_emacsKey_17 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "vscodeKey" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_vscodeKey_18 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "search" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_search_19 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "searchNext" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_searchNext_20 qmlContext item_EditKeys_0 invocation.args)
+  ui_core.declare_method item_EditKeys_0 "handle" (fn (invocation:ui_js.Call) -> ui_js.Val = handle_handle_21 qmlContext item_EditKeys_0 invocation.args)
+  _q_t84 = ui_js.raw_ref (ui_core.id_of qmlContext "vik")
   if _q_t84 < 0
-    ui_core.alias _q_o0 "viNormal" (ui_core.peek_ref _q_o0 "vik") "viNormal"
+    ui_core.alias item_EditKeys_0 "viNormal" (ui_core.peek_ref item_EditKeys_0 "vik") "viNormal"
   else
-    ui_core.alias _q_o0 "viNormal" _q_t84 "viNormal"
-  _q_t85 = ui_js.raw_ref (ui_core.id_of _q_ctx "vik")
+    ui_core.alias item_EditKeys_0 "viNormal" _q_t84 "viNormal"
+  _q_t85 = ui_js.raw_ref (ui_core.id_of qmlContext "vik")
   if _q_t85 < 0
-    ui_core.alias _q_o0 "viPending" (ui_core.peek_ref _q_o0 "vik") "viPending"
+    ui_core.alias item_EditKeys_0 "viPending" (ui_core.peek_ref item_EditKeys_0 "vik") "viPending"
   else
-    ui_core.alias _q_o0 "viPending" _q_t85 "viPending"
-  _q_t86 = ui_js.raw_ref (ui_core.id_of _q_ctx "exc")
+    ui_core.alias item_EditKeys_0 "viPending" _q_t85 "viPending"
+  _q_t86 = ui_js.raw_ref (ui_core.id_of qmlContext "exc")
   if _q_t86 < 0
-    ui_core.alias _q_o0 "killRing" (ui_core.peek_ref _q_o0 "exc") "killRing"
+    ui_core.alias item_EditKeys_0 "killRing" (ui_core.peek_ref item_EditKeys_0 "exc") "killRing"
   else
-    ui_core.alias _q_o0 "killRing" _q_t86 "killRing"
+    ui_core.alias item_EditKeys_0 "killRing" _q_t86 "killRing"
   ui_core.defer_bindings_begin
-  ui_core.set_value _q_o0 "edit" (ui_js.Val.Null)
-  ui_core.set_value _q_o0 "keys" (ui_js.str "emacs")
-  ui_core.set_value _q_o0 "vi" (ui_js.ref _q_o1)
-  ui_core.bind _q_o1 "edit" (fn () -> ui_js.Val = _q_bind_22 _q_ctx _q_o1)
-  ui_core.bind _q_o1 "ex" (fn () -> ui_js.Val = _q_bind_23 _q_ctx _q_o1)
-  ui_core.bind _q_o1 "indentUnit" (fn () -> ui_js.Val = _q_bind_24 _q_ctx _q_o1)
-  ui_core.on _q_o1 "commandLine" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_25 _q_ctx _q_o1 _q_args)
-  ui_core.on _q_o1 "message" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_26 _q_ctx _q_o1 _q_args)
-  ui_core.set_value _q_o0 "ex" (ui_js.ref _q_o2)
-  ui_core.bind _q_o2 "edit" (fn () -> ui_js.Val = _q_bind_27 _q_ctx _q_o2)
-  ui_core.bind _q_o2 "indentUnit" (fn () -> ui_js.Val = _q_bind_28 _q_ctx _q_o2)
-  ui_core.bind _q_o2 "keyHandler" (fn () -> ui_js.Val = _q_bind_29 _q_ctx _q_o2)
-  ui_core.bind _q_o2 "viKeys" (fn () -> ui_js.Val = _q_bind_31 _q_ctx _q_o2)
-  ui_core.set_value _q_o0 "indentUnit" (ui_js.str "    ")
-  ui_core.set_value _q_o0 "commentPrefix" (ui_js.str "# ")
-  ui_core.bind _q_o0 "pairs" (fn () -> ui_js.Val = _q_bind_32 _q_ctx _q_o0)
+  ui_core.set_value item_EditKeys_0 "edit" (ui_js.Val.Null)
+  ui_core.set_value item_EditKeys_0 "keys" (ui_js.str "emacs")
+  ui_core.set_value item_EditKeys_0 "vi" (ui_js.ref item_ViKeys_1)
+  ui_core.bind item_ViKeys_1 "edit" (fn () -> ui_js.Val = bind_edit_22 qmlContext item_ViKeys_1)
+  ui_core.bind item_ViKeys_1 "ex" (fn () -> ui_js.Val = bind_ex_23 qmlContext item_ViKeys_1)
+  ui_core.bind item_ViKeys_1 "indentUnit" (fn () -> ui_js.Val = bind_indentUnit_24 qmlContext item_ViKeys_1)
+  ui_core.on item_ViKeys_1 "commandLine" (fn (arguments:Array[ui_js.Val]) -> ui_js.Val = handle_commandLine_25 qmlContext item_ViKeys_1 arguments)
+  ui_core.on item_ViKeys_1 "message" (fn (arguments:Array[ui_js.Val]) -> ui_js.Val = handle_message_26 qmlContext item_ViKeys_1 arguments)
+  ui_core.set_value item_EditKeys_0 "ex" (ui_js.ref item_ExCommands_2)
+  ui_core.bind item_ExCommands_2 "edit" (fn () -> ui_js.Val = bind_edit_27 qmlContext item_ExCommands_2)
+  ui_core.bind item_ExCommands_2 "indentUnit" (fn () -> ui_js.Val = bind_indentUnit_28 qmlContext item_ExCommands_2)
+  ui_core.bind item_ExCommands_2 "keyHandler" (fn () -> ui_js.Val = bind_keyHandler_29 qmlContext item_ExCommands_2)
+  ui_core.bind item_ExCommands_2 "viKeys" (fn () -> ui_js.Val = bind_viKeys_31 qmlContext item_ExCommands_2)
+  ui_core.set_value item_EditKeys_0 "indentUnit" (ui_js.str "    ")
+  ui_core.set_value item_EditKeys_0 "commentPrefix" (ui_js.str "# ")
+  ui_core.bind item_EditKeys_0 "pairs" (fn () -> ui_js.Val = bind_pairs_32 qmlContext item_EditKeys_0)
   ui_core.defer_bindings_end
-  _q_o0
+  item_EditKeys_0
 
 pub def register -> ()
   ui_items.init

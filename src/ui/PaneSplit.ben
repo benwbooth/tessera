@@ -2,169 +2,129 @@
 import ui_core
 import ui_items
 import ui_js
+import ui_qml
 
-pub def _q_env_root -> Arc[ui_js.JsObj]
-  ui_js.new_obj
 
-pub def _q_env_new _q_p:Arc[ui_js.JsObj] -> Arc[ui_js.JsObj]
-  _q_e = ui_js.new_obj
-  ui_js.obj_put _q_e "@p" (ui_js.Val.Obj _q_p)
-  _q_e
-
-pub def _q_env_get _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      return _q_cur.vals[_q_k]
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup _q_ctx _q_scope _q_k
-
-pub def _q_env_set _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_v:ui_js.Val -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      _q_cur.vals[_q_k] = _q_v
-      return _q_v
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup_assign _q_ctx _q_scope _q_k _q_v
-
-pub def _q_env_call _q_ctx:i64 _q_scope:i64 _q_env:Arc[ui_js.JsObj] _q_k:String _q_args:Array[ui_js.Val] -> ui_js.Val
-  mut _q_cur = _q_env
-  while true
-    if _q_cur.vals.contains _q_k
-      return ui_js.call _q_cur.vals[_q_k] _q_args
-    if _q_cur.vals.contains "@p"
-      _q_cur = ui_js.obj_ptr _q_cur.vals["@p"]
-    else
-      break
-  ui_core.lookup_call _q_ctx _q_scope _q_k _q_args
-
-pub def _q_bind_1 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  mut _q_t0 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "SplitHandle") "pressed")
+pub def bind_color_1 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  mut _q_t0 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "SplitHandle") "pressed")
   if not (ui_js.truthy _q_t0)
-    _q_t0 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "SplitHandle") "hovered")
+    _q_t0 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "SplitHandle") "hovered")
   mut _q_t1 = ui_js.Val.Undef
   if ui_js.truthy _q_t0
-    _q_t1 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "accent")
+    _q_t1 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Theme") "accent")
   else
-    _q_t1 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "divider")
+    _q_t1 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Theme") "divider")
   _q_t1
 
-pub def _q_bind_2 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_x_2 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   mut _q_t2 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "split") "orientation") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Horizontal"))
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "split") "orientation") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Horizontal"))
     _q_t2 = (ui_js.neg (ui_js.num 4.0))
   else
     _q_t2 = (ui_js.num 0.0)
   _q_t2
 
-pub def _q_bind_3 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_y_3 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   mut _q_t3 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "split") "orientation") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Horizontal"))
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "split") "orientation") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Horizontal"))
     _q_t3 = (ui_js.num 0.0)
   else
     _q_t3 = (ui_js.neg (ui_js.num 4.0))
   _q_t3
 
-pub def _q_bind_4 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_width_4 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   mut _q_t4 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "split") "orientation") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Horizontal"))
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "split") "orientation") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Horizontal"))
     _q_t4 = (ui_js.num 9.0)
   else
-    _q_t4 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "grip") "width")
+    _q_t4 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "grip") "width")
   _q_t4
 
-pub def _q_bind_5 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_height_5 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   mut _q_t5 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "split") "orientation") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Horizontal"))
-    _q_t5 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "grip") "height")
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "split") "orientation") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Horizontal"))
+    _q_t5 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "grip") "height")
   else
     _q_t5 = (ui_js.num 9.0)
   _q_t5
 
-pub def _q_bind_6 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_cursorShape_6 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   mut _q_t6 = ui_js.Val.Undef
-  if ui_js.truthy (ui_js.seq (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "split") "orientation") (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "Horizontal"))
-    _q_t6 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "SplitHCursor")
+  if ui_js.truthy (ui_js.seq (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "split") "orientation") (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "Horizontal"))
+    _q_t6 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "SplitHCursor")
   else
-    _q_t6 = (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Qt") "SplitVCursor")
+    _q_t6 = (ui_js.get (ui_qml.env_get qmlContext scopeObject locals "Qt") "SplitVCursor")
   _q_t6
 
-pub def _q_comp_0 _q_req:ui_core.BuildReq -> i64
-  _q_ctx = ui_core.ctx_new _q_req.ctx
-  _q_o1 = ui_core.create "Rectangle" _q_ctx _q_req.parent
-  ui_core.set_ctx_root _q_ctx _q_o1
-  ui_core.set_id _q_ctx "grip" _q_o1
-  _q_o2 = ui_core.child "Item" _q_ctx _q_o1
-  _q_o3 = ui_core.child "HoverHandler" _q_ctx _q_o1
+pub def _q_comp_0 buildRequest:ui_core.BuildReq -> i64
+  qmlContext = ui_core.ctx_new buildRequest.ctx
+  item_Rectangle_1 = ui_core.create "Rectangle" qmlContext buildRequest.parent
+  ui_core.set_ctx_root qmlContext item_Rectangle_1
+  ui_core.set_id qmlContext "grip" item_Rectangle_1
+  item_Item_2 = ui_core.child "Item" qmlContext item_Rectangle_1
+  item_HoverHandler_3 = ui_core.child "HoverHandler" qmlContext item_Rectangle_1
   ui_core.defer_bindings_begin
-  ui_core.set_value _q_o1 "implicitWidth" (ui_js.num 1.0)
-  ui_core.set_value _q_o1 "implicitHeight" (ui_js.num 1.0)
-  ui_core.bind _q_o1 "color" (fn () -> ui_js.Val = _q_bind_1 _q_ctx _q_o1)
-  ui_core.set_value _q_o1 "containmentMask" (ui_js.ref _q_o2)
-  ui_core.bind _q_o2 "x" (fn () -> ui_js.Val = _q_bind_2 _q_ctx _q_o2)
-  ui_core.bind _q_o2 "y" (fn () -> ui_js.Val = _q_bind_3 _q_ctx _q_o2)
-  ui_items.mark_explicit_w _q_o2
-  ui_core.bind _q_o2 "width" (fn () -> ui_js.Val = _q_bind_4 _q_ctx _q_o2)
-  ui_items.mark_explicit_h _q_o2
-  ui_core.bind _q_o2 "height" (fn () -> ui_js.Val = _q_bind_5 _q_ctx _q_o2)
-  ui_core.bind _q_o3 "cursorShape" (fn () -> ui_js.Val = _q_bind_6 _q_ctx _q_o3)
+  ui_core.set_value item_Rectangle_1 "implicitWidth" (ui_js.num 1.0)
+  ui_core.set_value item_Rectangle_1 "implicitHeight" (ui_js.num 1.0)
+  ui_core.bind item_Rectangle_1 "color" (fn () -> ui_js.Val = bind_color_1 qmlContext item_Rectangle_1)
+  ui_core.set_value item_Rectangle_1 "containmentMask" (ui_js.ref item_Item_2)
+  ui_core.bind item_Item_2 "x" (fn () -> ui_js.Val = bind_x_2 qmlContext item_Item_2)
+  ui_core.bind item_Item_2 "y" (fn () -> ui_js.Val = bind_y_3 qmlContext item_Item_2)
+  ui_items.mark_explicit_w item_Item_2
+  ui_core.bind item_Item_2 "width" (fn () -> ui_js.Val = bind_width_4 qmlContext item_Item_2)
+  ui_items.mark_explicit_h item_Item_2
+  ui_core.bind item_Item_2 "height" (fn () -> ui_js.Val = bind_height_5 qmlContext item_Item_2)
+  ui_core.bind item_HoverHandler_3 "cursorShape" (fn () -> ui_js.Val = bind_cursorShape_6 qmlContext item_HoverHandler_3)
   ui_core.defer_bindings_end
-  _q_o1
+  item_Rectangle_1
 
-pub def _q_bind_7 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_prefW_7 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   (ui_js.neg (ui_js.num 1.0))
 
-pub def _q_bind_8 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
+pub def bind_prefH_8 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
   (ui_js.neg (ui_js.num 1.0))
 
-pub def _q_bind_9 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (_q_env_get _q_ctx _q_scope _q_env "prefW")
+pub def bind_preferredWidth_9 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_qml.env_get qmlContext scopeObject locals "prefW")
 
-pub def _q_bind_10 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
-  _q_env = _q_env_root
-  (_q_env_get _q_ctx _q_scope _q_env "prefH")
+pub def bind_preferredHeight_10 qmlContext:i64 scopeObject:i64 -> ui_js.Val
+  locals = ui_qml.env_root
+  (ui_qml.env_get qmlContext scopeObject locals "prefH")
 
-pub def build_PaneSplit _q_req:ui_core.BuildReq -> i64
-  _q_ctx = ui_core.ctx_new _q_req.ctx
-  _q_o0 = ui_core.begin_root "PaneSplit" "SplitView" _q_req
-  ui_core.set_ctx_root _q_ctx _q_o0
-  ui_core.set_id _q_ctx "split" _q_o0
-  _ = ui_core.declare _q_o0 "host" "var" (ui_js.Val.Undef)
-  _ = ui_core.declare _q_o0 "isRoot" "bool" (ui_js.bool false)
-  _ = ui_core.declare _q_o0 "tab" "var" (ui_js.Val.Undef)
-  _ = ui_core.declare _q_o0 "prefW" "real" (ui_js.num 0.0)
-  _ = ui_core.declare _q_o0 "prefH" "real" (ui_js.num 0.0)
-  _q_o4 = ui_js.raw_ref (ui_core.component "Rectangle" _q_ctx _q_comp_0)
-  ui_core.set_id _q_ctx "grip" _q_o4
+pub def build_PaneSplit buildRequest:ui_core.BuildReq -> i64
+  qmlContext = ui_core.ctx_new buildRequest.ctx
+  item_PaneSplit_0 = ui_core.begin_root "PaneSplit" "SplitView" buildRequest
+  ui_core.set_ctx_root qmlContext item_PaneSplit_0
+  ui_core.set_id qmlContext "split" item_PaneSplit_0
+  _ = ui_core.declare item_PaneSplit_0 "host" "var" (ui_js.Val.Undef)
+  _ = ui_core.declare item_PaneSplit_0 "isRoot" "bool" (ui_js.bool false)
+  _ = ui_core.declare item_PaneSplit_0 "tab" "var" (ui_js.Val.Undef)
+  _ = ui_core.declare item_PaneSplit_0 "prefW" "real" (ui_js.num 0.0)
+  _ = ui_core.declare item_PaneSplit_0 "prefH" "real" (ui_js.num 0.0)
+  _q_o4 = ui_js.raw_ref (ui_core.component "Rectangle" qmlContext _q_comp_0)
+  ui_core.set_id qmlContext "grip" _q_o4
   ui_core.defer_bindings_begin
-  ui_core.set_value _q_o0 "host" (ui_js.Val.Null)
-  ui_core.set_value _q_o0 "isRoot" (ui_js.bool false)
-  ui_core.set_value _q_o0 "tab" (ui_js.Val.Null)
-  ui_core.bind _q_o0 "prefW" (fn () -> ui_js.Val = _q_bind_7 _q_ctx _q_o0)
-  ui_core.bind _q_o0 "prefH" (fn () -> ui_js.Val = _q_bind_8 _q_ctx _q_o0)
-  _q_t7 = ui_core.attached _q_o0 "SplitView"
-  ui_core.bind _q_t7 "preferredWidth" (fn () -> ui_js.Val = _q_bind_9 _q_ctx _q_o0)
-  _q_t8 = ui_core.attached _q_o0 "SplitView"
-  ui_core.bind _q_t8 "preferredHeight" (fn () -> ui_js.Val = _q_bind_10 _q_ctx _q_o0)
-  ui_core.set_value _q_o0 "handle" (ui_js.ref _q_o4)
+  ui_core.set_value item_PaneSplit_0 "host" (ui_js.Val.Null)
+  ui_core.set_value item_PaneSplit_0 "isRoot" (ui_js.bool false)
+  ui_core.set_value item_PaneSplit_0 "tab" (ui_js.Val.Null)
+  ui_core.bind item_PaneSplit_0 "prefW" (fn () -> ui_js.Val = bind_prefW_7 qmlContext item_PaneSplit_0)
+  ui_core.bind item_PaneSplit_0 "prefH" (fn () -> ui_js.Val = bind_prefH_8 qmlContext item_PaneSplit_0)
+  _q_t7 = ui_core.attached item_PaneSplit_0 "SplitView"
+  ui_core.bind _q_t7 "preferredWidth" (fn () -> ui_js.Val = bind_preferredWidth_9 qmlContext item_PaneSplit_0)
+  _q_t8 = ui_core.attached item_PaneSplit_0 "SplitView"
+  ui_core.bind _q_t8 "preferredHeight" (fn () -> ui_js.Val = bind_preferredHeight_10 qmlContext item_PaneSplit_0)
+  ui_core.set_value item_PaneSplit_0 "handle" (ui_js.ref _q_o4)
   ui_core.defer_bindings_end
-  _q_o0
+  item_PaneSplit_0
 
 pub def register -> ()
   ui_items.init
