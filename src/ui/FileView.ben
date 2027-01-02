@@ -94,13 +94,10 @@ pub def buildFileItem local_req:ui_core.BuildReq -> i64
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value99 = attemptStage13 local_env
-    mut value100 = false
     if throwing
       value101 = catch_value
       obj_put local_env "e" value101
     elif not (truthy (obj_get local_env "@try_ft"))
-      value100 = true
-    if value100
       return value99
     undefined
   local_o16 = ui_core.child "Connections" local_ctx local_o15
@@ -632,13 +629,10 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value12 = attemptStage21 replyScopeStage15
-      mut value13 = false
       if throwing
         value14 = catch_value
         obj_put replyScopeStage15 "e" value14
       elif not (truthy (obj_get replyScopeStage15 "@try_ft"))
-        value13 = true
-      if value13
         return value12
       if truthy (get (lookup local_ctx local_scope replyScopeStage15 "r") "error")
         setLocal local_ctx local_scope replyScopeStage15 "problem" (get (lookup local_ctx local_scope replyScopeStage15 "r") "error")
@@ -733,13 +727,10 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value32 = attemptStage22 replyScopeStage17
-      mut value33 = false
       if throwing
         value34 = catch_value
         obj_put replyScopeStage17 "e" value34
       elif not (truthy (obj_get replyScopeStage17 "@try_ft"))
-        value33 = true
-      if value33
         return value32
       if truthy (get (lookup local_ctx local_scope replyScopeStage17 "r") "error")
         setLocal local_ctx local_scope replyScopeStage17 "editError" (get (lookup local_ctx local_scope replyScopeStage17 "r") "error")
@@ -1158,13 +1149,10 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value84 = attemptStage24 replyScopeStage117
-      mut value85 = false
       if throwing
         value86 = catch_value
         obj_put replyScopeStage117 "e" value86
       elif not (truthy (obj_get replyScopeStage117 "@try_ft"))
-        value85 = true
-      if value85
         return value84
       if truthy (get (lookup local_ctx local_scope replyScopeStage117 "r") "error")
         setLocal local_ctx local_scope replyScopeStage117 "problem" (get (lookup local_ctx local_scope replyScopeStage117 "r") "error")
@@ -1542,14 +1530,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       get (lookup local_ctx local_scope expressionScope "controller") "revision"
       obj_put expressionScope "@try_ft" (bool false)
       value140 = readTerminalEditorSetting local_ctx local_scope expressionScope
-      mut value141 = false
       if throwing
         value142 = catch_value
         obj_put expressionScope "e" value142
         return (str "")
       elif not (truthy (obj_get expressionScope "@try_ft"))
-        value141 = true
-      if value141
         return value140
       undefined
     evaluateBinding local_env
@@ -2484,13 +2469,10 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value243 = attemptStage122 local_env
-    mut value244 = false
     if throwing
       value245 = catch_value
       obj_put local_env "e" value245
     elif not (truthy (obj_get local_env "@try_ft"))
-      value244 = true
-    if value244
       return value243
     undefined
   ui_core.bind local_o56 "visible" fn () -> Value

@@ -1972,14 +1972,11 @@ pub def bind_aiPresets_347Callback context:i64 scopeObject:i64 parentEnv:Arc[Obj
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value160 = attemptStage11 locals
-  mut value161 = false
   if throwing
     value162 = catch_value
     obj_put locals "e" value162
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value161 = true
-  if value161
     return value160
   undefined
 
@@ -2025,14 +2022,11 @@ pub def bind_promptPresets_354Callback context:i64 scopeObject:i64 parentEnv:Arc
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value168 = attemptStage12 locals
-  mut value169 = false
   if throwing
     value170 = catch_value
     obj_put locals "e" value170
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value169 = true
-  if value169
     return value168
   undefined
 
@@ -2350,14 +2344,11 @@ pub def defaultKernelBox_completed context:i64 scopeObject:i64 arguments:Array[V
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value227 = attemptStage13 callbackScope10
-    mut value228 = false
     if throwing
       value229 = catch_value
       obj_put callbackScope10 "e" value229
       return undefined
     elif not (truthy (obj_get callbackScope10 "@try_ft"))
-      value228 = true
-    if value228
       return value227
     if truthy (lookup context scopeObject callbackScope10 "defaultKernelBox")
       set (lookup context scopeObject callbackScope10 "defaultKernelBox") "jupyterList" (lookup context scopeObject callbackScope10 "ks")
@@ -3226,15 +3217,12 @@ pub def bind_states_660Callback context:i64 scopeObject:i64 parentEnv:Arc[Object
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value370 = attemptStage14 locals
-  mut value371 = false
   if throwing
     value372 = catch_value
     obj_put locals "e" value372
     value373 = new_obj
     return (object value373)
   elif not (truthy (obj_get locals "@try_ft"))
-    value371 = true
-  if value371
     return value370
   undefined
 
@@ -3535,7 +3523,6 @@ def view32 -> ui.Entry
         obj_put locals "json" (arg arguments 0)
         obj_put locals "@try_ft" (bool false)
         value173 = handle_aiHearthReady_376Attempt context scopeObject locals
-        mut value174 = false
         if throwing
           value175 = catch_value
           obj_put locals "e" value175
@@ -3543,8 +3530,6 @@ def view32 -> ui.Entry
           obj_put value176 "running" (bool false)
           set (lookup context scopeObject locals "prefs") "hearthInfo" (object value176)
         elif not (truthy (obj_get locals "@try_ft"))
-          value174 = true
-        if value174
           return value173
         undefined
       ui.connection "aiModelsReady" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
@@ -3573,13 +3558,10 @@ def view32 -> ui.Entry
         obj_put locals "m" (call_method (lookup context scopeObject locals "Object") "assign" [(object value179), (get (lookup context scopeObject locals "prefs") "promptPreviews")])
         obj_put locals "@try_ft" (bool false)
         value180 = handle_starshipReady_381Attempt context scopeObject locals
-        mut value181 = false
         if throwing
           value182 = catch_value
           obj_put locals "e" value182
         elif not (truthy (obj_get locals "@try_ft"))
-          value181 = true
-        if value181
           return value180
         set (lookup context scopeObject locals "prefs") "promptPreviews" (lookup context scopeObject locals "m")
         undefined

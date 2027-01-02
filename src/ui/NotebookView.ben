@@ -421,13 +421,10 @@ pub def listKernels context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value59 = attemptStage21 replyScopeStage11
-      mut value60 = false
       if throwing
         value61 = catch_value
         obj_put replyScopeStage11 "e" value61
       elif not (truthy (obj_get replyScopeStage11 "@try_ft"))
-        value60 = true
-      if value60
         return value59
       value62 = andThen (seq (get (lookup context scopeObject replyScopeStage11 "got") "length") (num 0.0)) (fn () -> Value = (gt (get (lookup context scopeObject replyScopeStage11 "kernels") "length") (num 1.0)))
       if truthy value62
@@ -450,13 +447,10 @@ pub def listKernels context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value64 = attemptStage22 replyScopeStage11
-      mut value65 = false
       if throwing
         value66 = catch_value
         obj_put replyScopeStage11 "e" value66
       elif not (truthy (obj_get replyScopeStage11 "@try_ft"))
-        value65 = true
-      if value65
         return value64
       onResult3 = fn (inputs3:Call) -> Value
         callbackScope3 = childScope replyScopeStage11
@@ -713,13 +707,10 @@ pub def kernelEvent context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy value118
       obj_put locals "@try_ft" (bool false)
       value119 = handle_kernelEvent_80Attempt context scopeObject locals
-      mut value120 = false
       if throwing
         value121 = catch_value
         obj_put locals "x" value121
       elif not (truthy (obj_get locals "@try_ft"))
-        value120 = true
-      if value120
         return value119
     if truthy (lookup context scopeObject locals "tty")
       if truthy (get (lookup context scopeObject locals "e") "again")
@@ -780,13 +771,10 @@ pub def kernelEvent context:i64 scopeObject:i64 arguments:Array[Value] -> Value
               obj_put locals "xs" (arr [])
               obj_put locals "@try_ft" (bool false)
               value130 = handle_kernelEvent_80Attempt2 context scopeObject locals
-              mut value131 = false
               if throwing
                 value132 = catch_value
                 obj_put locals "x" value132
               elif not (truthy (obj_get locals "@try_ft"))
-                value131 = true
-              if value131
                 return value130
               call_method (lookup context scopeObject locals "cells") "setProperty" [(lookup context scopeObject locals "i"), (str "execs"), (call_method (lookup context scopeObject locals "JSON") "stringify" [(call_method (call_method (lookup context scopeObject locals "xs") "concat" [(arr [(get (lookup context scopeObject locals "e") "exec")])]) "slice" [(neg (num 50.0))])])]
             else
@@ -910,13 +898,10 @@ pub def addOutputNow context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "outs" (arr [])
   obj_put locals "@try_ft" (bool false)
   value158 = handle_addOutputNow_86Attempt context scopeObject locals
-  mut value159 = false
   if throwing
     value160 = catch_value
     obj_put locals "x" value160
   elif not (truthy (obj_get locals "@try_ft"))
-    value159 = true
-  if value159
     return value158
   if truthy (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "clearPending")
     assign context scopeObject locals "outs" (arr [])
@@ -1034,13 +1019,10 @@ pub def charColors context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "col" (call_method (construct (lookup context scopeObject locals "Array") [(get (lookup context scopeObject locals "text") "length")]) "fill" [(str "")])
   obj_put locals "@try_ft" (bool false)
   value185 = handle_charColors_92Attempt context scopeObject locals
-  mut value186 = false
   if throwing
     value187 = catch_value
     obj_put locals "e" value187
   elif not (truthy (obj_get locals "@try_ft"))
-    value186 = true
-  if value186
     return value185
   obj_put locals "keys" (call_method (lookup context scopeObject locals "Object") "keys" [(lookup context scopeObject locals "colorCache")])
   if truthy (gt (get (lookup context scopeObject locals "keys") "length") (num 400.0))
@@ -1694,13 +1676,10 @@ pub def runJob context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value276 = attemptStage24 replyScopeStage12
-    mut value277 = false
     if throwing
       value278 = catch_value
       obj_put replyScopeStage12 "e" value278
     elif not (truthy (obj_get replyScopeStage12 "@try_ft"))
-      value277 = true
-    if value277
       return value276
     if truthy (lnot (get (lookup context scopeObject replyScopeStage12 "r") "id"))
       value279 = orDefault (get (lookup context scopeObject replyScopeStage12 "r") "error") (str "")
@@ -1857,13 +1836,10 @@ pub def backgroundJob context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value314 = attemptStage13 callbackScope26
-    mut value315 = false
     if throwing
       value316 = catch_value
       obj_put callbackScope26 "e" value316
     elif not (truthy (obj_get callbackScope26 "@try_ft"))
-      value315 = true
-    if value315
       return value314
     obj_put callbackScope26 "j" (invoke context scopeObject callbackScope26 "indexOf" [(lookup context scopeObject callbackScope26 "cid")])
     if truthy (lnot (get (lookup context scopeObject callbackScope26 "r") "ok"))
@@ -1919,13 +1895,10 @@ pub def moveToBg context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value323 = attemptStage25 replyScopeStage14
-    mut value324 = false
     if throwing
       value325 = catch_value
       obj_put replyScopeStage14 "e" value325
     elif not (truthy (obj_get replyScopeStage14 "@try_ft"))
-      value324 = true
-    if value324
       return value323
     if truthy (lnot (get (lookup context scopeObject replyScopeStage14 "r") "id"))
       value326 = orDefault (get (lookup context scopeObject replyScopeStage14 "r") "error") (str "")
@@ -1969,13 +1942,10 @@ pub def moveToBg context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value331 = attemptStage26 replyScopeStage14
-    mut value332 = false
     if throwing
       value333 = catch_value
       obj_put replyScopeStage14 "e" value333
     elif not (truthy (obj_get replyScopeStage14 "@try_ft"))
-      value332 = true
-    if value332
       return value331
     call_method (lookup context scopeObject replyScopeStage14 "cells") "setProperty" [(lookup context scopeObject replyScopeStage14 "j"), (str "tid"), (num 0.0)]
     call_method (lookup context scopeObject replyScopeStage14 "cells") "setProperty" [(lookup context scopeObject replyScopeStage14 "j"), (str "job"), (get (lookup context scopeObject replyScopeStage14 "r") "id")]
@@ -2027,13 +1997,10 @@ pub def foregroundJob context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value342 = attemptStage15 callbackScope30
-    mut value343 = false
     if throwing
       value344 = catch_value
       obj_put callbackScope30 "e" value344
     elif not (truthy (obj_get callbackScope30 "@try_ft"))
-      value343 = true
-    if value343
       return value342
     obj_put callbackScope30 "j" (invoke context scopeObject callbackScope30 "indexOf" [(lookup context scopeObject callbackScope30 "cid")])
     if truthy (lnot (get (lookup context scopeObject callbackScope30 "r") "ok"))
@@ -2083,13 +2050,10 @@ pub def jobText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "outs" (arr [])
   obj_put locals "@try_ft" (bool false)
   value349 = handle_jobText_158Attempt context scopeObject locals
-  mut value350 = false
   if throwing
     value351 = catch_value
     obj_put locals "e" value351
   elif not (truthy (obj_get locals "@try_ft"))
-    value350 = true
-  if value350
     return value349
   assign context scopeObject locals "outs" (call_method (lookup context scopeObject locals "outs") "slice" [(num 0.0), (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "jobAt")])
   value352 = andThen (get (lookup context scopeObject locals "r") "screen") (fn () -> Value = (get (lookup context scopeObject locals "r") "running"))
@@ -2192,14 +2156,11 @@ pub def pollJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value374 = attemptStage16 callbackScope32
-      mut value375 = false
       if throwing
         value376 = catch_value
         obj_put callbackScope32 "e" value376
         return undefined
       elif not (truthy (obj_get callbackScope32 "@try_ft"))
-        value375 = true
-      if value375
         return value374
       if truthy (get (lookup context scopeObject callbackScope32 "r") "error")
         return undefined
@@ -2262,13 +2223,10 @@ pub def refreshJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value386 = attemptStage27 replyScopeStage17
-    mut value387 = false
     if throwing
       value388 = catch_value
       obj_put replyScopeStage17 "e" value388
     elif not (truthy (obj_get replyScopeStage17 "@try_ft"))
-      value387 = true
-    if value387
       return value386
     if truthy (lnot (call_method (lookup context scopeObject replyScopeStage17 "Array") "isArray" [(lookup context scopeObject replyScopeStage17 "r")]))
       return undefined
@@ -2387,13 +2345,10 @@ pub def signalCell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value410 = attemptStage28 replyScopeStage18
-    mut value411 = false
     if throwing
       value412 = catch_value
       obj_put replyScopeStage18 "x" value412
     elif not (truthy (obj_get replyScopeStage18 "@try_ft"))
-      value411 = true
-    if value411
       return value410
     if truthy (lnot (call_method (new_regexp "no request" "") "test" [(lookup context scopeObject replyScopeStage18 "e")]))
       return (bool false)
@@ -2508,14 +2463,11 @@ pub def refreshKernels context:i64 scopeObject:i64 arguments:Array[Value] -> Val
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value424 = attemptStage19 callbackScope42
-    mut value425 = false
     if throwing
       value426 = catch_value
       obj_put callbackScope42 "e" value426
       assign context scopeObject callbackScope42 "runningKernels" (arr [])
     elif not (truthy (obj_get callbackScope42 "@try_ft"))
-      value425 = true
-    if value425
       return value424
     undefined
   call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult41), (fun "" onResult42)]
@@ -2601,13 +2553,10 @@ pub def followFileLink context:i64 scopeObject:i64 arguments:Array[Value] -> Val
   obj_put locals "p" (get_idx (lookup context scopeObject locals "m") (num 1.0))
   obj_put locals "@try_ft" (bool false)
   value431 = handle_followFileLink_197Attempt context scopeObject locals
-  mut value432 = false
   if throwing
     value433 = catch_value
     obj_put locals "e" value433
   elif not (truthy (obj_get locals "@try_ft"))
-    value432 = true
-  if value432
     return value431
   assign context scopeObject locals "p" (call_method (lookup context scopeObject locals "p") "replace" [(new_regexp "^localhost(?=\\/)" ""), (str "")])
   obj_put locals "i" (invoke context scopeObject locals "indexOf" [(lookup context scopeObject locals "cid")])
@@ -3350,13 +3299,10 @@ pub def runTty context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value560 = attemptStage111 callbackScope59
-    mut value561 = false
     if throwing
       value562 = catch_value
       obj_put callbackScope59 "e" value562
     elif not (truthy (obj_get callbackScope59 "@try_ft"))
-      value561 = true
-    if value561
       return value560
     return (lookup context scopeObject callbackScope59 "x")
     undefined
@@ -3417,13 +3363,10 @@ pub def adoptTty context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value573 = attemptStage112 callbackScope63
-    mut value574 = false
     if throwing
       value575 = catch_value
       obj_put callbackScope63 "e" value575
     elif not (truthy (obj_get callbackScope63 "@try_ft"))
-      value574 = true
-    if value574
       return value573
     return (lookup context scopeObject callbackScope63 "x")
     undefined
@@ -3528,13 +3471,10 @@ pub def ttyText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "outs" (arr [])
   obj_put locals "@try_ft" (bool false)
   value598 = handle_ttyText_258Attempt context scopeObject locals
-  mut value599 = false
   if throwing
     value600 = catch_value
     obj_put locals "x" value600
   elif not (truthy (obj_get locals "@try_ft"))
-    value599 = true
-  if value599
     return value598
   if truthy (lt (get (lookup context scopeObject locals "r") "base") (num 0.0))
     obj_put locals "last" (get_idx (lookup context scopeObject locals "outs") (sub (get (lookup context scopeObject locals "outs") "length") (num 1.0)))
@@ -3600,14 +3540,11 @@ pub def askKept context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value617 = attemptStage114 callbackScope65
-    mut value618 = false
     if throwing
       value619 = catch_value
       obj_put callbackScope65 "e" value619
       return undefined
     elif not (truthy (obj_get callbackScope65 "@try_ft"))
-      value618 = true
-    if value618
       return value617
     value620 = new_obj
     obj_put value620 "id" (get (lookup context scopeObject callbackScope65 "c") "id")
@@ -3693,14 +3630,11 @@ pub def termCells context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "@try_ft" (bool false)
   value626 = handle_termCells_270Attempt context scopeObject locals
-  mut value627 = false
   if throwing
     value628 = catch_value
     obj_put locals "e" value628
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value627 = true
-  if value627
     return value626
   undefined
 
@@ -3732,13 +3666,10 @@ pub def fromTerm context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "x" nullValue
     obj_put locals "@try_ft" (bool false)
     value633 = handle_fromTerm_272Attempt context scopeObject locals
-    mut value634 = false
     if throwing
       value635 = catch_value
       obj_put locals "e" value635
     elif not (truthy (obj_get locals "@try_ft"))
-      value634 = true
-    if value634
       return value633
     value636 = andThen (lookup context scopeObject locals "x") (fn () -> Value = orElse (get (lookup context scopeObject locals "x") "user") (fn () -> Value = andThen (get (lookup context scopeObject locals "x") "env") (fn () -> Value = (get (get (lookup context scopeObject locals "x") "env") "length"))))
     if truthy value636
@@ -4095,13 +4026,10 @@ pub def builtinKind context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "first" (get_idx (lookup context scopeObject locals "w") (num 0.0))
   obj_put locals "@try_ft" (bool false)
   value715 = handle_builtinKind_287Attempt context scopeObject locals
-  mut value716 = false
   if throwing
     value717 = catch_value
     obj_put locals "e" value717
   elif not (truthy (obj_get locals "@try_ft"))
-    value716 = true
-  if value716
     return value715
   value718 = andThen (ge (call_method (arr [(str "ls"), (str "ll"), (str "la"), (str "l"), (str "lsd"), (str "eza"), (str "exa"), (str "dir")]) "indexOf" [(lookup context scopeObject locals "first")]) (num 0.0)) (fn () -> Value = (sne (invoke context scopeObject locals "lsPlan" [(call_method (lookup context scopeObject locals "sw") "slice" [(num 1.0)]), (str "/"), (str "/")]) nullValue))
   if truthy value718
@@ -4890,15 +4818,12 @@ pub def loadFile context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value901 = attemptStage29 replyScopeStage116
-      mut value902 = false
       if throwing
         value903 = catch_value
         obj_put replyScopeStage116 "e" value903
         assign context scopeObject replyScopeStage116 "loadError" (add (str "Not a notebook: ") (lookup context scopeObject replyScopeStage116 "e"))
         invoke context scopeObject replyScopeStage116 "pickKernel" [nullValue]
       elif not (truthy (obj_get replyScopeStage116 "@try_ft"))
-        value902 = true
-      if value902
         return value901
       if truthy (seq (get (lookup context scopeObject replyScopeStage116 "cells") "count") (num 0.0))
         value904 = new_obj
@@ -4920,13 +4845,10 @@ pub def loadFile context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value905 = attemptStage210 callbackScope79
-      mut value906 = false
       if throwing
         value907 = catch_value
         obj_put callbackScope79 "e" value907
       elif not (truthy (obj_get callbackScope79 "@try_ft"))
-        value906 = true
-      if value906
         return value905
       value908 = andThen (lookup context scopeObject callbackScope79 "shadow") (fn () -> Value = (get (lookup context scopeObject callbackScope79 "shadow") "text"))
       if truthy value908
@@ -4937,13 +4859,10 @@ pub def loadFile context:i64 scopeObject:i64 arguments:Array[Value] -> Value
           obj_put activeScope "@try_ft" (bool true)
           undefined
         value909 = attemptStage211 callbackScope79
-        mut value910 = false
         if throwing
           value911 = catch_value
           obj_put callbackScope79 "e" value911
         elif not (truthy (obj_get callbackScope79 "@try_ft"))
-          value910 = true
-        if value910
           return value909
       value912 = if truthy (lookup context scopeObject callbackScope79 "view") then (invoke context scopeObject callbackScope79 "termCells" []) else (arr [])
       obj_put callbackScope79 "ts" value912
@@ -5018,13 +4937,10 @@ pub def loadStore context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put activeScope "@try_ft" (bool true)
         undefined
       value919 = attemptStage117 callbackScope82
-      mut value920 = false
       if throwing
         value921 = catch_value
         obj_put callbackScope82 "e" value921
       elif not (truthy (obj_get callbackScope82 "@try_ft"))
-        value920 = true
-      if value920
         return value919
       assign context scopeObject callbackScope82 "dirty" (bool false)
     for value922 in for_of_values (lookup context scopeObject callbackScope82 "w")
@@ -5068,14 +4984,11 @@ pub def attached context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "r" nullValue
   obj_put locals "@try_ft" (bool false)
   value923 = handle_attached_326Attempt context scopeObject locals
-  mut value924 = false
   if throwing
     value925 = catch_value
     obj_put locals "e" value925
     return undefined
   elif not (truthy (obj_get locals "@try_ft"))
-    value924 = true
-  if value924
     return value923
   onResult85 = fn (inputs85:Call) -> Value
     callbackScope85 = childScope locals
@@ -5252,13 +5165,10 @@ pub def serialize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "meta" (object value961)
     obj_put locals "@try_ft" (bool false)
     value962 = handle_serialize_336Attempt context scopeObject locals
-    mut value963 = false
     if throwing
       value964 = catch_value
       obj_put locals "e" value964
     elif not (truthy (obj_get locals "@try_ft"))
-      value963 = true
-    if value963
       return value962
     obj_put locals "att" (get_idx (lookup context scopeObject locals "meta") (str "tessera.attachments"))
     del (lookup context scopeObject locals "meta") (to_str (str "tessera.attachments"))
@@ -5288,13 +5198,10 @@ pub def serialize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       else
         obj_put locals "@try_ft" (bool false)
         value969 = handle_serialize_336Attempt2 context scopeObject locals
-        mut value970 = false
         if throwing
           value971 = catch_value
           obj_put locals "e" value971
         elif not (truthy (obj_get locals "@try_ft"))
-          value970 = true
-        if value970
           return value969
         if truthy (gt (get (lookup context scopeObject locals "c") "started") (num 1.0))
           value972 = new_obj
@@ -5338,13 +5245,10 @@ pub def serialize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if truthy (sne (get (lookup context scopeObject locals "c") "execs") (str "[]"))
         obj_put locals "@try_ft" (bool false)
         value997 = handle_serialize_336Attempt3 context scopeObject locals
-        mut value998 = false
         if throwing
           value999 = catch_value
           obj_put locals "e" value999
         elif not (truthy (obj_get locals "@try_ft"))
-          value998 = true
-        if value998
           return value997
       if truthy (sne (get (lookup context scopeObject locals "c") "viewPath") (str ""))
         value1000 = new_obj
@@ -5932,13 +5836,10 @@ pub def fileText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
           obj_put activeScope "@try_ft" (bool true)
           undefined
         value1111 = attemptStage212 callbackScope103
-        mut value1112 = false
         if throwing
           value1113 = catch_value
           obj_put callbackScope103 "e" value1113
         elif not (truthy (obj_get callbackScope103 "@try_ft"))
-          value1112 = true
-        if value1112
           return value1111
         value1114 = new_obj
         obj_put callbackScope103 "m" (call_method (lookup context scopeObject callbackScope103 "Object") "assign" [(object value1114), (lookup context scopeObject callbackScope103 "fileTexts")])
@@ -6016,13 +5917,10 @@ pub def outputText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "outs" (arr [])
   obj_put locals "@try_ft" (bool false)
   value1122 = handle_outputText_386Attempt context scopeObject locals
-  mut value1123 = false
   if throwing
     value1124 = catch_value
     obj_put locals "e" value1124
   elif not (truthy (obj_get locals "@try_ft"))
-    value1123 = true
-  if value1123
     return value1122
   onResult105 = fn (inputs105:Call) -> Value
     callbackScope105 = childScope locals
@@ -6102,13 +6000,10 @@ pub def localPath context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "x" (call_method value1136 "replace" [(new_regexp "^file:\\/\\/[^/]*" ""), (str "")])
   obj_put locals "@try_ft" (bool false)
   value1137 = handle_localPath_395Attempt context scopeObject locals
-  mut value1138 = false
   if throwing
     value1139 = catch_value
     obj_put locals "e" value1139
   elif not (truthy (obj_get locals "@try_ft"))
-    value1138 = true
-  if value1138
     return value1137
   return (lookup context scopeObject locals "x")
   undefined
@@ -6157,14 +6052,11 @@ pub def parseList context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "s" (arg arguments 0)
   obj_put locals "@try_ft" (bool false)
   value1144 = handle_parseList_400Attempt context scopeObject locals
-  mut value1145 = false
   if throwing
     value1146 = catch_value
     obj_put locals "e" value1146
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value1145 = true
-  if value1145
     return value1144
   undefined
 
@@ -6199,26 +6091,20 @@ pub def execRecords context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "xs" (arr [])
   obj_put locals "@try_ft" (bool false)
   value1149 = handle_execRecords_403Attempt context scopeObject locals
-  mut value1150 = false
   if throwing
     value1151 = catch_value
     obj_put locals "e" value1151
   elif not (truthy (obj_get locals "@try_ft"))
-    value1150 = true
-  if value1150
     return value1149
   value1153 = andThen (seq (get (lookup context scopeObject locals "xs") "length") (num 0.0)) (fn () -> Value = (gt (get (lookup context scopeObject locals "c") "tid") (num 0.0)))
   value1152 = andThen (value1153) (fn () -> Value = (lookup context scopeObject locals "view"))
   if truthy value1152
     obj_put locals "@try_ft" (bool false)
     value1155 = handle_execRecords_403Attempt2 context scopeObject locals
-    mut value1156 = false
     if throwing
       value1157 = catch_value
       obj_put locals "e" value1157
     elif not (truthy (obj_get locals "@try_ft"))
-      value1156 = true
-    if value1156
       return value1155
   if truthy (seq (get (lookup context scopeObject locals "xs") "length") (num 0.0))
     value1158 = new_obj
@@ -6261,13 +6147,10 @@ pub def showExec context:i64 scopeObject:i64 arguments:Array[Value] -> Value
           obj_put activeScope "@try_ft" (bool true)
           undefined
         value1165 = attemptStage120 callbackScope109
-        mut value1166 = false
         if throwing
           value1167 = catch_value
           obj_put callbackScope109 "e" value1167
         elif not (truthy (obj_get callbackScope109 "@try_ft"))
-          value1166 = true
-        if value1166
           return value1165
         value1168 = orElse (lnot (lookup context scopeObject callbackScope109 "x")) (fn () -> Value = (sne (get (lookup context scopeObject callbackScope109 "execPop") "records") (lookup context scopeObject callbackScope109 "want")))
         if truthy value1168
@@ -6440,13 +6323,10 @@ pub def Chip_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value1191 = attemptStage121 callbackScope111
-    mut value1192 = false
     if throwing
       value1193 = catch_value
       obj_put callbackScope111 "e" value1193
     elif not (truthy (obj_get callbackScope111 "@try_ft"))
-      value1192 = true
-    if value1192
       return value1191
     if truthy (lnot (get (lookup context scopeObject callbackScope111 "r") "exec"))
       return undefined
@@ -6610,14 +6490,11 @@ pub def bind_outs_472Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value1210 = attemptStage122 locals
-  mut value1211 = false
   if throwing
     value1212 = catch_value
     obj_put locals "e" value1212
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value1211 = true
-  if value1211
     return value1210
   undefined
 
@@ -6969,14 +6846,11 @@ pub def bind_text_548Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value1304 = attemptStage123 locals
-  mut value1305 = false
   if throwing
     value1306 = catch_value
     obj_put locals "e" value1306
     return (lookup context scopeObject locals "m")
   elif not (truthy (obj_get locals "@try_ft"))
-    value1305 = true
-  if value1305
     return value1304
   undefined
 
@@ -8753,13 +8627,10 @@ pub def highlight context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   obj_put locals "@try_ft" (bool false)
   value1559 = handle_highlight_866Attempt context scopeObject locals
-  mut value1560 = false
   if throwing
     value1561 = catch_value
     obj_put locals "e" value1561
   elif not (truthy (obj_get locals "@try_ft"))
-    value1560 = true
-  if value1560
     return value1559
   undefined
 
@@ -9383,13 +9254,10 @@ pub def check context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "@try_ft" (bool false)
   value1628 = handle_check_951Attempt context scopeObject locals
-  mut value1629 = false
   if throwing
     value1630 = catch_value
     obj_put locals "e" value1630
   elif not (truthy (obj_get locals "@try_ft"))
-    value1629 = true
-  if value1629
     return value1628
   undefined
 
@@ -9445,13 +9313,10 @@ pub def letGo_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Va
   locals = rootScope
   obj_put locals "@try_ft" (bool false)
   value1636 = handle_triggered_967Attempt context scopeObject locals
-  mut value1637 = false
   if throwing
     value1638 = catch_value
     obj_put locals "e" value1638
   elif not (truthy (obj_get locals "@try_ft"))
-    value1637 = true
-  if value1637
     return value1636
   undefined
 
@@ -9992,13 +9857,10 @@ pub def readMd context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value1701 = attemptStage124 callbackScope116
-    mut value1702 = false
     if throwing
       value1703 = catch_value
       obj_put callbackScope116 "e" value1703
     elif not (truthy (obj_get callbackScope116 "@try_ft"))
-      value1702 = true
-    if value1702
       return value1701
     undefined
   call_method (lookup context scopeObject locals "Async") "call" [(get (lookup context scopeObject locals "nb") "controller"), (fun "" onResult115), (fun "" onResult116)]
@@ -11471,13 +11333,10 @@ pub def bind_shellDir_1350Callback context:i64 scopeObject:i64 parentEnv:Arc[Obj
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value1868 = attemptStage125 locals
-  mut value1869 = false
   if throwing
     value1870 = catch_value
     obj_put locals "e" value1870
   elif not (truthy (obj_get locals "@try_ft"))
-    value1869 = true
-  if value1869
     return value1868
   return (orElse (lookup context scopeObject locals "kernelDir") (fn () -> Value = (if truthy (sne (lookup context scopeObject locals "x") (str "")) then (lookup context scopeObject locals "x") else (lookup context scopeObject locals "folder"))))
   undefined
@@ -11707,14 +11566,11 @@ pub def bind_syntaxLanguages_1396Callback context:i64 scopeObject:i64 parentEnv:
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value1905 = attemptStage126 locals
-  mut value1906 = false
   if throwing
     value1907 = catch_value
     obj_put locals "e" value1907
     return (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value1906 = true
-  if value1906
     return value1905
   undefined
 
@@ -13986,14 +13842,11 @@ def view40 -> ui.Entry
           obj_put locals "ue" undefined
           obj_put locals "@try_ft" (bool false)
           value1932 = handle_jupyterEvent_1418Attempt context scopeObject locals
-          mut value1933 = false
           if throwing
             value1934 = catch_value
             obj_put locals "x" value1934
             return undefined
           elif not (truthy (obj_get locals "@try_ft"))
-            value1933 = true
-          if value1933
             return value1932
           mut value1935 = (sne (get (lookup context scopeObject locals "ue") "type") (str "daemon.updated"))
           if not (truthy value1935)
@@ -14019,14 +13872,11 @@ def view40 -> ui.Entry
           obj_put locals "le" undefined
           obj_put locals "@try_ft" (bool false)
           value1939 = handle_jupyterEvent_1418Attempt2 context scopeObject locals
-          mut value1940 = false
           if throwing
             value1941 = catch_value
             obj_put locals "x" value1941
             return undefined
           elif not (truthy (obj_get locals "@try_ft"))
-            value1940 = true
-          if value1940
             return value1939
           call_method (lookup context scopeObject locals "nb") "langEvent" [(call_method (lookup context scopeObject locals "key") "substring" [(add (get (get (lookup context scopeObject locals "nb") "key") "length") (num 1.0))]), (lookup context scopeObject locals "le")]
           return undefined
@@ -14035,14 +13885,11 @@ def view40 -> ui.Entry
         obj_put locals "e" undefined
         obj_put locals "@try_ft" (bool false)
         value1942 = handle_jupyterEvent_1418Attempt3 context scopeObject locals
-        mut value1943 = false
         if throwing
           value1944 = catch_value
           obj_put locals "x" value1944
           return undefined
         elif not (truthy (obj_get locals "@try_ft"))
-          value1943 = true
-        if value1943
           return value1942
         if truthy (sne (get (lookup context scopeObject locals "e") "type") (str "complete"))
           call_method (lookup context scopeObject locals "nb") "kernelEvent" [(lookup context scopeObject locals "e")]
@@ -14350,14 +14197,11 @@ def view40 -> ui.Entry
               obj_put activeScope "@try_ft" (bool true)
               undefined
             value2017 = attemptStage128 callbackScope140
-            mut value2018 = false
             if throwing
               value2019 = catch_value
               obj_put callbackScope140 "e" value2019
               return (bool false)
             elif not (truthy (obj_get callbackScope140 "@try_ft"))
-              value2018 = true
-            if value2018
               return value2017
             undefined
           obj_put locals "parses" (fun "" onResult140)

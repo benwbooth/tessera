@@ -602,13 +602,10 @@ pub def cachedPrompt context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   obj_put locals "@try_ft" (bool false)
   value60 = handle_cachedPrompt_126Attempt context scopeObject locals
-  mut value61 = false
   if throwing
     value62 = catch_value
     obj_put locals "e" value62
   elif not (truthy (obj_get locals "@try_ft"))
-    value61 = true
-  if value61
     return value60
   undefined
 
@@ -693,13 +690,10 @@ pub def splitStarship context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
   obj_put locals "mods" (arr [])
   obj_put locals "@try_ft" (bool false)
   value65 = handle_splitStarship_135Attempt context scopeObject locals
-  mut value66 = false
   if throwing
     value67 = catch_value
     obj_put locals "e" value67
   elif not (truthy (obj_get locals "@try_ft"))
-    value66 = true
-  if value66
     return value65
   if truthy (seq (get (lookup context scopeObject locals "mods") "length") (num 0.0))
     return undefined
@@ -854,13 +848,10 @@ pub def path context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "p" (call_method (get (lookup context scopeObject locals "bar") "cwd") "replace" [(new_regexp "^file:\\/\\/[^/]*" ""), (str "")])
   obj_put locals "@try_ft" (bool false)
   value94 = handle_path_149Attempt context scopeObject locals
-  mut value95 = false
   if throwing
     value96 = catch_value
     obj_put locals "e" value96
   elif not (truthy (obj_get locals "@try_ft"))
-    value95 = true
-  if value95
     return value94
   obj_put locals "home" (get (lookup context scopeObject locals "bar") "home")
   value97 = andThen (sne (lookup context scopeObject locals "home") (str "")) (fn () -> Value = orElse (seq (lookup context scopeObject locals "p") (lookup context scopeObject locals "home")) (fn () -> Value = (call_method (lookup context scopeObject locals "p") "startsWith" [(add (lookup context scopeObject locals "home") (str "/"))])))
@@ -1097,13 +1088,10 @@ pub def pathParts context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "cwd" (call_method (get (lookup context scopeObject locals "bar") "cwd") "replace" [(new_regexp "^file:\\/\\/[^/]*" ""), (str "")])
   obj_put locals "@try_ft" (bool false)
   value139 = handle_pathParts_153Attempt context scopeObject locals
-  mut value140 = false
   if throwing
     value141 = catch_value
     obj_put locals "e" value141
   elif not (truthy (obj_get locals "@try_ft"))
-    value140 = true
-  if value140
     return value139
   if truthy (seq (lookup context scopeObject locals "cwd") (str ""))
     return (arr [])
@@ -1589,25 +1577,19 @@ pub def releaseHeld context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy (sne (lookup context scopeObject locals "heldStar") nullValue)
     obj_put locals "@try_ft" (bool false)
     value245 = handle_releaseHeld_168Attempt context scopeObject locals
-    mut value246 = false
     if throwing
       value247 = catch_value
       obj_put locals "e" value247
     elif not (truthy (obj_get locals "@try_ft"))
-      value246 = true
-    if value246
       return value245
     assign context scopeObject locals "heldStar" nullValue
   if truthy (sne (lookup context scopeObject locals "heldMods") nullValue)
     obj_put locals "@try_ft" (bool false)
     value248 = handle_releaseHeld_168Attempt2 context scopeObject locals
-    mut value249 = false
     if throwing
       value250 = catch_value
       obj_put locals "e" value250
     elif not (truthy (obj_get locals "@try_ft"))
-      value249 = true
-    if value249
       return value248
     assign context scopeObject locals "heldMods" nullValue
   if truthy (lookup context scopeObject locals "refreshHeld")
@@ -1683,13 +1665,10 @@ pub def openChoices context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put activeScope "@try_ft" (bool true)
       undefined
     value260 = attemptStage12 callbackScope19
-    mut value261 = false
     if throwing
       value262 = catch_value
       obj_put callbackScope19 "e" value262
     elif not (truthy (obj_get callbackScope19 "@try_ft"))
-      value261 = true
-    if value261
       return value260
     call_method (lookup context scopeObject callbackScope19 "bar") "showChoices" [(lookup context scopeObject callbackScope19 "name"), (lookup context scopeObject callbackScope19 "item"), (lookup context scopeObject callbackScope19 "c")]
     undefined
@@ -2266,15 +2245,12 @@ pub def bind_settings_282Callback context:i64 scopeObject:i64 parentEnv:Arc[Obje
     obj_put activeScope "@try_ft" (bool true)
     undefined
   value333 = attemptStage13 locals
-  mut value334 = false
   if throwing
     value335 = catch_value
     obj_put locals "e" value335
     value336 = new_obj
     return (object value336)
   elif not (truthy (obj_get locals "@try_ft"))
-    value334 = true
-  if value334
     return value333
   undefined
 
@@ -2578,14 +2554,11 @@ pub def addPop_opened context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
   call_method (lookup context scopeObject locals "addFilter") "forceActiveFocus" []
   obj_put locals "@try_ft" (bool false)
   value384 = handle_opened_393Attempt context scopeObject locals
-  mut value385 = false
   if throwing
     value386 = catch_value
     obj_put locals "e" value386
     assign context scopeObject locals "star" (arr [])
   elif not (truthy (obj_get locals "@try_ft"))
-    value385 = true
-  if value385
     return value384
   undefined
 
@@ -2799,13 +2772,10 @@ pub def Timer_triggered2 context:i64 scopeObject:i64 arguments:Array[Value] -> V
               obj_put activeScope "@try_ft" (bool true)
               undefined
             value413 = attemptStage21 replyScopeStage14
-            mut value414 = false
             if throwing
               value415 = catch_value
               obj_put replyScopeStage14 "e" value415
             elif not (truthy (obj_get replyScopeStage14 "@try_ft"))
-              value414 = true
-            if value414
               return value413
             onResult30 = fn (inputs30:Call) -> Value
               callbackScope30 = childScope replyScopeStage14
@@ -3030,13 +3000,10 @@ def view20 -> ui.Entry
           return undefined
         obj_put locals "@try_ft" (bool false)
         value347 = handle_starshipReady_321Attempt context scopeObject locals
-        mut value348 = false
         if throwing
           value349 = catch_value
           obj_put locals "e" value349
         elif not (truthy (obj_get locals "@try_ft"))
-          value348 = true
-        if value348
           return value347
         obj_put locals "c" (call_method (lookup context scopeObject locals "bar") "cache" [])
         if truthy (lookup context scopeObject locals "c")
@@ -3050,15 +3017,12 @@ def view20 -> ui.Entry
           return undefined
         obj_put locals "@try_ft" (bool false)
         value350 = handle_promptInfoReady_323Attempt context scopeObject locals
-        mut value351 = false
         if throwing
           value352 = catch_value
           obj_put locals "e" value352
           value353 = new_obj
           set (lookup context scopeObject locals "bar") "info" (object value353)
         elif not (truthy (obj_get locals "@try_ft"))
-          value351 = true
-        if value351
           return value350
         undefined
       ui.connection "promptModulesReady" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
@@ -3072,13 +3036,10 @@ def view20 -> ui.Entry
           return undefined
         obj_put locals "@try_ft" (bool false)
         value354 = handle_promptModulesReady_325Attempt context scopeObject locals
-        mut value355 = false
         if throwing
           value356 = catch_value
           obj_put locals "e" value356
         elif not (truthy (obj_get locals "@try_ft"))
-          value355 = true
-        if value355
           return value354
         undefined
     Timer
