@@ -487,21 +487,13 @@ pub def kf_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   obj_put locals "mods" (str "")
   if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "ControlModifier"))
-    mut value44 = lookup context scopeObject locals "mods"
-    value44 = assign context scopeObject locals "mods" (add value44 (str "Ctrl+"))
-    value44
+    assign context scopeObject locals "mods" (add (lookup context scopeObject locals "mods") (str "Ctrl+"))
   if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "AltModifier"))
-    mut value45 = lookup context scopeObject locals "mods"
-    value45 = assign context scopeObject locals "mods" (add value45 (str "Alt+"))
-    value45
+    assign context scopeObject locals "mods" (add (lookup context scopeObject locals "mods") (str "Alt+"))
   if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "ShiftModifier"))
-    mut value46 = lookup context scopeObject locals "mods"
-    value46 = assign context scopeObject locals "mods" (add value46 (str "Shift+"))
-    value46
+    assign context scopeObject locals "mods" (add (lookup context scopeObject locals "mods") (str "Shift+"))
   if truthy (band (get (lookup context scopeObject locals "e") "modifiers") (get (lookup context scopeObject locals "Qt") "MetaModifier"))
-    mut value47 = lookup context scopeObject locals "mods"
-    value47 = assign context scopeObject locals "mods" (add value47 (str "Meta+"))
-    value47
+    assign context scopeObject locals "mods" (add (lookup context scopeObject locals "mods") (str "Meta+"))
   set (lookup context scopeObject locals "kf") "recording" (bool false)
   call_method (lookup context scopeObject locals "kf") "recorded" [(add (lookup context scopeObject locals "mods") (lookup context scopeObject locals "k"))]
   undefined

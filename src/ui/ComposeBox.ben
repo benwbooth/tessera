@@ -552,9 +552,7 @@ pub def handle_keysHelp_42 context:i64 scopeObject:i64 arguments:Array[Value] ->
     assign context scopeObject locals "h" (add (lookup context scopeObject locals "h") (add (add (add (add (str "<tr><td colspan='2' style='padding-top:4px'><span style='color:") (get (lookup context scopeObject locals "Theme") "textDim")) (str "'>")) (get_idx (lookup context scopeObject locals "g") (num 0.0))) (str "</span></td></tr>")))
     for value74 in for_of_values (get_idx (lookup context scopeObject locals "g") (num 1.0))
       obj_put locals "r" value74
-      mut value75 = lookup context scopeObject locals "h"
-      value75 = assign context scopeObject locals "h" (add value75 (add (add (add (add (str "<tr><td style='padding-right:14px'><b>") (get_idx (lookup context scopeObject locals "r") (num 0.0))) (str "</b></td><td>")) (get_idx (lookup context scopeObject locals "r") (num 1.0))) (str "</td></tr>")))
-      value75
+      assign context scopeObject locals "h" (add (lookup context scopeObject locals "h") (add (add (add (add (str "<tr><td style='padding-right:14px'><b>") (get_idx (lookup context scopeObject locals "r") (num 0.0))) (str "</b></td><td>")) (get_idx (lookup context scopeObject locals "r") (num 1.0))) (str "</td></tr>")))
   return (add (lookup context scopeObject locals "h") (str "</table>"))
   undefined
 
@@ -823,9 +821,7 @@ pub def handle_colsOf_59 context:i64 scopeObject:i64 arguments:Array[Value] -> V
   for value126 in for_of_values (lookup context scopeObject locals "ws")
     obj_put locals "ch" value126
     if truthy (seq (lookup context scopeObject locals "ch") (str "\t"))
-      mut value127 = lookup context scopeObject locals "c"
-      value127 = assign context scopeObject locals "c" (add value127 (sub (lookup context scopeObject locals "tabWidth") (mod (lookup context scopeObject locals "c") (lookup context scopeObject locals "tabWidth"))))
-      value127
+      assign context scopeObject locals "c" (add (lookup context scopeObject locals "c") (sub (lookup context scopeObject locals "tabWidth") (mod (lookup context scopeObject locals "c") (lookup context scopeObject locals "tabWidth"))))
     else
       if truthy (seq (lookup context scopeObject locals "ch") (str " "))
         value128 = num (to_num (lookup context scopeObject locals "c"))
@@ -1541,9 +1537,7 @@ pub def handle_acceptComp_96 context:i64 scopeObject:i64 arguments:Array[Value] 
   obj_put locals "more" value252
   value255 = andThen (lnot (lookup context scopeObject locals "more")) (fn () -> Value = (sne (get_idx (get (lookup context scopeObject locals "edit") "text") (get (lookup context scopeObject locals "comp") "start")) (str " ")))
   if truthy value255
-    mut value256 = lookup context scopeObject locals "ins"
-    value256 = assign context scopeObject locals "ins" (add value256 (str " "))
-    value256
+    assign context scopeObject locals "ins" (add (lookup context scopeObject locals "ins") (str " "))
   call_method (lookup context scopeObject locals "edit") "insert" [(get (lookup context scopeObject locals "comp") "start"), (lookup context scopeObject locals "ins")]
   set (lookup context scopeObject locals "edit") "cursorPosition" (add (get (lookup context scopeObject locals "comp") "start") (get (lookup context scopeObject locals "ins") "length"))
   if truthy (lookup context scopeObject locals "more")
@@ -4907,9 +4901,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       for value557 in for_of_values (call_method (lookup context item_ComposeBox_0 expressionScope "text") "split" [(str "\n")])
         obj_put expressionScope "l" value557
         call_method (lookup context item_ComposeBox_0 expressionScope "out") "push" [(get (call_method (lookup context item_ComposeBox_0 expressionScope "edit") "positionToRectangle" [(lookup context item_ComposeBox_0 expressionScope "p")]) "y")]
-        mut value558 = lookup context item_ComposeBox_0 expressionScope "p"
-        value558 = assign context item_ComposeBox_0 expressionScope "p" (add value558 (add (get (lookup context item_ComposeBox_0 expressionScope "l") "length") (num 1.0)))
-        value558
+        assign context item_ComposeBox_0 expressionScope "p" (add (lookup context item_ComposeBox_0 expressionScope "p") (add (get (lookup context item_ComposeBox_0 expressionScope "l") "length") (num 1.0)))
       return (lookup context item_ComposeBox_0 expressionScope "out")
       undefined
     evaluateBinding locals
@@ -4978,9 +4970,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       obj_put expressionScope "i" (num 0.0)
       while truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n"))
         call_method (lookup context item_ComposeBox_0 expressionScope "starts") "push" [(lookup context item_ComposeBox_0 expressionScope "p")]
-        mut value576 = lookup context item_ComposeBox_0 expressionScope "p"
-        value576 = assign context item_ComposeBox_0 expressionScope "p" (add value576 (add (get (get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "i")) "length") (num 1.0)))
-        value576
+        assign context item_ComposeBox_0 expressionScope "p" (add (lookup context item_ComposeBox_0 expressionScope "p") (add (get (get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "i")) "length") (num 1.0)))
         assign context item_ComposeBox_0 expressionScope "i" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "i"))) (num 1.0))
       onResult58 = fn (inputs58:Call) -> Value
         callbackScope58 = childScope expressionScope

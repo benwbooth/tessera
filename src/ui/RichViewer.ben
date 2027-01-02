@@ -354,9 +354,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
           if truthy (seq (lookup context scopeObject locals "c") (str "\""))
             assign context scopeObject locals "q" (bool false)
           else
-            mut value61 = lookup context scopeObject locals "cur"
-            value61 = assign context scopeObject locals "cur" (add value61 (lookup context scopeObject locals "c"))
-            value61
+            assign context scopeObject locals "cur" (add (lookup context scopeObject locals "cur") (lookup context scopeObject locals "c"))
       else
         if truthy (seq (lookup context scopeObject locals "c") (str "\""))
           assign context scopeObject locals "q" (bool true)
@@ -365,9 +363,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
             call_method (lookup context scopeObject locals "cells") "push" [(lookup context scopeObject locals "cur")]
             assign context scopeObject locals "cur" (str "")
           else
-            mut value62 = lookup context scopeObject locals "cur"
-            value62 = assign context scopeObject locals "cur" (add value62 (lookup context scopeObject locals "c"))
-            value62
+            assign context scopeObject locals "cur" (add (lookup context scopeObject locals "cur") (lookup context scopeObject locals "c"))
       assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
     call_method (lookup context scopeObject locals "cells") "push" [(lookup context scopeObject locals "cur")]
     call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "cells")]

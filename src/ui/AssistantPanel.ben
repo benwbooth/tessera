@@ -104,9 +104,7 @@ pub def send context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy value19
     obj_put locals "tail" (invoke context scopeObject locals "terminalTail" [(num 40.0)])
     if truthy (sne (lookup context scopeObject locals "tail") (str ""))
-      mut value20 = lookup context scopeObject locals "content"
-      value20 = assign context scopeObject locals "content" (add value20 (add (add (str "\n\n(The terminal's last lines:)\n```\n") (lookup context scopeObject locals "tail")) (str "\n```")))
-      value20
+      assign context scopeObject locals "content" (add (lookup context scopeObject locals "content") (add (add (str "\n\n(The terminal's last lines:)\n```\n") (lookup context scopeObject locals "tail")) (str "\n```")))
   value21 = new_obj
   obj_put value21 "role" (str "user")
   obj_put value21 "content" (lookup context scopeObject locals "content")
@@ -2041,9 +2039,7 @@ def view7 -> ui.Entry
             if not (truthy value116)
               break
           value115 = false
-          mut value118 = lookup context scopeObject locals "i"
-          value118 = assign context scopeObject locals "i" (add value118 (lookup context scopeObject locals "d"))
-          value118
+          assign context scopeObject locals "i" (add (lookup context scopeObject locals "i") (lookup context scopeObject locals "d"))
         value119 = andThen (ge (lookup context scopeObject locals "i") (num 0.0)) (fn () -> Value = (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "rows") "length")))
         if truthy value119
           assign context scopeObject locals "current" (lookup context scopeObject locals "i")

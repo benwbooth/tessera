@@ -846,13 +846,9 @@ pub def longLine context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value140 = if truthy (sne (get (lookup context scopeObject locals "e") "nlink") undefined) then (get (lookup context scopeObject locals "e") "nlink") else (num 1.0)
   obj_put locals "l" (add (add (add (invoke context scopeObject locals "prefix" [(lookup context scopeObject locals "e")]) (get (lookup context scopeObject locals "e") "mode")) (str " ")) (invoke context scopeObject locals "pad" [value140, (get (lookup context scopeObject locals "longW") "nlink"), (bool true)]))
   if truthy (lnot (get (lookup context scopeObject locals "lsOpts") "noOwner"))
-    mut value141 = lookup context scopeObject locals "l"
-    value141 = assign context scopeObject locals "l" (add value141 (add (str " ") (invoke context scopeObject locals "pad" [(invoke context scopeObject locals "owner" [(lookup context scopeObject locals "e")]), (get (lookup context scopeObject locals "longW") "user")])))
-    value141
+    assign context scopeObject locals "l" (add (lookup context scopeObject locals "l") (add (str " ") (invoke context scopeObject locals "pad" [(invoke context scopeObject locals "owner" [(lookup context scopeObject locals "e")]), (get (lookup context scopeObject locals "longW") "user")])))
   if truthy (lnot (get (lookup context scopeObject locals "lsOpts") "noGroup"))
-    mut value142 = lookup context scopeObject locals "l"
-    value142 = assign context scopeObject locals "l" (add value142 (add (str " ") (invoke context scopeObject locals "pad" [(invoke context scopeObject locals "groupOf" [(lookup context scopeObject locals "e")]), (get (lookup context scopeObject locals "longW") "group")])))
-    value142
+    assign context scopeObject locals "l" (add (lookup context scopeObject locals "l") (add (str " ") (invoke context scopeObject locals "pad" [(invoke context scopeObject locals "groupOf" [(lookup context scopeObject locals "e")]), (get (lookup context scopeObject locals "longW") "group")])))
   return (add (add (add (add (lookup context scopeObject locals "l") (str " ")) (invoke context scopeObject locals "pad" [(invoke context scopeObject locals "sizeText" [(lookup context scopeObject locals "e")]), (get (lookup context scopeObject locals "longW") "size"), (bool true)])) (str " ")) (invoke context scopeObject locals "stamp" [(invoke context scopeObject locals "timeOf" [(lookup context scopeObject locals "e")])]))
   undefined
 
@@ -1880,9 +1876,7 @@ pub def fb_rowLayoutCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
     obj_put locals "r" (get_idx (lookup context scopeObject locals "rows") (lookup context scopeObject locals "i"))
     obj_put locals "h" (add (num 1.0) (invoke context scopeObject locals "linkExtraLines" [(get (lookup context scopeObject locals "r") "e"), (get (lookup context scopeObject locals "r") "depth")]))
     set_idx (lookup context scopeObject locals "hs") (lookup context scopeObject locals "i") (lookup context scopeObject locals "h")
-    mut value323 = lookup context scopeObject locals "acc"
-    value323 = assign context scopeObject locals "acc" (add value323 (lookup context scopeObject locals "h"))
-    value323
+    assign context scopeObject locals "acc" (add (lookup context scopeObject locals "acc") (lookup context scopeObject locals "h"))
     value321 = num (to_num (lookup context scopeObject locals "i"))
     value322 = add value321 (num 1.0)
     assign context scopeObject locals "i" value322
@@ -1970,9 +1964,7 @@ pub def fb_colsNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     for value346 in for_of_values (lookup context scopeObject locals "cols")
       obj_put locals "c" value346
       if truthy (sne (get (lookup context scopeObject locals "c") "key") (str "name"))
-        mut value347 = lookup context scopeObject locals "rest"
-        value347 = assign context scopeObject locals "rest" (add value347 (add (get (lookup context scopeObject locals "c") "w") (num 2.0)))
-        value347
+        assign context scopeObject locals "rest" (add (lookup context scopeObject locals "rest") (add (get (lookup context scopeObject locals "c") "w") (num 2.0)))
     obj_put locals "avail" (sub (sub (call_method (lookup context scopeObject locals "Math") "floor" [(div (sub (lookup context scopeObject locals "width") (num 8.0)) (lookup context scopeObject locals "cw"))]) (lookup context scopeObject locals "rest")) (num 2.0))
     value348 = if truthy (le (lookup context scopeObject locals "natLink") (lookup context scopeObject locals "avail")) then (lookup context scopeObject locals "natLink") else (get (get_idx (lookup context scopeObject locals "cols") (lookup context scopeObject locals "ni")) "w")
     obj_put locals "want" value348
@@ -1982,9 +1974,7 @@ pub def fb_colsNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     obj_put locals "c" value349
     set (lookup context scopeObject locals "c") "x" (mul (lookup context scopeObject locals "x") (lookup context scopeObject locals "cw"))
     set (lookup context scopeObject locals "c") "px" (mul (get (lookup context scopeObject locals "c") "w") (lookup context scopeObject locals "cw"))
-    mut value350 = lookup context scopeObject locals "x"
-    value350 = assign context scopeObject locals "x" (add value350 (add (get (lookup context scopeObject locals "c") "w") (num 2.0)))
-    value350
+    assign context scopeObject locals "x" (add (lookup context scopeObject locals "x") (add (get (lookup context scopeObject locals "c") "w") (num 2.0)))
   return (lookup context scopeObject locals "cols")
   undefined
 
@@ -2058,9 +2048,7 @@ pub def fb_gridCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
         assign context scopeObject locals "i" value367
         value367
       call_method (lookup context scopeObject locals "widths") "push" [(add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw")))]
-      mut value368 = lookup context scopeObject locals "total"
-      value368 = assign context scopeObject locals "total" (add value368 (add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw"))))
-      value368
+      assign context scopeObject locals "total" (add (lookup context scopeObject locals "total") (add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw"))))
     value369 = orElse (gt (lookup context scopeObject locals "total") (lookup context scopeObject locals "avail")) (fn () -> Value = (lt (get (lookup context scopeObject locals "widths") "length") (lookup context scopeObject locals "cols")))
     if truthy value369
       continue
