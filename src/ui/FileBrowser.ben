@@ -699,8 +699,7 @@ pub def human context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if not (truthy value111)
         break
     value110 = false
-    mut value112 = lookup context scopeObject locals "n"
-    value112 = assign context scopeObject locals "n" (div value112 (num 1024.0))
+    assign context scopeObject locals "n" (div (lookup context scopeObject locals "n") (num 1024.0))
     value113 = num (to_num (lookup context scopeObject locals "i"))
     value114 = add value113 (num 1.0)
     assign context scopeObject locals "i" value114
@@ -2191,8 +2190,7 @@ pub def Repeater_modelCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object
   obj_put locals "acc" (str "")
   for value419 in for_of_values (lookup context scopeObject locals "parts")
     obj_put locals "p" value419
-    mut value420 = lookup context scopeObject locals "acc"
-    value420 = assign context scopeObject locals "acc" (add value420 (add (str "/") (lookup context scopeObject locals "p")))
+    assign context scopeObject locals "acc" (add (lookup context scopeObject locals "acc") (add (str "/") (lookup context scopeObject locals "p")))
     value421 = new_obj
     obj_put value421 "name" (lookup context scopeObject locals "p")
     obj_put value421 "path" (add (get (lookup context scopeObject locals "fb") "hostPrefix") (lookup context scopeObject locals "acc"))

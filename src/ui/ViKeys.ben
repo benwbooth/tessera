@@ -330,8 +330,7 @@ pub def leaveInsert context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value57 = orDefault (get (lookup context scopeObject locals "ins") "prefix") (str "")
       obj_put locals "more" (call_method (add value57 (lookup context scopeObject locals "typed")) "repeat" [(sub (get (lookup context scopeObject locals "ins") "count") (num 1.0))])
       call_method (lookup context scopeObject locals "edit") "insert" [(lookup context scopeObject locals "p"), (lookup context scopeObject locals "more")]
-      mut value58 = lookup context scopeObject locals "p"
-      value58 = assign context scopeObject locals "p" (add value58 (get (lookup context scopeObject locals "more") "length"))
+      assign context scopeObject locals "p" (add (lookup context scopeObject locals "p") (get (lookup context scopeObject locals "more") "length"))
       set (lookup context scopeObject locals "edit") "cursorPosition" (lookup context scopeObject locals "p")
     value60 = andThen (get (lookup context scopeObject locals "ins") "block") (fn () -> Value = (sne (lookup context scopeObject locals "typed") (str "")))
     value59 = andThen (value60) (fn () -> Value = (lt (call_method (lookup context scopeObject locals "typed") "indexOf" [(str "\n")]) (num 0.0)))

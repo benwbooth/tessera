@@ -1732,8 +1732,7 @@ pub def fitTree context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     value237 = if truthy (seq (lookup context scopeObject locals "i") (sub (lookup context scopeObject locals "n") (num 1.0))) then (sub (lookup context scopeObject locals "room") (lookup context scopeObject locals "used")) else (call_method (lookup context scopeObject locals "Math") "round" [(div (mul (lookup context scopeObject locals "room") (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), (get_idx (lookup context scopeObject locals "want") (lookup context scopeObject locals "i"))])) (lookup context scopeObject locals "total"))])
     obj_put locals "share" value237
-    mut value238 = lookup context scopeObject locals "used"
-    value238 = assign context scopeObject locals "used" (add value238 (lookup context scopeObject locals "share"))
+    assign context scopeObject locals "used" (add (lookup context scopeObject locals "used") (lookup context scopeObject locals "share"))
     if truthy (lookup context scopeObject locals "horiz")
       if truthy (gt (lookup context scopeObject locals "n") (num 1.0))
         set (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "i")) "prefW" (lookup context scopeObject locals "share")

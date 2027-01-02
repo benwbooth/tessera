@@ -549,8 +549,7 @@ pub def handle_keysHelp_42 context:i64 scopeObject:i64 arguments:Array[Value] ->
   obj_put locals "h" (str "<table cellspacing='0' cellpadding='2'>")
   for value72 in for_of_values (lookup context scopeObject locals "groups")
     obj_put locals "g" value72
-    mut value73 = lookup context scopeObject locals "h"
-    value73 = assign context scopeObject locals "h" (add value73 (add (add (add (add (str "<tr><td colspan='2' style='padding-top:4px'><span style='color:") (get (lookup context scopeObject locals "Theme") "textDim")) (str "'>")) (get_idx (lookup context scopeObject locals "g") (num 0.0))) (str "</span></td></tr>")))
+    assign context scopeObject locals "h" (add (lookup context scopeObject locals "h") (add (add (add (add (str "<tr><td colspan='2' style='padding-top:4px'><span style='color:") (get (lookup context scopeObject locals "Theme") "textDim")) (str "'>")) (get_idx (lookup context scopeObject locals "g") (num 0.0))) (str "</span></td></tr>")))
     for value74 in for_of_values (get_idx (lookup context scopeObject locals "g") (num 1.0))
       obj_put locals "r" value74
       mut value75 = lookup context scopeObject locals "h"
@@ -628,8 +627,7 @@ pub def handle_historyStep_48 context:i64 scopeObject:i64 arguments:Array[Value]
     assign context scopeObject locals "draft" (get (lookup context scopeObject locals "edit") "text")
     assign context scopeObject locals "histIndex" (sub (get (lookup context scopeObject locals "h") "length") (num 1.0))
   else
-    mut value81 = lookup context scopeObject locals "histIndex"
-    value81 = assign context scopeObject locals "histIndex" (add value81 (lookup context scopeObject locals "d"))
+    assign context scopeObject locals "histIndex" (add (lookup context scopeObject locals "histIndex") (lookup context scopeObject locals "d"))
     if truthy (ge (lookup context scopeObject locals "histIndex") (get (lookup context scopeObject locals "h") "length"))
       assign context scopeObject locals "histIndex" (neg (num 1.0))
       invoke context scopeObject locals "setText" [(lookup context scopeObject locals "draft")]

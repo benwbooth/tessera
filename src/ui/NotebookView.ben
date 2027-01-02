@@ -3990,8 +3990,7 @@ pub def shellWords context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       continue
     if truthy (ge (call_method (str "*?[") "indexOf" [(lookup context scopeObject locals "ch")]) (num 0.0))
       assign context scopeObject locals "glob" (bool true)
-    mut value710 = lookup context scopeObject locals "w"
-    value710 = assign context scopeObject locals "w" (add value710 (lookup context scopeObject locals "ch"))
+    assign context scopeObject locals "w" (add (lookup context scopeObject locals "w") (lookup context scopeObject locals "ch"))
     assign context scopeObject locals "has" (bool true)
   if truthy (lookup context scopeObject locals "has")
     value711 = new_obj
@@ -4458,15 +4457,13 @@ pub def globRegex context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         if truthy (seq (lookup context scopeObject locals "c") (str "["))
           obj_put locals "j" (call_method (lookup context scopeObject locals "g") "indexOf" [(str "]"), (add (lookup context scopeObject locals "i") (num 2.0))])
           if truthy (lt (lookup context scopeObject locals "j") (num 0.0))
-            mut value807 = lookup context scopeObject locals "r"
-            value807 = assign context scopeObject locals "r" (add value807 (str "\\["))
+            assign context scopeObject locals "r" (add (lookup context scopeObject locals "r") (str "\\["))
             continue
           obj_put locals "body" (call_method (lookup context scopeObject locals "g") "slice" [(add (lookup context scopeObject locals "i") (num 1.0)), (lookup context scopeObject locals "j")])
           value808 = orElse (seq (get_idx (lookup context scopeObject locals "body") (num 0.0)) (str "!")) (fn () -> Value = (seq (get_idx (lookup context scopeObject locals "body") (num 0.0)) (str "^")))
           if truthy value808
             assign context scopeObject locals "body" (add (str "^") (call_method (lookup context scopeObject locals "body") "slice" [(num 1.0)]))
-          mut value809 = lookup context scopeObject locals "r"
-          value809 = assign context scopeObject locals "r" (add value809 (add (add (str "[") (call_method (lookup context scopeObject locals "body") "replace" [(new_regexp "\\\\" "g"), (str "\\\\")])) (str "]")))
+          assign context scopeObject locals "r" (add (lookup context scopeObject locals "r") (add (add (str "[") (call_method (lookup context scopeObject locals "body") "replace" [(new_regexp "\\\\" "g"), (str "\\\\")])) (str "]")))
           assign context scopeObject locals "i" (lookup context scopeObject locals "j")
         else
           mut value810 = lookup context scopeObject locals "r"

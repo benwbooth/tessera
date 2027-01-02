@@ -1239,8 +1239,7 @@ pub def wrapLines context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value173 = orElse (le (add (lookup context scopeObject locals "w") (lookup context scopeObject locals "rw")) (lookup context scopeObject locals "room")) (fn () -> Value = (invoke context scopeObject locals "isCap" [(get (lookup context scopeObject locals "r") "t")]))
       if truthy value173
         call_method (lookup context scopeObject locals "cur") "push" [(lookup context scopeObject locals "r")]
-        mut value174 = lookup context scopeObject locals "w"
-        value174 = assign context scopeObject locals "w" (add value174 (lookup context scopeObject locals "rw"))
+        assign context scopeObject locals "w" (add (lookup context scopeObject locals "w") (lookup context scopeObject locals "rw"))
         continue
       if truthy (seq (call_method (get (lookup context scopeObject locals "r") "t") "trim" []) (str ""))
         obj_put locals "n" (get (get (lookup context scopeObject locals "r") "t") "length")
@@ -1332,8 +1331,7 @@ pub def wrapLines context:i64 scopeObject:i64 arguments:Array[Value] -> Value
           obj_put value203 "full" (lookup context scopeObject locals "full")
           obj_put value203 "off" (lookup context scopeObject locals "off")
           call_method (lookup context scopeObject locals "cur") "push" [(call_method (lookup context scopeObject locals "Object") "assign" [(object value202), (lookup context scopeObject locals "r"), (object value203)])]
-          mut value204 = lookup context scopeObject locals "w"
-          value204 = assign context scopeObject locals "w" (add value204 (invoke context scopeObject locals "runWidth" [(lookup context scopeObject locals "r"), (lookup context scopeObject locals "rest")]))
+          assign context scopeObject locals "w" (add (lookup context scopeObject locals "w") (invoke context scopeObject locals "runWidth" [(lookup context scopeObject locals "r"), (lookup context scopeObject locals "rest")]))
           break
         if truthy (gt (lookup context scopeObject locals "cut") (num 0.0))
           value205 = new_obj
@@ -1350,8 +1348,7 @@ pub def wrapLines context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         assign context scopeObject locals "cur" value208
         value209 = if truthy (lookup context scopeObject locals "open") then (invoke context scopeObject locals "runWidth" [(lookup context scopeObject locals "open")]) else (num 0.0)
         assign context scopeObject locals "w" value209
-        mut value210 = lookup context scopeObject locals "off"
-        value210 = assign context scopeObject locals "off" (add value210 (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "cut")]))
+        assign context scopeObject locals "off" (add (lookup context scopeObject locals "off") (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "cut")]))
         assign context scopeObject locals "rest" (call_method (lookup context scopeObject locals "rest") "substring" [(call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "cut")])])
     call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "cur")]
   return (lookup context scopeObject locals "out")

@@ -345,8 +345,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
       if truthy (lookup context scopeObject locals "q")
         value57 = andThen (seq (lookup context scopeObject locals "c") (str "\"")) (fn () -> Value = (seq (get_idx (lookup context scopeObject locals "line") (add (lookup context scopeObject locals "i") (num 1.0))) (str "\"")))
         if truthy value57
-          mut value58 = lookup context scopeObject locals "cur"
-          value58 = assign context scopeObject locals "cur" (add value58 (str "\""))
+          assign context scopeObject locals "cur" (add (lookup context scopeObject locals "cur") (str "\""))
           value59 = num (to_num (lookup context scopeObject locals "i"))
           value60 = add value59 (num 1.0)
           assign context scopeObject locals "i" value60
