@@ -24,16 +24,7 @@ pub def move context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "d" (arg arguments 0)
   obj_put locals "n" (get (lookup context scopeObject locals "rows") "length")
   obj_put locals "k" (num 1.0)
-  mut value3 = true
-  while true
-    if not value3
-      value4 = num (to_num (lookup context scopeObject locals "k"))
-      value5 = add value4 (num 1.0)
-      assign context scopeObject locals "k" value5
-      value4
-    value3 = false
-    if not (truthy (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "n")))
-      break
+  while truthy (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "n"))
     value6 = if truthy (lt (lookup context scopeObject locals "sel") (num 0.0))
       value7 = if truthy (gt (lookup context scopeObject locals "d") (num 0.0)) then (neg (num 1.0)) else (num 0.0)
       value7
@@ -43,6 +34,7 @@ pub def move context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy (invoke context scopeObject locals "selectable" [(lookup context scopeObject locals "i")])
       assign context scopeObject locals "sel" (lookup context scopeObject locals "i")
       return undefined
+    assign context scopeObject locals "k" (add (num (to_num (lookup context scopeObject locals "k"))) (num 1.0))
   undefined
 
 pub def pick context:i64 scopeObject:i64 arguments:Array[Value] -> Value

@@ -447,21 +447,16 @@ pub def readShown context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   obj_put locals "end" (call_method (lookup context scopeObject locals "Math") "min" [(get (lookup context scopeObject locals "rows") "length"), (add (lookup context scopeObject locals "firstLine") (lookup context scopeObject locals "slotLines"))])
   obj_put locals "i" (lookup context scopeObject locals "firstLine")
-  mut value62 = true
-  while true
-    if not value62
-      value63 = num (to_num (lookup context scopeObject locals "i"))
-      value64 = add value63 (num 1.0)
-      assign context scopeObject locals "i" value64
-      value64
-    value62 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "end")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "end"))
     obj_put locals "e" (get (get_idx (lookup context scopeObject locals "rows") (lookup context scopeObject locals "i")) "e")
     value66 = andThen (get (lookup context scopeObject locals "e") "dir") (fn () -> Value = (invoke context scopeObject locals "isOpen" [(get (lookup context scopeObject locals "e") "path")]))
     value65 = andThen (value66) (fn () -> Value = (lnot (get_idx (lookup context scopeObject locals "kids") (get (lookup context scopeObject locals "e") "path"))))
     if truthy value65
       invoke context scopeObject locals "readKids" [(get (lookup context scopeObject locals "e") "path")]
+    value63 = num (to_num (lookup context scopeObject locals "i"))
+    value64 = add value63 (num 1.0)
+    assign context scopeObject locals "i" value64
+    value64
   undefined
 
 pub def colTitle context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -1940,16 +1935,7 @@ pub def fb_rowLayoutCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
   obj_put locals "hs" (construct (lookup context scopeObject locals "Array") [(lookup context scopeObject locals "n")])
   obj_put locals "acc" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value320 = true
-  while true
-    if not value320
-      value321 = num (to_num (lookup context scopeObject locals "i"))
-      value322 = add value321 (num 1.0)
-      assign context scopeObject locals "i" value322
-      value322
-    value320 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     set_idx (lookup context scopeObject locals "ys") (lookup context scopeObject locals "i") (lookup context scopeObject locals "acc")
     obj_put locals "r" (get_idx (lookup context scopeObject locals "rows") (lookup context scopeObject locals "i"))
     obj_put locals "h" (add (num 1.0) (invoke context scopeObject locals "linkExtraLines" [(get (lookup context scopeObject locals "r") "e"), (get (lookup context scopeObject locals "r") "depth")]))
@@ -1957,6 +1943,10 @@ pub def fb_rowLayoutCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
     mut value323 = lookup context scopeObject locals "acc"
     value323 = assign context scopeObject locals "acc" (add value323 (lookup context scopeObject locals "h"))
     value323
+    value321 = num (to_num (lookup context scopeObject locals "i"))
+    value322 = add value321 (num 1.0)
+    assign context scopeObject locals "i" value322
+    value322
   value324 = new_obj
   obj_put value324 "y" (lookup context scopeObject locals "ys")
   obj_put value324 "h" (lookup context scopeObject locals "hs")
@@ -2072,22 +2062,17 @@ pub def fb_gridCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
   obj_put locals "minw" (num 1.0e9)
   obj_put locals "maxw" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value354 = true
-  while true
-    if not value354
-      value355 = num (to_num (lookup context scopeObject locals "i"))
-      value356 = add value355 (num 1.0)
-      assign context scopeObject locals "i" value356
-      value356
-    value354 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     obj_put locals "x" (mul (add (add (get (invoke context scopeObject locals "plainName" [(get_idx (lookup context scopeObject locals "entries") (lookup context scopeObject locals "i"))]) "length") (get (invoke context scopeObject locals "prefix" [(get_idx (lookup context scopeObject locals "entries") (lookup context scopeObject locals "i"))]) "length")) (num 3.0)) (lookup context scopeObject locals "cw"))
     set_idx (lookup context scopeObject locals "w") (lookup context scopeObject locals "i") (lookup context scopeObject locals "x")
     if truthy (lt (lookup context scopeObject locals "x") (lookup context scopeObject locals "minw"))
       assign context scopeObject locals "minw" (lookup context scopeObject locals "x")
     if truthy (gt (lookup context scopeObject locals "x") (lookup context scopeObject locals "maxw"))
       assign context scopeObject locals "maxw" (lookup context scopeObject locals "x")
+    value355 = num (to_num (lookup context scopeObject locals "i"))
+    value356 = add value355 (num 1.0)
+    assign context scopeObject locals "i" value356
+    value356
   obj_put locals "avail" (call_method (lookup context scopeObject locals "Math") "max" [(mul (lookup context scopeObject locals "cw") (num 10.0)), (sub (lookup context scopeObject locals "width") (num 8.0))])
   value357 = new_obj
   obj_put value357 "cols" (num 1.0)
@@ -2126,18 +2111,13 @@ pub def fb_gridCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
       obj_put locals "m" (num 0.0)
       obj_put locals "end" (call_method (lookup context scopeObject locals "Math") "min" [(lookup context scopeObject locals "n"), (mul (add (lookup context scopeObject locals "c") (num 1.0)) (lookup context scopeObject locals "rows"))])
       obj_put locals "i" (mul (lookup context scopeObject locals "c") (lookup context scopeObject locals "rows"))
-      mut value365 = true
-      while true
-        if not value365
-          value366 = num (to_num (lookup context scopeObject locals "i"))
-          value367 = add value366 (num 1.0)
-          assign context scopeObject locals "i" value367
-          value367
-        value365 = false
-        if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "end")))
-          break
+      while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "end"))
         if truthy (gt (get_idx (lookup context scopeObject locals "w") (lookup context scopeObject locals "i")) (lookup context scopeObject locals "m"))
           assign context scopeObject locals "m" (get_idx (lookup context scopeObject locals "w") (lookup context scopeObject locals "i"))
+        value366 = num (to_num (lookup context scopeObject locals "i"))
+        value367 = add value366 (num 1.0)
+        assign context scopeObject locals "i" value367
+        value367
       call_method (lookup context scopeObject locals "widths") "push" [(add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw")))]
       mut value368 = lookup context scopeObject locals "total"
       value368 = assign context scopeObject locals "total" (add value368 (add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw"))))

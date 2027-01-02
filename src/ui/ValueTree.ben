@@ -27,20 +27,15 @@ pub def setAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   assign context scopeObject locals "open" (lookup context scopeObject locals "v")
   obj_put locals "i" (num 0.0)
-  mut value0 = true
-  while true
-    if not value0
-      value1 = num (to_num (lookup context scopeObject locals "i"))
-      value2 = add value1 (num 1.0)
-      assign context scopeObject locals "i" value2
-      value2
-    value0 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "kids") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "kids") "count"))
     obj_put locals "l" (call_method (lookup context scopeObject locals "kids") "itemAt" [(lookup context scopeObject locals "i")])
     value3 = andThen (lookup context scopeObject locals "l") (fn () -> Value = (get (lookup context scopeObject locals "l") "item"))
     if truthy value3
       call_method (get (lookup context scopeObject locals "l") "item") "setAll" [(lookup context scopeObject locals "v")]
+    value1 = num (to_num (lookup context scopeObject locals "i"))
+    value2 = add value1 (num 1.0)
+    assign context scopeObject locals "i" value2
+    value2
   undefined
 
 pub def buildValueTreeLine_delegate buildRequest:ui_core.BuildReq -> i64

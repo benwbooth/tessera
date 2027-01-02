@@ -276,17 +276,12 @@ pub def fileKey context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "p" (arg arguments 0)
   obj_put locals "h" (num 5381.0)
   obj_put locals "i" (num 0.0)
-  mut value21 = true
-  while true
-    if not value21
-      value22 = num (to_num (lookup context scopeObject locals "i"))
-      value23 = add value22 (num 1.0)
-      assign context scopeObject locals "i" value23
-      value23
-    value21 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "p") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "p") "length"))
     assign context scopeObject locals "h" (ushr (bxor (mul (lookup context scopeObject locals "h") (num 33.0)) (call_method (lookup context scopeObject locals "p") "charCodeAt" [(lookup context scopeObject locals "i")])) (num 0.0))
+    value22 = num (to_num (lookup context scopeObject locals "i"))
+    value23 = add value22 (num 1.0)
+    assign context scopeObject locals "i" value23
+    value23
   return (add (str "nb-f-") (call_method (lookup context scopeObject locals "h") "toString" [(num 36.0)]))
   undefined
 
@@ -341,21 +336,14 @@ pub def tesshAlign context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "ind" (arg arguments 2)
   obj_put locals "lines" (call_method (lookup context scopeObject locals "above") "split" [(str "\n")])
   obj_put locals "i" (sub (get (lookup context scopeObject locals "lines") "length") (num 1.0))
-  mut value35 = true
-  while true
-    if not value35
-      value36 = num (to_num (lookup context scopeObject locals "i"))
-      value37 = add value36 (num -1.0)
-      assign context scopeObject locals "i" value37
-      value36
-    value35 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     obj_put locals "l" (get_idx (lookup context scopeObject locals "lines") (lookup context scopeObject locals "i"))
     if truthy (seq (call_method (lookup context scopeObject locals "l") "trim" []) (str ""))
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     obj_put locals "li" (sub (get (lookup context scopeObject locals "l") "length") (get (call_method (lookup context scopeObject locals "l") "replace" [(new_regexp "^ +" ""), (str "")]) "length"))
     if truthy (gt (lookup context scopeObject locals "li") (lookup context scopeObject locals "ind"))
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     obj_put locals "ok" (get_idx (lookup context scopeObject locals "tesshOpeners") (invoke context scopeObject locals "tesshHead" [(lookup context scopeObject locals "l")]))
     value38 = andThen (lookup context scopeObject locals "ok") (fn () -> Value = (ge (call_method (lookup context scopeObject locals "ok") "indexOf" [(lookup context scopeObject locals "word")]) (num 0.0)))
@@ -364,6 +352,7 @@ pub def tesshAlign context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value39 = andThen (lt (lookup context scopeObject locals "li") (lookup context scopeObject locals "ind")) (fn () -> Value = (seq (lookup context scopeObject locals "li") (num 0.0)))
     if truthy value39
       break
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
   return (lookup context scopeObject locals "ind")
   undefined
 
@@ -600,20 +589,15 @@ pub def startKernel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def stopRunning context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (num 0.0)
-  mut value95 = true
-  while true
-    if not value95
-      value96 = num (to_num (lookup context scopeObject locals "i"))
-      value97 = add value96 (num 1.0)
-      assign context scopeObject locals "i" value97
-      value97
-    value95 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     value99 = andThen (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "running") (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (num 0.0)))
     value98 = andThen (value99) (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "job") (num 0.0)))
     if truthy value98
       call_method (lookup context scopeObject locals "cells") "setProperty" [(lookup context scopeObject locals "i"), (str "running"), (bool false)]
+    value96 = num (to_num (lookup context scopeObject locals "i"))
+    value97 = add value96 (num 1.0)
+    assign context scopeObject locals "i" value97
+    value97
   assign context scopeObject locals "queue" (arr [])
   undefined
 
@@ -660,18 +644,13 @@ pub def indexOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "cid" (arg arguments 0)
   obj_put locals "i" (num 0.0)
-  mut value103 = true
-  while true
-    if not value103
-      value104 = num (to_num (lookup context scopeObject locals "i"))
-      value105 = add value104 (num 1.0)
-      assign context scopeObject locals "i" value105
-      value105
-    value103 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     if truthy (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "cid") (lookup context scopeObject locals "cid"))
       return (lookup context scopeObject locals "i")
+    value104 = num (to_num (lookup context scopeObject locals "i"))
+    value105 = add value104 (num 1.0)
+    assign context scopeObject locals "i" value105
+    value105
   return (neg (num 1.0))
   undefined
 
@@ -860,21 +839,16 @@ pub def kernelEvent context:i64 scopeObject:i64 arguments:Array[Value] -> Value
                   invoke context scopeObject locals "addOutput" [(lookup context scopeObject locals "i"), (object value141)]
                 if truthy (seq (get (lookup context scopeObject locals "e") "status") (str "error"))
                   obj_put locals "j" (num 0.0)
-                  mut value142 = true
-                  while true
-                    if not value142
-                      value143 = num (to_num (lookup context scopeObject locals "j"))
-                      value144 = add value143 (num 1.0)
-                      assign context scopeObject locals "j" value144
-                      value144
-                    value142 = false
-                    if not (truthy (lt (lookup context scopeObject locals "j") (get (lookup context scopeObject locals "cells") "count")))
-                      break
+                  while truthy (lt (lookup context scopeObject locals "j") (get (lookup context scopeObject locals "cells") "count"))
                     value147 = andThen (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "j")]) "running") (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "j")]) "tid") (num 0.0)))
                     value146 = andThen (value147) (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "j")]) "job") (num 0.0)))
                     value145 = andThen (value146) (fn () -> Value = (gt (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "j")]) "started") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "started")))
                     if truthy value145
                       call_method (lookup context scopeObject locals "cells") "setProperty" [(lookup context scopeObject locals "j"), (str "running"), (bool false)]
+                    value143 = num (to_num (lookup context scopeObject locals "j"))
+                    value144 = add value143 (num 1.0)
+                    assign context scopeObject locals "j" value144
+                    value144
                 invoke context scopeObject locals "touch" []
   undefined
 
@@ -1291,18 +1265,13 @@ pub def pickRange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "a" (call_method (lookup context scopeObject locals "Math") "min" [(lookup context scopeObject locals "current"), (lookup context scopeObject locals "i")])
   obj_put locals "b" (call_method (lookup context scopeObject locals "Math") "max" [(lookup context scopeObject locals "current"), (lookup context scopeObject locals "i")])
   obj_put locals "k" (lookup context scopeObject locals "a")
-  mut value208 = true
-  while true
-    if not value208
-      value209 = num (to_num (lookup context scopeObject locals "k"))
-      value210 = add value209 (num 1.0)
-      assign context scopeObject locals "k" value210
-      value210
-    value208 = false
-    if not (truthy (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "b")))
-      break
+  while truthy (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "b"))
     if truthy (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "k")])
       set_idx (lookup context scopeObject locals "m") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "k")]) "cid") (bool true)
+    value209 = num (to_num (lookup context scopeObject locals "k"))
+    value210 = add value209 (num 1.0)
+    assign context scopeObject locals "k" value210
+    value210
   assign context scopeObject locals "picked" (lookup context scopeObject locals "m")
   assign context scopeObject locals "current" (lookup context scopeObject locals "i")
   undefined
@@ -1312,17 +1281,12 @@ pub def pickAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value211 = new_obj
   obj_put locals "m" (object value211)
   obj_put locals "k" (num 0.0)
-  mut value212 = true
-  while true
-    if not value212
-      value213 = num (to_num (lookup context scopeObject locals "k"))
-      value214 = add value213 (num 1.0)
-      assign context scopeObject locals "k" value214
-      value214
-    value212 = false
-    if not (truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "cells") "count"))
     set_idx (lookup context scopeObject locals "m") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "k")]) "cid") (bool true)
+    value213 = num (to_num (lookup context scopeObject locals "k"))
+    value214 = add value213 (num 1.0)
+    assign context scopeObject locals "k" value214
+    value214
   assign context scopeObject locals "picked" (lookup context scopeObject locals "m")
   undefined
 
@@ -1337,18 +1301,13 @@ pub def targets context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "out" (arr [])
   obj_put locals "k" (num 0.0)
-  mut value216 = true
-  while true
-    if not value216
-      value217 = num (to_num (lookup context scopeObject locals "k"))
-      value218 = add value217 (num 1.0)
-      assign context scopeObject locals "k" value218
-      value218
-    value216 = false
-    if not (truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "k") (get (lookup context scopeObject locals "cells") "count"))
     if truthy (get_idx (lookup context scopeObject locals "picked") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "k")]) "cid"))
       call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "k")]
+    value217 = num (to_num (lookup context scopeObject locals "k"))
+    value218 = add value217 (num 1.0)
+    assign context scopeObject locals "k" value218
+    value218
   value219 = if truthy (gt (get (lookup context scopeObject locals "out") "length") (num 0.0))
     (lookup context scopeObject locals "out")
   else
@@ -1831,18 +1790,13 @@ pub def bgTarget context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy value296
       return (lookup context scopeObject locals "t")
   obj_put locals "i" (sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))
-  mut value297 = true
-  while true
-    if not value297
-      value298 = num (to_num (lookup context scopeObject locals "i"))
-      value299 = add value298 (num -1.0)
-      assign context scopeObject locals "i" value299
-      value299
-    value297 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     if truthy (invoke context scopeObject locals "canBg" [(call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")])])
       return (lookup context scopeObject locals "i")
+    value298 = num (to_num (lookup context scopeObject locals "i"))
+    value299 = add value298 (num -1.0)
+    assign context scopeObject locals "i" value299
+    value299
   return (neg (num 1.0))
   undefined
 
@@ -2213,16 +2167,7 @@ pub def pollJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "want" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value363 = true
-  while true
-    if not value363
-      value364 = num (to_num (lookup context scopeObject locals "i"))
-      value365 = add value364 (num 1.0)
-      assign context scopeObject locals "i" value365
-      value365
-    value363 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     obj_put locals "c" (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")])
     value366 = andThen (gt (get (lookup context scopeObject locals "c") "job") (num 0.0)) (fn () -> Value = (get (lookup context scopeObject locals "c") "running"))
     if truthy value366
@@ -2231,6 +2176,10 @@ pub def pollJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put value367 "id" (get (lookup context scopeObject locals "c") "job")
       obj_put value367 "from" (get (lookup context scopeObject locals "c") "jobAt")
       call_method (lookup context scopeObject locals "want") "push" [(object value367)]
+    value364 = num (to_num (lookup context scopeObject locals "i"))
+    value365 = add value364 (num 1.0)
+    assign context scopeObject locals "i" value365
+    value365
   if truthy (seq (get (lookup context scopeObject locals "want") "length") (num 0.0))
     assign context scopeObject locals "jobsRunning" (bool false)
     return undefined
@@ -2347,16 +2296,7 @@ pub def refreshJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       return undefined
     assign context scopeObject replyScopeStage17 "hostJobs" (lookup context scopeObject replyScopeStage17 "r")
     obj_put replyScopeStage17 "i" (num 0.0)
-    mut value389 = true
-    while true
-      if not value389
-        value390 = num (to_num (lookup context scopeObject replyScopeStage17 "i"))
-        value391 = add value390 (num 1.0)
-        assign context scopeObject replyScopeStage17 "i" value391
-        value391
-      value389 = false
-      if not (truthy (lt (lookup context scopeObject replyScopeStage17 "i") (get (lookup context scopeObject replyScopeStage17 "cells") "count")))
-        break
+    while truthy (lt (lookup context scopeObject replyScopeStage17 "i") (get (lookup context scopeObject replyScopeStage17 "cells") "count"))
       obj_put replyScopeStage17 "c" (call_method (lookup context scopeObject replyScopeStage17 "cells") "get" [(lookup context scopeObject replyScopeStage17 "i")])
       value393 = andThen (gt (get (lookup context scopeObject replyScopeStage17 "c") "job") (num 0.0)) (fn () -> Value = (get (lookup context scopeObject replyScopeStage17 "c") "bgHidden"))
       mut value392 = value393
@@ -2369,6 +2309,10 @@ pub def refreshJobs context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         value392 = (lnot (call_method (lookup context scopeObject replyScopeStage17 "r") "some" [(fun "" onResult33)]))
       if truthy value392
         invoke context scopeObject replyScopeStage17 "hideJob" [(lookup context scopeObject replyScopeStage17 "i"), (bool false)]
+      value390 = num (to_num (lookup context scopeObject replyScopeStage17 "i"))
+      value391 = add value390 (num 1.0)
+      assign context scopeObject replyScopeStage17 "i" value391
+      value391
     undefined
   call_method (lookup context scopeObject locals "Async") "call" [(lookup context scopeObject locals "controller"), (fun "" onResult34), (fun "" onResultStage17)]
   undefined
@@ -2407,36 +2351,26 @@ pub def showJobCell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def runAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (num 0.0)
-  mut value395 = true
-  while true
-    if not value395
-      value396 = num (to_num (lookup context scopeObject locals "i"))
-      value397 = add value396 (num 1.0)
-      assign context scopeObject locals "i" value397
-      value397
-    value395 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     if truthy (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "type") (str "code"))
       invoke context scopeObject locals "run" [(lookup context scopeObject locals "i")]
+    value396 = num (to_num (lookup context scopeObject locals "i"))
+    value397 = add value396 (num 1.0)
+    assign context scopeObject locals "i" value397
+    value397
   undefined
 
 pub def runAbove context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "n" (arg arguments 0)
   obj_put locals "i" (num 0.0)
-  mut value398 = true
-  while true
-    if not value398
-      value399 = num (to_num (lookup context scopeObject locals "i"))
-      value400 = add value399 (num 1.0)
-      assign context scopeObject locals "i" value400
-      value400
-    value398 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     if truthy (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "type") (str "code"))
       invoke context scopeObject locals "run" [(lookup context scopeObject locals "i")]
+    value399 = num (to_num (lookup context scopeObject locals "i"))
+    value400 = add value399 (num 1.0)
+    assign context scopeObject locals "i" value400
+    value400
   undefined
 
 pub def signalWay context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -3167,21 +3101,16 @@ pub def langEvent context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put value518 "traceback" (arr [(add (add (add (str "The ") (lookup context scopeObject locals "l")) (str " kernel stopped")) value520)])
         invoke context scopeObject locals "addOutput" [(lookup context scopeObject locals "i"), (object value518)]
       obj_put locals "i" (num 0.0)
-      mut value521 = true
-      while true
-        if not value521
-          value522 = num (to_num (lookup context scopeObject locals "i"))
-          value523 = add value522 (num 1.0)
-          assign context scopeObject locals "i" value523
-          value523
-        value521 = false
-        if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-          break
+      while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
         value526 = andThen (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "running") (fn () -> Value = (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "lang") (lookup context scopeObject locals "l")))
         value525 = andThen (value526) (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (num 0.0)))
         value524 = andThen (value525) (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "job") (num 0.0)))
         if truthy value524
           call_method (lookup context scopeObject locals "cells") "setProperty" [(lookup context scopeObject locals "i"), (str "running"), (bool false)]
+        value522 = num (to_num (lookup context scopeObject locals "i"))
+        value523 = add value522 (num 1.0)
+        assign context scopeObject locals "i" value523
+        value523
       value527 = new_obj
       obj_put value527 "queue" (arr [])
       invoke context scopeObject locals "setLang" [(lookup context scopeObject locals "l"), (object value527)]
@@ -3386,20 +3315,15 @@ pub def hideTerm context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "tid" (arg arguments 0)
   invoke context scopeObject locals "retire" [(lookup context scopeObject locals "tid")]
   obj_put locals "i" (sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))
-  mut value551 = true
-  while true
-    if not value551
-      value552 = num (to_num (lookup context scopeObject locals "i"))
-      value553 = add value552 (num -1.0)
-      assign context scopeObject locals "i" value553
-      value553
-    value551 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     value554 = andThen (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (lookup context scopeObject locals "tid")) (fn () -> Value = (sne (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "cid") undefined))
     if truthy value554
       call_method (lookup context scopeObject locals "cells") "remove" [(lookup context scopeObject locals "i")]
       invoke context scopeObject locals "touch" []
+    value552 = num (to_num (lookup context scopeObject locals "i"))
+    value553 = add value552 (num -1.0)
+    assign context scopeObject locals "i" value553
+    value553
   undefined
 
 pub def blankTerm context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -3970,20 +3894,15 @@ pub def findLive context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return undefined
   obj_put locals "n" (neg (num 1.0))
   obj_put locals "i" (sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))
-  mut value668 = true
-  while true
-    if not value668
-      value669 = num (to_num (lookup context scopeObject locals "i"))
-      value670 = add value669 (num -1.0)
-      assign context scopeObject locals "i" value670
-      value670
-    value668 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     value671 = andThen (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "running") (fn () -> Value = (le (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "job") (num 0.0)))
     if truthy value671
       assign context scopeObject locals "n" (lookup context scopeObject locals "i")
       break
+    value669 = num (to_num (lookup context scopeObject locals "i"))
+    value670 = add value669 (num -1.0)
+    assign context scopeObject locals "i" value670
+    value670
   assign context scopeObject locals "liveIndex" (lookup context scopeObject locals "n")
   undefined
 
@@ -4426,16 +4345,7 @@ pub def lsPlan context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value764 = andThen (value765) (fn () -> Value = (gt (get (lookup context scopeObject locals "a") "length") (num 1.0)))
     if truthy value764
       obj_put locals "j" (num 1.0)
-      mut value766 = true
-      while true
-        if not value766
-          value767 = num (to_num (lookup context scopeObject locals "j"))
-          value768 = add value767 (num 1.0)
-          assign context scopeObject locals "j" value768
-          value768
-        value766 = false
-        if not (truthy (lt (lookup context scopeObject locals "j") (get (lookup context scopeObject locals "a") "length")))
-          break
+      while truthy (lt (lookup context scopeObject locals "j") (get (lookup context scopeObject locals "a") "length"))
         obj_put locals "c" (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "j"))
         value769 = orElse (seq (lookup context scopeObject locals "c") (str "a")) (fn () -> Value = (seq (lookup context scopeObject locals "c") (str "A")))
         if truthy value769
@@ -4528,6 +4438,10 @@ pub def lsPlan context:i64 scopeObject:i64 arguments:Array[Value] -> Value
                                               if truthy value783
                                                 call_method (get (lookup context scopeObject locals "o") "ignore") "push" [(invoke context scopeObject locals "globRegex" [(lookup context scopeObject locals "val")])]
                                               break
+        value767 = num (to_num (lookup context scopeObject locals "j"))
+        value768 = add value767 (num 1.0)
+        assign context scopeObject locals "j" value768
+        value768
       continue
     call_method (get (lookup context scopeObject locals "o") "operands") "push" [(lookup context scopeObject locals "w")]
   value784 = andThen (get (lookup context scopeObject locals "o") "long") (fn () -> Value = (lnot (lookup context scopeObject locals "human")))
@@ -4893,18 +4807,13 @@ pub def fill context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value873 = new_obj
   obj_put locals "l" (object value873)
   obj_put locals "i" (num 0.0)
-  mut value874 = true
-  while true
-    if not value874
-      value875 = num (to_num (lookup context scopeObject locals "i"))
-      value876 = add value875 (num 1.0)
-      assign context scopeObject locals "i" value876
-      value876
-    value874 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     if truthy (gt (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (num 0.0))
       set_idx (lookup context scopeObject locals "l") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "cid")
+    value875 = num (to_num (lookup context scopeObject locals "i"))
+    value876 = add value875 (num 1.0)
+    assign context scopeObject locals "i" value876
+    value876
   assign context scopeObject locals "linked" (lookup context scopeObject locals "l")
   value877 = if truthy (lookup context scopeObject locals "keepTids")
     value878 = orElse (get (lookup context scopeObject locals "t") "retired") (fn () -> Value = (arr []))
@@ -5378,16 +5287,7 @@ pub def serialize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "out" (arr [])
   obj_put locals "n" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value958 = true
-  while true
-    if not value958
-      value959 = num (to_num (lookup context scopeObject locals "i"))
-      value960 = add value959 (num 1.0)
-      assign context scopeObject locals "i" value960
-      value960
-    value958 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
     obj_put locals "c" (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")])
     value961 = new_obj
     obj_put locals "meta" (object value961)
@@ -5556,6 +5456,10 @@ pub def serialize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if truthy (lookup context scopeObject locals "att")
         set (lookup context scopeObject locals "cell") "attachments" (lookup context scopeObject locals "att")
     call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "cell")]
+    value959 = num (to_num (lookup context scopeObject locals "i"))
+    value960 = add value959 (num 1.0)
+    assign context scopeObject locals "i" value960
+    value960
   value1027 = new_obj
   obj_put locals "md" (call_method (lookup context scopeObject locals "Object") "assign" [(object value1027), (lookup context scopeObject locals "metadata")])
   del (lookup context scopeObject locals "md") "tessera"
@@ -5837,19 +5741,14 @@ pub def lastViewer context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "it" (call_method (lookup context scopeObject locals "list") "itemAtIndex" [(sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))])
   if truthy (lookup context scopeObject locals "it")
     obj_put locals "k" (num 0.0)
-    mut value1078 = true
-    while true
-      if not value1078
-        value1079 = num (to_num (lookup context scopeObject locals "k"))
-        value1080 = add value1079 (num 1.0)
-        assign context scopeObject locals "k" value1080
-        value1080
-      value1078 = false
-      if not (truthy (lt (lookup context scopeObject locals "k") (get (get (lookup context scopeObject locals "it") "children") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "k") (get (get (lookup context scopeObject locals "it") "children") "length"))
       obj_put locals "c" (get_idx (get (lookup context scopeObject locals "it") "children") (lookup context scopeObject locals "k"))
       if truthy (seq (get (lookup context scopeObject locals "c") "objectName") (str "cardBody"))
         return (get (lookup context scopeObject locals "c") "viewer")
+      value1079 = num (to_num (lookup context scopeObject locals "k"))
+      value1080 = add value1079 (num 1.0)
+      assign context scopeObject locals "k" value1080
+      value1080
   return nullValue
   undefined
 
@@ -9552,19 +9451,14 @@ pub def addAfter context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "at" (get (lookup context scopeObject locals "sections") "count")
   if truthy (sne (lookup context scopeObject locals "after") (str ""))
     obj_put locals "i" (num 0.0)
-    mut value1609 = true
-    while true
-      if not value1609
-        value1610 = num (to_num (lookup context scopeObject locals "i"))
-        value1611 = add value1610 (num 1.0)
-        assign context scopeObject locals "i" value1611
-        value1611
-      value1609 = false
-      if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "sections") "count")))
-        break
+    while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "sections") "count"))
       if truthy (seq (get (call_method (lookup context scopeObject locals "sections") "get" [(lookup context scopeObject locals "i")]) "path") (lookup context scopeObject locals "after"))
         assign context scopeObject locals "at" (add (lookup context scopeObject locals "i") (num 1.0))
         break
+      value1610 = num (to_num (lookup context scopeObject locals "i"))
+      value1611 = add value1610 (num 1.0)
+      assign context scopeObject locals "i" value1611
+      value1611
   for value1612 in for_of_values (call_method (call_method (lookup context scopeObject locals "dirs") "slice" []) "sort" [])
     obj_put locals "d" value1612
     value1613 = orElse (get_idx (lookup context scopeObject locals "have") (lookup context scopeObject locals "d")) (fn () -> Value = (ge (get (lookup context scopeObject locals "sections") "count") (num 200.0)))
@@ -9864,17 +9758,12 @@ pub def lsSteps_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> 
     obj_put locals "t" (get (lookup context scopeObject locals "lsf") "frameAt")
     obj_put locals "gaps" (arr [])
     obj_put locals "i" (num 1.0)
-    mut value1656 = true
-    while true
-      if not value1656
-        value1657 = num (to_num (lookup context scopeObject locals "i"))
-        value1658 = add value1657 (num 1.0)
-        assign context scopeObject locals "i" value1658
-        value1658
-      value1656 = false
-      if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "t") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "t") "length"))
       call_method (lookup context scopeObject locals "gaps") "push" [(sub (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "i")) (get_idx (lookup context scopeObject locals "t") (sub (lookup context scopeObject locals "i") (num 1.0))))]
+      value1657 = num (to_num (lookup context scopeObject locals "i"))
+      value1658 = add value1657 (num 1.0)
+      assign context scopeObject locals "i" value1658
+      value1658
     onResult114 = fn (inputs114:Call) -> Value
       callbackScope114 = childScope locals
       obj_put callbackScope114 "a" (arg inputs114.args 0)
@@ -12101,19 +11990,14 @@ pub def nb_shellNameChanged context:i64 scopeObject:i64 arguments:Array[Value] -
   locals = rootScope
   if truthy (sne (lookup context scopeObject locals "shellName") (str ""))
     obj_put locals "i" (num 0.0)
-    mut value1909 = true
-    while true
-      if not value1909
-        value1910 = num (to_num (lookup context scopeObject locals "i"))
-        value1911 = add value1910 (num 1.0)
-        assign context scopeObject locals "i" value1911
-        value1911
-      value1909 = false
-      if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count")))
-        break
+    while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "cells") "count"))
       value1912 = andThen (gt (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "tid") (num 0.0)) (fn () -> Value = (seq (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "ranIn") (str "")))
       if truthy value1912
         call_method (lookup context scopeObject locals "cells") "setProperty" [(lookup context scopeObject locals "i"), (str "ranIn"), (lookup context scopeObject locals "shellName")]
+      value1910 = num (to_num (lookup context scopeObject locals "i"))
+      value1911 = add value1910 (num 1.0)
+      assign context scopeObject locals "i" value1911
+      value1911
   undefined
 
 pub def nb_ownRunChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -12348,20 +12232,15 @@ pub def Timer_value_running13 context:i64 scopeObject:i64 -> Value
 pub def Timer_triggered7 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))
-  mut value1964 = true
-  while true
-    if not value1964
-      value1965 = num (to_num (lookup context scopeObject locals "i"))
-      value1966 = add value1965 (num -1.0)
-      assign context scopeObject locals "i" value1966
-      value1966
-    value1964 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     if truthy (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "running")
       call_method (lookup context scopeObject locals "console") "warn" [(add (str "test signal ") (call_method (lookup context scopeObject locals "nb") "signalWay" [(lookup context scopeObject locals "i")]))]
       call_method (lookup context scopeObject locals "nb") "signalCell" [(lookup context scopeObject locals "i"), (get_idx (call_method (call_method (get (lookup context scopeObject locals "nb") "controller") "testEnv" [(str "SIGNAL")]) "split" [(str ",")]) (num 0.0))]
       return undefined
+    value1965 = num (to_num (lookup context scopeObject locals "i"))
+    value1966 = add value1965 (num -1.0)
+    assign context scopeObject locals "i" value1966
+    value1966
   undefined
 
 pub def Timer_value_interval3 context:i64 scopeObject:i64 -> Value
@@ -12557,20 +12436,15 @@ pub def fileSaveDialog_accepted context:i64 scopeObject:i64 arguments:Array[Valu
   obj_put locals "it" (call_method (lookup context scopeObject locals "list") "itemAtIndex" [(lookup context scopeObject locals "i")])
   if truthy (lookup context scopeObject locals "it")
     obj_put locals "k" (num 0.0)
-    mut value2028 = true
-    while true
-      if not value2028
-        value2029 = num (to_num (lookup context scopeObject locals "k"))
-        value2030 = add value2029 (num 1.0)
-        assign context scopeObject locals "k" value2030
-        value2030
-      value2028 = false
-      if not (truthy (lt (lookup context scopeObject locals "k") (get (get (lookup context scopeObject locals "it") "children") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "k") (get (get (lookup context scopeObject locals "it") "children") "length"))
       obj_put locals "c" (get_idx (get (lookup context scopeObject locals "it") "children") (lookup context scopeObject locals "k"))
       value2031 = andThen (seq (get (lookup context scopeObject locals "c") "objectName") (str "cardBody")) (fn () -> Value = (get (lookup context scopeObject locals "c") "viewer"))
       if truthy value2031
         call_method (get (lookup context scopeObject locals "c") "viewer") "saveAs" [(lookup context scopeObject locals "p")]
+      value2029 = num (to_num (lookup context scopeObject locals "k"))
+      value2030 = add value2029 (num 1.0)
+      assign context scopeObject locals "k" value2030
+      value2030
   undefined
 
 pub def saveDialog_value_currentFolder context:i64 scopeObject:i64 -> Value
@@ -12759,21 +12633,16 @@ pub def Timer_value_interval7 context:i64 scopeObject:i64 -> Value
 pub def Timer_triggered22 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (sub (get (lookup context scopeObject locals "cells") "count") (num 1.0))
-  mut value2059 = true
-  while true
-    if not value2059
-      value2060 = num (to_num (lookup context scopeObject locals "i"))
-      value2061 = add value2060 (num -1.0)
-      assign context scopeObject locals "i" value2061
-      value2061
-    value2059 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     value2062 = andThen (gt (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "job") (num 0.0)) (fn () -> Value = (get (call_method (lookup context scopeObject locals "cells") "get" [(lookup context scopeObject locals "i")]) "jobTty"))
     if truthy value2062
       call_method (lookup context scopeObject locals "console") "log" [(add (str "nb fg test: card ") (lookup context scopeObject locals "i"))]
       call_method (lookup context scopeObject locals "nb") "foregroundJob" [(lookup context scopeObject locals "i")]
       break
+    value2060 = num (to_num (lookup context scopeObject locals "i"))
+    value2061 = add value2060 (num -1.0)
+    assign context scopeObject locals "i" value2061
+    value2061
   undefined
 
 pub def Timer_value_interval8 context:i64 scopeObject:i64 -> Value

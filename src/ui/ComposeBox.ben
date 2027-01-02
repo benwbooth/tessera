@@ -231,20 +231,12 @@ pub def handle_lineStartPos_22 context:i64 scopeObject:i64 arguments:Array[Value
   obj_put locals "l" (arg arguments 0)
   obj_put locals "p" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value35 = true
-  while true
-    if not value35
-      value36 = num (to_num (lookup context scopeObject locals "i"))
-      value37 = add value36 (num 1.0)
-      assign context scopeObject locals "i" value37
-      value36
-    value35 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "l")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "l"))
     obj_put locals "n" (call_method (get (lookup context scopeObject locals "edit") "text") "indexOf" [(str "\n"), (lookup context scopeObject locals "p")])
     if truthy (lt (lookup context scopeObject locals "n") (num 0.0))
       return (lookup context scopeObject locals "p")
     assign context scopeObject locals "p" (add (lookup context scopeObject locals "n") (num 1.0))
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   return (lookup context scopeObject locals "p")
   undefined
 
@@ -319,18 +311,10 @@ pub def handle_blkText_28 context:i64 scopeObject:i64 arguments:Array[Value] -> 
   obj_put locals "lines" (call_method (get (lookup context scopeObject locals "edit") "text") "split" [(str "\n")])
   obj_put locals "out" (arr [])
   obj_put locals "l" (lookup context scopeObject locals "l1")
-  mut value42 = true
-  while true
-    if not value42
-      value43 = num (to_num (lookup context scopeObject locals "l"))
-      value44 = add value43 (num 1.0)
-      assign context scopeObject locals "l" value44
-      value43
-    value42 = false
-    if not (truthy (le (lookup context scopeObject locals "l") (lookup context scopeObject locals "l2")))
-      break
+  while truthy (le (lookup context scopeObject locals "l") (lookup context scopeObject locals "l2"))
     value45 = orDefault (get_idx (lookup context scopeObject locals "lines") (lookup context scopeObject locals "l")) (str "")
     call_method (lookup context scopeObject locals "out") "push" [(call_method value45 "substring" [(lookup context scopeObject locals "c1"), (lookup context scopeObject locals "c2")])]
+    assign context scopeObject locals "l" (add (num (to_num (lookup context scopeObject locals "l"))) (num 1.0))
   return (call_method (lookup context scopeObject locals "out") "join" [(str "\n")])
   undefined
 
@@ -964,16 +948,7 @@ pub def handle_inString_67 context:i64 scopeObject:i64 arguments:Array[Value] ->
   obj_put locals "a" (invoke context scopeObject locals "lineStart" [(lookup context scopeObject locals "p")])
   obj_put locals "q" (str "")
   obj_put locals "i" (lookup context scopeObject locals "a")
-  mut value144 = true
-  while true
-    if not value144
-      value145 = num (to_num (lookup context scopeObject locals "i"))
-      value146 = add value145 (num 1.0)
-      assign context scopeObject locals "i" value146
-      value146
-    value144 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "p")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "p"))
     obj_put locals "c" (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "i"))
     if truthy (sne (lookup context scopeObject locals "q") (str ""))
       if truthy (seq (lookup context scopeObject locals "c") (str "\\"))
@@ -994,6 +969,10 @@ pub def handle_inString_67 context:i64 scopeObject:i64 arguments:Array[Value] ->
         value151 = andThen (value152) (fn () -> Value = (sne (lookup context scopeObject locals "lang") (str "typescript")))
         if truthy value151
           break
+    value145 = num (to_num (lookup context scopeObject locals "i"))
+    value146 = add value145 (num 1.0)
+    assign context scopeObject locals "i" value146
+    value146
   return (sne (lookup context scopeObject locals "q") (str ""))
   undefined
 
@@ -1064,21 +1043,14 @@ pub def handle_tesshAlign_71 context:i64 scopeObject:i64 arguments:Array[Value] 
   obj_put locals "ind" (arg arguments 2)
   obj_put locals "lines" (call_method (lookup context scopeObject locals "above") "split" [(str "\n")])
   obj_put locals "i" (sub (get (lookup context scopeObject locals "lines") "length") (num 1.0))
-  mut value168 = true
-  while true
-    if not value168
-      value169 = num (to_num (lookup context scopeObject locals "i"))
-      value170 = add value169 (num -1.0)
-      assign context scopeObject locals "i" value170
-      value169
-    value168 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     obj_put locals "l" (get_idx (lookup context scopeObject locals "lines") (lookup context scopeObject locals "i"))
     if truthy (seq (call_method (lookup context scopeObject locals "l") "trim" []) (str ""))
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     obj_put locals "li" (sub (get (lookup context scopeObject locals "l") "length") (get (call_method (lookup context scopeObject locals "l") "replace" [(new_regexp "^ +" ""), (str "")]) "length"))
     if truthy (gt (lookup context scopeObject locals "li") (lookup context scopeObject locals "ind"))
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     obj_put locals "ok" (get_idx (lookup context scopeObject locals "tesshOpeners") (invoke context scopeObject locals "tesshHead" [(lookup context scopeObject locals "l")]))
     value171 = andThen (lookup context scopeObject locals "ok") (fn () -> Value = (ge (call_method (lookup context scopeObject locals "ok") "indexOf" [(lookup context scopeObject locals "word")]) (num 0.0)))
@@ -1087,6 +1059,7 @@ pub def handle_tesshAlign_71 context:i64 scopeObject:i64 arguments:Array[Value] 
     value172 = andThen (lt (lookup context scopeObject locals "li") (lookup context scopeObject locals "ind")) (fn () -> Value = (seq (lookup context scopeObject locals "li") (num 0.0)))
     if truthy value172
       break
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
   return (lookup context scopeObject locals "ind")
   undefined
 
@@ -2470,27 +2443,21 @@ pub def handle_historyGhost_141 context:i64 scopeObject:i64 arguments:Array[Valu
   if truthy value399
     return (str "")
   obj_put locals "i" (sub (get (get (lookup context scopeObject locals "box") "history") "length") (num 1.0))
-  mut value401 = true
-  while true
-    if not value401
-      value402 = num (to_num (lookup context scopeObject locals "i"))
-      value403 = add value402 (num -1.0)
-      assign context scopeObject locals "i" value403
-      value402
-    value401 = false
-    if not (truthy (ge (lookup context scopeObject locals "i") (num 0.0)))
-      break
+  while truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     obj_put locals "h" (get_idx (get (lookup context scopeObject locals "box") "history") (lookup context scopeObject locals "i"))
     if truthy (call_method (new_regexp "^\\s*(cd|pushd)\\s+[^\\s\\/~\$-]" "") "test" [(lookup context scopeObject locals "h")])
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     obj_put locals "hl" (get_idx (get (lookup context scopeObject locals "box") "historyLangs") (lookup context scopeObject locals "h"))
     value404 = if truthy (sne (lookup context scopeObject locals "hl") undefined) then (sne (lookup context scopeObject locals "hl") (get (lookup context scopeObject locals "box") "lang")) else (lnot (call_method (lookup context scopeObject locals "box") "shellLang" [(get (lookup context scopeObject locals "box") "lang")]))
     if truthy value404
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
       continue
     value406 = andThen (gt (get (lookup context scopeObject locals "h") "length") (get (lookup context scopeObject locals "t") "length")) (fn () -> Value = (call_method (lookup context scopeObject locals "h") "startsWith" [(lookup context scopeObject locals "t")]))
     value405 = andThen (value406) (fn () -> Value = (lt (call_method (lookup context scopeObject locals "h") "indexOf" [(str "\n")]) (num 0.0)))
     if truthy value405
       return (call_method (lookup context scopeObject locals "h") "substring" [(get (lookup context scopeObject locals "t") "length")])
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num -1.0))
   return (str "")
   undefined
 
@@ -4077,17 +4044,9 @@ pub def handle_triggered_698 context:i64 scopeObject:i64 arguments:Array[Value] 
     call_method (lookup context scopeObject locals "padSwipe") "start" []
     return undefined
   obj_put locals "i" (num 0.0)
-  mut value893 = true
-  while true
-    if not value893
-      value894 = num (to_num (lookup context scopeObject locals "i"))
-      value895 = add value894 (num 1.0)
-      assign context scopeObject locals "i" value895
-      value894
-    value893 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (num 3.0)))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (num 3.0))
     call_method (get (lookup context scopeObject locals "box") "controller") "testWheel" [(get (lookup context scopeObject locals "p") "x"), (get (lookup context scopeObject locals "p") "y"), (neg (num 120.0)), (num 0.0), (num 0.0)]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   set (lookup context scopeObject locals "wheelLog") "n" (num 0.0)
   call_method (lookup context scopeObject locals "wheelLog") "start" []
   undefined
@@ -4861,16 +4820,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       obj_put expressionScope "cw" (call_method (lookup context item_ComposeBox_0 expressionScope "fm") "advanceWidth" [(str " ")])
       obj_put expressionScope "out" (arr [])
       obj_put expressionScope "l" (lookup context item_ComposeBox_0 expressionScope "l1")
-      mut value515 = true
-      while true
-        if not value515
-          value516 = num (to_num (lookup context item_ComposeBox_0 expressionScope "l"))
-          value517 = add value516 (num 1.0)
-          assign context item_ComposeBox_0 expressionScope "l" value517
-          value516
-        value515 = false
-        if not (truthy (le (lookup context item_ComposeBox_0 expressionScope "l") (lookup context item_ComposeBox_0 expressionScope "l2")))
-          break
+      while truthy (le (lookup context item_ComposeBox_0 expressionScope "l") (lookup context item_ComposeBox_0 expressionScope "l2"))
         obj_put expressionScope "s" (invoke context item_ComposeBox_0 expressionScope "lineStartPos" [(lookup context item_ComposeBox_0 expressionScope "l")])
         obj_put expressionScope "len" (invoke context item_ComposeBox_0 expressionScope "lineLen" [(lookup context item_ComposeBox_0 expressionScope "l")])
         obj_put expressionScope "r" (call_method (lookup context item_ComposeBox_0 expressionScope "edit") "positionToRectangle" [(add (lookup context item_ComposeBox_0 expressionScope "s") (call_method (lookup context item_ComposeBox_0 expressionScope "Math") "min" [(lookup context item_ComposeBox_0 expressionScope "c1"), (lookup context item_ComposeBox_0 expressionScope "len")]))])
@@ -4882,6 +4832,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
         obj_put value518 "w" (call_method (lookup context item_ComposeBox_0 expressionScope "Math") "max" [(num 2.0), (mul value519 (lookup context item_ComposeBox_0 expressionScope "cw"))])
         obj_put value518 "h" (get (lookup context item_ComposeBox_0 expressionScope "r") "height")
         call_method (lookup context item_ComposeBox_0 expressionScope "out") "push" [(object value518)]
+        assign context item_ComposeBox_0 expressionScope "l" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "l"))) (num 1.0))
       return (lookup context item_ComposeBox_0 expressionScope "out")
       undefined
     evaluateBinding locals
@@ -5084,66 +5035,34 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
         value562
       obj_put expressionScope "ind" (call_method (lookup context item_ComposeBox_0 expressionScope "lines") "map" [(fun "" onResult57)])
       obj_put expressionScope "i" (num 0.0)
-      mut value563 = true
-      while true
-        if not value563
-          value564 = num (to_num (lookup context item_ComposeBox_0 expressionScope "i"))
-          value565 = add value564 (num 1.0)
-          assign context item_ComposeBox_0 expressionScope "i" value565
-          value564
-        value563 = false
-        if not (truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n")))
-          break
+      while truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n"))
         if truthy (lt (get_idx (lookup context item_ComposeBox_0 expressionScope "ind") (lookup context item_ComposeBox_0 expressionScope "i")) (num 0.0))
           obj_put expressionScope "a" (num 0.0)
           obj_put expressionScope "b" (num 0.0)
           obj_put expressionScope "j" (sub (lookup context item_ComposeBox_0 expressionScope "i") (num 1.0))
-          mut value566 = true
-          while true
-            if not value566
-              value567 = num (to_num (lookup context item_ComposeBox_0 expressionScope "j"))
-              value568 = add value567 (num -1.0)
-              assign context item_ComposeBox_0 expressionScope "j" value568
-              value567
-            value566 = false
-            if not (truthy (ge (lookup context item_ComposeBox_0 expressionScope "j") (num 0.0)))
-              break
+          while truthy (ge (lookup context item_ComposeBox_0 expressionScope "j") (num 0.0))
             value569 = andThen (ge (get_idx (lookup context item_ComposeBox_0 expressionScope "ind") (lookup context item_ComposeBox_0 expressionScope "j")) (num 0.0)) (fn () -> Value = (lnot (invoke context item_ComposeBox_0 expressionScope "blank" [(get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "j"))])))
             if truthy value569
               assign context item_ComposeBox_0 expressionScope "a" (get_idx (lookup context item_ComposeBox_0 expressionScope "ind") (lookup context item_ComposeBox_0 expressionScope "j"))
               break
+            assign context item_ComposeBox_0 expressionScope "j" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "j"))) (num -1.0))
           obj_put expressionScope "j" (add (lookup context item_ComposeBox_0 expressionScope "i") (num 1.0))
-          mut value570 = true
-          while true
-            if not value570
-              value571 = num (to_num (lookup context item_ComposeBox_0 expressionScope "j"))
-              value572 = add value571 (num 1.0)
-              assign context item_ComposeBox_0 expressionScope "j" value572
-              value571
-            value570 = false
-            if not (truthy (lt (lookup context item_ComposeBox_0 expressionScope "j") (lookup context item_ComposeBox_0 expressionScope "n")))
-              break
+          while truthy (lt (lookup context item_ComposeBox_0 expressionScope "j") (lookup context item_ComposeBox_0 expressionScope "n"))
             if truthy (lnot (invoke context item_ComposeBox_0 expressionScope "blank" [(get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "j"))]))
               assign context item_ComposeBox_0 expressionScope "b" (invoke context item_ComposeBox_0 expressionScope "cols" [(get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "j"))])
               break
+            assign context item_ComposeBox_0 expressionScope "j" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "j"))) (num 1.0))
           set_idx (lookup context item_ComposeBox_0 expressionScope "ind") (lookup context item_ComposeBox_0 expressionScope "i") (call_method (lookup context item_ComposeBox_0 expressionScope "Math") "min" [(lookup context item_ComposeBox_0 expressionScope "a"), (lookup context item_ComposeBox_0 expressionScope "b")])
+        assign context item_ComposeBox_0 expressionScope "i" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "i"))) (num 1.0))
       obj_put expressionScope "starts" (arr [])
       obj_put expressionScope "p" (num 0.0)
       obj_put expressionScope "i" (num 0.0)
-      mut value573 = true
-      while true
-        if not value573
-          value574 = num (to_num (lookup context item_ComposeBox_0 expressionScope "i"))
-          value575 = add value574 (num 1.0)
-          assign context item_ComposeBox_0 expressionScope "i" value575
-          value574
-        value573 = false
-        if not (truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n")))
-          break
+      while truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n"))
         call_method (lookup context item_ComposeBox_0 expressionScope "starts") "push" [(lookup context item_ComposeBox_0 expressionScope "p")]
         mut value576 = lookup context item_ComposeBox_0 expressionScope "p"
         value576 = assign context item_ComposeBox_0 expressionScope "p" (add value576 (add (get (get_idx (lookup context item_ComposeBox_0 expressionScope "lines") (lookup context item_ComposeBox_0 expressionScope "i")) "length") (num 1.0)))
         value576
+        assign context item_ComposeBox_0 expressionScope "i" (add (num (to_num (lookup context item_ComposeBox_0 expressionScope "i"))) (num 1.0))
       onResult58 = fn (inputs58:Call) -> Value
         callbackScope58 = childScope expressionScope
         obj_put callbackScope58 "i" (arg inputs58.args 0)

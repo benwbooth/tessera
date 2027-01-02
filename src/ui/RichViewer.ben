@@ -351,16 +351,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
     obj_put locals "cur" (str "")
     obj_put locals "q" (bool false)
     obj_put locals "i" (num 0.0)
-    mut value54 = true
-    while true
-      if not value54
-        value55 = num (to_num (lookup context scopeObject locals "i"))
-        value56 = add value55 (num 1.0)
-        assign context scopeObject locals "i" value56
-        value55
-      value54 = false
-      if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "line") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "line") "length"))
       obj_put locals "c" (get_idx (lookup context scopeObject locals "line") (lookup context scopeObject locals "i"))
       if truthy (lookup context scopeObject locals "q")
         value57 = andThen (seq (lookup context scopeObject locals "c") (str "\"")) (fn () -> Value = (seq (get_idx (lookup context scopeObject locals "line") (add (lookup context scopeObject locals "i") (num 1.0))) (str "\"")))
@@ -389,6 +380,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
             mut value62 = lookup context scopeObject locals "cur"
             value62 = assign context scopeObject locals "cur" (add value62 (lookup context scopeObject locals "c"))
             value62
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
     call_method (lookup context scopeObject locals "cells") "push" [(lookup context scopeObject locals "cur")]
     call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "cells")]
     if truthy (gt (get (lookup context scopeObject locals "out") "length") (num 5000.0))
@@ -438,16 +430,7 @@ pub def viewer_colWidthsCallback context:i64 scopeObject:i64 parentEnv:Arc[Objec
   obj_put locals "n" (call_method (lookup context scopeObject locals "Math") "max" value69)
   obj_put locals "w" (arr [])
   obj_put locals "c" (num 0.0)
-  mut value70 = true
-  while true
-    if not value70
-      value71 = num (to_num (lookup context scopeObject locals "c"))
-      value72 = add value71 (num 1.0)
-      assign context scopeObject locals "c" value72
-      value71
-    value70 = false
-    if not (truthy (lt (lookup context scopeObject locals "c") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "c") (lookup context scopeObject locals "n"))
     mut value73: Array[Value] = []
     value73.push (num 60.0)
     onResult8 = fn (inputs8:Call) -> Value
@@ -457,6 +440,7 @@ pub def viewer_colWidthsCallback context:i64 scopeObject:i64 parentEnv:Arc[Objec
       (add (mul (get value74 "length") (num 8.0)) (num 24.0))
     spread_into value73 (call_method (call_method (lookup context scopeObject locals "table") "slice" [(num 0.0), (num 200.0)]) "map" [(fun "" onResult8)])
     call_method (lookup context scopeObject locals "w") "push" [(call_method (lookup context scopeObject locals "Math") "min" [(num 360.0), (call_method (lookup context scopeObject locals "Math") "max" value73)])]
+    assign context scopeObject locals "c" (add (num (to_num (lookup context scopeObject locals "c"))) (num 1.0))
   return (lookup context scopeObject locals "w")
   undefined
 

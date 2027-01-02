@@ -11,18 +11,13 @@ pub def widest context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "w" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value0 = true
-  while true
-    if not value0
-      value1 = num (to_num (lookup context scopeObject locals "i"))
-      value2 = add value1 (num 1.0)
-      assign context scopeObject locals "i" value2
-      value2
-    value0 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "control") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "control") "count"))
     set (lookup context scopeObject locals "rowMetrics") "text" (call_method (lookup context scopeObject locals "control") "textAt" [(lookup context scopeObject locals "i")])
     assign context scopeObject locals "w" (call_method (lookup context scopeObject locals "Math") "max" [(lookup context scopeObject locals "w"), (get (lookup context scopeObject locals "rowMetrics") "advanceWidth")])
+    value1 = num (to_num (lookup context scopeObject locals "i"))
+    value2 = add value1 (num 1.0)
+    assign context scopeObject locals "i" value2
+    value2
   return (add (add (add (add (call_method (lookup context scopeObject locals "Math") "ceil" [(lookup context scopeObject locals "w")]) (num 8.0)) (num 8.0)) (num 8.0)) (num 14.0))
   undefined
 

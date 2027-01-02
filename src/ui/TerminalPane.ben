@@ -171,20 +171,15 @@ pub def switchShell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy (ge (lookup context scopeObject replyScopeStage11 "below") (num 0.0))
       call_method (lookup context scopeObject replyScopeStage11 "controller") "shellHandBack" [(get (get_idx (lookup context scopeObject replyScopeStage11 "st") (sub (get (lookup context scopeObject replyScopeStage11 "st") "length") (num 1.0))) "pid"), (get (get_idx (lookup context scopeObject replyScopeStage11 "st") (lookup context scopeObject replyScopeStage11 "below")) "pid"), (lookup context scopeObject replyScopeStage11 "host")]
       obj_put replyScopeStage11 "k" (sub (get (lookup context scopeObject replyScopeStage11 "st") "length") (num 1.0))
-      mut value25 = true
-      while true
-        if not value25
-          value26 = num (to_num (lookup context scopeObject replyScopeStage11 "k"))
-          value27 = add value26 (num -1.0)
-          assign context scopeObject replyScopeStage11 "k" value27
-          value27
-        value25 = false
-        if not (truthy (gt (lookup context scopeObject replyScopeStage11 "k") (lookup context scopeObject replyScopeStage11 "below")))
-          break
+      while truthy (gt (lookup context scopeObject replyScopeStage11 "k") (lookup context scopeObject replyScopeStage11 "below"))
         value28 = num (to_num (lookup context scopeObject replyScopeStage11 "shellCmdPending"))
         value29 = add value28 (num 1.0)
         assign context scopeObject replyScopeStage11 "shellCmdPending" value29
         call_method (lookup context scopeObject replyScopeStage11 "term") "sendText" [(str " exit\r")]
+        value26 = num (to_num (lookup context scopeObject replyScopeStage11 "k"))
+        value27 = add value26 (num -1.0)
+        assign context scopeObject replyScopeStage11 "k" value27
+        value27
       return undefined
     onResult3 = fn (inputs3:Call) -> Value
       callbackScope3 = childScope replyScopeStage11

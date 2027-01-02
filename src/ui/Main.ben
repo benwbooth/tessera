@@ -179,16 +179,7 @@ pub def openGuide context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "own" value30
   obj_put locals "page" (add (str "guide:") (lookup context scopeObject locals "lang"))
   obj_put locals "i" (num 0.0)
-  mut value32 = true
-  while true
-    if not value32
-      value33 = num (to_num (lookup context scopeObject locals "i"))
-      value34 = add value33 (num 1.0)
-      assign context scopeObject locals "i" value34
-      value34
-    value32 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "tabs") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "tabs") "length"))
     value36 = orElse (seq (get (get_idx (lookup context scopeObject locals "tabs") (lookup context scopeObject locals "i")) "page") (lookup context scopeObject locals "page")) (fn () -> Value = (call_method (get (get_idx (lookup context scopeObject locals "tabs") (lookup context scopeObject locals "i")) "page") "startsWith" [(add (lookup context scopeObject locals "page") (str "/"))]))
     mut value35 = value36
     if not (truthy value35)
@@ -201,6 +192,10 @@ pub def openGuide context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if truthy value40
         call_method (get (get_idx (lookup context scopeObject locals "tabs") (lookup context scopeObject locals "i")) "pageItem") "find" [(lookup context scopeObject locals "query")]
       return undefined
+    value33 = num (to_num (lookup context scopeObject locals "i"))
+    value34 = add value33 (num 1.0)
+    assign context scopeObject locals "i" value34
+    value34
   value41 = new_obj
   obj_put value41 "profile" (get (invoke context scopeObject locals "profileFor" [(get (lookup context scopeObject locals "settings") "default_profile")]) "name")
   obj_put value41 "page" (lookup context scopeObject locals "page")
@@ -233,18 +228,13 @@ pub def indexIn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "split" (arg arguments 0)
   obj_put locals "item" (arg arguments 1)
   obj_put locals "i" (num 0.0)
-  mut value46 = true
-  while true
-    if not value46
-      value47 = num (to_num (lookup context scopeObject locals "i"))
-      value48 = add value47 (num 1.0)
-      assign context scopeObject locals "i" value48
-      value48
-    value46 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "split") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "split") "count"))
     if truthy (seq (call_method (lookup context scopeObject locals "split") "itemAt" [(lookup context scopeObject locals "i")]) (lookup context scopeObject locals "item"))
       return (lookup context scopeObject locals "i")
+    value47 = num (to_num (lookup context scopeObject locals "i"))
+    value48 = add value47 (num 1.0)
+    assign context scopeObject locals "i" value48
+    value48
   return (neg (num 1.0))
   undefined
 
@@ -388,21 +378,16 @@ pub def equalize context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "split" (arg arguments 0)
   obj_put locals "n" (get (lookup context scopeObject locals "split") "count")
   obj_put locals "i" (num 0.0)
-  mut value68 = true
-  while true
-    if not value68
-      value69 = num (to_num (lookup context scopeObject locals "i"))
-      value70 = add value69 (num 1.0)
-      assign context scopeObject locals "i" value70
-      value70
-    value68 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     obj_put locals "it" (call_method (lookup context scopeObject locals "split") "itemAt" [(lookup context scopeObject locals "i")])
     if truthy (seq (get (lookup context scopeObject locals "split") "orientation") (get (lookup context scopeObject locals "Qt") "Horizontal"))
       set (lookup context scopeObject locals "it") "prefW" (div (get (lookup context scopeObject locals "split") "width") (lookup context scopeObject locals "n"))
     else
       set (lookup context scopeObject locals "it") "prefH" (div (get (lookup context scopeObject locals "split") "height") (lookup context scopeObject locals "n"))
+    value69 = num (to_num (lookup context scopeObject locals "i"))
+    value70 = add value69 (num 1.0)
+    assign context scopeObject locals "i" value70
+    value70
   undefined
 
 pub def focusPane context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -599,17 +584,12 @@ pub def panesIn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "node")]
     return (lookup context scopeObject locals "out")
   obj_put locals "i" (num 0.0)
-  mut value95 = true
-  while true
-    if not value95
-      value96 = num (to_num (lookup context scopeObject locals "i"))
-      value97 = add value96 (num 1.0)
-      assign context scopeObject locals "i" value97
-      value97
-    value95 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "node") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "node") "count"))
     invoke context scopeObject locals "panesIn" [(call_method (lookup context scopeObject locals "node") "itemAt" [(lookup context scopeObject locals "i")]), (lookup context scopeObject locals "out")]
+    value96 = num (to_num (lookup context scopeObject locals "i"))
+    value97 = add value96 (num 1.0)
+    assign context scopeObject locals "i" value97
+    value97
   return (lookup context scopeObject locals "out")
   undefined
 
@@ -682,17 +662,12 @@ pub def toggleMaximize context:i64 scopeObject:i64 arguments:Array[Value] -> Val
       set (lookup context scopeObject callbackScope15 "n") "visible" (bool true)
       if truthy (seq (get (lookup context scopeObject callbackScope15 "n") "view") undefined)
         obj_put callbackScope15 "i" (num 0.0)
-        mut value104 = true
-        while true
-          if not value104
-            value105 = num (to_num (lookup context scopeObject callbackScope15 "i"))
-            value106 = add value105 (num 1.0)
-            assign context scopeObject callbackScope15 "i" value106
-            value106
-          value104 = false
-          if not (truthy (lt (lookup context scopeObject callbackScope15 "i") (get (lookup context scopeObject callbackScope15 "n") "count")))
-            break
+        while truthy (lt (lookup context scopeObject callbackScope15 "i") (get (lookup context scopeObject callbackScope15 "n") "count"))
           invoke context scopeObject callbackScope15 "showAll" [(call_method (lookup context scopeObject callbackScope15 "n") "itemAt" [(lookup context scopeObject callbackScope15 "i")])]
+          value105 = num (to_num (lookup context scopeObject callbackScope15 "i"))
+          value106 = add value105 (num 1.0)
+          assign context scopeObject callbackScope15 "i" value106
+          value106
       undefined
     obj_put locals "showAll" (fun "showAll" onResult15)
     if truthy (lookup context scopeObject locals "t")
@@ -712,18 +687,13 @@ pub def toggleMaximize context:i64 scopeObject:i64 arguments:Array[Value] -> Val
     if truthy (sne (get (lookup context scopeObject callbackScope16 "n") "view") undefined)
       return (bool false)
     obj_put callbackScope16 "i" (num 0.0)
-    mut value108 = true
-    while true
-      if not value108
-        value109 = num (to_num (lookup context scopeObject callbackScope16 "i"))
-        value110 = add value109 (num 1.0)
-        assign context scopeObject callbackScope16 "i" value110
-        value110
-      value108 = false
-      if not (truthy (lt (lookup context scopeObject callbackScope16 "i") (get (lookup context scopeObject callbackScope16 "n") "count")))
-        break
+    while truthy (lt (lookup context scopeObject callbackScope16 "i") (get (lookup context scopeObject callbackScope16 "n") "count"))
       if truthy (invoke context scopeObject callbackScope16 "contains" [(call_method (lookup context scopeObject callbackScope16 "n") "itemAt" [(lookup context scopeObject callbackScope16 "i")])])
         return (bool true)
+      value109 = num (to_num (lookup context scopeObject callbackScope16 "i"))
+      value110 = add value109 (num 1.0)
+      assign context scopeObject callbackScope16 "i" value110
+      value110
     return (bool false)
     undefined
   obj_put locals "contains" (fun "contains" onResult16)
@@ -734,21 +704,16 @@ pub def toggleMaximize context:i64 scopeObject:i64 arguments:Array[Value] -> Val
       set (lookup context scopeObject callbackScope17 "n") "visible" (seq (lookup context scopeObject callbackScope17 "n") (lookup context scopeObject callbackScope17 "p"))
       return undefined
     obj_put callbackScope17 "i" (num 0.0)
-    mut value111 = true
-    while true
-      if not value111
-        value112 = num (to_num (lookup context scopeObject callbackScope17 "i"))
-        value113 = add value112 (num 1.0)
-        assign context scopeObject callbackScope17 "i" value113
-        value113
-      value111 = false
-      if not (truthy (lt (lookup context scopeObject callbackScope17 "i") (get (lookup context scopeObject callbackScope17 "n") "count")))
-        break
+    while truthy (lt (lookup context scopeObject callbackScope17 "i") (get (lookup context scopeObject callbackScope17 "n") "count"))
       obj_put callbackScope17 "c" (call_method (lookup context scopeObject callbackScope17 "n") "itemAt" [(lookup context scopeObject callbackScope17 "i")])
       if truthy (invoke context scopeObject callbackScope17 "contains" [(lookup context scopeObject callbackScope17 "c")])
         invoke context scopeObject callbackScope17 "hideOthers" [(lookup context scopeObject callbackScope17 "c")]
       else
         set (lookup context scopeObject callbackScope17 "c") "visible" (bool false)
+      value112 = num (to_num (lookup context scopeObject callbackScope17 "i"))
+      value113 = add value112 (num 1.0)
+      assign context scopeObject callbackScope17 "i" value113
+      value113
     undefined
   obj_put locals "hideOthers" (fun "hideOthers" onResult17)
   invoke context scopeObject locals "hideOthers" [(get (lookup context scopeObject locals "t") "root")]
@@ -1539,17 +1504,12 @@ pub def serializeNode context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
     return (object value187)
   obj_put locals "c" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value192 = true
-  while true
-    if not value192
-      value193 = num (to_num (lookup context scopeObject locals "i"))
-      value194 = add value193 (num 1.0)
-      assign context scopeObject locals "i" value194
-      value194
-    value192 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "n") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "n") "count"))
     call_method (lookup context scopeObject locals "c") "push" [(invoke context scopeObject locals "serializeNode" [(call_method (lookup context scopeObject locals "n") "itemAt" [(lookup context scopeObject locals "i")]), (lookup context scopeObject locals "withIds")])]
+    value193 = num (to_num (lookup context scopeObject locals "i"))
+    value194 = add value193 (num 1.0)
+    assign context scopeObject locals "i" value194
+    value194
   value195 = new_obj
   value196 = if truthy (seq (get (lookup context scopeObject locals "n") "orientation") (get (lookup context scopeObject locals "Qt") "Horizontal")) then (str "h") else (str "v")
   obj_put value195 "t" value196
@@ -1749,17 +1709,12 @@ pub def fitTree context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "horiz" (seq (get (lookup context scopeObject locals "it") "orientation") (get (lookup context scopeObject locals "Qt") "Horizontal"))
   obj_put locals "kids" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value227 = true
-  while true
-    if not value227
-      value228 = num (to_num (lookup context scopeObject locals "i"))
-      value229 = add value228 (num 1.0)
-      assign context scopeObject locals "i" value229
-      value229
-    value227 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     call_method (lookup context scopeObject locals "kids") "push" [(call_method (lookup context scopeObject locals "it") "itemAt" [(lookup context scopeObject locals "i")])]
+    value228 = num (to_num (lookup context scopeObject locals "i"))
+    value229 = add value228 (num 1.0)
+    assign context scopeObject locals "i" value229
+    value229
   onResult46 = fn (inputs46:Call) -> Value
     callbackScope46 = childScope locals
     obj_put callbackScope46 "c" (arg inputs46.args 0)
@@ -1780,16 +1735,7 @@ pub def fitTree context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "room" (sub value233 (sub (lookup context scopeObject locals "n") (num 1.0)))
   obj_put locals "used" (num 0.0)
   obj_put locals "i" (num 0.0)
-  mut value234 = true
-  while true
-    if not value234
-      value235 = num (to_num (lookup context scopeObject locals "i"))
-      value236 = add value235 (num 1.0)
-      assign context scopeObject locals "i" value236
-      value236
-    value234 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n"))
     value237 = if truthy (seq (lookup context scopeObject locals "i") (sub (lookup context scopeObject locals "n") (num 1.0))) then (sub (lookup context scopeObject locals "room") (lookup context scopeObject locals "used")) else (call_method (lookup context scopeObject locals "Math") "round" [(div (mul (lookup context scopeObject locals "room") (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), (get_idx (lookup context scopeObject locals "want") (lookup context scopeObject locals "i"))])) (lookup context scopeObject locals "total"))])
     obj_put locals "share" value237
     mut value238 = lookup context scopeObject locals "used"
@@ -1802,6 +1748,10 @@ pub def fitTree context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if truthy (gt (lookup context scopeObject locals "n") (num 1.0))
         set (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "i")) "prefH" (lookup context scopeObject locals "share")
       invoke context scopeObject locals "fitTree" [(get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "i")), (lookup context scopeObject locals "w"), (lookup context scopeObject locals "share")]
+    value235 = num (to_num (lookup context scopeObject locals "i"))
+    value236 = add value235 (num 1.0)
+    assign context scopeObject locals "i" value236
+    value236
   undefined
 
 pub def restoreArrangement context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -1932,22 +1882,17 @@ pub def openNotebook context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy (lnot (lookup context scopeObject locals "path"))
     return undefined
   obj_put locals "i" (num 0.0)
-  mut value251 = true
-  while true
-    if not value251
-      value252 = num (to_num (lookup context scopeObject locals "i"))
-      value253 = add value252 (num 1.0)
-      assign context scopeObject locals "i" value253
-      value253
-    value251 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "tabs") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "tabs") "length"))
     for value254 in for_of_values (invoke context scopeObject locals "panesIn" [(get (get_idx (lookup context scopeObject locals "tabs") (lookup context scopeObject locals "i")) "root"), (arr [])])
       obj_put locals "p" value254
       if truthy (seq (get (lookup context scopeObject locals "p") "docPath") (lookup context scopeObject locals "path"))
         assign context scopeObject locals "currentTab" (lookup context scopeObject locals "i")
         invoke context scopeObject locals "focusPane" [(lookup context scopeObject locals "p")]
         return undefined
+    value252 = num (to_num (lookup context scopeObject locals "i"))
+    value253 = add value252 (num 1.0)
+    assign context scopeObject locals "i" value253
+    value253
   value255 = new_obj
   obj_put value255 "doc" (lookup context scopeObject locals "path")
   value256 = orDefault (call_method (lookup context scopeObject locals "path") "replace" [(new_regexp "\\/[^/]*\$" ""), (str "")]) undefined
@@ -4041,19 +3986,14 @@ pub def go context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy (seq (get (lookup context scopeObject callbackScope70 "it") "objectName") (str "tabOverflow"))
       return (lookup context scopeObject callbackScope70 "it")
     obj_put callbackScope70 "i" (num 0.0)
-    mut value425 = true
-    while true
-      if not value425
-        value426 = num (to_num (lookup context scopeObject callbackScope70 "i"))
-        value427 = add value426 (num 1.0)
-        assign context scopeObject callbackScope70 "i" value427
-        value427
-      value425 = false
-      if not (truthy (lt (lookup context scopeObject callbackScope70 "i") (get (get (lookup context scopeObject callbackScope70 "it") "children") "length")))
-        break
+    while truthy (lt (lookup context scopeObject callbackScope70 "i") (get (get (lookup context scopeObject callbackScope70 "it") "children") "length"))
       obj_put callbackScope70 "r" (invoke context scopeObject callbackScope70 "find" [(get_idx (get (lookup context scopeObject callbackScope70 "it") "children") (lookup context scopeObject callbackScope70 "i"))])
       if truthy (lookup context scopeObject callbackScope70 "r")
         return (lookup context scopeObject callbackScope70 "r")
+      value426 = num (to_num (lookup context scopeObject callbackScope70 "i"))
+      value427 = add value426 (num 1.0)
+      assign context scopeObject callbackScope70 "i" value427
+      value427
     return nullValue
     undefined
   obj_put locals "find" (fun "" onResult70)
@@ -6741,18 +6681,13 @@ pub def Timer_value_running12 context:i64 scopeObject:i64 -> Value
 pub def Timer_triggered13 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (num 0.0)
-  mut value778 = true
-  while true
-    if not value778
-      value779 = num (to_num (lookup context scopeObject locals "i"))
-      value780 = add value779 (num 1.0)
-      assign context scopeObject locals "i" value780
-      value780
-    value778 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (invoke context scopeObject locals "Number" [(call_method (lookup context scopeObject locals "controller") "testEnv" [(str "TABS")])])))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (invoke context scopeObject locals "Number" [(call_method (lookup context scopeObject locals "controller") "testEnv" [(str "TABS")])]))
     value781 = new_obj
     invoke context scopeObject locals "newTab" [(object value781)]
+    value779 = num (to_num (lookup context scopeObject locals "i"))
+    value780 = add value779 (num 1.0)
+    assign context scopeObject locals "i" value780
+    value780
   undefined
 
 pub def switchTest_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
