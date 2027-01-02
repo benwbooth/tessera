@@ -66,84 +66,50 @@ pub def cv_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   set (lookup context scopeObject locals "c") "lineJoin" (str "round")
   call_method (lookup context scopeObject locals "c") "beginPath" []
   value10 = (get (lookup context scopeObject locals "btn") "icon")
-  mut value11: i64 = -1
-  if value11 < 0
-    if strict_eq value10 (str "plus")
-      value11 = 0
-  if value11 < 0
-    if strict_eq value10 (str "chevron")
-      value11 = 1
-  if value11 < 0
-    if strict_eq value10 (str "close")
-      value11 = 2
-  if value11 < 0
-    if strict_eq value10 (str "spark")
-      value11 = 3
-  if value11 < 0
-    if strict_eq value10 (str "trash")
-      value11 = 4
-  if value11 < 0
-    if strict_eq value10 (str "menu")
-      value11 = 5
-  mut value12 = false
-  while true
-    if value12 or value11 == 0
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 2.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 11.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
-      break
-    if value12 or value11 == 1
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 5.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 9.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 5.5)]
-      break
-    if value12 or value11 == 2
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 10.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 10.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 3.5), (num 10.5)]
-      break
-    if value12 or value11 == 3
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 1.5)]
-      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 6.4), (num 12.5), (num 7.0)]
-      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 7.6), (num 7.0), (num 12.5)]
-      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 7.6), (num 1.5), (num 7.0)]
-      call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 6.4), (num 7.0), (num 1.5)]
-      call_method (lookup context scopeObject locals "c") "closePath" []
-      call_method (lookup context scopeObject locals "c") "fill" []
-      break
-    if value12 or value11 == 4
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.0), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 12.0), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 5.5), (num 2.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 2.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.2), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 4.0), (num 12.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.0), (num 12.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.8), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.9), (num 6.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 6.1), (num 10.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 8.1), (num 6.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.9), (num 10.5)]
-      break
-    if value12 or value11 == 5
-      value12 = true
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 3.5)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
-      call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 10.5)]
-      call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 10.5)]
-      break
-    break
+  if strict_eq value10 (str "plus")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 2.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 11.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
+  else if strict_eq value10 (str "chevron")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 5.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.0), (num 9.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 5.5)]
+  else if strict_eq value10 (str "close")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.5), (num 10.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 10.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 3.5), (num 10.5)]
+  else if strict_eq value10 (str "spark")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 7.0), (num 1.5)]
+    call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 6.4), (num 12.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 7.6), (num 7.6), (num 7.0), (num 12.5)]
+    call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 7.6), (num 1.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "quadraticCurveTo" [(num 6.4), (num 6.4), (num 7.0), (num 1.5)]
+    call_method (lookup context scopeObject locals "c") "closePath" []
+    call_method (lookup context scopeObject locals "c") "fill" []
+  else if strict_eq value10 (str "trash")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.0), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 12.0), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 5.5), (num 2.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 2.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 8.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 3.2), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 4.0), (num 12.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.0), (num 12.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 10.8), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 5.9), (num 6.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 6.1), (num 10.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 8.1), (num 6.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 7.9), (num 10.5)]
+  else if strict_eq value10 (str "menu")
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 3.5)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 7.0)]
+    call_method (lookup context scopeObject locals "c") "moveTo" [(num 2.5), (num 10.5)]
+    call_method (lookup context scopeObject locals "c") "lineTo" [(num 11.5), (num 10.5)]
   call_method (lookup context scopeObject locals "c") "stroke" []
   undefined
 

@@ -1284,156 +1284,52 @@ pub def runAction context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "name" (arg arguments 0)
   obj_put locals "v" (lookup context scopeObject locals "activeView")
   value176 = (lookup context scopeObject locals "name")
-  mut value177: i64 = -1
-  if value177 < 0
-    if strict_eq value176 (str "new_tab")
-      value177 = 0
-  if value177 < 0
-    if strict_eq value176 (str "new_window")
-      value177 = 1
-  if value177 < 0
-    if strict_eq value176 (str "close")
-      value177 = 2
-  if value177 < 0
-    if strict_eq value176 (str "split_right")
-      value177 = 3
-  if value177 < 0
-    if strict_eq value176 (str "split_down")
-      value177 = 4
-  if value177 < 0
-    if strict_eq value176 (str "next_tab")
-      value177 = 5
-  if value177 < 0
-    if strict_eq value176 (str "previous_tab")
-      value177 = 6
-  if value177 < 0
-    if strict_eq value176 (str "next_pane")
-      value177 = 7
-  if value177 < 0
-    if strict_eq value176 (str "previous_pane")
-      value177 = 8
-  if value177 < 0
-    if strict_eq value176 (str "maximize_pane")
-      value177 = 9
-  if value177 < 0
-    if strict_eq value176 (str "find")
-      value177 = 10
-  if value177 < 0
-    if strict_eq value176 (str "copy")
-      value177 = 11
-  if value177 < 0
-    if strict_eq value176 (str "paste")
-      value177 = 12
-  if value177 < 0
-    if strict_eq value176 (str "clear_buffer")
-      value177 = 13
-  if value177 < 0
-    if strict_eq value176 (str "previous_prompt")
-      value177 = 14
-  if value177 < 0
-    if strict_eq value176 (str "next_prompt")
-      value177 = 15
-  if value177 < 0
-    if strict_eq value176 (str "select_last_output")
-      value177 = 16
-  if value177 < 0
-    if strict_eq value176 (str "undo_close")
-      value177 = 17
-  if value177 < 0
-    if strict_eq value176 (str "fullscreen")
-      value177 = 18
-  if value177 < 0
-    if strict_eq value176 (str "preferences")
-      value177 = 19
-  mut value178 = false
-  while true
-    if value178 or value177 == 0
-      value178 = true
-      value179 = new_obj
-      invoke context scopeObject locals "newTab" [(object value179)]
-      break
-    if value178 or value177 == 1
-      value178 = true
-      call_method (lookup context scopeObject locals "controller") "newWindow" []
-      break
-    if value178 or value177 == 2
-      value178 = true
-      invoke context scopeObject locals "closeActivePane" []
-      break
-    if value178 or value177 == 3
-      value178 = true
-      invoke context scopeObject locals "splitPane" [(lookup context scopeObject locals "activePane"), (get (lookup context scopeObject locals "Qt") "Horizontal")]
-      break
-    if value178 or value177 == 4
-      value178 = true
-      invoke context scopeObject locals "splitPane" [(lookup context scopeObject locals "activePane"), (get (lookup context scopeObject locals "Qt") "Vertical")]
-      break
-    if value178 or value177 == 5
-      value178 = true
-      invoke context scopeObject locals "focusTab" [(mod (add (lookup context scopeObject locals "currentTab") (num 1.0)) (get (lookup context scopeObject locals "tabs") "length"))]
-      break
-    if value178 or value177 == 6
-      value178 = true
-      invoke context scopeObject locals "focusTab" [(mod (sub (add (lookup context scopeObject locals "currentTab") (get (lookup context scopeObject locals "tabs") "length")) (num 1.0)) (get (lookup context scopeObject locals "tabs") "length"))]
-      break
-    if value178 or value177 == 7
-      value178 = true
-      invoke context scopeObject locals "cyclePane" [(num 1.0)]
-      break
-    if value178 or value177 == 8
-      value178 = true
-      invoke context scopeObject locals "cyclePane" [(neg (num 1.0))]
-      break
-    if value178 or value177 == 9
-      value178 = true
-      invoke context scopeObject locals "toggleMaximize" []
-      break
-    if value178 or value177 == 10
-      value178 = true
-      invoke context scopeObject locals "openFind" [(bool false)]
-      break
-    if value178 or value177 == 11
-      value178 = true
-      if truthy (lookup context scopeObject locals "v")
-        call_method (lookup context scopeObject locals "v") "copy" []
-      break
-    if value178 or value177 == 12
-      value178 = true
-      invoke context scopeObject locals "pasteClipboard" [(lookup context scopeObject locals "v")]
-      break
-    if value178 or value177 == 13
-      value178 = true
-      if truthy (lookup context scopeObject locals "v")
-        call_method (lookup context scopeObject locals "v") "clearScrollback" []
-      break
-    if value178 or value177 == 14
-      value178 = true
-      if truthy (lookup context scopeObject locals "v")
-        call_method (lookup context scopeObject locals "v") "jumpToPrompt" [(neg (num 1.0))]
-      break
-    if value178 or value177 == 15
-      value178 = true
-      if truthy (lookup context scopeObject locals "v")
-        call_method (lookup context scopeObject locals "v") "jumpToPrompt" [(num 1.0)]
-      break
-    if value178 or value177 == 16
-      value178 = true
-      if truthy (lookup context scopeObject locals "v")
-        call_method (lookup context scopeObject locals "v") "selectLastOutput" []
-      break
-    if value178 or value177 == 17
-      value178 = true
-      invoke context scopeObject locals "undoClose" []
-      break
-    if value178 or value177 == 18
-      value178 = true
-      invoke context scopeObject locals "toggleFullScreen" []
-      break
-    if value178 or value177 == 19
-      value178 = true
-      call_method (lookup context scopeObject locals "prefs") "showPage" [(str "")]
-      break
-    break
+  if strict_eq value176 (str "new_tab")
+    value179 = new_obj
+    invoke context scopeObject locals "newTab" [(object value179)]
+  else if strict_eq value176 (str "new_window")
+    call_method (lookup context scopeObject locals "controller") "newWindow" []
+  else if strict_eq value176 (str "close")
+    invoke context scopeObject locals "closeActivePane" []
+  else if strict_eq value176 (str "split_right")
+    invoke context scopeObject locals "splitPane" [(lookup context scopeObject locals "activePane"), (get (lookup context scopeObject locals "Qt") "Horizontal")]
+  else if strict_eq value176 (str "split_down")
+    invoke context scopeObject locals "splitPane" [(lookup context scopeObject locals "activePane"), (get (lookup context scopeObject locals "Qt") "Vertical")]
+  else if strict_eq value176 (str "next_tab")
+    invoke context scopeObject locals "focusTab" [(mod (add (lookup context scopeObject locals "currentTab") (num 1.0)) (get (lookup context scopeObject locals "tabs") "length"))]
+  else if strict_eq value176 (str "previous_tab")
+    invoke context scopeObject locals "focusTab" [(mod (sub (add (lookup context scopeObject locals "currentTab") (get (lookup context scopeObject locals "tabs") "length")) (num 1.0)) (get (lookup context scopeObject locals "tabs") "length"))]
+  else if strict_eq value176 (str "next_pane")
+    invoke context scopeObject locals "cyclePane" [(num 1.0)]
+  else if strict_eq value176 (str "previous_pane")
+    invoke context scopeObject locals "cyclePane" [(neg (num 1.0))]
+  else if strict_eq value176 (str "maximize_pane")
+    invoke context scopeObject locals "toggleMaximize" []
+  else if strict_eq value176 (str "find")
+    invoke context scopeObject locals "openFind" [(bool false)]
+  else if strict_eq value176 (str "copy")
+    if truthy (lookup context scopeObject locals "v")
+      call_method (lookup context scopeObject locals "v") "copy" []
+  else if strict_eq value176 (str "paste")
+    invoke context scopeObject locals "pasteClipboard" [(lookup context scopeObject locals "v")]
+  else if strict_eq value176 (str "clear_buffer")
+    if truthy (lookup context scopeObject locals "v")
+      call_method (lookup context scopeObject locals "v") "clearScrollback" []
+  else if strict_eq value176 (str "previous_prompt")
+    if truthy (lookup context scopeObject locals "v")
+      call_method (lookup context scopeObject locals "v") "jumpToPrompt" [(neg (num 1.0))]
+  else if strict_eq value176 (str "next_prompt")
+    if truthy (lookup context scopeObject locals "v")
+      call_method (lookup context scopeObject locals "v") "jumpToPrompt" [(num 1.0)]
+  else if strict_eq value176 (str "select_last_output")
+    if truthy (lookup context scopeObject locals "v")
+      call_method (lookup context scopeObject locals "v") "selectLastOutput" []
+  else if strict_eq value176 (str "undo_close")
+    invoke context scopeObject locals "undoClose" []
+  else if strict_eq value176 (str "fullscreen")
+    invoke context scopeObject locals "toggleFullScreen" []
+  else if strict_eq value176 (str "preferences")
+    call_method (lookup context scopeObject locals "prefs") "showPage" [(str "")]
   undefined
 
 pub def finishClose context:i64 scopeObject:i64 arguments:Array[Value] -> Value
