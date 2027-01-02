@@ -1,3 +1,4 @@
+from ui_values import andThen
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -69,9 +70,7 @@ def view2 -> ui.Entry
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       base: get (ui.lookup s "Theme") "field"
       label:
-        mut value8 = (get (ui.lookup s "copied") "running")
-        if truthy value8
-          value8 = (seq (get (ui.lookup s "help") "lastCopied") (get (ui.lookup s "code") "cmd"))
+        value8 = andThen (get (ui.lookup s "copied") "running") (fn () -> Value = (seq (get (ui.lookup s "help") "lastCopied") (get (ui.lookup s "code") "cmd")))
         value9 = if truthy value8 then (str "Copied") else (str "Copy")
         value9
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -116,21 +115,17 @@ def view4 -> ui.Entry
     implicitHeight: 30.0
     radius: 8.0
     color:
-      mut value15 = undefined
       if truthy (ui.lookup s "primary")
         value16 = if truthy (get (ui.lookup s "bh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
-        value15 = value16
+        value16
       else
         value17 = if truthy (get (ui.lookup s "bh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
-        value15 = value17
-      value15
+        value17
     ui.bind "color" b_border_color "border"
     @attached ToolTip
       visible:
-        mut value20 = (sne (ui.lookup s "tip") (str ""))
-        if truthy value20
-          value20 = (get (ui.lookup s "bh") "hovered")
-        value20
+        value20 = andThen (sne (ui.lookup s "tip") (str "")) (fn () -> Value = (get (ui.lookup s "bh") "hovered"))
+        andThen (sne (ui.lookup s "tip") (str "")) (fn () -> Value = (get (ui.lookup s "bh") "hovered"))
     @attached ToolTip
       delay: 500.0
     @attached ToolTip
@@ -173,9 +168,7 @@ def view5 -> ui.Entry
       assign context scopeObject locals "what" value10
       value11 = orDefault (lookup context scopeObject locals "host_") (str "")
       assign context scopeObject locals "host" value11
-      mut value12 = (seq (get (get (lookup context scopeObject locals "Qt") "platform") "os") (str "windows"))
-      if truthy value12
-        value12 = (seq (lookup context scopeObject locals "host") (str ""))
+      value12 = andThen (seq (get (get (lookup context scopeObject locals "Qt") "platform") "os") (str "windows")) (fn () -> Value = (seq (lookup context scopeObject locals "host") (str "")))
       assign context scopeObject locals "windows" value12
       invoke context scopeObject locals "open" []
       undefined

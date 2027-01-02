@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -14,13 +15,9 @@ pub def ansi context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "i" (arg arguments 0)
   obj_put locals "fallback" (arg arguments 1)
-  mut value0 = (lookup context scopeObject locals "themeData")
-  if truthy value0
-    value0 = (get (lookup context scopeObject locals "themeData") "ansi")
+  value0 = andThen (lookup context scopeObject locals "themeData") (fn () -> Value = (get (lookup context scopeObject locals "themeData") "ansi"))
   obj_put locals "a" value0
-  mut value1 = (lookup context scopeObject locals "a")
-  if truthy value1
-    value1 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i"))
+  value1 = andThen (lookup context scopeObject locals "a") (fn () -> Value = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i")))
   value2 = if truthy value1 then (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i")) else (lookup context scopeObject locals "fallback")
   return value2
   undefined
@@ -78,15 +75,9 @@ pub def parseJson context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def Text_textCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "pad" (call_method (str "&nbsp;") "repeat" [(mul (get (lookup context scopeObject locals "r") "depth") (num 2.0))])
-  mut value12 = (sne (get (lookup context scopeObject locals "r") "key") nullValue)
-  if truthy value12
-    value12 = (sne (get (lookup context scopeObject locals "r") "key") undefined)
-  mut value11 = value12
-  if truthy value11
-    value11 = (sne (get (lookup context scopeObject locals "r") "kind") (str "endobject"))
-  mut value10 = value11
-  if truthy value10
-    value10 = (sne (get (lookup context scopeObject locals "r") "kind") (str "endarray"))
+  value12 = andThen (sne (get (lookup context scopeObject locals "r") "key") nullValue) (fn () -> Value = (sne (get (lookup context scopeObject locals "r") "key") undefined))
+  value11 = andThen (value12) (fn () -> Value = (sne (get (lookup context scopeObject locals "r") "kind") (str "endobject")))
+  value10 = andThen (value11) (fn () -> Value = (sne (get (lookup context scopeObject locals "r") "kind") (str "endarray")))
   value13 = if truthy value10 then (add (add (add (add (str "<font color='") (call_method (lookup context scopeObject locals "viewer") "ansi" [(num 4.0), (str "#61afef")])) (str "'>\"")) (call_method (lookup context scopeObject locals "viewer") "esc" [(get (lookup context scopeObject locals "r") "key")])) (str "\"</font>: ")) else (str "")
   obj_put locals "key" value13
   value14 = if truthy (get (lookup context scopeObject locals "r") "last") then (str "") else (str ",")
@@ -170,9 +161,7 @@ def view1 -> ui.Entry
     TapHandler
       ui.on "tapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
-        mut value22 = (seq (get (lookup context scopeObject locals "r") "kind") (str "object"))
-        if not (truthy value22)
-          value22 = (seq (get (lookup context scopeObject locals "r") "kind") (str "array"))
+        value22 = orElse (seq (get (lookup context scopeObject locals "r") "kind") (str "object")) (fn () -> Value = (seq (get (lookup context scopeObject locals "r") "kind") (str "array")))
         if truthy value22
           call_method (lookup context scopeObject locals "viewer") "toggle" [(get (lookup context scopeObject locals "r") "path")]
         undefined
@@ -196,12 +185,11 @@ def view2 -> ui.Entry
       width:
         (sub (get (ui.lookup s "parent") "width") (num 16.0))
       text:
-        mut value24 = undefined
-        if truthy (seq (get (ui.lookup s "viewer") "sortCol") (ui.lookup s "index"))
+        value24 = if truthy (seq (get (ui.lookup s "viewer") "sortCol") (ui.lookup s "index"))
           value25 = if truthy (get (ui.lookup s "viewer") "sortDesc") then (str "  ▾") else (str "  ▴")
-          value24 = value25
+          value25
         else
-          value24 = (str "")
+          (str "")
         (add (ui.lookup s "modelData") value24)
       font.weight: get (ui.lookup s "Font") "DemiBold"
       ui.value "pixelSize" (num 12.0) "font"
@@ -241,9 +229,7 @@ def view3 -> ui.Entry
       text: ui.lookup s "v"
       ui.bind "horizontalAlignment" fn (context:i64, scopeObject:i64) -> ui.Value
         locals = rootScope
-        mut value28 = (sne (lookup context scopeObject locals "v") (str ""))
-        if truthy value28
-          value28 = (lnot (invoke context scopeObject locals "isNaN" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "v")])]))
+        value28 = andThen (sne (lookup context scopeObject locals "v") (str "")) (fn () -> Value = (lnot (invoke context scopeObject locals "isNaN" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "v")])])))
         value29 = if truthy value28 then (get (lookup context scopeObject locals "Text") "AlignRight") else (get (lookup context scopeObject locals "Text") "AlignLeft")
         value29
       font.family: get (ui.lookup s "viewer") "fontFamily"
@@ -267,9 +253,7 @@ def view4 -> ui.Entry
 
 pub def viewer_jsonRowsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
-  mut value38 = (sne (lookup context scopeObject locals "kind") (str "json"))
-  if not (truthy value38)
-    value38 = (seq (lookup context scopeObject locals "json") nullValue)
+  value38 = orElse (sne (lookup context scopeObject locals "kind") (str "json")) (fn () -> Value = (seq (lookup context scopeObject locals "json") nullValue))
   if truthy value38
     return (arr [])
   obj_put locals "rows" (arr [])
@@ -294,30 +278,28 @@ pub def viewer_jsonRowsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
       obj_put value41 "key" (lookup context scopeObject replyScopeStage11 "key")
       obj_put value41 "value" (lookup context scopeObject replyScopeStage11 "v")
       obj_put value41 "path" (lookup context scopeObject replyScopeStage11 "path")
-      mut value42 = undefined
-      if truthy (seq (lookup context scopeObject replyScopeStage11 "v") nullValue)
-        value42 = (str "null")
+      value42 = if truthy (seq (lookup context scopeObject replyScopeStage11 "v") nullValue)
+        (str "null")
       else
         mut value43 = lookup context scopeObject replyScopeStage11 "v"
         if throwing
           catch_value
           value43 = undefined
-        value42 = (typeof value43)
+        (typeof value43)
       obj_put value41 "kind" value42
       obj_put value41 "last" (lookup context scopeObject replyScopeStage11 "last")
       call_method (lookup context scopeObject replyScopeStage11 "rows") "push" [(object value41)]
       return undefined
     obj_put replyScopeStage11 "arr" (call_method (lookup context scopeObject replyScopeStage11 "Array") "isArray" [(lookup context scopeObject replyScopeStage11 "v")])
-    mut value44 = undefined
-    if truthy (lookup context scopeObject replyScopeStage11 "arr")
+    value44 = if truthy (lookup context scopeObject replyScopeStage11 "arr")
       onResult3 = fn (inputs3:Call) -> Value
         callbackScope3 = childScope replyScopeStage11
         obj_put callbackScope3 "_" (arg inputs3.args 0)
         obj_put callbackScope3 "i" (arg inputs3.args 1)
         (lookup context scopeObject callbackScope3 "i")
-      value44 = (call_method (lookup context scopeObject replyScopeStage11 "v") "map" [(fun "" onResult3)])
+      (call_method (lookup context scopeObject replyScopeStage11 "v") "map" [(fun "" onResult3)])
     else
-      value44 = (call_method (lookup context scopeObject replyScopeStage11 "Object") "keys" [(lookup context scopeObject replyScopeStage11 "v")])
+      (call_method (lookup context scopeObject replyScopeStage11 "Object") "keys" [(lookup context scopeObject replyScopeStage11 "v")])
     obj_put replyScopeStage11 "keys" value44
     obj_put replyScopeStage11 "open" (lnot (get_idx (lookup context scopeObject replyScopeStage11 "folded") (lookup context scopeObject replyScopeStage11 "path")))
     value45 = new_obj
@@ -330,9 +312,7 @@ pub def viewer_jsonRowsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
     obj_put value45 "open" (lookup context scopeObject replyScopeStage11 "open")
     obj_put value45 "last" (lookup context scopeObject replyScopeStage11 "last")
     call_method (lookup context scopeObject replyScopeStage11 "rows") "push" [(object value45)]
-    mut value47 = (lnot (lookup context scopeObject replyScopeStage11 "open"))
-    if not (truthy value47)
-      value47 = (gt (get (lookup context scopeObject replyScopeStage11 "rows") "length") (num 20000.0))
+    value47 = orElse (lnot (lookup context scopeObject replyScopeStage11 "open")) (fn () -> Value = (gt (get (lookup context scopeObject replyScopeStage11 "rows") "length") (num 20000.0)))
     if truthy value47
       return undefined
     onResult4 = fn (inputs4:Call) -> Value
@@ -357,9 +337,7 @@ pub def viewer_jsonRowsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
 
 pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
-  mut value51 = (sne (lookup context scopeObject locals "kind") (str "csv"))
-  if truthy value51
-    value51 = (sne (lookup context scopeObject locals "kind") (str "tsv"))
+  value51 = andThen (sne (lookup context scopeObject locals "kind") (str "csv")) (fn () -> Value = (sne (lookup context scopeObject locals "kind") (str "tsv")))
   if truthy value51
     return (arr [])
   value52 = if truthy (seq (lookup context scopeObject locals "kind") (str "tsv")) then (str "\t") else (str ",")
@@ -385,9 +363,7 @@ pub def viewer_tableCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
         break
       obj_put locals "c" (get_idx (lookup context scopeObject locals "line") (lookup context scopeObject locals "i"))
       if truthy (lookup context scopeObject locals "q")
-        mut value57 = (seq (lookup context scopeObject locals "c") (str "\""))
-        if truthy value57
-          value57 = (seq (get_idx (lookup context scopeObject locals "line") (add (lookup context scopeObject locals "i") (num 1.0))) (str "\""))
+        value57 = andThen (seq (lookup context scopeObject locals "c") (str "\"")) (fn () -> Value = (seq (get_idx (lookup context scopeObject locals "line") (add (lookup context scopeObject locals "i") (num 1.0))) (str "\"")))
         if truthy value57
           mut value58 = lookup context scopeObject locals "cur"
           value58 = assign context scopeObject locals "cur" (add value58 (str "\""))
@@ -428,13 +404,9 @@ pub def viewer_sortedBodyCallback context:i64 scopeObject:i64 parentEnv:Arc[Obje
   onResult5 = fn (inputs5:Call) -> Value
     callbackScope5 = childScope locals
     obj_put callbackScope5 "r" (arg inputs5.args 0)
-    mut value64 = (seq (get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol")) undefined)
-    if not (truthy value64)
-      value64 = (seq (get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol")) (str ""))
-    mut value63 = value64
-    if not (truthy value63)
-      value63 = (lnot (invoke context scopeObject callbackScope5 "isNaN" [(invoke context scopeObject callbackScope5 "Number" [(get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol"))])]))
-    value63
+    value64 = orElse (seq (get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol")) undefined) (fn () -> Value = (seq (get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol")) (str "")))
+    value63 = orElse (value64) (fn () -> Value = (lnot (invoke context scopeObject callbackScope5 "isNaN" [(invoke context scopeObject callbackScope5 "Number" [(get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol"))])])))
+    orElse (value64) (fn () -> Value = (lnot (invoke context scopeObject callbackScope5 "isNaN" [(invoke context scopeObject callbackScope5 "Number" [(get_idx (lookup context scopeObject callbackScope5 "r") (lookup context scopeObject callbackScope5 "sortCol"))])])))
   obj_put locals "num" (call_method (lookup context scopeObject locals "body") "every" [(fun "" onResult5)])
   onResult6 = fn (inputs6:Call) -> Value
     callbackScope6 = childScope locals
@@ -540,20 +512,15 @@ def view5 -> ui.Entry
     embedded: false
     maxHeight: 420.0
     contentHeight:
-      mut value31 = undefined
       if truthy (seq (ui.lookup s "kind") (str "json"))
-        value31 = (add (get (ui.lookup s "jsonList") "contentHeight") (num 16.0))
+        (add (get (ui.lookup s "jsonList") "contentHeight") (num 16.0))
       else
-        mut value32 = (seq (ui.lookup s "kind") (str "csv"))
-        if not (truthy value32)
-          value32 = (seq (ui.lookup s "kind") (str "tsv"))
+        value32 = orElse (seq (ui.lookup s "kind") (str "csv")) (fn () -> Value = (seq (ui.lookup s "kind") (str "tsv")))
         mut value33 = undefined
         if truthy value32
           value33 = (get (ui.lookup s "tableFlick") "contentHeight")
         else
-          mut value34 = (seq (ui.lookup s "kind") (str "html"))
-          if not (truthy value34)
-            value34 = (seq (ui.lookup s "kind") (str "markdown"))
+          value34 = orElse (seq (ui.lookup s "kind") (str "html")) (fn () -> Value = (seq (ui.lookup s "kind") (str "markdown")))
           mut value35 = undefined
           if truthy value34
             value35 = (add (get (ui.lookup s "docText") "implicitHeight") (num 32.0))
@@ -561,8 +528,7 @@ def view5 -> ui.Entry
             value36 = if truthy (seq (ui.lookup s "kind") (str "svg")) then (num 320.0) else (num 100.0)
             value35 = value36
           value33 = value35
-        value31 = value33
-      value31
+        value33
     ui.value "json" (nullValue)
     folded:
       value37 = new_obj
@@ -588,10 +554,8 @@ def view5 -> ui.Entry
       value76 = if truthy (ui.lookup s "embedded") then (str "transparent") else (get (ui.lookup s "Theme") "bg")
       value76
     focus:
-      mut value77 = (ui.lookup s "visible")
-      if truthy value77
-        value77 = (lnot (ui.lookup s "embedded"))
-      value77
+      value77 = andThen (ui.lookup s "visible") (fn () -> Value = (lnot (ui.lookup s "embedded")))
+      andThen (ui.lookup s "visible") (fn () -> Value = (lnot (ui.lookup s "embedded")))
     @attached Keys
       ui.on "escapePressed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
@@ -638,25 +602,19 @@ def view5 -> ui.Entry
             obj_put value84 "html" (str "HTML")
             obj_put value84 "markdown" (str "Markdown")
             obj_put value84 "svg" (str "SVG image")
-            mut value83 = (get_idx (object value84) (get (ui.lookup s "viewer") "kind"))
-            if not (truthy value83)
-              value83 = (get (ui.lookup s "viewer") "kind")
-            value83
+            value83 = orElse (get_idx (object value84) (get (ui.lookup s "viewer") "kind")) (fn () -> Value = (get (ui.lookup s "viewer") "kind"))
+            orElse (get_idx (object value84) (get (ui.lookup s "viewer") "kind")) (fn () -> Value = (get (ui.lookup s "viewer") "kind"))
           color: get (ui.lookup s "Theme") "text"
           ui.value "pixelSize" (num 13.0) "font"
           font.weight: get (ui.lookup s "Font") "DemiBold"
         Text
           text:
-            mut value85 = (seq (get (ui.lookup s "viewer") "kind") (str "csv"))
-            if not (truthy value85)
-              value85 = (seq (get (ui.lookup s "viewer") "kind") (str "tsv"))
-            mut value86 = undefined
+            value85 = orElse (seq (get (ui.lookup s "viewer") "kind") (str "csv")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "kind") (str "tsv")))
             if truthy value85
               value87 = if truthy (gt (get (get (ui.lookup s "viewer") "table") "length") (num 5000.0)) then (str " (first 5000)") else (str "")
-              value86 = (add (add (call_method (ui.lookup s "Math") "max" [(num 0.0), (sub (get (get (ui.lookup s "viewer") "table") "length") (num 1.0))]) (str " rows")) value87)
+              (add (add (call_method (ui.lookup s "Math") "max" [(num 0.0), (sub (get (get (ui.lookup s "viewer") "table") "length") (num 1.0))]) (str " rows")) value87)
             else
-              value86 = (add (call_method (div (get (get (ui.lookup s "viewer") "text") "length") (num 1024.0)) "toFixed" [(num 1.0)]) (str " KB"))
-            value86
+              (add (call_method (div (get (get (ui.lookup s "viewer") "text") "length") (num 1024.0)) "toFixed" [(num 1.0)]) (str " KB"))
           color: get (ui.lookup s "Theme") "textDim"
           ui.value "pixelSize" (num 11.0) "font"
         Item
@@ -703,10 +661,8 @@ def view5 -> ui.Entry
           flick: ui.lookup s "jsonList"
       Text
         visible:
-          mut value91 = (seq (get (ui.lookup s "viewer") "kind") (str "json"))
-          if truthy value91
-            value91 = (seq (get (ui.lookup s "viewer") "json") nullValue)
-          value91
+          value91 = andThen (seq (get (ui.lookup s "viewer") "kind") (str "json")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "json") nullValue))
+          andThen (seq (get (ui.lookup s "viewer") "kind") (str "json")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "json") nullValue))
         anchors.centerIn: ui.lookup s "parent"
         text: "Couldn't read this as JSON."
         color: get (ui.lookup s "Theme") "textDim"
@@ -714,10 +670,8 @@ def view5 -> ui.Entry
         @id tableFlick
         anchors.fill: ui.lookup s "parent"
         visible:
-          mut value92 = (seq (get (ui.lookup s "viewer") "kind") (str "csv"))
-          if not (truthy value92)
-            value92 = (seq (get (ui.lookup s "viewer") "kind") (str "tsv"))
-          value92
+          value92 = orElse (seq (get (ui.lookup s "viewer") "kind") (str "csv")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "kind") (str "tsv")))
+          orElse (seq (get (ui.lookup s "viewer") "kind") (str "csv")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "kind") (str "tsv")))
         ui.bind "contentWidth" fn (context:i64, scopeObject:i64) -> ui.Value
           locals = rootScope
           (add (call_method (get (lookup context scopeObject locals "viewer") "colWidths") "reduce" [(fun "" (fn (invocation:Call) -> Value = tableFlick_contentWidthCallback context scopeObject locals invocation.args)), (num 0.0)]) (num 16.0))
@@ -754,10 +708,8 @@ def view5 -> ui.Entry
         anchors.fill: ui.lookup s "parent"
         ui.value "margins" (num 16.0) "anchors"
         visible:
-          mut value96 = (seq (get (ui.lookup s "viewer") "kind") (str "html"))
-          if not (truthy value96)
-            value96 = (seq (get (ui.lookup s "viewer") "kind") (str "markdown"))
-          value96
+          value96 = orElse (seq (get (ui.lookup s "viewer") "kind") (str "html")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "kind") (str "markdown")))
+          orElse (seq (get (ui.lookup s "viewer") "kind") (str "html")) (fn () -> Value = (seq (get (ui.lookup s "viewer") "kind") (str "markdown")))
         contentHeight: get (ui.lookup s "docText") "implicitHeight"
         clip: true
         boundsBehavior: get (ui.lookup s "Flickable") "StopAtBounds"

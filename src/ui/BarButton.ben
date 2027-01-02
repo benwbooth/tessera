@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -8,10 +9,8 @@ from ui_values import color
 
 pub def btn_value_hot context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value0 = (get (lookup context scopeObject locals "hover") "hovered")
-  if not (truthy value0)
-    value0 = (lookup context scopeObject locals "open")
-  value0
+  value0 = orElse (get (lookup context scopeObject locals "hover") "hovered") (fn () -> Value = (lookup context scopeObject locals "open"))
+  orElse (get (lookup context scopeObject locals "hover") "hovered") (fn () -> Value = (lookup context scopeObject locals "open"))
 
 pub def btn_value_ink context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -20,10 +19,8 @@ pub def btn_value_ink context:i64 scopeObject:i64 -> Value
 
 pub def btn_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value4 = (get (lookup context scopeObject locals "hover") "hovered")
-  if truthy value4
-    value4 = (sne (lookup context scopeObject locals "tip") (str ""))
-  value4
+  value4 = andThen (get (lookup context scopeObject locals "hover") "hovered") (fn () -> Value = (sne (lookup context scopeObject locals "tip") (str "")))
+  andThen (get (lookup context scopeObject locals "hover") "hovered") (fn () -> Value = (sne (lookup context scopeObject locals "tip") (str "")))
 
 pub def btn_value_isCanvasIcon context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -44,9 +41,7 @@ pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_opacity context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value8 = (get (lookup context scopeObject locals "btn") "hot")
-  if not (truthy value8)
-    value8 = (get (lookup context scopeObject locals "tap") "pressed")
+  value8 = orElse (get (lookup context scopeObject locals "btn") "hot") (fn () -> Value = (get (lookup context scopeObject locals "tap") "pressed"))
   value9 = if truthy value8 then (num 1.0) else (num 0.0)
   value9
 

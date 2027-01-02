@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_core
 import ui_items
@@ -23,13 +24,9 @@ pub def buildActiveBar local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o1 "active" fn () -> Value
     local_scope = local_o1
     local_env = rootScope
-    mut value1 = (lookup local_ctx local_scope local_env "hovered")
-    if not (truthy value1)
-      value1 = (lookup local_ctx local_scope local_env "pressed")
-    mut value0 = value1
-    if not (truthy value0)
-      value0 = (lookup local_ctx local_scope local_env "recent")
-    value0
+    value1 = orElse (lookup local_ctx local_scope local_env "hovered") (fn () -> Value = (lookup local_ctx local_scope local_env "pressed"))
+    value0 = orElse (value1) (fn () -> Value = (lookup local_ctx local_scope local_env "recent"))
+    orElse (value1) (fn () -> Value = (lookup local_ctx local_scope local_env "recent"))
   ui_core.set_value local_o1 "minimumSize" (num 0.05)
   ui_core.on local_o1 "positionChanged" fn (local_args:Array[Value]) -> Value
     local_scope = local_o1
@@ -85,12 +82,8 @@ pub def buildFileItem local_req:ui_core.BuildReq -> i64
     local_scope = local_o15
     local_args = local_call.args
     local_env = rootScope
-    mut value98 = (lnot (get (lookup local_ctx local_scope local_env "fv") "languageReady"))
-    if not (truthy value98)
-      value98 = (seq (lookup local_ctx local_scope local_env "body") (str ""))
-    mut value97 = value98
-    if not (truthy value97)
-      value97 = (gt (get (lookup local_ctx local_scope local_env "body") "length") (num 500000.0))
+    value98 = orElse (lnot (get (lookup local_ctx local_scope local_env "fv") "languageReady")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "body") (str "")))
+    value97 = orElse (value98) (fn () -> Value = (gt (get (lookup local_ctx local_scope local_env "body") "length") (num 500000.0)))
     if truthy value97
       return undefined
     obj_put local_env "@try_ft" (bool false)
@@ -382,12 +375,8 @@ pub def buildFileRow local_req:ui_core.BuildReq -> i64
     evaluateBinding = fn (bindingScope:Arc[Object]) -> Value
       expressionScope = childScope bindingScope
       obj_put expressionScope "c" (get_idx (get (lookup local_ctx local_scope expressionScope "editor") "text") (get (lookup local_ctx local_scope expressionScope "editor") "cursorPosition"))
-      mut value112 = (seq (lookup local_ctx local_scope expressionScope "c") undefined)
-      if not (truthy value112)
-        value112 = (seq (lookup local_ctx local_scope expressionScope "c") (str "\n"))
-      mut value111 = value112
-      if not (truthy value111)
-        value111 = (seq (lookup local_ctx local_scope expressionScope "c") (str " "))
+      value112 = orElse (seq (lookup local_ctx local_scope expressionScope "c") undefined) (fn () -> Value = (seq (lookup local_ctx local_scope expressionScope "c") (str "\n")))
+      value111 = orElse (value112) (fn () -> Value = (seq (lookup local_ctx local_scope expressionScope "c") (str " ")))
       value113 = if truthy value111 then (str "") else (lookup local_ctx local_scope expressionScope "c")
       return value113
       undefined
@@ -420,25 +409,14 @@ pub def buildFileRow local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o49 "opacity" fn () -> Value
     local_scope = local_o49
     local_env = rootScope
-    mut value117 = (seq (get (lookup local_ctx local_scope local_env "ek") "keys") (str "vi"))
+    value117 = andThen (seq (get (lookup local_ctx local_scope local_env "ek") "keys") (str "vi")) (fn () -> Value = orElse (seq (get (get (lookup local_ctx local_scope local_env "ek") "vi") "visual") (str "v")) (fn () -> Value = (seq (get (get (lookup local_ctx local_scope local_env "ek") "vi") "visual") (str "V"))))
     if truthy value117
-      mut value118 = (seq (get (get (lookup local_ctx local_scope local_env "ek") "vi") "visual") (str "v"))
-      if not (truthy value118)
-        value118 = (seq (get (get (lookup local_ctx local_scope local_env "ek") "vi") "visual") (str "V"))
-      value117 = value118
-    mut value119 = undefined
-    if truthy value117
-      value119 = (num 0.0)
+      (num 0.0)
     else
-      mut value121 = (seq (get (lookup local_ctx local_scope local_env "ek") "keys") (str "vi"))
-      if truthy value121
-        value121 = (lnot (get (lookup local_ctx local_scope local_env "ek") "viNormal"))
-      mut value120 = value121
-      if truthy value120
-        value120 = (get (lookup local_ctx local_scope local_env "editor") "activeFocus")
+      value121 = andThen (seq (get (lookup local_ctx local_scope local_env "ek") "keys") (str "vi")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "ek") "viNormal")))
+      value120 = andThen (value121) (fn () -> Value = (get (lookup local_ctx local_scope local_env "editor") "activeFocus"))
       value122 = if truthy value120 then (num 0.85) else (num 1.0)
-      value119 = value122
-    value119
+      value122
   ui_core.bind_sub local_o50 "anchors" "fill" fn () -> Value
     local_scope = local_o50
     local_env = rootScope
@@ -594,14 +572,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     obj_put local_env "n" (arg local_args 0)
     obj_put local_env "d" (arg local_args 1)
-    mut value2 = (get (lookup local_ctx local_scope local_env "themeData") "ansi")
-    if not (truthy value2)
-      value2 = (arr [])
+    value2 = orElse (get (lookup local_ctx local_scope local_env "themeData") "ansi") (fn () -> Value = (arr []))
     obj_put local_env "a" value2
-    mut value3 = (get_idx (lookup local_ctx local_scope local_env "a") (lookup local_ctx local_scope local_env "n"))
-    if not (truthy value3)
-      value3 = (lookup local_ctx local_scope local_env "d")
-    return value3
+    return (orElse (get_idx (lookup local_ctx local_scope local_env "a") (lookup local_ctx local_scope local_env "n")) (fn () -> Value = (lookup local_ctx local_scope local_env "d")))
     undefined
   ui_core.declare_method local_o0 "sniff" fn (local_call:Call) -> Value
     local_scope = local_o0
@@ -611,19 +584,13 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     obj_put local_env "s" (call_method (call_method (lookup local_ctx local_scope local_env "head") "replace" [(new_regexp "^\\uFEFF" ""), (str "")]) "replace" [(new_regexp "^\\s+" ""), (str "")])
     if truthy (call_method (new_regexp "^<!doctype html|^<html[\\s>]" "i") "test" [(lookup local_ctx local_scope local_env "s")])
       return (str "html")
-    mut value5 = (call_method (new_regexp "^<\\?xml[\\s?]" "") "test" [(lookup local_ctx local_scope local_env "s")])
-    if not (truthy value5)
-      value5 = (call_method (new_regexp "^<[A-Za-z_][\\w:.-]*[\\s>\\/]" "") "test" [(lookup local_ctx local_scope local_env "s")])
-    mut value4 = value5
-    if not (truthy value4)
-      value4 = (call_method (new_regexp "^<!--" "") "test" [(lookup local_ctx local_scope local_env "s")])
+    value5 = orElse (call_method (new_regexp "^<\\?xml[\\s?]" "") "test" [(lookup local_ctx local_scope local_env "s")]) (fn () -> Value = (call_method (new_regexp "^<[A-Za-z_][\\w:.-]*[\\s>\\/]" "") "test" [(lookup local_ctx local_scope local_env "s")]))
+    value4 = orElse (value5) (fn () -> Value = (call_method (new_regexp "^<!--" "") "test" [(lookup local_ctx local_scope local_env "s")]))
     if truthy value4
       return (str "xml")
     obj_put local_env "m" (call_method (new_regexp "^#!\\s*(\\S+)(?:\\s+(\\S+))?" "") "exec" [(lookup local_ctx local_scope local_env "head")])
     if truthy (lookup local_ctx local_scope local_env "m")
-      mut value6 = (call_method (get_idx (lookup local_ctx local_scope local_env "m") (num 1.0)) "endsWith" [(str "/env")])
-      if truthy value6
-        value6 = (get_idx (lookup local_ctx local_scope local_env "m") (num 2.0))
+      value6 = andThen (call_method (get_idx (lookup local_ctx local_scope local_env "m") (num 1.0)) "endsWith" [(str "/env")]) (fn () -> Value = (get_idx (lookup local_ctx local_scope local_env "m") (num 2.0)))
       value7 = if truthy value6 then (get_idx (lookup local_ctx local_scope local_env "m") (num 2.0)) else (get_idx (lookup local_ctx local_scope local_env "m") (num 1.0))
       obj_put local_env "prog" (call_method (call_method value7 "replace" [(new_regexp "^.*\\/" ""), (str "")]) "replace" [(new_regexp "[0-9.]+\$" ""), (str "")])
       value9 = new_obj
@@ -664,9 +631,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     onResultStage15 = fn (replyStage15:Call) -> Value
       replyScopeStage15 = childScope local_env
       obj_put replyScopeStage15 "res" (arg replyStage15.args 0)
-      mut value10 = (sne (lookup local_ctx local_scope replyScopeStage15 "n") (lookup local_ctx local_scope replyScopeStage15 "pollSeq"))
-      if not (truthy value10)
-        value10 = (sne (lookup local_ctx local_scope replyScopeStage15 "p") (lookup local_ctx local_scope replyScopeStage15 "path"))
+      value10 = orElse (sne (lookup local_ctx local_scope replyScopeStage15 "n") (lookup local_ctx local_scope replyScopeStage15 "pollSeq")) (fn () -> Value = (sne (lookup local_ctx local_scope replyScopeStage15 "p") (lookup local_ctx local_scope replyScopeStage15 "path")))
       if truthy value10
         return undefined
       value11 = new_obj
@@ -707,9 +672,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o0
     local_args = local_call.args
     local_env = rootScope
-    mut value19 = (gt (lookup local_ctx local_scope local_env "lines") (num 0.0))
-    if not (truthy value19)
-      value19 = (gt (lookup local_ctx local_scope local_env "heldHeight") (num 0.0))
+    value19 = orElse (gt (lookup local_ctx local_scope local_env "lines") (num 0.0)) (fn () -> Value = (gt (lookup local_ctx local_scope local_env "heldHeight") (num 0.0)))
     value20 = if truthy value19 then (lookup local_ctx local_scope local_env "implicitHeight") else (num 0.0)
     setLocal local_ctx local_scope local_env "heldHeight" value20
     setLocal local_ctx local_scope local_env "lines" (num 0.0)
@@ -724,9 +687,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     value24 = add value23 (num 1.0)
     setLocal local_ctx local_scope local_env "pollSeq" value24
     setLocal local_ctx local_scope local_env "polling" (bool false)
-    mut value25 = (lnot (lookup local_ctx local_scope local_env "controller"))
-    if not (truthy value25)
-      value25 = (seq (lookup local_ctx local_scope local_env "path") (str ""))
+    value25 = orElse (lnot (lookup local_ctx local_scope local_env "controller")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "path") (str "")))
     if truthy value25
       return undefined
     if truthy (lookup local_ctx local_scope local_env "showPretty")
@@ -734,9 +695,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       return undefined
     setLocal local_ctx local_scope local_env "prettyLines" (arr [])
     invoke local_ctx local_scope local_env "poll" []
-    mut value26 = (sne (lookup local_ctx local_scope local_env "lang") (str ""))
-    if truthy value26
-      value26 = (lnot (call_method (lookup local_ctx local_scope local_env "controller") "languageInstalled" [(lookup local_ctx local_scope local_env "lang")]))
+    value26 = andThen (sne (lookup local_ctx local_scope local_env "lang") (str "")) (fn () -> Value = (lnot (call_method (lookup local_ctx local_scope local_env "controller") "languageInstalled" [(lookup local_ctx local_scope local_env "lang")])))
     if truthy value26
       call_method (lookup local_ctx local_scope local_env "controller") "ensureLanguage" [(lookup local_ctx local_scope local_env "lang")]
     undefined
@@ -753,9 +712,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o0
     local_args = local_call.args
     local_env = rootScope
-    mut value27 = (sne (get (lookup local_ctx local_scope local_env "editor") "text") (lookup local_ctx local_scope local_env "savedText"))
-    if not (truthy value27)
-      value27 = (sne (lookup local_ctx local_scope local_env "crlf") (lookup local_ctx local_scope local_env "savedCrlf"))
+    value27 = orElse (sne (get (lookup local_ctx local_scope local_env "editor") "text") (lookup local_ctx local_scope local_env "savedText")) (fn () -> Value = (sne (lookup local_ctx local_scope local_env "crlf") (lookup local_ctx local_scope local_env "savedCrlf")))
     setLocal local_ctx local_scope local_env "dirty" value27
     undefined
   ui_core.declare_method local_o0 "startEdit" fn (local_call:Call) -> Value
@@ -775,9 +732,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     onResultStage17 = fn (replyStage17:Call) -> Value
       replyScopeStage17 = childScope local_env
       obj_put replyScopeStage17 "res" (arg replyStage17.args 0)
-      mut value30 = (sne (lookup local_ctx local_scope replyScopeStage17 "n") (lookup local_ctx local_scope replyScopeStage17 "editSeq"))
-      if not (truthy value30)
-        value30 = (sne (lookup local_ctx local_scope replyScopeStage17 "p") (lookup local_ctx local_scope replyScopeStage17 "path"))
+      value30 = orElse (sne (lookup local_ctx local_scope replyScopeStage17 "n") (lookup local_ctx local_scope replyScopeStage17 "editSeq")) (fn () -> Value = (sne (lookup local_ctx local_scope replyScopeStage17 "p") (lookup local_ctx local_scope replyScopeStage17 "path")))
       if truthy value30
         return undefined
       value31 = new_obj
@@ -823,12 +778,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     mut value36 = (lookup local_ctx local_scope local_env "dirty")
     if truthy value36
-      mut value38 = (gt (lookup local_ctx local_scope local_env "saving") (num 0.0))
-      if truthy value38
-        value38 = (seq (lookup local_ctx local_scope local_env "savingText") (get (lookup local_ctx local_scope local_env "editor") "text"))
-      mut value37 = value38
-      if truthy value37
-        value37 = (seq (lookup local_ctx local_scope local_env "savingCrlf") (lookup local_ctx local_scope local_env "crlf"))
+      value38 = andThen (gt (lookup local_ctx local_scope local_env "saving") (num 0.0)) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "savingText") (get (lookup local_ctx local_scope local_env "editor") "text")))
+      value37 = andThen (value38) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "savingCrlf") (lookup local_ctx local_scope local_env "crlf")))
       value36 = (lnot value37)
     return value36
     undefined
@@ -840,9 +791,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     value39 = num (to_num (lookup local_ctx local_scope local_env "saving"))
     value40 = add value39 (num -1.0)
     setLocal local_ctx local_scope local_env "saving" value40
-    mut value41 = (seq (lookup local_ctx local_scope local_env "saving") (num 0.0))
-    if truthy value41
-      value41 = (lookup local_ctx local_scope local_env "stopAfterSave")
+    value41 = andThen (seq (lookup local_ctx local_scope local_env "saving") (num 0.0)) (fn () -> Value = (lookup local_ctx local_scope local_env "stopAfterSave"))
     if truthy value41
       setLocal local_ctx local_scope local_env "stopAfterSave" (bool false)
       if truthy (seq (lookup local_ctx local_scope local_env "err") (str ""))
@@ -872,9 +821,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     onResultStage19 = fn (replyStage19:Call) -> Value
       replyScopeStage19 = childScope local_env
       obj_put replyScopeStage19 "err" (arg replyStage19.args 0)
-      mut value44 = (lookup local_ctx local_scope replyScopeStage19 "editing")
-      if truthy value44
-        value44 = (seq (lookup local_ctx local_scope replyScopeStage19 "p") (lookup local_ctx local_scope replyScopeStage19 "path"))
+      value44 = andThen (lookup local_ctx local_scope replyScopeStage19 "editing") (fn () -> Value = (seq (lookup local_ctx local_scope replyScopeStage19 "p") (lookup local_ctx local_scope replyScopeStage19 "path")))
       if truthy value44
         setLocal local_ctx local_scope replyScopeStage19 "editError" (lookup local_ctx local_scope replyScopeStage19 "err")
         if truthy (seq (lookup local_ctx local_scope replyScopeStage19 "err") (str ""))
@@ -897,9 +844,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_args = local_call.args
     local_env = rootScope
     obj_put local_env "p" (arg local_args 0)
-    mut value47 = (lnot (lookup local_ctx local_scope local_env "editing"))
-    if not (truthy value47)
-      value47 = (seq (lookup local_ctx local_scope local_env "p") (str ""))
+    value47 = orElse (lnot (lookup local_ctx local_scope local_env "editing")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "p") (str "")))
     if truthy value47
       return (bool false)
     obj_put local_env "t" (get (lookup local_ctx local_scope local_env "editor") "text")
@@ -962,26 +907,21 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       if not value52
         setLocal local_ctx local_scope local_env "i" (call_method (lookup local_ctx local_scope local_env "t") "indexOf" [(lookup local_ctx local_scope local_env "n"), (add (lookup local_ctx local_scope local_env "i") (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 1.0), (get (lookup local_ctx local_scope local_env "n") "length")]))])
       value52 = false
-      mut value53 = (ge (lookup local_ctx local_scope local_env "i") (num 0.0))
-      if truthy value53
-        value53 = (lt (get (lookup local_ctx local_scope local_env "out") "length") (num 100000.0))
+      value53 = andThen (ge (lookup local_ctx local_scope local_env "i") (num 0.0)) (fn () -> Value = (lt (get (lookup local_ctx local_scope local_env "out") "length") (num 100000.0)))
       if not (truthy value53)
         break
       call_method (lookup local_ctx local_scope local_env "out") "push" [(lookup local_ctx local_scope local_env "i")]
     setLocal local_ctx local_scope local_env "matches" (lookup local_ctx local_scope local_env "out")
-    mut value54 = undefined
-    if truthy (get (lookup local_ctx local_scope local_env "out") "length")
+    value54 = if truthy (get (lookup local_ctx local_scope local_env "out") "length")
       onResultStage112 = fn (replyStage112:Call) -> Value
         replyScopeStage112 = childScope local_env
         obj_put replyScopeStage112 "x" (arg replyStage112.args 0)
         (ge (lookup local_ctx local_scope replyScopeStage112 "x") (sub (get (lookup local_ctx local_scope replyScopeStage112 "editor") "cursorPosition") (get (lookup local_ctx local_scope replyScopeStage112 "n") "length")))
-      value54 = (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 0.0), (call_method (lookup local_ctx local_scope local_env "out") "findIndex" [(fun "" onResultStage112)])])
+      (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 0.0), (call_method (lookup local_ctx local_scope local_env "out") "findIndex" [(fun "" onResultStage112)])])
     else
-      value54 = (neg (num 1.0))
+      (neg (num 1.0))
     setLocal local_ctx local_scope local_env "matchAt" value54
-    mut value55 = (lt (lookup local_ctx local_scope local_env "matchAt") (num 0.0))
-    if truthy value55
-      value55 = (get (lookup local_ctx local_scope local_env "out") "length")
+    value55 = andThen (lt (lookup local_ctx local_scope local_env "matchAt") (num 0.0)) (fn () -> Value = (get (lookup local_ctx local_scope local_env "out") "length"))
     if truthy value55
       setLocal local_ctx local_scope local_env "matchAt" (num 0.0)
     undefined
@@ -989,9 +929,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o0
     local_args = local_call.args
     local_env = rootScope
-    mut value56 = (lt (lookup local_ctx local_scope local_env "matchAt") (num 0.0))
-    if not (truthy value56)
-      value56 = (ge (lookup local_ctx local_scope local_env "matchAt") (get (lookup local_ctx local_scope local_env "matches") "length"))
+    value56 = orElse (lt (lookup local_ctx local_scope local_env "matchAt") (num 0.0)) (fn () -> Value = (ge (lookup local_ctx local_scope local_env "matchAt") (get (lookup local_ctx local_scope local_env "matches") "length")))
     if truthy value56
       return undefined
     obj_put local_env "a" (get_idx (lookup local_ctx local_scope local_env "matches") (lookup local_ctx local_scope local_env "matchAt"))
@@ -1009,23 +947,20 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       return undefined
     value57 = if truthy (gt (lookup local_ctx local_scope local_env "dir") (num 0.0)) then (get (lookup local_ctx local_scope local_env "editor") "selectionEnd") else (get (lookup local_ctx local_scope local_env "editor") "selectionStart")
     obj_put local_env "p" value57
-    mut value58 = undefined
-    if truthy (gt (lookup local_ctx local_scope local_env "dir") (num 0.0))
+    value58 = if truthy (gt (lookup local_ctx local_scope local_env "dir") (num 0.0))
       onResultStage113 = fn (replyStage113:Call) -> Value
         replyScopeStage113 = childScope local_env
         obj_put replyScopeStage113 "x" (arg replyStage113.args 0)
         (ge (lookup local_ctx local_scope replyScopeStage113 "x") (lookup local_ctx local_scope replyScopeStage113 "p"))
-      value58 = (call_method (lookup local_ctx local_scope local_env "matches") "findIndex" [(fun "" onResultStage113)])
+      (call_method (lookup local_ctx local_scope local_env "matches") "findIndex" [(fun "" onResultStage113)])
     else
       onResultStage114 = fn (replyStage114:Call) -> Value
         replyScopeStage114 = childScope local_env
         obj_put replyScopeStage114 "x" (arg replyStage114.args 0)
         (lt (lookup local_ctx local_scope replyScopeStage114 "x") (lookup local_ctx local_scope replyScopeStage114 "p"))
-      value58 = (sub (sub (get (lookup local_ctx local_scope local_env "matches") "length") (num 1.0)) (call_method (call_method (call_method (lookup local_ctx local_scope local_env "matches") "slice" []) "reverse" []) "findIndex" [(fun "" onResultStage114)]))
+      (sub (sub (get (lookup local_ctx local_scope local_env "matches") "length") (num 1.0)) (call_method (call_method (call_method (lookup local_ctx local_scope local_env "matches") "slice" []) "reverse" []) "findIndex" [(fun "" onResultStage114)]))
     obj_put local_env "i" value58
-    mut value59 = (lt (lookup local_ctx local_scope local_env "i") (num 0.0))
-    if not (truthy value59)
-      value59 = (ge (lookup local_ctx local_scope local_env "i") (get (lookup local_ctx local_scope local_env "matches") "length"))
+    value59 = orElse (lt (lookup local_ctx local_scope local_env "i") (num 0.0)) (fn () -> Value = (ge (lookup local_ctx local_scope local_env "i") (get (lookup local_ctx local_scope local_env "matches") "length")))
     if truthy value59
       value60 = if truthy (gt (lookup local_ctx local_scope local_env "dir") (num 0.0)) then (num 0.0) else (sub (get (lookup local_ctx local_scope local_env "matches") "length") (num 1.0))
       setLocal local_ctx local_scope local_env "i" value60
@@ -1129,9 +1064,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     obj_put local_env "words" (call_method (lookup local_ctx local_scope local_env "e") "split" [(str " ")])
     obj_put local_env "bin" (get_idx (lookup local_ctx local_scope local_env "words") (num 0.0))
     obj_put local_env "args" (call_method (call_method (lookup local_ctx local_scope local_env "words") "slice" [(num 1.0)]) "join" [(str " ")])
-    mut value66 = (get_idx (lookup local_ctx local_scope local_env "editorPackages") (lookup local_ctx local_scope local_env "bin"))
-    if not (truthy value66)
-      value66 = (lookup local_ctx local_scope local_env "bin")
+    value66 = orElse (get_idx (lookup local_ctx local_scope local_env "editorPackages") (lookup local_ctx local_scope local_env "bin")) (fn () -> Value = (lookup local_ctx local_scope local_env "bin"))
     obj_put local_env "pkg" value66
     value67 = if truthy (sne (lookup local_ctx local_scope local_env "args") (str "")) then (add (lookup local_ctx local_scope local_env "args") (str " ")) else (str "")
     obj_put local_env "a" value67
@@ -1142,12 +1075,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_args = local_call.args
     local_env = rootScope
     obj_put local_env "ed" (arg local_args 0)
-    mut value69 = (sne (lookup local_ctx local_scope local_env "ed") undefined)
-    if truthy value69
-      value69 = (sne (lookup local_ctx local_scope local_env "ed") (lookup local_ctx local_scope local_env "termEditor"))
-    mut value68 = value69
-    if truthy value68
-      value68 = (lookup local_ctx local_scope local_env "controller")
+    value69 = andThen (sne (lookup local_ctx local_scope local_env "ed") undefined) (fn () -> Value = (sne (lookup local_ctx local_scope local_env "ed") (lookup local_ctx local_scope local_env "termEditor")))
+    value68 = andThen (value69) (fn () -> Value = (lookup local_ctx local_scope local_env "controller"))
     if truthy value68
       call_method (lookup local_ctx local_scope local_env "controller") "setSetting" [(str "terminal_editor"), (call_method (lookup local_ctx local_scope local_env "JSON") "stringify" [(lookup local_ctx local_scope local_env "ed")])]
     value70 = if truthy (sne (lookup local_ctx local_scope local_env "ed") undefined) then (lookup local_ctx local_scope local_env "ed") else (lookup local_ctx local_scope local_env "termEditor")
@@ -1157,18 +1086,14 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       setLocal local_ctx local_scope replyScopeStage115 "editing" (bool false)
       setLocal local_ctx local_scope replyScopeStage115 "termHostUp" (seq (lookup local_ctx local_scope replyScopeStage115 "termHost") (str ""))
       setLocal local_ctx local_scope replyScopeStage115 "termHostError" (str "")
-      mut value71 = (lnot (lookup local_ctx local_scope replyScopeStage115 "termHostUp"))
-      if truthy value71
-        value71 = (lookup local_ctx local_scope replyScopeStage115 "controller")
+      value71 = andThen (lnot (lookup local_ctx local_scope replyScopeStage115 "termHostUp")) (fn () -> Value = (lookup local_ctx local_scope replyScopeStage115 "controller"))
       if truthy value71
         call_method (lookup local_ctx local_scope replyScopeStage115 "controller") "connectHost" [(lookup local_ctx local_scope replyScopeStage115 "termHost")]
       setLocal local_ctx local_scope replyScopeStage115 "termCommand" (add (add (add (str "exec sh -c ") (invoke local_ctx local_scope replyScopeStage115 "shq" [(invoke local_ctx local_scope replyScopeStage115 "editorScript" [(lookup local_ctx local_scope replyScopeStage115 "e")])])) (str " sh ")) (invoke local_ctx local_scope replyScopeStage115 "shq" [(lookup local_ctx local_scope replyScopeStage115 "termPath")]))
       setLocal local_ctx local_scope replyScopeStage115 "inTerm" (bool true)
       undefined
     obj_put local_env "open" (fun "" onResultStage115)
-    mut value72 = (lookup local_ctx local_scope local_env "editing")
-    if truthy value72
-      value72 = (lookup local_ctx local_scope local_env "dirty")
+    value72 = andThen (lookup local_ctx local_scope local_env "editing") (fn () -> Value = (lookup local_ctx local_scope local_env "dirty"))
     if truthy value72
       invoke local_ctx local_scope local_env "save" [(lookup local_ctx local_scope local_env "open")]
     else
@@ -1178,9 +1103,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o0
     local_args = local_call.args
     local_env = rootScope
-    mut value73 = (get (lookup local_ctx local_scope local_env "termLoader") "item")
-    if truthy value73
-      value73 = (lnot (get (get (lookup local_ctx local_scope local_env "termLoader") "item") "exited"))
+    value73 = andThen (get (lookup local_ctx local_scope local_env "termLoader") "item") (fn () -> Value = (lnot (get (get (lookup local_ctx local_scope local_env "termLoader") "item") "exited")))
     if truthy value73
       call_method (get (lookup local_ctx local_scope local_env "termLoader") "item") "killSession" []
     setLocal local_ctx local_scope local_env "inTerm" (bool false)
@@ -1229,12 +1152,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o0
     local_args = local_call.args
     local_env = rootScope
-    mut value81 = (lookup local_ctx local_scope local_env "polling")
-    if not (truthy value81)
-      value81 = (lnot (lookup local_ctx local_scope local_env "controller"))
-    mut value80 = value81
-    if not (truthy value80)
-      value80 = (seq (lookup local_ctx local_scope local_env "path") (str ""))
+    value81 = orElse (lookup local_ctx local_scope local_env "polling") (fn () -> Value = (lnot (lookup local_ctx local_scope local_env "controller")))
+    value80 = orElse (value81) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "path") (str "")))
     if truthy value80
       return undefined
     setLocal local_ctx local_scope local_env "polling" (bool true)
@@ -1248,9 +1167,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       replyScopeStage117 = childScope local_env
       obj_put replyScopeStage117 "res" (arg replyStage117.args 0)
       setLocal local_ctx local_scope replyScopeStage117 "polling" (bool false)
-      mut value82 = (sne (lookup local_ctx local_scope replyScopeStage117 "n") (lookup local_ctx local_scope replyScopeStage117 "pollSeq"))
-      if not (truthy value82)
-        value82 = (sne (lookup local_ctx local_scope replyScopeStage117 "p") (lookup local_ctx local_scope replyScopeStage117 "path"))
+      value82 = orElse (sne (lookup local_ctx local_scope replyScopeStage117 "n") (lookup local_ctx local_scope replyScopeStage117 "pollSeq")) (fn () -> Value = (sne (lookup local_ctx local_scope replyScopeStage117 "p") (lookup local_ctx local_scope replyScopeStage117 "path")))
       if truthy value82
         return undefined
       value83 = new_obj
@@ -1276,20 +1193,14 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         return undefined
       value87 = orDefault (get (lookup local_ctx local_scope replyScopeStage117 "r") "lines") (num 0.0)
       setLocal local_ctx local_scope replyScopeStage117 "lines" value87
-      mut value89 = (lookup local_ctx local_scope replyScopeStage117 "counted")
-      if not (truthy value89)
-        value89 = (gt (lookup local_ctx local_scope replyScopeStage117 "lines") (num 0.0))
-      mut value88 = value89
-      if not (truthy value88)
-        value88 = (get (lookup local_ctx local_scope replyScopeStage117 "r") "done")
+      value89 = orElse (lookup local_ctx local_scope replyScopeStage117 "counted") (fn () -> Value = (gt (lookup local_ctx local_scope replyScopeStage117 "lines") (num 0.0)))
+      value88 = orElse (value89) (fn () -> Value = (get (lookup local_ctx local_scope replyScopeStage117 "r") "done"))
       if truthy value88
         setLocal local_ctx local_scope replyScopeStage117 "heldHeight" (num 0.0)
       value90 = orDefault (get (lookup local_ctx local_scope replyScopeStage117 "r") "size") (num 0.0)
       setLocal local_ctx local_scope replyScopeStage117 "size" value90
       setLocal local_ctx local_scope replyScopeStage117 "counted" (lnot (lnot (get (lookup local_ctx local_scope replyScopeStage117 "r") "done")))
-      mut value91 = (gt (lookup local_ctx local_scope replyScopeStage117 "lines") (num 0.0))
-      if truthy value91
-        value91 = (seq (lookup local_ctx local_scope replyScopeStage117 "problem") (str ""))
+      value91 = andThen (gt (lookup local_ctx local_scope replyScopeStage117 "lines") (num 0.0)) (fn () -> Value = (seq (lookup local_ctx local_scope replyScopeStage117 "problem") (str "")))
       if truthy value91
         onResultStage25 = fn (replyStage25:Call) -> Value
           replyScopeStage25 = childScope replyScopeStage117
@@ -1298,9 +1209,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         onResultStage26 = fn (replyStage26:Call) -> Value
           replyScopeStage26 = childScope replyScopeStage117
           obj_put replyScopeStage26 "t" (arg replyStage26.args 0)
-          mut value92 = (sne (lookup local_ctx local_scope replyScopeStage26 "n") (lookup local_ctx local_scope replyScopeStage26 "pollSeq"))
-          if not (truthy value92)
-            value92 = (sne (lookup local_ctx local_scope replyScopeStage26 "p") (lookup local_ctx local_scope replyScopeStage26 "path"))
+          value92 = orElse (sne (lookup local_ctx local_scope replyScopeStage26 "n") (lookup local_ctx local_scope replyScopeStage26 "pollSeq")) (fn () -> Value = (sne (lookup local_ctx local_scope replyScopeStage26 "p") (lookup local_ctx local_scope replyScopeStage26 "path")))
           if truthy value92
             return undefined
           if truthy (ge (call_method (lookup local_ctx local_scope replyScopeStage26 "t") "indexOf" [(str " ")]) (num 0.0))
@@ -1315,12 +1224,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
               onResultStage32 = fn (replyStage32:Call) -> Value
                 replyScopeStage32 = childScope replyScopeStage26
                 obj_put replyScopeStage32 "l" (arg replyStage32.args 0)
-                mut value94 = (seq (lookup local_ctx local_scope replyScopeStage32 "n") (lookup local_ctx local_scope replyScopeStage32 "pollSeq"))
-                if truthy value94
-                  value94 = (seq (lookup local_ctx local_scope replyScopeStage32 "p") (lookup local_ctx local_scope replyScopeStage32 "path"))
-                mut value93 = value94
-                if truthy value93
-                  value93 = (sne (lookup local_ctx local_scope replyScopeStage32 "l") (str ""))
+                value94 = andThen (seq (lookup local_ctx local_scope replyScopeStage32 "n") (lookup local_ctx local_scope replyScopeStage32 "pollSeq")) (fn () -> Value = (seq (lookup local_ctx local_scope replyScopeStage32 "p") (lookup local_ctx local_scope replyScopeStage32 "path")))
+                value93 = andThen (value94) (fn () -> Value = (sne (lookup local_ctx local_scope replyScopeStage32 "l") (str "")))
                 if truthy value93
                   setLocal local_ctx local_scope replyScopeStage32 "sniffedLang" (lookup local_ctx local_scope replyScopeStage32 "l")
                 undefined
@@ -1447,13 +1352,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o0 "lang" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value126 = undefined
     if truthy (seq (lookup local_ctx local_scope local_env "langOverride") (str "-"))
-      value126 = (str "")
+      (str "")
     else
       value127 = if truthy (sne (lookup local_ctx local_scope local_env "langOverride") (str "")) then (lookup local_ctx local_scope local_env "langOverride") else (lookup local_ctx local_scope local_env "detectedLang")
-      value126 = value127
-    value126
+      value127
   ui_core.bind local_o0 "detectedLang" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
@@ -1558,10 +1461,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       obj_put value131 ".zshrc" (str "bash")
       obj_put value131 "flake.lock" (str "json")
       value129 = (get_idx (object value131) (lookup local_ctx local_scope local_env "name"))
-    mut value128 = value129
-    if not (truthy value128)
-      value128 = (lookup local_ctx local_scope local_env "sniffedLang")
-    value128
+    value128 = orElse (value129) (fn () -> Value = (lookup local_ctx local_scope local_env "sniffedLang"))
+    orElse (value129) (fn () -> Value = (lookup local_ctx local_scope local_env "sniffedLang"))
   ui_core.set_value local_o0 "sniffedLang" (str "")
   ui_core.set_value local_o0 "lines" (num 0.0)
   ui_core.set_value local_o0 "counted" (bool false)
@@ -1571,18 +1472,14 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o0 "isJson" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value132 = (seq (lookup local_ctx local_scope local_env "lang") (str "json"))
-    if not (truthy value132)
-      value132 = (ge (call_method (arr [(str "json"), (str "jsonl"), (str "ndjson"), (str "geojson"), (str "ipynb")]) "indexOf" [(lookup local_ctx local_scope local_env "ext")]) (num 0.0))
-    value132
+    value132 = orElse (seq (lookup local_ctx local_scope local_env "lang") (str "json")) (fn () -> Value = (ge (call_method (arr [(str "json"), (str "jsonl"), (str "ndjson"), (str "geojson"), (str "ipynb")]) "indexOf" [(lookup local_ctx local_scope local_env "ext")]) (num 0.0)))
+    orElse (seq (lookup local_ctx local_scope local_env "lang") (str "json")) (fn () -> Value = (ge (call_method (arr [(str "json"), (str "jsonl"), (str "ndjson"), (str "geojson"), (str "ipynb")]) "indexOf" [(lookup local_ctx local_scope local_env "ext")]) (num 0.0)))
   ui_core.set_value local_o0 "pretty" (bool false)
   ui_core.bind local_o0 "showPretty" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value133 = (lookup local_ctx local_scope local_env "pretty")
-    if truthy value133
-      value133 = (lookup local_ctx local_scope local_env "isJson")
-    value133
+    value133 = andThen (lookup local_ctx local_scope local_env "pretty") (fn () -> Value = (lookup local_ctx local_scope local_env "isJson"))
+    andThen (lookup local_ctx local_scope local_env "pretty") (fn () -> Value = (lookup local_ctx local_scope local_env "isJson"))
   ui_core.bind local_o0 "prettyLines" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
@@ -1593,13 +1490,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     evaluateBinding = fn (bindingScope:Arc[Object]) -> Value
       expressionScope = childScope bindingScope
       get (lookup local_ctx local_scope expressionScope "fv") "rev"
-      mut value135 = (sne (lookup local_ctx local_scope expressionScope "controller") nullValue)
-      if truthy value135
-        value135 = (sne (lookup local_ctx local_scope expressionScope "lang") (str ""))
-      mut value134 = value135
-      if truthy value134
-        value134 = (call_method (lookup local_ctx local_scope expressionScope "controller") "languageInstalled" [(lookup local_ctx local_scope expressionScope "lang")])
-      return value134
+      value135 = andThen (sne (lookup local_ctx local_scope expressionScope "controller") nullValue) (fn () -> Value = (sne (lookup local_ctx local_scope expressionScope "lang") (str "")))
+      return (andThen (value135) (fn () -> Value = (call_method (lookup local_ctx local_scope expressionScope "controller") "languageInstalled" [(lookup local_ctx local_scope expressionScope "lang")])))
       undefined
     evaluateBinding local_env
   ui_core.set_value local_o0 "editorKeys" (str "emacs")
@@ -1708,18 +1600,13 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o0 "implicitHeight" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value144 = (lookup local_ctx local_scope local_env "inTerm")
-    if not (truthy value144)
-      value144 = (lookup local_ctx local_scope local_env "fullHeight")
-    mut value145 = undefined
+    value144 = orElse (lookup local_ctx local_scope local_env "inTerm") (fn () -> Value = (lookup local_ctx local_scope local_env "fullHeight"))
     if truthy value144
-      value145 = (lookup local_ctx local_scope local_env "maxHeight")
+      (lookup local_ctx local_scope local_env "maxHeight")
     else
       mut value146 = undefined
       if truthy (lookup local_ctx local_scope local_env "editing")
-        mut value147 = (sne (get (lookup local_ctx local_scope local_env "exLine") "kind") (str ""))
-        if not (truthy value147)
-          value147 = (ge (call_method (get (lookup local_ctx local_scope local_env "exLine") "message") "indexOf" [(str "\n")]) (num 0.0))
+        value147 = orElse (sne (get (lookup local_ctx local_scope local_env "exLine") "kind") (str "")) (fn () -> Value = (ge (call_method (get (lookup local_ctx local_scope local_env "exLine") "message") "indexOf" [(str "\n")]) (num 0.0)))
         value148 = if truthy value147 then (num 230.0) else (num 0.0)
         value149 = if truthy (get (lookup local_ctx local_scope local_env "exLine") "visible") then (get (lookup local_ctx local_scope local_env "exLine") "height") else (num 0.0)
         value146 = (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (call_method (lookup local_ctx local_scope local_env "Math") "max" [value148, (add (add (add (get (lookup local_ctx local_scope local_env "editBar") "height") (mul (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 3.0), (get (lookup local_ctx local_scope local_env "editor") "lineCount")]) (get (lookup local_ctx local_scope local_env "fm") "lineSpacing"))) (num 14.0)) value149)])])
@@ -1731,17 +1618,12 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         else
           value150 = (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (add (mul (lookup local_ctx local_scope local_env "lines") (get (lookup local_ctx local_scope local_env "fm") "lineSpacing")) (num 14.0))])
         value146 = value150
-      value145 = value146
-    value145
+      value146
   ui_core.on local_o0 "langChanged" fn (local_args:Array[Value]) -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value153 = (lookup local_ctx local_scope local_env "controller")
-    if truthy value153
-      value153 = (sne (lookup local_ctx local_scope local_env "lang") (str ""))
-    mut value152 = value153
-    if truthy value152
-      value152 = (lnot (call_method (lookup local_ctx local_scope local_env "controller") "languageInstalled" [(lookup local_ctx local_scope local_env "lang")]))
+    value153 = andThen (lookup local_ctx local_scope local_env "controller") (fn () -> Value = (sne (lookup local_ctx local_scope local_env "lang") (str "")))
+    value152 = andThen (value153) (fn () -> Value = (lnot (call_method (lookup local_ctx local_scope local_env "controller") "languageInstalled" [(lookup local_ctx local_scope local_env "lang")])))
     if truthy value152
       call_method (lookup local_ctx local_scope local_env "controller") "ensureLanguage" [(lookup local_ctx local_scope local_env "lang")]
     value154 = num (to_num (lookup local_ctx local_scope local_env "rev"))
@@ -1782,17 +1664,13 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         del (get (lookup local_ctx local_scope replyScopeStage118 "fv") "readCache") (to_str (lookup local_ctx local_scope replyScopeStage118 "f"))
         obj_put replyScopeStage118 "r" (call_method (lookup local_ctx local_scope replyScopeStage118 "JSON") "parse" [(lookup local_ctx local_scope replyScopeStage118 "got")])
         if truthy (sne (get (lookup local_ctx local_scope replyScopeStage118 "r") "error") undefined)
-          mut value157 = (lookup local_ctx local_scope replyScopeStage118 "p")
-          if not (truthy value157)
-            value157 = (get (lookup local_ctx local_scope replyScopeStage118 "fv") "path")
+          value157 = orElse (lookup local_ctx local_scope replyScopeStage118 "p") (fn () -> Value = (get (lookup local_ctx local_scope replyScopeStage118 "fv") "path"))
           throw (add (add (add (str "E484: Can't open file ") value157) (str ": ")) (get (lookup local_ctx local_scope replyScopeStage118 "r") "error"))
           return undefined
         return (get (lookup local_ctx local_scope replyScopeStage118 "r") "text")
       value158 = orDefault (get_idx (get (get (lookup local_ctx local_scope replyScopeStage118 "ek") "ex") "history") (sub (get (get (get (lookup local_ctx local_scope replyScopeStage118 "ek") "ex") "history") "length") (num 1.0))) (str "")
       obj_put replyScopeStage118 "line" value158
-      mut value159 = (ge (call_method (lookup local_ctx local_scope replyScopeStage118 "line") "indexOf" [(str "|")]) (num 0.0))
-      if not (truthy value159)
-        value159 = (lnot (call_method (new_regexp "^[\\s:]*(?:'[a-z]|[^a-zA-Z|])*r(?:e(?:ad?)?)?(?:\\s|\$)" "") "test" [(lookup local_ctx local_scope replyScopeStage118 "line")]))
+      value159 = orElse (ge (call_method (lookup local_ctx local_scope replyScopeStage118 "line") "indexOf" [(str "|")]) (num 0.0)) (fn () -> Value = (lnot (call_method (new_regexp "^[\\s:]*(?:'[a-z]|[^a-zA-Z|])*r(?:e(?:ad?)?)?(?:\\s|\$)" "") "test" [(lookup local_ctx local_scope replyScopeStage118 "line")])))
       if truthy value159
         throw (str "Not here: :r inside another command (on its own, it works)")
         return undefined
@@ -1812,9 +1690,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
           call_method (lookup local_ctx local_scope replyScopeStage28 "fv") "showExMessage" [(lookup local_ctx local_scope replyScopeStage28 "out"), (get (get (lookup local_ctx local_scope replyScopeStage28 "ek") "ex") "error")]
         undefined
       call_method (lookup local_ctx local_scope replyScopeStage118 "Async") "call" [(get (lookup local_ctx local_scope replyScopeStage118 "fv") "controller"), (fun "" onResultStage27), (fun "" onResultStage28)]
-      mut value160 = (lookup local_ctx local_scope replyScopeStage118 "p")
-      if not (truthy value160)
-        value160 = (get (lookup local_ctx local_scope replyScopeStage118 "fv") "name")
+      value160 = orElse (lookup local_ctx local_scope replyScopeStage118 "p") (fn () -> Value = (get (lookup local_ctx local_scope replyScopeStage118 "fv") "name"))
       throw (add (add (str "Reading ") value160) (str "…"))
       return undefined
       undefined
@@ -1828,9 +1704,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.on local_o0 "destruction" fn (local_args:Array[Value]) -> Value
     local_scope = local_o0
     local_env = rootScope
-    mut value161 = (get (lookup local_ctx local_scope local_env "termLoader") "item")
-    if truthy value161
-      value161 = (lnot (get (get (lookup local_ctx local_scope local_env "termLoader") "item") "exited"))
+    value161 = andThen (get (lookup local_ctx local_scope local_env "termLoader") "item") (fn () -> Value = (lnot (get (get (lookup local_ctx local_scope local_env "termLoader") "item") "exited")))
     if truthy value161
       call_method (get (lookup local_ctx local_scope local_env "termLoader") "item") "killSession" []
     undefined
@@ -1868,9 +1742,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_scope = local_o3
     local_env = rootScope
     obj_put local_env "force" (arg local_args 0)
-    mut value163 = (call_method (lookup local_ctx local_scope local_env "fv") "unsaved" [])
-    if truthy value163
-      value163 = (lnot (lookup local_ctx local_scope local_env "force"))
+    value163 = andThen (call_method (lookup local_ctx local_scope local_env "fv") "unsaved" []) (fn () -> Value = (lnot (lookup local_ctx local_scope local_env "force")))
     if truthy value163
       call_method (lookup local_ctx local_scope local_env "fv") "showExMessage" [(str "E37: No write since last change (add ! to override)"), (bool true)]
       return undefined
@@ -1881,15 +1753,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     obj_put local_env "p" (arg local_args 0)
     obj_put local_env "force" (arg local_args 1)
-    mut value164 = (get (lookup local_ctx local_scope local_env "fv") "dirty")
-    if truthy value164
-      value164 = (lnot (lookup local_ctx local_scope local_env "force"))
+    value164 = andThen (get (lookup local_ctx local_scope local_env "fv") "dirty") (fn () -> Value = (lnot (lookup local_ctx local_scope local_env "force")))
     if truthy value164
       call_method (lookup local_ctx local_scope local_env "fv") "showExMessage" [(str "E37: No write since last change (add ! to override)"), (bool true)]
       return undefined
-    mut value165 = (seq (lookup local_ctx local_scope local_env "p") (str ""))
-    if not (truthy value165)
-      value165 = (seq (lookup local_ctx local_scope local_env "p") (get (lookup local_ctx local_scope local_env "fv") "path"))
+    value165 = orElse (seq (lookup local_ctx local_scope local_env "p") (str "")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "p") (get (lookup local_ctx local_scope local_env "fv") "path")))
     if truthy value165
       call_method (lookup local_ctx local_scope local_env "fv") "reload" []
       return undefined
@@ -1905,18 +1773,12 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       value166 = if truthy (seq (lookup local_ctx local_scope local_env "value") (str "toggle")) then (lnot (get (lookup local_ctx local_scope local_env "fv") "wrap")) else (lookup local_ctx local_scope local_env "value")
       set (lookup local_ctx local_scope local_env "fv") "wrap" value166
     else
-      mut value168 = (seq (lookup local_ctx local_scope local_env "name") (str "number"))
-      if not (truthy value168)
-        value168 = (seq (lookup local_ctx local_scope local_env "name") (str "hlsearch"))
-      mut value167 = value168
-      if not (truthy value167)
-        value167 = (seq (lookup local_ctx local_scope local_env "name") (str "incsearch"))
+      value168 = orElse (seq (lookup local_ctx local_scope local_env "name") (str "number")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "name") (str "hlsearch")))
+      value167 = orElse (value168) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "name") (str "incsearch")))
       if truthy value167
         ()
       else
-        mut value169 = (seq (lookup local_ctx local_scope local_env "name") (str "list"))
-        if not (truthy value169)
-          value169 = (seq (lookup local_ctx local_scope local_env "name") (str "readonly"))
+        value169 = orElse (seq (lookup local_ctx local_scope local_env "name") (str "list")) (fn () -> Value = (seq (lookup local_ctx local_scope local_env "name") (str "readonly")))
         if truthy value169
           call_method (lookup local_ctx local_scope local_env "fv") "showExMessage" [(add (str "E518: Not here: ") (lookup local_ctx local_scope local_env "name")), (bool true)]
     undefined
@@ -1945,13 +1807,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o6 "enabled" fn () -> Value
     local_scope = local_o6
     local_env = rootScope
-    mut value171 = (get (lookup local_ctx local_scope local_env "fv") "inTerm")
-    if truthy value171
-      value171 = (sne (get (lookup local_ctx local_scope local_env "fv") "termHost") (str ""))
-    mut value170 = value171
-    if truthy value170
-      value170 = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp"))
-    value170
+    value171 = andThen (get (lookup local_ctx local_scope local_env "fv") "inTerm") (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "termHost") (str "")))
+    value170 = andThen (value171) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp")))
+    andThen (value171) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp")))
   ui_items.register_connection local_o6 "hostConnected" fn (local_args:Array[Value]) -> Value
     local_scope = local_o6
     local_env = rootScope
@@ -1978,9 +1836,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.on local_o8 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o8
     local_env = rootScope
-    mut value172 = (lnot (get (lookup local_ctx local_scope local_env "fv") "wrap"))
-    if not (truthy value172)
-      value172 = (lnot (get (lookup local_ctx local_scope local_env "fv") "editing"))
+    value172 = orElse (lnot (get (lookup local_ctx local_scope local_env "fv") "wrap")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "editing")))
     if truthy value172
       return undefined
     obj_put local_env "lines" (call_method (get (lookup local_ctx local_scope local_env "editor") "text") "split" [(str "\n")])
@@ -2029,10 +1885,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o9 "running" fn () -> Value
     local_scope = local_o9
     local_env = rootScope
-    mut value183 = (lnot (get (lookup local_ctx local_scope local_env "fv") "counted"))
-    if truthy value183
-      value183 = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str ""))
-    value183
+    value183 = andThen (lnot (get (lookup local_ctx local_scope local_env "fv") "counted")) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
+    andThen (lnot (get (lookup local_ctx local_scope local_env "fv") "counted")) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
   ui_core.on local_o9 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o9
     local_env = rootScope
@@ -2047,9 +1901,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     obj_put local_env "name" (arg local_args 0)
     obj_put local_env "error" (arg local_args 1)
-    mut value184 = (seq (lookup local_ctx local_scope local_env "name") (get (lookup local_ctx local_scope local_env "fv") "lang"))
-    if truthy value184
-      value184 = (lnot (lookup local_ctx local_scope local_env "error"))
+    value184 = andThen (seq (lookup local_ctx local_scope local_env "name") (get (lookup local_ctx local_scope local_env "fv") "lang")) (fn () -> Value = (lnot (lookup local_ctx local_scope local_env "error")))
     if truthy value184
       value187 = (lookup local_ctx local_scope local_env "fv")
       value185 = num (to_num (get value187 "rev"))
@@ -2072,13 +1924,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o12 "visible" fn () -> Value
     local_scope = local_o12
     local_env = rootScope
-    mut value189 = (seq (get (lookup local_ctx local_scope local_env "fv") "problem") (str ""))
-    if truthy value189
-      value189 = (lnot (get (lookup local_ctx local_scope local_env "fv") "editing"))
-    mut value188 = value189
-    if truthy value188
-      value188 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    value188
+    value189 = andThen (seq (get (lookup local_ctx local_scope local_env "fv") "problem") (str "")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "editing")))
+    value188 = andThen (value189) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
+    andThen (value189) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
   ui_core.bind_sub local_o12 "anchors" "fill" fn () -> Value
     local_scope = local_o12
     local_env = rootScope
@@ -2120,15 +1968,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       if truthy (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageUp"))
         set (lookup local_ctx local_scope local_env "list") "contentY" (call_method (lookup local_ctx local_scope local_env "Math") "max" [(sub (get (lookup local_ctx local_scope local_env "list") "originY") (get (lookup local_ctx local_scope local_env "list") "topMargin")), (sub (get (lookup local_ctx local_scope local_env "list") "contentY") (lookup local_ctx local_scope local_env "page"))])
       else
-        mut value192 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_End"))
-        if truthy value192
-          value192 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
+        value192 = andThen (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_End")) (fn () -> Value = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")))
         if truthy value192
           call_method (lookup local_ctx local_scope local_env "list") "positionViewAtEnd" []
         else
-          mut value193 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Home"))
-          if truthy value193
-            value193 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
+          value193 = andThen (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Home")) (fn () -> Value = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")))
           if truthy value193
             call_method (lookup local_ctx local_scope local_env "list") "positionViewAtBeginning" []
           else
@@ -2142,13 +1986,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o25 "visible" fn () -> Value
     local_scope = local_o25
     local_env = rootScope
-    mut value196 = (get (lookup local_ctx local_scope local_env "fv") "editing")
-    if truthy value196
-      value196 = (get (lookup local_ctx local_scope local_env "fv") "toolsShown")
-    mut value195 = value196
-    if truthy value195
-      value195 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    value195
+    value196 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (get (lookup local_ctx local_scope local_env "fv") "toolsShown"))
+    value195 = andThen (value196) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
+    andThen (value196) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
   ui_items.mark_explicit_w local_o25
   ui_core.bind local_o25 "width" fn () -> Value
     local_scope = local_o25
@@ -2158,12 +1998,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o25 "height" fn () -> Value
     local_scope = local_o25
     local_env = rootScope
-    mut value198 = (get (lookup local_ctx local_scope local_env "fv") "editing")
-    if truthy value198
-      value198 = (get (lookup local_ctx local_scope local_env "fv") "toolsShown")
-    mut value197 = value198
-    if truthy value197
-      value197 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
+    value198 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (get (lookup local_ctx local_scope local_env "fv") "toolsShown"))
+    value197 = andThen (value198) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
     value199 = if truthy value197 then (add (lookup local_ctx local_scope local_env "implicitHeight") (num 4.0)) else (num 0.0)
     value199
   ui_core.set_value local_o25 "spacing" (num 4.0)
@@ -2223,12 +2059,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     obj_put local_env "e" (arg local_args 0)
     mut value202 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_F3"))
     if not (truthy value202)
-      mut value204 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Return"))
-      if not (truthy value204)
-        value204 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Enter"))
-      mut value203 = value204
-      if truthy value203
-        value203 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ShiftModifier"))
+      value204 = orElse (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Return")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Enter")))
+      value203 = andThen (value204) (fn () -> Value = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ShiftModifier")))
       value202 = value203
     if truthy value202
       value205 = if truthy (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ShiftModifier")) then (neg (num 1.0)) else (num 1.0)
@@ -2265,19 +2097,15 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o33 "text" fn () -> Value
     local_scope = local_o33
     local_env = rootScope
-    mut value207 = undefined
     if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "replaceNote") (str ""))
-      value207 = (get (lookup local_ctx local_scope local_env "fv") "replaceNote")
+      (get (lookup local_ctx local_scope local_env "fv") "replaceNote")
     else
       value208 = if truthy (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup local_ctx local_scope local_env "fv") "matchAt") (num 1.0)) (str "/")) (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length"))
-      value207 = value208
-    value207
+      value208
   ui_core.bind local_o33 "color" fn () -> Value
     local_scope = local_o33
     local_env = rootScope
-    mut value209 = (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0))
-    if truthy value209
-      value209 = (seq (get (lookup local_ctx local_scope local_env "fv") "replaceNote") (str ""))
+    value209 = andThen (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0)) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "fv") "replaceNote") (str "")))
     value210 = if truthy value209 then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
     value210
   ui_core.set_sub local_o33 "font" "pixelSize" (num 11.0)
@@ -2374,10 +2202,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o42 "visible" fn () -> Value
     local_scope = local_o42
     local_env = rootScope
-    mut value214 = (get (lookup local_ctx local_scope local_env "fv") "editing")
-    if truthy value214
-      value214 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    value214
+    value214 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
+    andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
   ui_core.bind_sub local_o42 "anchors" "fill" fn () -> Value
     local_scope = local_o42
     local_env = rootScope
@@ -2548,16 +2374,12 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     obj_put local_env "e" (arg local_args 0)
     call_method (lookup local_ctx local_scope local_env "exLine") "dismiss" []
-    mut value225 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
-    if truthy value225
-      value225 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_S"))
+    value225 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_S")))
     if truthy value225
       call_method (lookup local_ctx local_scope local_env "fv") "save" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value226 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
-    if truthy value226
-      value226 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Z"))
+    value226 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Z")))
     if truthy value226
       if truthy (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ShiftModifier"))
         call_method (get (lookup local_ctx local_scope local_env "ek") "ex") "redo" []
@@ -2565,35 +2387,25 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
         call_method (get (lookup local_ctx local_scope local_env "ek") "ex") "undo" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value227 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
-    if truthy value227
-      value227 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Y"))
+    value227 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_Y")))
     if truthy value227
       call_method (get (lookup local_ctx local_scope local_env "ek") "ex") "redo" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value228 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
+    value228 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_F")))
     if truthy value228
-      value228 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_F"))
-    if truthy value228
-      mut value229 = (sne (get (lookup local_ctx local_scope local_env "editor") "selectedText") (str ""))
-      if truthy value229
-        value229 = (lt (call_method (get (lookup local_ctx local_scope local_env "editor") "selectedText") "indexOf" [(str " ")]) (num 0.0))
+      value229 = andThen (sne (get (lookup local_ctx local_scope local_env "editor") "selectedText") (str "")) (fn () -> Value = (lt (call_method (get (lookup local_ctx local_scope local_env "editor") "selectedText") "indexOf" [(str " ")]) (num 0.0)))
       if truthy value229
         set (lookup local_ctx local_scope local_env "findField") "text" (get (lookup local_ctx local_scope local_env "editor") "selectedText")
       call_method (lookup local_ctx local_scope local_env "fv") "showFind" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value230 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
-    if truthy value230
-      value230 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_H"))
+    value230 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_H")))
     if truthy value230
       call_method (lookup local_ctx local_scope local_env "fv") "showReplace" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value231 = (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier"))
-    if truthy value231
-      value231 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_G"))
+    value231 = andThen (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_G")))
     if truthy value231
       call_method (lookup local_ctx local_scope local_env "fv") "showGoTo" []
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
@@ -2603,12 +2415,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
       call_method (lookup local_ctx local_scope local_env "fv") "findStep" [value232]
       set (lookup local_ctx local_scope local_env "e") "accepted" (bool true)
       return undefined
-    mut value234 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageDown"))
-    if not (truthy value234)
-      value234 = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageUp"))
-    mut value233 = value234
-    if truthy value233
-      value233 = (lnot (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (bor (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier") (get (lookup local_ctx local_scope local_env "Qt") "AltModifier"))))
+    value234 = orElse (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageDown")) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageUp")))
+    value233 = andThen (value234) (fn () -> Value = (lnot (band (get (lookup local_ctx local_scope local_env "e") "modifiers") (bor (get (lookup local_ctx local_scope local_env "Qt") "ControlModifier") (get (lookup local_ctx local_scope local_env "Qt") "AltModifier")))))
     if truthy value233
       value235 = if truthy (seq (get (lookup local_ctx local_scope local_env "e") "key") (get (lookup local_ctx local_scope local_env "Qt") "Key_PageDown")) then (num 1.0) else (neg (num 1.0))
       obj_put local_env "n" (mul (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 1.0), (sub (call_method (lookup local_ctx local_scope local_env "Math") "floor" [(div (get (lookup local_ctx local_scope local_env "editFlick") "height") (get (lookup local_ctx local_scope local_env "fm") "lineSpacing"))]) (num 1.0))]) value235)
@@ -2715,12 +2523,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.on local_o55 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o55
     local_env = rootScope
-    mut value242 = (lnot (get (lookup local_ctx local_scope local_env "fv") "editing"))
-    if not (truthy value242)
-      value242 = (lnot (get (lookup local_ctx local_scope local_env "fv") "languageReady"))
-    mut value241 = value242
-    if not (truthy value241)
-      value241 = (gt (get (get (lookup local_ctx local_scope local_env "editor") "text") "length") (num 1000000.0))
+    value242 = orElse (lnot (get (lookup local_ctx local_scope local_env "fv") "editing")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "languageReady")))
+    value241 = orElse (value242) (fn () -> Value = (gt (get (get (lookup local_ctx local_scope local_env "editor") "text") "length") (num 1000000.0)))
     if truthy value241
       return undefined
     obj_put local_env "@try_ft" (bool false)
@@ -2743,16 +2547,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o56 "visible" fn () -> Value
     local_scope = local_o56
     local_env = rootScope
-    mut value247 = (get (lookup local_ctx local_scope local_env "fv") "editing")
-    if truthy value247
-      value247 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    mut value246 = value247
-    if truthy value246
-      mut value248 = (sne (lookup local_ctx local_scope local_env "kind") (str ""))
-      if not (truthy value248)
-        value248 = (sne (lookup local_ctx local_scope local_env "message") (str ""))
-      value246 = value248
-    value246
+    value247 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
+    value246 = andThen (value247) (fn () -> Value = orElse (sne (lookup local_ctx local_scope local_env "kind") (str "")) (fn () -> Value = (sne (lookup local_ctx local_scope local_env "message") (str ""))))
+    andThen (value247) (fn () -> Value = orElse (sne (lookup local_ctx local_scope local_env "kind") (str "")) (fn () -> Value = (sne (lookup local_ctx local_scope local_env "message") (str ""))))
   ui_core.set_value local_o56 "z" (num 6.0)
   ui_core.bind_sub local_o56 "anchors" "left" fn () -> Value
     local_scope = local_o56
@@ -2790,10 +2587,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o57 "visible" fn () -> Value
     local_scope = local_o57
     local_env = rootScope
-    mut value249 = (get (lookup local_ctx local_scope local_env "fv") "editing")
-    if truthy value249
-      value249 = (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str ""))
-    value249
+    value249 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")))
+    andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")))
   ui_core.bind_sub local_o57 "anchors" "right" fn () -> Value
     local_scope = local_o57
     local_env = rootScope
@@ -2822,16 +2617,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o58 "visible" fn () -> Value
     local_scope = local_o58
     local_env = rootScope
-    mut value252 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    if truthy value252
-      mut value253 = (sne (get (lookup local_ctx local_scope local_env "fv") "problem") (str ""))
-      if not (truthy value253)
-        mut value254 = (get (lookup local_ctx local_scope local_env "fv") "counted")
-        if truthy value254
-          value254 = (seq (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0))
-        value253 = value254
-      value252 = value253
-    value252
+    value252 = andThen (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")) (fn () -> Value = orElse (sne (get (lookup local_ctx local_scope local_env "fv") "problem") (str "")) (fn () -> Value = andThen (get (lookup local_ctx local_scope local_env "fv") "counted") (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0)))))
+    andThen (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")) (fn () -> Value = orElse (sne (get (lookup local_ctx local_scope local_env "fv") "problem") (str "")) (fn () -> Value = andThen (get (lookup local_ctx local_scope local_env "fv") "counted") (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0)))))
   ui_core.bind_sub local_o58 "anchors" "centerIn" fn () -> Value
     local_scope = local_o58
     local_env = rootScope
@@ -2853,13 +2640,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o59 "visible" fn () -> Value
     local_scope = local_o59
     local_env = rootScope
-    mut value257 = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm"))
-    if truthy value257
-      value257 = (lnot (get (lookup local_ctx local_scope local_env "fv") "counted"))
-    mut value256 = value257
-    if truthy value256
-      value256 = (gt (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0))
-    value256
+    value257 = andThen (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "counted")))
+    value256 = andThen (value257) (fn () -> Value = (gt (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0)))
+    andThen (value257) (fn () -> Value = (gt (get (lookup local_ctx local_scope local_env "fv") "lines") (num 0.0)))
   ui_core.bind_sub local_o59 "anchors" "right" fn () -> Value
     local_scope = local_o59
     local_env = rootScope
@@ -2894,10 +2677,8 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o63 "visible" fn () -> Value
     local_scope = local_o63
     local_env = rootScope
-    mut value258 = (get (lookup local_ctx local_scope local_env "fv") "inTerm")
-    if truthy value258
-      value258 = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp"))
-    value258
+    value258 = andThen (get (lookup local_ctx local_scope local_env "fv") "inTerm") (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp")))
+    andThen (get (lookup local_ctx local_scope local_env "fv") "inTerm") (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "termHostUp")))
   ui_core.bind_sub local_o63 "anchors" "centerIn" fn () -> Value
     local_scope = local_o63
     local_env = rootScope
@@ -2922,13 +2703,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o64 "running" fn () -> Value
     local_scope = local_o64
     local_env = rootScope
-    mut value262 = (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue)
-    if truthy value262
-      value262 = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str ""))
-    mut value261 = value262
-    if truthy value261
-      value261 = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "TERM_EDIT")]) (str ""))
-    value261
+    value262 = andThen (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
+    value261 = andThen (value262) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "TERM_EDIT")]) (str "")))
+    andThen (value262) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "TERM_EDIT")]) (str "")))
   ui_core.on local_o64 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o64
     local_env = rootScope
@@ -2940,13 +2717,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o65 "running" fn () -> Value
     local_scope = local_o65
     local_env = rootScope
-    mut value265 = (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue)
-    if truthy value265
-      value265 = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str ""))
-    mut value264 = value265
-    if truthy value264
-      value264 = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EDIT_FIND")]) (str ""))
-    value264
+    value265 = andThen (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
+    value264 = andThen (value265) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EDIT_FIND")]) (str "")))
+    andThen (value265) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EDIT_FIND")]) (str "")))
   ui_core.on local_o65 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o65
     local_env = rootScope
@@ -2959,13 +2732,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o66 "running" fn () -> Value
     local_scope = local_o66
     local_env = rootScope
-    mut value267 = (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue)
-    if truthy value267
-      value267 = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str ""))
-    mut value266 = value267
-    if truthy value266
-      value266 = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "FILE_WHEEL")]) (str ""))
-    value266
+    value267 = andThen (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
+    value266 = andThen (value267) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "FILE_WHEEL")]) (str "")))
+    andThen (value267) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "FILE_WHEEL")]) (str "")))
   ui_core.on local_o66 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o66
     local_env = rootScope
@@ -2996,13 +2765,9 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o68 "running" fn () -> Value
     local_scope = local_o68
     local_env = rootScope
-    mut value273 = (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue)
-    if truthy value273
-      value273 = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str ""))
-    mut value272 = value273
-    if truthy value272
-      value272 = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EX")]) (str ""))
-    value272
+    value273 = andThen (sne (get (lookup local_ctx local_scope local_env "fv") "controller") nullValue) (fn () -> Value = (sne (get (lookup local_ctx local_scope local_env "fv") "path") (str "")))
+    value272 = andThen (value273) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EX")]) (str "")))
+    andThen (value273) (fn () -> Value = (sne (call_method (get (lookup local_ctx local_scope local_env "fv") "controller") "testEnv" [(str "EX")]) (str "")))
   ui_core.on local_o68 "triggered" fn (local_args:Array[Value]) -> Value
     local_scope = local_o68
     local_env = rootScope

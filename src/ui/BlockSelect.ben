@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -31,9 +32,7 @@ pub def rows context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "mid" (add (get (lookup context scopeObject locals "r") "y") (div (get (lookup context scopeObject locals "r") "height") (num 2.0)))
     obj_put locals "a" (call_method (lookup context scopeObject locals "edit") "positionAt" [(lookup context scopeObject locals "left"), (lookup context scopeObject locals "mid")])
     obj_put locals "b" (call_method (lookup context scopeObject locals "edit") "positionAt" [(lookup context scopeObject locals "right"), (lookup context scopeObject locals "mid")])
-    mut value3 = (seq (get (lookup context scopeObject locals "out") "length") (num 0.0))
-    if not (truthy value3)
-      value3 = (sne (get (get_idx (lookup context scopeObject locals "out") (sub (get (lookup context scopeObject locals "out") "length") (num 1.0))) "y") (get (lookup context scopeObject locals "r") "y"))
+    value3 = orElse (seq (get (lookup context scopeObject locals "out") "length") (num 0.0)) (fn () -> Value = (sne (get (get_idx (lookup context scopeObject locals "out") (sub (get (lookup context scopeObject locals "out") "length") (num 1.0))) "y") (get (lookup context scopeObject locals "r") "y")))
     if truthy value3
       value4 = new_obj
       obj_put value4 "y" (get (lookup context scopeObject locals "r") "y")
@@ -115,9 +114,7 @@ pub def bs_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def bs_released context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "m" (arg arguments 0)
-  mut value8 = (seq (get (lookup context scopeObject locals "m") "button") (get (lookup context scopeObject locals "Qt") "RightButton"))
-  if not (truthy value8)
-    value8 = (lnot (lookup context scopeObject locals "on"))
+  value8 = orElse (seq (get (lookup context scopeObject locals "m") "button") (get (lookup context scopeObject locals "Qt") "RightButton")) (fn () -> Value = (lnot (lookup context scopeObject locals "on")))
   if truthy value8
     return undefined
   assign context scopeObject locals "to" (call_method (lookup context scopeObject locals "Qt") "point" [(get (lookup context scopeObject locals "m") "x"), (get (lookup context scopeObject locals "m") "y")])
@@ -169,9 +166,7 @@ def view2 -> ui.Entry
     ui.on "positionChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
       obj_put locals "m" (arg arguments 0)
-      mut value7 = (lookup context scopeObject locals "on")
-      if truthy value7
-        value7 = (lookup context scopeObject locals "pressed")
+      value7 = andThen (lookup context scopeObject locals "on") (fn () -> Value = (lookup context scopeObject locals "pressed"))
       if truthy value7
         assign context scopeObject locals "to" (call_method (lookup context scopeObject locals "Qt") "point" [(get (lookup context scopeObject locals "m") "x"), (get (lookup context scopeObject locals "m") "y")])
       undefined
@@ -187,10 +182,8 @@ def view2 -> ui.Entry
       SlimMenuItem
         text: "Copy"
         enabled:
-          mut value9 = (sne (get (get (ui.lookup s "bs") "edit") "selectedText") (str ""))
-          if not (truthy value9)
-            value9 = (get (ui.lookup s "bs") "on")
-          value9
+          value9 = orElse (sne (get (get (ui.lookup s "bs") "edit") "selectedText") (str "")) (fn () -> Value = (get (ui.lookup s "bs") "on"))
+          orElse (sne (get (get (ui.lookup s "bs") "edit") "selectedText") (str "")) (fn () -> Value = (get (ui.lookup s "bs") "on"))
         ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
           locals = rootScope
           value10 = if truthy (sne (get (get (lookup context scopeObject locals "bs") "edit") "selectedText") (str "")) then (call_method (get (get (lookup context scopeObject locals "bs") "edit") "selectedText") "replace" [(new_regexp "[\\u2028\\u2029]" "g"), (str "\n")]) else (call_method (lookup context scopeObject locals "bs") "blockText" [])

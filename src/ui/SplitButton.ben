@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -165,10 +166,8 @@ def view3 -> ui.Entry
       height: get (ui.lookup s "sb") "height"
       @attached ToolTip
         visible:
-          mut value9 = (get (ui.lookup s "termHover") "hovered")
-          if truthy value9
-            value9 = (sne (get (ui.lookup s "sb") "terminalTip") (str ""))
-          value9
+          value9 = andThen (get (ui.lookup s "termHover") "hovered") (fn () -> Value = (sne (get (ui.lookup s "sb") "terminalTip") (str "")))
+          andThen (get (ui.lookup s "termHover") "hovered") (fn () -> Value = (sne (get (ui.lookup s "sb") "terminalTip") (str "")))
       @attached ToolTip
         text: get (ui.lookup s "sb") "terminalTip"
       @attached ToolTip
@@ -176,13 +175,11 @@ def view3 -> ui.Entry
       SplitButton.PaneFill
         side: "left"
         fill:
-          mut value12 = undefined
           if truthy (get (ui.lookup s "termTap") "pressed")
-            value12 = (get (ui.lookup s "sb") "down")
+            (get (ui.lookup s "sb") "down")
           else
             value13 = if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value12 = value13
-          value12
+            value13
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         kind: "terminal"
@@ -208,10 +205,8 @@ def view3 -> ui.Entry
       height: get (ui.lookup s "sb") "height"
       @attached ToolTip
         visible:
-          mut value16 = (get (ui.lookup s "nbHover") "hovered")
-          if truthy value16
-            value16 = (sne (get (ui.lookup s "sb") "notebookTip") (str ""))
-          value16
+          value16 = andThen (get (ui.lookup s "nbHover") "hovered") (fn () -> Value = (sne (get (ui.lookup s "sb") "notebookTip") (str "")))
+          andThen (get (ui.lookup s "nbHover") "hovered") (fn () -> Value = (sne (get (ui.lookup s "sb") "notebookTip") (str "")))
       @attached ToolTip
         text: get (ui.lookup s "sb") "notebookTip"
       @attached ToolTip
@@ -219,13 +214,11 @@ def view3 -> ui.Entry
       SplitButton.PaneFill
         side: "middle"
         fill:
-          mut value19 = undefined
           if truthy (get (ui.lookup s "nbTap") "pressed")
-            value19 = (get (ui.lookup s "sb") "down")
+            (get (ui.lookup s "sb") "down")
           else
             value20 = if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value19 = value20
-          value19
+            value20
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         kind: "notebook"
@@ -252,13 +245,9 @@ def view3 -> ui.Entry
       height: get (ui.lookup s "sb") "height"
       @attached ToolTip
         visible:
-          mut value24 = (get (ui.lookup s "menuHover") "hovered")
-          if truthy value24
-            value24 = (sne (get (ui.lookup s "sb") "menuTip") (str ""))
-          mut value23 = value24
-          if truthy value23
-            value23 = (lnot (get (ui.lookup s "sb") "menuOpen"))
-          value23
+          value24 = andThen (get (ui.lookup s "menuHover") "hovered") (fn () -> Value = (sne (get (ui.lookup s "sb") "menuTip") (str "")))
+          value23 = andThen (value24) (fn () -> Value = (lnot (get (ui.lookup s "sb") "menuOpen")))
+          andThen (value24) (fn () -> Value = (lnot (get (ui.lookup s "sb") "menuOpen")))
       @attached ToolTip
         text: get (ui.lookup s "sb") "menuTip"
       @attached ToolTip
@@ -266,24 +255,18 @@ def view3 -> ui.Entry
       SplitButton.PaneFill
         side: "right"
         fill:
-          mut value27 = (get (ui.lookup s "menuTap") "pressed")
-          if not (truthy value27)
-            value27 = (get (ui.lookup s "sb") "menuOpen")
-          mut value28 = undefined
+          value27 = orElse (get (ui.lookup s "menuTap") "pressed") (fn () -> Value = (get (ui.lookup s "sb") "menuOpen"))
           if truthy value27
-            value28 = (get (ui.lookup s "sb") "down")
+            (get (ui.lookup s "sb") "down")
           else
             value29 = if truthy (get (ui.lookup s "menuHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value28 = value29
-          value28
+            value29
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         anchors.horizontalCenterOffset: neg (num 0.5)
         kind: "chevron"
         ink:
-          mut value30 = (get (ui.lookup s "menuHover") "hovered")
-          if not (truthy value30)
-            value30 = (get (ui.lookup s "sb") "menuOpen")
+          value30 = orElse (get (ui.lookup s "menuHover") "hovered") (fn () -> Value = (get (ui.lookup s "sb") "menuOpen"))
           value31 = if truthy value30 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
           value31
       HoverHandler

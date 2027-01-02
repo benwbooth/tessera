@@ -1,3 +1,4 @@
+from ui_values import Value, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -12,10 +13,8 @@ def view1 -> ui.Entry
     @id bar
     @readonly lit: bool = (bool false)
     lit:
-      mut value0 = (ui.lookup s "hovered")
-      if not (truthy value0)
-        value0 = (ui.lookup s "pressed")
-      value0
+      value0 = orElse (ui.lookup s "hovered") (fn () -> Value = (ui.lookup s "pressed"))
+      orElse (ui.lookup s "hovered") (fn () -> Value = (ui.lookup s "pressed"))
     padding: 2.0
     ui.reference "contentItem" 1
     ui.reference "background" 2
@@ -27,13 +26,11 @@ def view1 -> ui.Entry
         value1 = if truthy (get (ui.lookup s "bar") "lit") then (num 0.6) else (num 0.2)
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "textDim"), (get (ui.lookup s "Theme") "text"), value1])
       opacity:
-        mut value2 = undefined
         if truthy (seq (get (ui.lookup s "bar") "policy") (get (ui.lookup s "ScrollBar") "AlwaysOff"))
-          value2 = (num 0.0)
+          (num 0.0)
         else
           value3 = if truthy (get (ui.lookup s "bar") "lit") then (num 0.95) else (num 0.7)
-          value2 = value3
-        value2
+          value3
     Rectangle
       color:
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])

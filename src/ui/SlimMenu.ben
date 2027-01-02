@@ -1,3 +1,4 @@
+from ui_values import Value, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -10,10 +11,8 @@ pub def buildSlimMenuItem_delegate buildRequest:ui_core.BuildReq -> i64
 def view1 -> ui.Entry
   SlimMenuItem
     visible:
-      mut value0 = (lnot (ui.lookup s "subMenu"))
-      if not (truthy value0)
-        value0 = (get (ui.lookup s "subMenu") "enabled")
-      value0
+      value0 = orElse (lnot (ui.lookup s "subMenu")) (fn () -> Value = (get (ui.lookup s "subMenu") "enabled"))
+      orElse (lnot (ui.lookup s "subMenu")) (fn () -> Value = (get (ui.lookup s "subMenu") "enabled"))
 
 pub def build_SlimMenu buildRequest:ui_core.BuildReq -> i64
   ui.mount "SlimMenu" buildRequest view2

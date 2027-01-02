@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import objectOrEmpty
 from ui_values import orDefault
 import ui_component as ui
@@ -21,9 +22,7 @@ def view1 -> ui.Entry
 pub def picked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "x" (arg arguments 0)
-  mut value0 = (seq (get (lookup context scopeObject locals "onlyNames") "length") (num 0.0))
-  if truthy value0
-    value0 = (seq (get (lookup context scopeObject locals "namePatterns") "length") (num 0.0))
+  value0 = andThen (seq (get (lookup context scopeObject locals "onlyNames") "length") (num 0.0)) (fn () -> Value = (seq (get (lookup context scopeObject locals "namePatterns") "length") (num 0.0)))
   if truthy value0
     return (bool true)
   if truthy (ge (call_method (lookup context scopeObject locals "onlyNames") "indexOf" [(get (lookup context scopeObject locals "x") "name")]) (num 0.0))
@@ -85,9 +84,7 @@ pub def list context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value6 = add value5 (num 1.0)
   assign context scopeObject locals "listSeq" value6
   obj_put locals "n" value6
-  mut value7 = (lnot (lookup context scopeObject locals "controller"))
-  if not (truthy value7)
-    value7 = (seq (lookup context scopeObject locals "dir") (str ""))
+  value7 = orElse (lnot (lookup context scopeObject locals "controller")) (fn () -> Value = (seq (lookup context scopeObject locals "dir") (str "")))
   if truthy value7
     assign context scopeObject locals "raw" (arr [])
     return undefined
@@ -130,16 +127,13 @@ pub def sortOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put callbackScope5 "k" (arg inputs5.args 0)
     (seq (get (lookup context scopeObject callbackScope5 "k") "key") (lookup context scopeObject callbackScope5 "key"))
   obj_put locals "j" (call_method (lookup context scopeObject locals "ks") "findIndex" [(fun "" onResult5)])
-  mut value11 = (seq (lookup context scopeObject locals "key") (str "date"))
-  if not (truthy value11)
-    value11 = (seq (lookup context scopeObject locals "key") (str "size"))
+  value11 = orElse (seq (lookup context scopeObject locals "key") (str "date")) (fn () -> Value = (seq (lookup context scopeObject locals "key") (str "size")))
   obj_put locals "first" value11
-  mut value12 = undefined
-  if truthy (lt (lookup context scopeObject locals "j") (num 0.0))
+  value12 = if truthy (lt (lookup context scopeObject locals "j") (num 0.0))
     value13 = new_obj
     obj_put value13 "key" (lookup context scopeObject locals "key")
     obj_put value13 "desc" (lookup context scopeObject locals "first")
-    value12 = (object value13)
+    (object value13)
   else
     mut value14 = undefined
     if truthy (seq (get (get_idx (lookup context scopeObject locals "ks") (lookup context scopeObject locals "j")) "desc") (lookup context scopeObject locals "first"))
@@ -149,7 +143,7 @@ pub def sortOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value14 = (object value15)
     else
       value14 = nullValue
-    value12 = value14
+    value14
   obj_put locals "next" value12
   if truthy (lookup context scopeObject locals "add")
     if truthy (lt (lookup context scopeObject locals "j") (num 0.0))
@@ -160,23 +154,13 @@ pub def sortOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       else
         call_method (lookup context scopeObject locals "ks") "splice" [(lookup context scopeObject locals "j"), (num 1.0)]
   else
-    mut value16 = (seq (get (lookup context scopeObject locals "ks") "length") (num 1.0))
-    if truthy value16
-      value16 = (seq (lookup context scopeObject locals "j") (num 0.0))
+    value16 = andThen (seq (get (lookup context scopeObject locals "ks") "length") (num 1.0)) (fn () -> Value = (seq (lookup context scopeObject locals "j") (num 0.0)))
     obj_put locals "only" value16
-    mut value17 = (lookup context scopeObject locals "next")
-    if truthy value17
-      mut value18 = (lookup context scopeObject locals "only")
-      if not (truthy value18)
-        value18 = (lt (lookup context scopeObject locals "j") (num 0.0))
-      value17 = value18
-    mut value19 = undefined
-    if truthy value17
-      value19 = (arr [(lookup context scopeObject locals "next")])
+    value17 = andThen (lookup context scopeObject locals "next") (fn () -> Value = orElse (lookup context scopeObject locals "only") (fn () -> Value = (lt (lookup context scopeObject locals "j") (num 0.0))))
+    value19 = if truthy value17
+      (arr [(lookup context scopeObject locals "next")])
     else
-      mut value20 = (ge (lookup context scopeObject locals "j") (num 0.0))
-      if truthy value20
-        value20 = (lnot (lookup context scopeObject locals "only"))
+      value20 = andThen (ge (lookup context scopeObject locals "j") (num 0.0)) (fn () -> Value = (lnot (lookup context scopeObject locals "only")))
       mut value21 = undefined
       if truthy value20
         value22 = new_obj
@@ -185,7 +169,7 @@ pub def sortOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         value21 = (arr [(object value22)])
       else
         value21 = (arr [])
-      value19 = value21
+      value21
     assign context scopeObject locals "ks" value19
   invoke context scopeObject locals "save" [(str "sortKeys"), (lookup context scopeObject locals "ks")]
   undefined
@@ -285,9 +269,7 @@ pub def arrange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put callbackScope18 "y" (arg inputs18.args 1)
       for value33 in for_of_values (lookup context scopeObject callbackScope18 "sortKeys")
         obj_put callbackScope18 "k" value33
-        mut value34 = (get_idx (lookup context scopeObject callbackScope18 "keyCmp") (get (lookup context scopeObject callbackScope18 "k") "key"))
-        if not (truthy value34)
-          value34 = (get (lookup context scopeObject callbackScope18 "keyCmp") "none")
+        value34 = orElse (get_idx (lookup context scopeObject callbackScope18 "keyCmp") (get (lookup context scopeObject callbackScope18 "k") "key")) (fn () -> Value = (get (lookup context scopeObject callbackScope18 "keyCmp") "none"))
         obj_put callbackScope18 "r" (call value34 [(lookup context scopeObject callbackScope18 "x"), (lookup context scopeObject callbackScope18 "y")])
         if truthy (lookup context scopeObject callbackScope18 "r")
           value35 = if truthy (get (lookup context scopeObject callbackScope18 "k") "desc") then (neg (lookup context scopeObject callbackScope18 "r")) else (lookup context scopeObject callbackScope18 "r")
@@ -296,9 +278,7 @@ pub def arrange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       undefined
     assign context scopeObject locals "cmp" (fun "" onResult18)
   else
-    mut value36 = (get_idx (lookup context scopeObject locals "keyCmp") (lookup context scopeObject locals "sortBy"))
-    if not (truthy value36)
-      value36 = (get (lookup context scopeObject locals "keyCmp") "none")
+    value36 = orElse (get_idx (lookup context scopeObject locals "keyCmp") (lookup context scopeObject locals "sortBy")) (fn () -> Value = (get (lookup context scopeObject locals "keyCmp") "none"))
     obj_put locals "one" value36
     onResult19 = fn (inputs19:Call) -> Value
       callbackScope19 = childScope locals
@@ -306,9 +286,7 @@ pub def arrange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       obj_put callbackScope19 "y" (arg inputs19.args 1)
       mut value37 = (invoke context scopeObject callbackScope19 "one" [(lookup context scopeObject callbackScope19 "x"), (lookup context scopeObject callbackScope19 "y")])
       if not (truthy value37)
-        mut value38 = (seq (lookup context scopeObject callbackScope19 "sortBy") (str "name"))
-        if not (truthy value38)
-          value38 = (seq (lookup context scopeObject callbackScope19 "sortBy") (str "none"))
+        value38 = orElse (seq (lookup context scopeObject callbackScope19 "sortBy") (str "name")) (fn () -> Value = (seq (lookup context scopeObject callbackScope19 "sortBy") (str "none")))
         value39 = if truthy value38 then (num 0.0) else (invoke context scopeObject callbackScope19 "byName" [(lookup context scopeObject callbackScope19 "x"), (lookup context scopeObject callbackScope19 "y")])
         value37 = value39
       obj_put callbackScope19 "r" value37
@@ -320,16 +298,12 @@ pub def arrange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     callbackScope20 = childScope locals
     obj_put callbackScope20 "x" (arg inputs20.args 0)
     obj_put callbackScope20 "y" (arg inputs20.args 1)
-    mut value41 = (lookup context scopeObject callbackScope20 "foldersFirst")
-    if truthy value41
-      value41 = (sne (get (lookup context scopeObject callbackScope20 "x") "dir") (get (lookup context scopeObject callbackScope20 "y") "dir"))
-    mut value42 = undefined
+    value41 = andThen (lookup context scopeObject callbackScope20 "foldersFirst") (fn () -> Value = (sne (get (lookup context scopeObject callbackScope20 "x") "dir") (get (lookup context scopeObject callbackScope20 "y") "dir")))
     if truthy value41
       value43 = if truthy (get (lookup context scopeObject callbackScope20 "x") "dir") then (neg (num 1.0)) else (num 1.0)
-      value42 = value43
+      value43
     else
-      value42 = (invoke context scopeObject callbackScope20 "cmp" [(lookup context scopeObject callbackScope20 "x"), (lookup context scopeObject callbackScope20 "y")])
-    value42
+      (invoke context scopeObject callbackScope20 "cmp" [(lookup context scopeObject callbackScope20 "x"), (lookup context scopeObject callbackScope20 "y")])
   call_method (lookup context scopeObject locals "a") "sort" [(fun "" onResult20)]
   return (lookup context scopeObject locals "a")
   undefined
@@ -337,12 +311,11 @@ pub def arrange context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def ext context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
-  mut value44 = undefined
-  if truthy (get (lookup context scopeObject locals "e") "dir")
-    value44 = (str "")
+  value44 = if truthy (get (lookup context scopeObject locals "e") "dir")
+    (str "")
   else
     value45 = if truthy (gt (call_method (get (lookup context scopeObject locals "e") "name") "indexOf" [(str ".")]) (num 0.0)) then (call_method (call_method (get (lookup context scopeObject locals "e") "name") "replace" [(new_regexp "^.*\\." ""), (str "")]) "toLowerCase" []) else (str "")
-    value44 = value45
+    value45
   return value44
   undefined
 
@@ -357,12 +330,8 @@ pub def isOpen context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def readKids context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "path" (arg arguments 0)
-  mut value50 = (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "path"))
-  if not (truthy value50)
-    value50 = (get_idx (lookup context scopeObject locals "asked") (lookup context scopeObject locals "path"))
-  mut value49 = value50
-  if not (truthy value49)
-    value49 = (lnot (lookup context scopeObject locals "controller"))
+  value50 = orElse (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "path")) (fn () -> Value = (get_idx (lookup context scopeObject locals "asked") (lookup context scopeObject locals "path")))
+  value49 = orElse (value50) (fn () -> Value = (lnot (lookup context scopeObject locals "controller")))
   if truthy value49
     return undefined
   set_idx (lookup context scopeObject locals "asked") (lookup context scopeObject locals "path") (bool true)
@@ -399,9 +368,7 @@ pub def kidsOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "path" (arg arguments 0)
   obj_put locals "k" (get_idx (lookup context scopeObject locals "sortedKids") (lookup context scopeObject locals "path"))
-  mut value55 = (lnot (lookup context scopeObject locals "k"))
-  if truthy value55
-    value55 = (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "path"))
+  value55 = andThen (lnot (lookup context scopeObject locals "k")) (fn () -> Value = (get_idx (lookup context scopeObject locals "kids") (lookup context scopeObject locals "path")))
   if truthy value55
     onResultStage13 = fn (replyStage13:Call) -> Value
       replyScopeStage13 = childScope locals
@@ -419,9 +386,7 @@ pub def kidsOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def linkWrapX context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "depth" (arg arguments 0)
-  mut value56 = (lookup context scopeObject locals "nameCol")
-  if truthy value56
-    value56 = (lt (get (lookup context scopeObject locals "nameCol") "x") (mul (lookup context scopeObject locals "width") (num 0.4)))
+  value56 = andThen (lookup context scopeObject locals "nameCol") (fn () -> Value = (lt (get (lookup context scopeObject locals "nameCol") "x") (mul (lookup context scopeObject locals "width") (num 0.4))))
   value57 = if truthy value56 then (get (lookup context scopeObject locals "nameCol") "x") else (num 0.0)
   obj_put locals "base" (add (add (add value57 (mul (lookup context scopeObject locals "depth") (lookup context scopeObject locals "arrowW"))) (lookup context scopeObject locals "arrowW")) (mul (lookup context scopeObject locals "cw") (num 2.0)))
   return (call_method (lookup context scopeObject locals "Math") "min" [(lookup context scopeObject locals "base"), (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (sub (sub (lookup context scopeObject locals "width") (mul (lookup context scopeObject locals "cw") (num 16.0))) (num 8.0))])])
@@ -437,15 +402,9 @@ pub def linkWraps context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
   obj_put locals "depth" (arg arguments 1)
-  mut value60 = (sne (lookup context scopeObject locals "view") (str "details"))
-  if not (truthy value60)
-    value60 = (lnot (get (lookup context scopeObject locals "e") "link"))
-  mut value59 = value60
-  if not (truthy value59)
-    value59 = (lnot (get (lookup context scopeObject locals "e") "target"))
-  mut value58 = value59
-  if not (truthy value58)
-    value58 = (lnot (lookup context scopeObject locals "nameCol"))
+  value60 = orElse (sne (lookup context scopeObject locals "view") (str "details")) (fn () -> Value = (lnot (get (lookup context scopeObject locals "e") "link")))
+  value59 = orElse (value60) (fn () -> Value = (lnot (get (lookup context scopeObject locals "e") "target")))
+  value58 = orElse (value59) (fn () -> Value = (lnot (lookup context scopeObject locals "nameCol")))
   if truthy value58
     return (bool false)
   return (gt (add (add (add (num 2.0) (get (invoke context scopeObject locals "plainName" [(lookup context scopeObject locals "e")]) "length")) (num 3.0)) (get (get (lookup context scopeObject locals "e") "target") "length")) (sub (get (lookup context scopeObject locals "nameCol") "w") (mul (lookup context scopeObject locals "depth") (num 2.0))))
@@ -466,9 +425,7 @@ pub def lineAtY context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "targetRow" (arg arguments 0)
   obj_put locals "ys" (get (lookup context scopeObject locals "rowLayout") "y")
   obj_put locals "n" (get (lookup context scopeObject locals "ys") "length")
-  mut value61 = (seq (lookup context scopeObject locals "n") (num 0.0))
-  if not (truthy value61)
-    value61 = (le (lookup context scopeObject locals "targetRow") (num 0.0))
+  value61 = orElse (seq (lookup context scopeObject locals "n") (num 0.0)) (fn () -> Value = (le (lookup context scopeObject locals "targetRow") (num 0.0)))
   if truthy value61
     return (num 0.0)
   obj_put locals "lo" (num 0.0)
@@ -501,12 +458,8 @@ pub def readShown context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "end")))
       break
     obj_put locals "e" (get (get_idx (lookup context scopeObject locals "rows") (lookup context scopeObject locals "i")) "e")
-    mut value66 = (get (lookup context scopeObject locals "e") "dir")
-    if truthy value66
-      value66 = (invoke context scopeObject locals "isOpen" [(get (lookup context scopeObject locals "e") "path")])
-    mut value65 = value66
-    if truthy value65
-      value65 = (lnot (get_idx (lookup context scopeObject locals "kids") (get (lookup context scopeObject locals "e") "path")))
+    value66 = andThen (get (lookup context scopeObject locals "e") "dir") (fn () -> Value = (invoke context scopeObject locals "isOpen" [(get (lookup context scopeObject locals "e") "path")]))
+    value65 = andThen (value66) (fn () -> Value = (lnot (get_idx (lookup context scopeObject locals "kids") (get (lookup context scopeObject locals "e") "path"))))
     if truthy value65
       invoke context scopeObject locals "readKids" [(get (lookup context scopeObject locals "e") "path")]
   undefined
@@ -523,17 +476,13 @@ pub def colTitle context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put value68 "group" (str "Group")
   obj_put value68 "ino" (str "Inode")
   obj_put value68 "blocks" (str "Blocks")
-  mut value69 = undefined
-  if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "ctime"))
-    value69 = (str "Changed")
+  value69 = if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "ctime"))
+    (str "Changed")
   else
     value70 = if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "atime")) then (str "Accessed") else (str "Modified")
-    value69 = value70
+    value70
   obj_put value68 "date" value69
-  mut value67 = (get_idx (object value68) (lookup context scopeObject locals "k"))
-  if not (truthy value67)
-    value67 = (lookup context scopeObject locals "k")
-  return value67
+  return (orElse (get_idx (object value68) (lookup context scopeObject locals "k")) (fn () -> Value = (lookup context scopeObject locals "k")))
   undefined
 
 pub def colOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -544,37 +493,12 @@ pub def colOn context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy (sne (get_idx (lookup context scopeObject locals "colShown") (lookup context scopeObject locals "k")) undefined)
     return (get_idx (lookup context scopeObject locals "colShown") (lookup context scopeObject locals "k"))
   obj_put locals "o" (lookup context scopeObject locals "lsOpts")
-  mut value76 = (seq (lookup context scopeObject locals "k") (str "size"))
-  if not (truthy value76)
-    value76 = (seq (lookup context scopeObject locals "k") (str "date"))
-  mut value75 = value76
-  if not (truthy value75)
-    value75 = (seq (lookup context scopeObject locals "k") (str "mode"))
-  mut value74 = value75
-  if not (truthy value74)
-    mut value77 = (seq (lookup context scopeObject locals "k") (str "user"))
-    if truthy value77
-      value77 = (lnot (get (lookup context scopeObject locals "o") "noOwner"))
-    value74 = value77
-  mut value73 = value74
-  if not (truthy value73)
-    mut value78 = (seq (lookup context scopeObject locals "k") (str "group"))
-    if truthy value78
-      value78 = (lnot (get (lookup context scopeObject locals "o") "noGroup"))
-    value73 = value78
-  mut value72 = value73
-  if not (truthy value72)
-    mut value79 = (seq (lookup context scopeObject locals "k") (str "ino"))
-    if truthy value79
-      value79 = (lnot (lnot (get (lookup context scopeObject locals "o") "inode")))
-    value72 = value79
-  mut value71 = value72
-  if not (truthy value71)
-    mut value80 = (seq (lookup context scopeObject locals "k") (str "blocks"))
-    if truthy value80
-      value80 = (lnot (lnot (get (lookup context scopeObject locals "o") "blocks")))
-    value71 = value80
-  return value71
+  value76 = orElse (seq (lookup context scopeObject locals "k") (str "size")) (fn () -> Value = (seq (lookup context scopeObject locals "k") (str "date")))
+  value75 = orElse (value76) (fn () -> Value = (seq (lookup context scopeObject locals "k") (str "mode")))
+  value74 = orElse (value75) (fn () -> Value = andThen (seq (lookup context scopeObject locals "k") (str "user")) (fn () -> Value = (lnot (get (lookup context scopeObject locals "o") "noOwner"))))
+  value73 = orElse (value74) (fn () -> Value = andThen (seq (lookup context scopeObject locals "k") (str "group")) (fn () -> Value = (lnot (get (lookup context scopeObject locals "o") "noGroup"))))
+  value72 = orElse (value73) (fn () -> Value = andThen (seq (lookup context scopeObject locals "k") (str "ino")) (fn () -> Value = (lnot (lnot (get (lookup context scopeObject locals "o") "inode")))))
+  return (orElse (value72) (fn () -> Value = andThen (seq (lookup context scopeObject locals "k") (str "blocks")) (fn () -> Value = (lnot (lnot (get (lookup context scopeObject locals "o") "blocks"))))))
   undefined
 
 pub def moveCol context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -626,9 +550,7 @@ pub def statsOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "nl" (get (invoke context scopeObject locals "plainName" [(lookup context scopeObject locals "e")]) "length")
     if truthy (gt (lookup context scopeObject locals "nl") (get (lookup context scopeObject locals "st") "name"))
       set (lookup context scopeObject locals "st") "name" (lookup context scopeObject locals "nl")
-    mut value89 = (get (lookup context scopeObject locals "e") "link")
-    if truthy value89
-      value89 = (get (lookup context scopeObject locals "e") "target")
+    value89 = andThen (get (lookup context scopeObject locals "e") "link") (fn () -> Value = (get (lookup context scopeObject locals "e") "target"))
     value90 = if truthy value89 then (add (add (lookup context scopeObject locals "nl") (num 3.0)) (get (get (lookup context scopeObject locals "e") "target") "length")) else (lookup context scopeObject locals "nl")
     obj_put locals "ll" value90
     if truthy (gt (lookup context scopeObject locals "ll") (get (lookup context scopeObject locals "st") "linkName"))
@@ -647,9 +569,7 @@ pub def dropBefore context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "px" (arg arguments 0)
   for value92 in for_of_values (lookup context scopeObject locals "tableCols")
     obj_put locals "c" value92
-    mut value93 = (sne (get (lookup context scopeObject locals "c") "key") (lookup context scopeObject locals "draggingCol"))
-    if truthy value93
-      value93 = (lt (lookup context scopeObject locals "px") (add (add (lookup context scopeObject locals "arrowW") (get (lookup context scopeObject locals "c") "x")) (div (get (lookup context scopeObject locals "c") "px") (num 2.0))))
+    value93 = andThen (sne (get (lookup context scopeObject locals "c") "key") (lookup context scopeObject locals "draggingCol")) (fn () -> Value = (lt (lookup context scopeObject locals "px") (add (add (lookup context scopeObject locals "arrowW") (get (lookup context scopeObject locals "c") "x")) (div (get (lookup context scopeObject locals "c") "px") (num 2.0)))))
     if truthy value93
       return (get (lookup context scopeObject locals "c") "key")
   return (str "")
@@ -738,14 +658,9 @@ pub def ansi context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "n" (arg arguments 0)
   obj_put locals "d" (arg arguments 1)
-  mut value103 = (get (lookup context scopeObject locals "themeData") "ansi")
-  if not (truthy value103)
-    value103 = (arr [])
+  value103 = orElse (get (lookup context scopeObject locals "themeData") "ansi") (fn () -> Value = (arr []))
   obj_put locals "a" value103
-  mut value104 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "n"))
-  if not (truthy value104)
-    value104 = (lookup context scopeObject locals "d")
-  return value104
+  return (orElse (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "n")) (fn () -> Value = (lookup context scopeObject locals "d")))
   undefined
 
 pub def tint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -763,10 +678,7 @@ pub def tint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put value106 "audio" (invoke context scopeObject locals "ansi" [(num 6.0), (str "#56b6c2")])
   obj_put value106 "archive" (invoke context scopeObject locals "ansi" [(num 1.0), (str "#e06c75")])
   obj_put value106 "document" (invoke context scopeObject locals "ansi" [(num 3.0), (str "#e5c07b")])
-  mut value105 = (get_idx (object value106) (get (lookup context scopeObject locals "e") "kind"))
-  if not (truthy value105)
-    value105 = (get (lookup context scopeObject locals "Theme") "text")
-  return value105
+  return (orElse (get_idx (object value106) (get (lookup context scopeObject locals "e") "kind")) (fn () -> Value = (get (lookup context scopeObject locals "Theme") "text")))
   undefined
 
 pub def icon context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -801,9 +713,7 @@ pub def human context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   mut value110 = true
   while true
     if not value110
-      mut value111 = (ge (lookup context scopeObject locals "n") (num 1024.0))
-      if truthy value111
-        value111 = (lt (lookup context scopeObject locals "i") (sub (get (lookup context scopeObject locals "u") "length") (num 1.0)))
+      value111 = andThen (ge (lookup context scopeObject locals "n") (num 1024.0)) (fn () -> Value = (lt (lookup context scopeObject locals "i") (sub (get (lookup context scopeObject locals "u") "length") (num 1.0))))
       if not (truthy value111)
         break
     value110 = false
@@ -839,13 +749,9 @@ pub def quoted context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return (add (add (str "\"") (call_method (call_method (call_method (call_method (lookup context scopeObject locals "n") "replace" [(new_regexp "\\\\" "g"), (str "\\\\")]) "replace" [(new_regexp "\"" "g"), (str "\\\"")]) "replace" [(new_regexp "\\n" "g"), (str "\\n")]) "replace" [(new_regexp "\\t" "g"), (str "\\t")])) (str "\""))
   if truthy (seq (lookup context scopeObject locals "q") (str "escape"))
     return (call_method (call_method (call_method (call_method (lookup context scopeObject locals "n") "replace" [(new_regexp "\\\\" "g"), (str "\\\\")]) "replace" [(new_regexp " " "g"), (str "\\ ")]) "replace" [(new_regexp "\\n" "g"), (str "\\n")]) "replace" [(new_regexp "\\t" "g"), (str "\\t")])
-  mut value117 = (seq (lookup context scopeObject locals "q") (str "shell"))
-  if not (truthy value117)
-    value117 = (seq (lookup context scopeObject locals "q") (str "shell-always"))
+  value117 = orElse (seq (lookup context scopeObject locals "q") (str "shell")) (fn () -> Value = (seq (lookup context scopeObject locals "q") (str "shell-always")))
   if truthy value117
-    mut value118 = (seq (lookup context scopeObject locals "q") (str "shell"))
-    if truthy value118
-      value118 = (call_method (new_regexp "^[A-Za-z0-9_.\\/+,:@%=-]+\$" "") "test" [(lookup context scopeObject locals "n")])
+    value118 = andThen (seq (lookup context scopeObject locals "q") (str "shell")) (fn () -> Value = (call_method (new_regexp "^[A-Za-z0-9_.\\/+,:@%=-]+\$" "") "test" [(lookup context scopeObject locals "n")]))
     value119 = if truthy value118 then (lookup context scopeObject locals "n") else (add (add (str "'") (call_method (lookup context scopeObject locals "n") "replace" [(new_regexp "'" "g"), (str "'\\''")])) (str "'"))
     return value119
   return (lookup context scopeObject locals "n")
@@ -860,9 +766,8 @@ pub def mark context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return (str "/")
   if truthy (sne (lookup context scopeObject locals "c") (str "F"))
     return (str "")
-  mut value121 = undefined
-  if truthy (get (lookup context scopeObject locals "e") "link")
-    value121 = (str "@")
+  value121 = if truthy (get (lookup context scopeObject locals "e") "link")
+    (str "@")
   else
     mut value122 = undefined
     if truthy (seq (get (lookup context scopeObject locals "e") "special") (str "fifo"))
@@ -875,7 +780,7 @@ pub def mark context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         value124 = if truthy (get (lookup context scopeObject locals "e") "exec") then (str "*") else (str "")
         value123 = value124
       value122 = value123
-    value121 = value122
+    value122
   return value121
   undefined
 
@@ -913,26 +818,23 @@ pub def sizeText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "e" (arg arguments 0)
   if truthy (get (lookup context scopeObject locals "lsOpts") "bytes")
     return (invoke context scopeObject locals "String" [(get (lookup context scopeObject locals "e") "size")])
-  mut value129 = undefined
-  if truthy (get (lookup context scopeObject locals "e") "dir")
+  value129 = if truthy (get (lookup context scopeObject locals "e") "dir")
     mut value130 = undefined
     if truthy (ge (get (lookup context scopeObject locals "e") "items") (num 0.0))
       value131 = if truthy (seq (get (lookup context scopeObject locals "e") "items") (num 1.0)) then (str " item") else (str " items")
       value130 = (add (get (lookup context scopeObject locals "e") "items") value131)
     else
       value130 = (str "")
-    value129 = value130
+    value130
   else
-    value129 = (invoke context scopeObject locals "human" [(get (lookup context scopeObject locals "e") "size")])
+    (invoke context scopeObject locals "human" [(get (lookup context scopeObject locals "e") "size")])
   return value129
   undefined
 
 pub def owner context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
-  mut value132 = (get (lookup context scopeObject locals "lsOpts") "numeric")
-  if truthy value132
-    value132 = (sne (get (lookup context scopeObject locals "e") "uid") undefined)
+  value132 = andThen (get (lookup context scopeObject locals "lsOpts") "numeric") (fn () -> Value = (sne (get (lookup context scopeObject locals "e") "uid") undefined))
   value133 = if truthy value132 then (invoke context scopeObject locals "String" [(get (lookup context scopeObject locals "e") "uid")]) else (get (lookup context scopeObject locals "e") "user")
   return value133
   undefined
@@ -940,9 +842,7 @@ pub def owner context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def groupOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
-  mut value134 = (get (lookup context scopeObject locals "lsOpts") "numeric")
-  if truthy value134
-    value134 = (sne (get (lookup context scopeObject locals "e") "gid") undefined)
+  value134 = andThen (get (lookup context scopeObject locals "lsOpts") "numeric") (fn () -> Value = (sne (get (lookup context scopeObject locals "e") "gid") undefined))
   value135 = if truthy value134 then (invoke context scopeObject locals "String" [(get (lookup context scopeObject locals "e") "gid")]) else (get (lookup context scopeObject locals "e") "group")
   return value135
   undefined
@@ -950,12 +850,11 @@ pub def groupOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def timeOf context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
-  mut value136 = undefined
-  if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "ctime"))
-    value136 = (get (lookup context scopeObject locals "e") "ctime")
+  value136 = if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "ctime"))
+    (get (lookup context scopeObject locals "e") "ctime")
   else
     value137 = if truthy (seq (get (lookup context scopeObject locals "lsOpts") "time") (str "atime")) then (get (lookup context scopeObject locals "e") "atime") else (get (lookup context scopeObject locals "e") "mtime")
-    value136 = value137
+    value137
   obj_put locals "t" value136
   value138 = if truthy (sne (lookup context scopeObject locals "t") undefined) then (lookup context scopeObject locals "t") else (get (lookup context scopeObject locals "e") "mtime")
   return value138
@@ -1051,26 +950,15 @@ pub def dropInto context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "drop" (arg arguments 1)
   if truthy (lnot (get (lookup context scopeObject locals "drop") "hasUrls"))
     return undefined
-  mut value151 = (sne (get (lookup context scopeObject locals "drop") "source") nullValue)
-  if truthy value151
-    value151 = (sne (get (lookup context scopeObject locals "drop") "source") undefined)
+  value151 = andThen (sne (get (lookup context scopeObject locals "drop") "source") nullValue) (fn () -> Value = (sne (get (lookup context scopeObject locals "drop") "source") undefined))
   obj_put locals "internal" value151
-  mut value152 = (seq (get (lookup context scopeObject locals "drop") "proposedAction") (get (lookup context scopeObject locals "Qt") "MoveAction"))
-  if not (truthy value152)
-    mut value153 = (lookup context scopeObject locals "internal")
-    if truthy value153
-      value153 = (sne (get (lookup context scopeObject locals "drop") "proposedAction") (get (lookup context scopeObject locals "Qt") "CopyAction"))
-    value152 = value153
+  value152 = orElse (seq (get (lookup context scopeObject locals "drop") "proposedAction") (get (lookup context scopeObject locals "Qt") "MoveAction")) (fn () -> Value = andThen (lookup context scopeObject locals "internal") (fn () -> Value = (sne (get (lookup context scopeObject locals "drop") "proposedAction") (get (lookup context scopeObject locals "Qt") "CopyAction"))))
   obj_put locals "move" value152
   for value154 in for_of_values (get (lookup context scopeObject locals "drop") "urls")
     obj_put locals "u" value154
     obj_put locals "p" (invoke context scopeObject locals "pathOf" [(lookup context scopeObject locals "u")])
-    mut value156 = (seq (lookup context scopeObject locals "p") (str ""))
-    if not (truthy value156)
-      value156 = (seq (lookup context scopeObject locals "p") (lookup context scopeObject locals "into"))
-    mut value155 = value156
-    if not (truthy value155)
-      value155 = (seq (call_method (lookup context scopeObject locals "p") "replace" [(new_regexp "\\/[^/]+\$" ""), (str "")]) (lookup context scopeObject locals "into"))
+    value156 = orElse (seq (lookup context scopeObject locals "p") (str "")) (fn () -> Value = (seq (lookup context scopeObject locals "p") (lookup context scopeObject locals "into")))
+    value155 = orElse (value156) (fn () -> Value = (seq (call_method (lookup context scopeObject locals "p") "replace" [(new_regexp "\\/[^/]+\$" ""), (str "")]) (lookup context scopeObject locals "into")))
     if truthy value155
       continue
     value157 = if truthy (lookup context scopeObject locals "move") then (str "move") else (str "copy")
@@ -1106,12 +994,8 @@ pub def pasteInto context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     onResult28 = fn (inputs28:Call) -> Value
       callbackScope28 = childScope locals
       obj_put callbackScope28 "ok" (arg inputs28.args 0)
-      mut value163 = (lookup context scopeObject callbackScope28 "ok")
-      if truthy value163
-        value163 = (seq (get (lookup context scopeObject callbackScope28 "h") "op") (str "move"))
-      mut value162 = value163
-      if truthy value162
-        value162 = (seq (lookup context scopeObject callbackScope28 "held") (lookup context scopeObject callbackScope28 "h"))
+      value163 = andThen (lookup context scopeObject callbackScope28 "ok") (fn () -> Value = (seq (get (lookup context scopeObject callbackScope28 "h") "op") (str "move")))
+      value162 = andThen (value163) (fn () -> Value = (seq (lookup context scopeObject callbackScope28 "held") (lookup context scopeObject callbackScope28 "h")))
       if truthy value162
         assign context scopeObject callbackScope28 "held" nullValue
         if truthy (invoke context scopeObject callbackScope28 "local" [(get (lookup context scopeObject callbackScope28 "h") "path")])
@@ -1152,9 +1036,7 @@ pub def fb_loadAppsCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] a
   obj_put locals "@try_ft" (bool false)
   attemptStage15 = fn (activeScope:Arc[Object]) -> Value
     obj_put activeScope "j" (call_method (lookup context scopeObject activeScope "JSON") "parse" [(lookup context scopeObject activeScope "r")])
-    mut value165 = (get (lookup context scopeObject activeScope "j") "apps")
-    if not (truthy value165)
-      value165 = (arr [])
+    value165 = orElse (get (lookup context scopeObject activeScope "j") "apps") (fn () -> Value = (arr []))
     assign context scopeObject activeScope "apps" value165
     value166 = orDefault (get (lookup context scopeObject activeScope "j") "mime") (str "")
     assign context scopeObject activeScope "appsMime" value166
@@ -1217,14 +1099,10 @@ pub def fb_askCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argumen
   locals = childScope parentEnv
   call_method (lookup context scopeObject locals "nameField") "forceActiveFocus" []
   obj_put locals "dot" (call_method (get (lookup context scopeObject locals "nameField") "text") "lastIndexOf" [(str ".")])
-  mut value174 = (sne (lookup context scopeObject locals "op") (str "mkdir"))
-  if truthy value174
-    value174 = (gt (lookup context scopeObject locals "dot") (num 0.0))
+  value174 = andThen (sne (lookup context scopeObject locals "op") (str "mkdir")) (fn () -> Value = (gt (lookup context scopeObject locals "dot") (num 0.0)))
   mut value173 = value174
   if truthy value173
-    mut value175 = (lookup context scopeObject locals "e")
-    if truthy value175
-      value175 = (get (lookup context scopeObject locals "e") "dir")
+    value175 = andThen (lookup context scopeObject locals "e") (fn () -> Value = (get (lookup context scopeObject locals "e") "dir"))
     value173 = (lnot value175)
   value176 = if truthy value173 then (lookup context scopeObject locals "dot") else (get (get (lookup context scopeObject locals "nameField") "text") "length")
   call_method (lookup context scopeObject locals "nameField") "select" [(num 0.0), value176]
@@ -1232,10 +1110,8 @@ pub def fb_askCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argumen
 
 pub def Text_font_underline context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value179 = (lookup context scopeObject locals "on")
-  if truthy value179
-    value179 = (get (lookup context scopeObject locals "nh") "hovered")
-  value179
+  value179 = andThen (lookup context scopeObject locals "on") (fn () -> Value = (get (lookup context scopeObject locals "nh") "hovered"))
+  andThen (lookup context scopeObject locals "on") (fn () -> Value = (get (lookup context scopeObject locals "nh") "hovered"))
 
 pub def buildFileBrowserNavButton_NavButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
@@ -1250,13 +1126,11 @@ def view2 -> ui.Entry
     horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
     verticalAlignment: get (ui.lookup s "Text") "AlignVCenter"
     color:
-      mut value177 = undefined
       if truthy (ui.lookup s "on")
         value178 = if truthy (get (ui.lookup s "nh") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-        value177 = value178
+        value178
       else
-        value177 = (get (ui.lookup s "Theme") "divider")
-      value177
+        (get (ui.lookup s "Theme") "divider")
     font.pointSize: get (ui.lookup s "fb") "pointSize"
     ui.bind "underline" Text_font_underline "font"
     HoverHandler
@@ -1293,15 +1167,11 @@ def view3 -> ui.Entry
 pub def hm_positionChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "m" (arg arguments 0)
-  mut value191 = (lnot (lookup context scopeObject locals "pressed"))
-  if not (truthy value191)
-    value191 = (lnot (band (lookup context scopeObject locals "pressedButtons") (get (lookup context scopeObject locals "Qt") "LeftButton")))
+  value191 = orElse (lnot (lookup context scopeObject locals "pressed")) (fn () -> Value = (lnot (band (lookup context scopeObject locals "pressedButtons") (get (lookup context scopeObject locals "Qt") "LeftButton"))))
   if truthy value191
     return undefined
   obj_put locals "x" (get (invoke context scopeObject locals "mapToItem" [(lookup context scopeObject locals "body"), (get (lookup context scopeObject locals "m") "x"), (num 0.0)]) "x")
-  mut value192 = (lnot (lookup context scopeObject locals "moved"))
-  if truthy value192
-    value192 = (gt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (lookup context scopeObject locals "x") (lookup context scopeObject locals "downAt"))]) (num 8.0))
+  value192 = andThen (lnot (lookup context scopeObject locals "moved")) (fn () -> Value = (gt (call_method (lookup context scopeObject locals "Math") "abs" [(sub (lookup context scopeObject locals "x") (lookup context scopeObject locals "downAt"))]) (num 8.0)))
   if truthy value192
     assign context scopeObject locals "moved" (bool true)
     set (lookup context scopeObject locals "fb") "draggingCol" (get (get (lookup context scopeObject locals "hcell") "modelData") "key")
@@ -1384,10 +1254,8 @@ def view4 -> ui.Entry
         value186
       @attached ToolTip
         visible:
-          mut value188 = (ui.lookup s "containsMouse")
-          if truthy value188
-            value188 = (lnot (ui.lookup s "pressed"))
-          value188
+          value188 = andThen (ui.lookup s "containsMouse") (fn () -> Value = (lnot (ui.lookup s "pressed")))
+          andThen (ui.lookup s "containsMouse") (fn () -> Value = (lnot (ui.lookup s "pressed")))
       @attached ToolTip
         delay: 800.0
       @attached ToolTip
@@ -1473,35 +1341,22 @@ def view5 -> ui.Entry
 
 pub def ent_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value227 = (get (lookup context scopeObject locals "ent") "has")
-  if truthy value227
-    value227 = (seq (get (lookup context scopeObject locals "fb") "dropOn") (get (get (lookup context scopeObject locals "ent") "e") "path"))
+  value227 = andThen (get (lookup context scopeObject locals "ent") "has") (fn () -> Value = (seq (get (lookup context scopeObject locals "fb") "dropOn") (get (get (lookup context scopeObject locals "ent") "e") "path")))
   value228 = if truthy value227 then (get (lookup context scopeObject locals "Theme") "accent") else (str "transparent")
   value228
 
 pub def nameText_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value247 = (sne (get (lookup context scopeObject locals "fb") "view") (str "details"))
-  if truthy value247
-    mut value248 = (get (get (lookup context scopeObject locals "fb") "lsOpts") "inode")
-    if not (truthy value248)
-      value248 = (get (get (lookup context scopeObject locals "fb") "lsOpts") "blocks")
-    value247 = value248
+  value247 = andThen (sne (get (lookup context scopeObject locals "fb") "view") (str "details")) (fn () -> Value = orElse (get (get (lookup context scopeObject locals "fb") "lsOpts") "inode") (fn () -> Value = (get (get (lookup context scopeObject locals "fb") "lsOpts") "blocks")))
   value249 = if truthy value247 then (add (add (add (add (str "<font color='") (get (lookup context scopeObject locals "Theme") "textDim")) (str "'>")) (call_method (call_method (lookup context scopeObject locals "fb") "prefix" [(get (lookup context scopeObject locals "ent") "e")]) "replace" [(new_regexp " " "g"), (str "&nbsp;")])) (str "</font>")) else (str "")
-  mut value251 = (get (get (lookup context scopeObject locals "ent") "e") "link")
-  if truthy value251
-    value251 = (seq (get (lookup context scopeObject locals "fb") "view") (str "details"))
-  mut value250 = value251
-  if truthy value250
-    value250 = (lnot (get (lookup context scopeObject locals "ent") "wrapsLink"))
+  value251 = andThen (get (get (lookup context scopeObject locals "ent") "e") "link") (fn () -> Value = (seq (get (lookup context scopeObject locals "fb") "view") (str "details")))
+  value250 = andThen (value251) (fn () -> Value = (lnot (get (lookup context scopeObject locals "ent") "wrapsLink")))
   value252 = if truthy value250 then (add (add (add (add (str "<font color='") (get (lookup context scopeObject locals "Theme") "textDim")) (str "'> ⇒ ")) (call_method (lookup context scopeObject locals "fb") "esc" [(get (get (lookup context scopeObject locals "ent") "e") "target")])) (str "</font>")) else (str "")
   (add (add value249 (call_method (lookup context scopeObject locals "fb") "label" [(get (lookup context scopeObject locals "ent") "e")])) value252)
 
 pub def nameText_font_bold context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value253 = (get (get (lookup context scopeObject locals "ent") "e") "dir")
-  if not (truthy value253)
-    value253 = (get (get (lookup context scopeObject locals "ent") "e") "exec")
+  value253 = orElse (get (get (lookup context scopeObject locals "ent") "e") "dir") (fn () -> Value = (get (get (lookup context scopeObject locals "ent") "e") "exec"))
   (lnot (lnot value253))
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
@@ -1536,96 +1391,68 @@ def view6 -> ui.Entry
       value197 = if truthy (get (ui.lookup s "fb") "lined") then (ui.lookup s "line") else (add (mul (ui.lookup s "col") (call_method (ui.lookup s "Math") "max" [(num 1.0), (get (get (ui.lookup s "fb") "grid") "rows")])) (ui.lookup s "line"))
       value197
     has:
-      mut value198 = undefined
       if truthy (get (ui.lookup s "fb") "lined")
-        value198 = (lt (ui.lookup s "line") (get (get (ui.lookup s "fb") "rows") "length"))
+        (lt (ui.lookup s "line") (get (get (ui.lookup s "fb") "rows") "length"))
       else
-        mut value199 = (lt (ui.lookup s "line") (get (get (ui.lookup s "fb") "grid") "rows"))
-        if truthy value199
-          value199 = (lt (ui.lookup s "i") (get (get (ui.lookup s "fb") "entries") "length"))
-        value198 = value199
-      value198
+        value199 = andThen (lt (ui.lookup s "line") (get (get (ui.lookup s "fb") "grid") "rows")) (fn () -> Value = (lt (ui.lookup s "i") (get (get (ui.lookup s "fb") "entries") "length")))
+        value199
     e:
-      mut value200 = undefined
       if truthy (lnot (ui.lookup s "has"))
-        value200 = (get (ui.lookup s "fb") "blank")
+        (get (ui.lookup s "fb") "blank")
       else
         value201 = if truthy (get (ui.lookup s "fb") "lined") then (get (get_idx (get (ui.lookup s "fb") "rows") (ui.lookup s "line")) "e") else (get_idx (get (ui.lookup s "fb") "entries") (ui.lookup s "i"))
-        value200 = value201
-      value200
+        value201
     depth:
-      mut value202 = (ui.lookup s "has")
-      if truthy value202
-        value202 = (get (ui.lookup s "fb") "lined")
+      value202 = andThen (ui.lookup s "has") (fn () -> Value = (get (ui.lookup s "fb") "lined"))
       value203 = if truthy value202 then (get (get_idx (get (ui.lookup s "fb") "rows") (ui.lookup s "line")) "depth") else (num 0.0)
       value203
     indent:
       value204 = if truthy (seq (get (ui.lookup s "fb") "view") (str "details")) then (get (ui.lookup s "fb") "arrowW") else (num 0.0)
       (add (mul (ui.lookup s "depth") (get (ui.lookup s "fb") "arrowW")) value204)
     nameX:
-      mut value205 = (seq (get (ui.lookup s "fb") "view") (str "details"))
-      if truthy value205
-        value205 = (get (ui.lookup s "fb") "nameCol")
+      value205 = andThen (seq (get (ui.lookup s "fb") "view") (str "details")) (fn () -> Value = (get (ui.lookup s "fb") "nameCol"))
       value206 = if truthy value205 then (get (get (ui.lookup s "fb") "nameCol") "x") else (num 0.0)
       value206
     sel:
-      mut value207 = (ui.lookup s "has")
-      if truthy value207
-        value207 = (seq (get (ui.lookup s "fb") "selected") (get (ui.lookup s "e") "path"))
-      value207
+      value207 = andThen (ui.lookup s "has") (fn () -> Value = (seq (get (ui.lookup s "fb") "selected") (get (ui.lookup s "e") "path")))
+      andThen (ui.lookup s "has") (fn () -> Value = (seq (get (ui.lookup s "fb") "selected") (get (ui.lookup s "e") "path")))
     wrapsLink:
-      mut value208 = (ui.lookup s "has")
-      if truthy value208
-        value208 = (call_method (ui.lookup s "fb") "linkWraps" [(ui.lookup s "e"), (ui.lookup s "depth")])
-      value208
+      value208 = andThen (ui.lookup s "has") (fn () -> Value = (call_method (ui.lookup s "fb") "linkWraps" [(ui.lookup s "e"), (ui.lookup s "depth")]))
+      andThen (ui.lookup s "has") (fn () -> Value = (call_method (ui.lookup s "fb") "linkWraps" [(ui.lookup s "e"), (ui.lookup s "depth")]))
     rowSpan:
-      mut value210 = (ui.lookup s "has")
-      if truthy value210
-        value210 = (seq (get (ui.lookup s "fb") "view") (str "details"))
-      mut value209 = value210
-      if truthy value209
-        value209 = (lt (ui.lookup s "line") (get (get (get (ui.lookup s "fb") "rowLayout") "h") "length"))
+      value210 = andThen (ui.lookup s "has") (fn () -> Value = (seq (get (ui.lookup s "fb") "view") (str "details")))
+      value209 = andThen (value210) (fn () -> Value = (lt (ui.lookup s "line") (get (get (get (ui.lookup s "fb") "rowLayout") "h") "length")))
       value211 = if truthy value209 then (get_idx (get (get (ui.lookup s "fb") "rowLayout") "h") (ui.lookup s "line")) else (num 1.0)
       value211
     rowY:
-      mut value213 = (ui.lookup s "has")
-      if truthy value213
-        value213 = (seq (get (ui.lookup s "fb") "view") (str "details"))
-      mut value212 = value213
-      if truthy value212
-        value212 = (lt (ui.lookup s "line") (get (get (get (ui.lookup s "fb") "rowLayout") "y") "length"))
+      value213 = andThen (ui.lookup s "has") (fn () -> Value = (seq (get (ui.lookup s "fb") "view") (str "details")))
+      value212 = andThen (value213) (fn () -> Value = (lt (ui.lookup s "line") (get (get (get (ui.lookup s "fb") "rowLayout") "y") "length")))
       value214 = if truthy value212 then (get_idx (get (get (ui.lookup s "fb") "rowLayout") "y") (ui.lookup s "line")) else (ui.lookup s "line")
       value214
     visible: ui.lookup s "has"
     x:
-      mut value215 = undefined
       if truthy (get (ui.lookup s "fb") "lined")
-        value215 = (num 0.0)
+        (num 0.0)
       else
         value216 = orDefault (get_idx (get (ui.lookup s "fb") "colX") (ui.lookup s "col")) (num 0.0)
-        value215 = value216
-      value215
+        value216
     y:
       value217 = if truthy (seq (get (ui.lookup s "fb") "view") (str "details")) then (add (ui.lookup s "rowY") (num 1.0)) else (ui.lookup s "line")
       (mul value217 (get (ui.lookup s "fb") "row"))
     width:
-      mut value218 = undefined
       if truthy (get (ui.lookup s "fb") "lined")
-        value218 = (get (ui.lookup s "body") "width")
+        (get (ui.lookup s "body") "width")
       else
         value219 = orDefault (get_idx (get (get (ui.lookup s "fb") "grid") "widths") (ui.lookup s "col")) (num 0.0)
-        value218 = (call_method (ui.lookup s "Math") "max" [(num 0.0), (sub value219 (get (ui.lookup s "fb") "cw"))])
-      value218
+        (call_method (ui.lookup s "Math") "max" [(num 0.0), (sub value219 (get (ui.lookup s "fb") "cw"))])
     height: mul (ui.lookup s "rowSpan") (get (ui.lookup s "fb") "row")
     radius: 3.0
     color:
-      mut value220 = undefined
       if truthy (ui.lookup s "sel")
-        value220 = (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.3)])
+        (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.3)])
       else
         value221 = if truthy (get (ui.lookup s "eh") "hovered") then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.07)]) else (str "transparent")
-        value220 = value221
-      value220
+        value221
     @attached Drag
       dragType: get (ui.lookup s "Drag") "Automatic"
     @attached Drag
@@ -1644,16 +1471,9 @@ def view6 -> ui.Entry
     ui.value "width" (num 1.0) "border"
     @attached ToolTip
       visible:
-        mut value231 = (get (ui.lookup s "ent") "has")
-        if truthy value231
-          value231 = (get (ui.lookup s "eh") "hovered")
-        mut value230 = value231
-        if truthy value230
-          mut value232 = (sne (get (ui.lookup s "fb") "view") (str "details"))
-          if not (truthy value232)
-            value232 = (get (ui.lookup s "nameText") "truncated")
-          value230 = value232
-        value230
+        value231 = andThen (get (ui.lookup s "ent") "has") (fn () -> Value = (get (ui.lookup s "eh") "hovered"))
+        value230 = andThen (value231) (fn () -> Value = orElse (sne (get (ui.lookup s "fb") "view") (str "details")) (fn () -> Value = (get (ui.lookup s "nameText") "truncated")))
+        andThen (value231) (fn () -> Value = orElse (sne (get (ui.lookup s "fb") "view") (str "details")) (fn () -> Value = (get (ui.lookup s "nameText") "truncated")))
     @attached ToolTip
       delay: 900.0
     @attached ToolTip
@@ -1666,13 +1486,9 @@ def view6 -> ui.Entry
       cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
     Text
       visible:
-        mut value237 = (get (ui.lookup s "ent") "has")
-        if truthy value237
-          value237 = (get (get (ui.lookup s "ent") "e") "dir")
-        mut value236 = value237
-        if truthy value236
-          value236 = (seq (get (ui.lookup s "fb") "view") (str "details"))
-        value236
+        value237 = andThen (get (ui.lookup s "ent") "has") (fn () -> Value = (get (get (ui.lookup s "ent") "e") "dir"))
+        value236 = andThen (value237) (fn () -> Value = (seq (get (ui.lookup s "fb") "view") (str "details")))
+        andThen (value237) (fn () -> Value = (seq (get (ui.lookup s "fb") "view") (str "details")))
       x:
         (sub (add (get (ui.lookup s "ent") "nameX") (get (ui.lookup s "ent") "indent")) (get (ui.lookup s "fb") "arrowW"))
       width: get (ui.lookup s "fb") "arrowW"
@@ -1714,10 +1530,8 @@ def view6 -> ui.Entry
     DropArea
       anchors.fill: ui.lookup s "parent"
       enabled:
-        mut value244 = (get (ui.lookup s "ent") "has")
-        if truthy value244
-          value244 = (get (get (ui.lookup s "ent") "e") "dir")
-        value244
+        value244 = andThen (get (ui.lookup s "ent") "has") (fn () -> Value = (get (get (ui.lookup s "ent") "e") "dir"))
+        andThen (get (ui.lookup s "ent") "has") (fn () -> Value = (get (get (ui.lookup s "ent") "e") "dir"))
       keys: arr [(str "text/uri-list")]
       ui.action "entered" (fn (s:ui.Scope) -> ui.Value = (set (ui.lookup s "fb") "dropOn" (get (get (ui.lookup s "ent") "e") "path")))
       ui.on "exited" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -1756,9 +1570,7 @@ def view6 -> ui.Entry
       x:
         (add (get (ui.lookup s "ent") "nameX") (get (ui.lookup s "ent") "indent"))
       width:
-        mut value245 = (seq (get (ui.lookup s "fb") "view") (str "details"))
-        if truthy value245
-          value245 = (get (ui.lookup s "fb") "nameCol")
+        value245 = andThen (seq (get (ui.lookup s "fb") "view") (str "details")) (fn () -> Value = (get (ui.lookup s "fb") "nameCol"))
         value246 = if truthy value245 then (call_method (ui.lookup s "Math") "max" [(num 0.0), (add (sub (get (get (ui.lookup s "fb") "nameCol") "px") (get (ui.lookup s "ent") "indent")) (get (ui.lookup s "fb") "arrowW"))]) else (ui.lookup s "implicitWidth")
         value246
       height: get (ui.lookup s "fb") "row"
@@ -1818,13 +1630,11 @@ def view7 -> ui.Entry
     height: add (get (ui.lookup s "fb") "tileW") (num 20.0)
     radius: 3.0
     color:
-      mut value256 = undefined
       if truthy (seq (get (ui.lookup s "fb") "selected") (get (ui.lookup s "e") "path"))
-        value256 = (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.3)])
+        (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.3)])
       else
         value257 = if truthy (get (ui.lookup s "th") "hovered") then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.07)]) else (str "transparent")
-        value256 = value257
-      value256
+        value257
     @attached ToolTip
       visible: get (ui.lookup s "th") "hovered"
     @attached ToolTip
@@ -1859,19 +1669,15 @@ def view7 -> ui.Entry
       Image
         @id thumb
         visible:
-          mut value262 = (seq (get (get (ui.lookup s "tile") "e") "kind") (str "image"))
-          if truthy value262
-            value262 = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready"))
-          value262
+          value262 = andThen (seq (get (get (ui.lookup s "tile") "e") "kind") (str "image")) (fn () -> Value = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready")))
+          andThen (seq (get (get (ui.lookup s "tile") "e") "kind") (str "image")) (fn () -> Value = (seq (ui.lookup s "status") (get (ui.lookup s "Image") "Ready")))
         x: 6.0
         y: 4.0
         width:
           (sub (get (ui.lookup s "parent") "width") (num 12.0))
         height: sub (get (ui.lookup s "fb") "tileW") (num 8.0)
         source:
-          mut value263 = (seq (get (ui.lookup s "fb") "view") (str "tiles"))
-          if truthy value263
-            value263 = (seq (get (get (ui.lookup s "tile") "e") "kind") (str "image"))
+          value263 = andThen (seq (get (ui.lookup s "fb") "view") (str "tiles")) (fn () -> Value = (seq (get (get (ui.lookup s "tile") "e") "kind") (str "image")))
           value264 = if truthy value263 then (add (str "file://") (get (get (ui.lookup s "tile") "e") "path")) else (str "")
           value264
         ui.value "width" (num 192.0) "sourceSize"
@@ -1921,19 +1727,15 @@ def view8 -> ui.Entry
     height: 18.0
     radius: 4.0
     color:
-      mut value266 = undefined
       if truthy (ui.lookup s "on")
-        value266 = (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.4)])
+        (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.4)])
       else
         value267 = if truthy (get (ui.lookup s "bh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-        value266 = value267
-      value266
+        value267
     @attached ToolTip
       visible:
-        mut value269 = (get (ui.lookup s "bh") "hovered")
-        if truthy value269
-          value269 = (sne (ui.lookup s "tip") (str ""))
-        value269
+        value269 = andThen (get (ui.lookup s "bh") "hovered") (fn () -> Value = (sne (ui.lookup s "tip") (str "")))
+        andThen (get (ui.lookup s "bh") "hovered") (fn () -> Value = (sne (ui.lookup s "tip") (str "")))
     @attached ToolTip
       delay: 600.0
     @attached ToolTip
@@ -2049,30 +1851,16 @@ def view13 -> ui.Entry
 pub def fb_matchedDirsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "x" (arg arguments 0)
-  mut value275 = (get (lookup context scopeObject locals "x") "dir")
-  if truthy value275
-    mut value276 = (gt (get (lookup context scopeObject locals "onlyNames") "length") (num 0.0))
-    if not (truthy value276)
-      value276 = (gt (get (lookup context scopeObject locals "namePatterns") "length") (num 0.0))
-    value275 = value276
-  mut value274 = value275
-  if truthy value274
-    value274 = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")])
-  value274
+  value275 = andThen (get (lookup context scopeObject locals "x") "dir") (fn () -> Value = orElse (gt (get (lookup context scopeObject locals "onlyNames") "length") (num 0.0)) (fn () -> Value = (gt (get (lookup context scopeObject locals "namePatterns") "length") (num 0.0))))
+  value274 = andThen (value275) (fn () -> Value = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")]))
+  andThen (value275) (fn () -> Value = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")]))
 
 pub def fb_subDirsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "x" (arg arguments 0)
-  mut value278 = (get (lookup context scopeObject locals "x") "dir")
-  if truthy value278
-    value278 = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")])
-  mut value277 = value278
-  if truthy value277
-    mut value279 = (lookup context scopeObject locals "showHidden")
-    if not (truthy value279)
-      value279 = (lnot (call_method (get (lookup context scopeObject locals "x") "name") "startsWith" [(str ".")]))
-    value277 = value279
-  value277
+  value278 = andThen (get (lookup context scopeObject locals "x") "dir") (fn () -> Value = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")]))
+  value277 = andThen (value278) (fn () -> Value = orElse (lookup context scopeObject locals "showHidden") (fn () -> Value = (lnot (call_method (get (lookup context scopeObject locals "x") "name") "startsWith" [(str ".")]))))
+  andThen (value278) (fn () -> Value = orElse (lookup context scopeObject locals "showHidden") (fn () -> Value = (lnot (call_method (get (lookup context scopeObject locals "x") "name") "startsWith" [(str ".")]))))
 
 pub def fb_savedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -2103,9 +1891,7 @@ pub def fb_entriesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
   obj_put locals "x" (arg arguments 0)
   mut value301 = (invoke context scopeObject locals "shown" [(lookup context scopeObject locals "x")])
   if truthy value301
-    mut value302 = (lookup context scopeObject locals "hideDirs")
-    if truthy value302
-      value302 = (get (lookup context scopeObject locals "x") "dir")
+    value302 = andThen (lookup context scopeObject locals "hideDirs") (fn () -> Value = (get (lookup context scopeObject locals "x") "dir"))
     value301 = (lnot value302)
   value301
 
@@ -2127,12 +1913,8 @@ pub def fb_walkedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argu
       call_method (lookup context scopeObject callbackScope32 "out") "push" [(object value311)]
       if truthy (ge (get (lookup context scopeObject callbackScope32 "out") "length") (num 200000.0))
         return undefined
-      mut value313 = (get (lookup context scopeObject callbackScope32 "e") "dir")
-      if truthy value313
-        value313 = (invoke context scopeObject callbackScope32 "isOpen" [(get (lookup context scopeObject callbackScope32 "e") "path")])
-      mut value312 = value313
-      if truthy value312
-        value312 = (get_idx (lookup context scopeObject callbackScope32 "kd") (get (lookup context scopeObject callbackScope32 "e") "path"))
+      value313 = andThen (get (lookup context scopeObject callbackScope32 "e") "dir") (fn () -> Value = (invoke context scopeObject callbackScope32 "isOpen" [(get (lookup context scopeObject callbackScope32 "e") "path")]))
+      value312 = andThen (value313) (fn () -> Value = (get_idx (lookup context scopeObject callbackScope32 "kd") (get (lookup context scopeObject callbackScope32 "e") "path")))
       if truthy value312
         call_method (lookup context scopeObject callbackScope32 "folders") "push" [(arr [(get (lookup context scopeObject callbackScope32 "e") "path"), (add (lookup context scopeObject callbackScope32 "depth") (num 1.0))])]
         invoke context scopeObject callbackScope32 "add" [(invoke context scopeObject callbackScope32 "kidsOf" [(get (lookup context scopeObject callbackScope32 "e") "path")]), (add (lookup context scopeObject callbackScope32 "depth") (num 1.0))]
@@ -2204,9 +1986,7 @@ pub def fb_colsNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     obj_put callbackScope33 "st" (arg inputs33.args 0)
     obj_put callbackScope33 "depth" (arg inputs33.args 1)
     set (lookup context scopeObject callbackScope33 "nat") "name" (call_method (lookup context scopeObject callbackScope33 "Math") "max" [(get (lookup context scopeObject callbackScope33 "nat") "name"), (add (add (mul (lookup context scopeObject callbackScope33 "depth") (num 2.0)) (num 5.0)) (get (lookup context scopeObject callbackScope33 "st") "name"))])
-    mut value336 = (get (lookup context scopeObject callbackScope33 "st") "linkName")
-    if not (truthy value336)
-      value336 = (get (lookup context scopeObject callbackScope33 "st") "name")
+    value336 = orElse (get (lookup context scopeObject callbackScope33 "st") "linkName") (fn () -> Value = (get (lookup context scopeObject callbackScope33 "st") "name"))
     assign context scopeObject callbackScope33 "natLink" (call_method (lookup context scopeObject callbackScope33 "Math") "max" [(lookup context scopeObject callbackScope33 "natLink"), (add (add (mul (lookup context scopeObject callbackScope33 "depth") (num 2.0)) (num 5.0)) value336)])
     for value337 in for_of_values (arr [(str "size"), (str "user"), (str "group"), (str "nlink"), (str "ino"), (str "blocks")])
       obj_put callbackScope33 "k" value337
@@ -2241,14 +2021,11 @@ pub def fb_colsNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     obj_put value341 "key" (lookup context scopeObject callbackScope36 "k")
     obj_put value341 "title" (invoke context scopeObject callbackScope36 "colTitle" [(lookup context scopeObject callbackScope36 "k")])
     obj_put value341 "right" (ge (call_method (arr [(str "size"), (str "nlink"), (str "ino"), (str "blocks")]) "indexOf" [(lookup context scopeObject callbackScope36 "k")]) (num 0.0))
-    mut value342 = undefined
-    if truthy (seq (lookup context scopeObject callbackScope36 "k") (lookup context scopeObject callbackScope36 "sizingCol"))
-      value342 = (lookup context scopeObject callbackScope36 "sizingW")
+    value342 = if truthy (seq (lookup context scopeObject callbackScope36 "k") (lookup context scopeObject callbackScope36 "sizingCol"))
+      (lookup context scopeObject callbackScope36 "sizingW")
     else
-      mut value343 = (get_idx (lookup context scopeObject callbackScope36 "colW") (lookup context scopeObject callbackScope36 "k"))
-      if not (truthy value343)
-        value343 = (call_method (lookup context scopeObject callbackScope36 "Math") "max" [(get_idx (lookup context scopeObject callbackScope36 "nat") (lookup context scopeObject callbackScope36 "k")), (add (get (invoke context scopeObject callbackScope36 "colTitle" [(lookup context scopeObject callbackScope36 "k")]) "length") (num 2.0))])
-      value342 = value343
+      value343 = orElse (get_idx (lookup context scopeObject callbackScope36 "colW") (lookup context scopeObject callbackScope36 "k")) (fn () -> Value = (call_method (lookup context scopeObject callbackScope36 "Math") "max" [(get_idx (lookup context scopeObject callbackScope36 "nat") (lookup context scopeObject callbackScope36 "k")), (add (get (invoke context scopeObject callbackScope36 "colTitle" [(lookup context scopeObject callbackScope36 "k")]) "length") (num 2.0))]))
+      value343
     obj_put value341 "w" value342
     (object value341)
   obj_put locals "cols" (call_method (lookup context scopeObject locals "order") "map" [(fun "" onResult36)])
@@ -2257,12 +2034,8 @@ pub def fb_colsNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     obj_put callbackScope37 "c" (arg inputs37.args 0)
     (seq (get (lookup context scopeObject callbackScope37 "c") "key") (str "name"))
   obj_put locals "ni" (call_method (lookup context scopeObject locals "cols") "findIndex" [(fun "" onResult37)])
-  mut value345 = (ge (lookup context scopeObject locals "ni") (num 0.0))
-  if truthy value345
-    value345 = (lnot (get (lookup context scopeObject locals "colW") "name"))
-  mut value344 = value345
-  if truthy value344
-    value344 = (sne (lookup context scopeObject locals "sizingCol") (str "name"))
+  value345 = andThen (ge (lookup context scopeObject locals "ni") (num 0.0)) (fn () -> Value = (lnot (get (lookup context scopeObject locals "colW") "name")))
+  value344 = andThen (value345) (fn () -> Value = (sne (lookup context scopeObject locals "sizingCol") (str "name")))
   if truthy value344
     obj_put locals "rest" (num 0.0)
     for value346 in for_of_values (lookup context scopeObject locals "cols")
@@ -2347,9 +2120,7 @@ pub def fb_gridCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
         assign context scopeObject locals "c" value363
         value363
       value361 = false
-      mut value364 = (lt (lookup context scopeObject locals "c") (lookup context scopeObject locals "cols"))
-      if truthy value364
-        value364 = (le (lookup context scopeObject locals "total") (lookup context scopeObject locals "avail"))
+      value364 = andThen (lt (lookup context scopeObject locals "c") (lookup context scopeObject locals "cols")) (fn () -> Value = (le (lookup context scopeObject locals "total") (lookup context scopeObject locals "avail")))
       if not (truthy value364)
         break
       obj_put locals "m" (num 0.0)
@@ -2371,9 +2142,7 @@ pub def fb_gridCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
       mut value368 = lookup context scopeObject locals "total"
       value368 = assign context scopeObject locals "total" (add value368 (add (lookup context scopeObject locals "m") (mul (num 2.0) (lookup context scopeObject locals "cw"))))
       value368
-    mut value369 = (gt (lookup context scopeObject locals "total") (lookup context scopeObject locals "avail"))
-    if not (truthy value369)
-      value369 = (lt (get (lookup context scopeObject locals "widths") "length") (lookup context scopeObject locals "cols"))
+    value369 = orElse (gt (lookup context scopeObject locals "total") (lookup context scopeObject locals "avail")) (fn () -> Value = (lt (get (lookup context scopeObject locals "widths") "length") (lookup context scopeObject locals "cols")))
     if truthy value369
       continue
     value370 = new_obj
@@ -2446,10 +2215,9 @@ pub def fb_longWCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argum
 
 pub def fb_value_bodyH context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value380 = undefined
   if truthy (seq (get (lookup context scopeObject locals "entries") "length") (num 0.0))
     value381 = if truthy (seq (lookup context scopeObject locals "view") (str "details")) then (mul (num 2.0) (lookup context scopeObject locals "row")) else (lookup context scopeObject locals "row")
-    value380 = value381
+    value381
   else
     mut value382 = undefined
     if truthy (seq (lookup context scopeObject locals "view") (str "commas"))
@@ -2463,31 +2231,25 @@ pub def fb_value_bodyH context:i64 scopeObject:i64 -> Value
         value385 = if truthy (seq (lookup context scopeObject locals "view") (str "tiles")) then (mul (call_method (lookup context scopeObject locals "Math") "ceil" [(div (get (lookup context scopeObject locals "entries") "length") (lookup context scopeObject locals "tileCols"))]) (add (lookup context scopeObject locals "tileW") (num 24.0))) else (mul (get (lookup context scopeObject locals "grid") "rows") (lookup context scopeObject locals "row"))
         value383 = value385
       value382 = value383
-    value380 = value382
-  value380
+    value382
 
 pub def fb_completed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   assign context scopeObject locals "colsKey" (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "colsNow")])
   assign context scopeObject locals "tableCols" (lookup context scopeObject locals "colsNow")
-  mut value396 = undefined
-  if truthy (lookup context scopeObject locals "kept")
+  value396 = if truthy (lookup context scopeObject locals "kept")
     value397 = new_obj
-    value396 = (call_method (lookup context scopeObject locals "Object") "assign" [(object value397), (lookup context scopeObject locals "kept")])
+    (call_method (lookup context scopeObject locals "Object") "assign" [(object value397), (lookup context scopeObject locals "kept")])
   else
     value398 = new_obj
     value399 = new_obj
     obj_put value399 "view" undefined
-    value396 = (call_method (lookup context scopeObject locals "Object") "assign" [(object value398), (lookup context scopeObject locals "saved"), (object value399)])
+    (call_method (lookup context scopeObject locals "Object") "assign" [(object value398), (lookup context scopeObject locals "saved"), (object value399)])
   assign context scopeObject locals "mine" value396
   mut value400 = (lnot (lookup context scopeObject locals "kept"))
   if truthy value400
-    mut value402 = (sne (lookup context scopeObject locals "flagSort") (str ""))
-    if not (truthy value402)
-      value402 = (lookup context scopeObject locals "flagReverse")
-    mut value401 = value402
-    if not (truthy value401)
-      value401 = (lookup context scopeObject locals "flagFoldersFirst")
+    value402 = orElse (sne (lookup context scopeObject locals "flagSort") (str "")) (fn () -> Value = (lookup context scopeObject locals "flagReverse"))
+    value401 = orElse (value402) (fn () -> Value = (lookup context scopeObject locals "flagFoldersFirst"))
     value400 = value401
   if truthy value400
     value403 = new_obj
@@ -2561,14 +2323,12 @@ pub def nameField_acceptedCallback context:i64 scopeObject:i64 parentEnv:Arc[Obj
 
 pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value476 = undefined
   if truthy (get (lookup context scopeObject locals "fb") "propsFor")
     value477 = if truthy (get (get (lookup context scopeObject locals "fb") "propsFor") "link") then (add (add (str " (link to ") (get (get (lookup context scopeObject locals "fb") "propsFor") "target")) (str ")")) else (str "")
     value478 = if truthy (get (get (lookup context scopeObject locals "fb") "propsFor") "dir") then (str "") else (add (add (str " (") (get (get (lookup context scopeObject locals "fb") "propsFor") "size")) (str " bytes)"))
-    value476 = (arr [(arr [(str "Where"), (get (get (lookup context scopeObject locals "fb") "propsFor") "path")]), (arr [(str "Kind"), (add (get (get (lookup context scopeObject locals "fb") "propsFor") "kind") value477)]), (arr [(str "Size"), (add (call_method (lookup context scopeObject locals "fb") "sizeText" [(get (lookup context scopeObject locals "fb") "propsFor")]) value478)]), (arr [(str "Modified"), (call_method (lookup context scopeObject locals "fb") "when" [(get (get (lookup context scopeObject locals "fb") "propsFor") "mtime")])]), (arr [(str "Permissions"), (get (get (lookup context scopeObject locals "fb") "propsFor") "mode")]), (arr [(str "Owner"), (add (add (get (get (lookup context scopeObject locals "fb") "propsFor") "user") (str " : ")) (get (get (lookup context scopeObject locals "fb") "propsFor") "group"))])])
+    (arr [(arr [(str "Where"), (get (get (lookup context scopeObject locals "fb") "propsFor") "path")]), (arr [(str "Kind"), (add (get (get (lookup context scopeObject locals "fb") "propsFor") "kind") value477)]), (arr [(str "Size"), (add (call_method (lookup context scopeObject locals "fb") "sizeText" [(get (lookup context scopeObject locals "fb") "propsFor")]) value478)]), (arr [(str "Modified"), (call_method (lookup context scopeObject locals "fb") "when" [(get (get (lookup context scopeObject locals "fb") "propsFor") "mtime")])]), (arr [(str "Permissions"), (get (get (lookup context scopeObject locals "fb") "propsFor") "mode")]), (arr [(str "Owner"), (add (add (get (get (lookup context scopeObject locals "fb") "propsFor") "user") (str " : ")) (get (get (lookup context scopeObject locals "fb") "propsFor") "group"))])])
   else
-    value476 = (arr [])
-  value476
+    (arr [])
 
 pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2579,44 +2339,32 @@ pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Va
     obj_put callbackScope47 "x" (arg inputs47.args 0)
     (seq (get (lookup context scopeObject callbackScope47 "x") "name") (lookup context scopeObject callbackScope47 "arg"))
   obj_put locals "e" (call_method (get (lookup context scopeObject locals "fb") "entries") "find" [(fun "" onResult47)])
-  mut value483 = (call_method (lookup context scopeObject locals "t") "startsWith" [(str "go:")])
-  if truthy value483
-    value483 = (lookup context scopeObject locals "e")
+  value483 = andThen (call_method (lookup context scopeObject locals "t") "startsWith" [(str "go:")]) (fn () -> Value = (lookup context scopeObject locals "e"))
   if truthy value483
     call_method (lookup context scopeObject locals "fb") "openEntry" [(lookup context scopeObject locals "e")]
   else
-    mut value484 = (call_method (lookup context scopeObject locals "t") "startsWith" [(str "menu:")])
-    if truthy value484
-      value484 = (lookup context scopeObject locals "e")
+    value484 = andThen (call_method (lookup context scopeObject locals "t") "startsWith" [(str "menu:")]) (fn () -> Value = (lookup context scopeObject locals "e"))
     if truthy value484
       set (lookup context scopeObject locals "fb") "selected" (get (lookup context scopeObject locals "e") "path")
       set (lookup context scopeObject locals "fb") "menuEntry" (lookup context scopeObject locals "e")
       call_method (lookup context scopeObject locals "itemMenu") "popup" [(lookup context scopeObject locals "fb"), (num 40.0), (num 30.0)]
     else
-      mut value485 = (call_method (lookup context scopeObject locals "t") "startsWith" [(str "view:")])
-      if truthy value485
-        value485 = (lookup context scopeObject locals "e")
+      value485 = andThen (call_method (lookup context scopeObject locals "t") "startsWith" [(str "view:")]) (fn () -> Value = (lookup context scopeObject locals "e"))
       if truthy value485
         call_method (lookup context scopeObject locals "fb") "viewRequested" [(get (lookup context scopeObject locals "e") "path")]
       else
         if truthy (seq (lookup context scopeObject locals "t") (str "folder"))
           call_method (lookup context scopeObject locals "folderMenu") "popup" [(lookup context scopeObject locals "fb"), (num 40.0), (num 30.0)]
         else
-          mut value487 = (seq (lookup context scopeObject locals "t") (str "tiles"))
-          if not (truthy value487)
-            value487 = (seq (lookup context scopeObject locals "t") (str "details"))
-          mut value486 = value487
-          if not (truthy value486)
-            value486 = (seq (lookup context scopeObject locals "t") (str "list"))
+          value487 = orElse (seq (lookup context scopeObject locals "t") (str "tiles")) (fn () -> Value = (seq (lookup context scopeObject locals "t") (str "details")))
+          value486 = orElse (value487) (fn () -> Value = (seq (lookup context scopeObject locals "t") (str "list")))
           if truthy value486
             call_method (lookup context scopeObject locals "fb") "setView" [(lookup context scopeObject locals "t")]
           else
             if truthy (seq (lookup context scopeObject locals "t") (str "du"))
               call_method (lookup context scopeObject locals "fb") "diskUsage" [(get (lookup context scopeObject locals "fb") "dir")]
             else
-              mut value488 = (call_method (lookup context scopeObject locals "t") "startsWith" [(str "apps:")])
-              if truthy value488
-                value488 = (lookup context scopeObject locals "e")
+              value488 = andThen (call_method (lookup context scopeObject locals "t") "startsWith" [(str "apps:")]) (fn () -> Value = (lookup context scopeObject locals "e"))
               if truthy value488
                 call_method (lookup context scopeObject locals "fb") "loadApps" [(get (lookup context scopeObject locals "e") "path")]
                 onResultStage18 = fn (replyStage18:Call) -> Value
@@ -2648,9 +2396,7 @@ pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Va
                       (call_method (lookup context scopeObject callbackScope49 "console") "log" [(add (add (add (add (add (str "fb test act ") (lookup context scopeObject callbackScope49 "op")) (str " ")) (lookup context scopeObject callbackScope49 "nm")) (str ": ")) value492)])
                     call_method (lookup context scopeObject locals "fb") "act" [(lookup context scopeObject locals "op"), (get (lookup context scopeObject locals "x") "path"), value491, (fun "" onResult49)]
                 else
-                  mut value493 = (call_method (lookup context scopeObject locals "t") "startsWith" [(str "paste:")])
-                  if truthy value493
-                    value493 = (lookup context scopeObject locals "e")
+                  value493 = andThen (call_method (lookup context scopeObject locals "t") "startsWith" [(str "paste:")]) (fn () -> Value = (lookup context scopeObject locals "e"))
                   if truthy value493
                     call_method (lookup context scopeObject locals "fb") "copyFile" [(get (lookup context scopeObject locals "e") "path"), (bool false)]
                     onResult50 = fn (inputs50:Call) -> Value
@@ -2899,9 +2645,7 @@ def view14 -> ui.Entry
       if truthy (get (lookup context scopeObject locals "e") "dir")
         invoke context scopeObject locals "go" [(get (lookup context scopeObject locals "e") "path")]
       else
-        mut value147 = (get (lookup context scopeObject locals "e") "text")
-        if truthy value147
-          value147 = (lnot (get (lookup context scopeObject locals "e") "exec"))
+        value147 = andThen (get (lookup context scopeObject locals "e") "text") (fn () -> Value = (lnot (get (lookup context scopeObject locals "e") "exec")))
         if truthy value147
           invoke context scopeObject locals "fileCardRequested" [(get (lookup context scopeObject locals "e") "path")]
         else
@@ -2962,12 +2706,11 @@ def view14 -> ui.Entry
       obj_put locals "e" (arg arguments 1)
       assign context scopeObject locals "asking" (lookup context scopeObject locals "op")
       assign context scopeObject locals "askFor" (lookup context scopeObject locals "e")
-      mut value171 = undefined
-      if truthy (seq (lookup context scopeObject locals "op") (str "rename"))
-        value171 = (get (lookup context scopeObject locals "e") "name")
+      value171 = if truthy (seq (lookup context scopeObject locals "op") (str "rename"))
+        (get (lookup context scopeObject locals "e") "name")
       else
         value172 = if truthy (seq (lookup context scopeObject locals "op") (str "mkdir")) then (str "New Folder") else (str "New File.txt")
-        value171 = value172
+        value172
       set (lookup context scopeObject locals "nameField") "text" value171
       call_method (lookup context scopeObject locals "namePop") "open" []
       call_method (lookup context scopeObject locals "Qt") "callLater" [(fun "" (fn (invocation:Call) -> Value = fb_askCallback context scopeObject locals invocation.args))]
@@ -3013,9 +2756,8 @@ def view14 -> ui.Entry
       value288 = new_obj
       (object value288)
     view:
-      mut value289 = undefined
       if truthy (get (ui.lookup s "lsOpts") "commas")
-        value289 = (str "commas")
+        (str "commas")
       else
         mut value290 = undefined
         if truthy (get (ui.lookup s "mine") "view")
@@ -3028,39 +2770,28 @@ def view14 -> ui.Entry
             value292 = orDefault (get (ui.lookup s "saved") "view") (str "list")
             value291 = value292
           value290 = value291
-        value289 = value290
-      value289
+        value290
     sortBy:
-      mut value294 = (get (ui.lookup s "mine") "sort")
-      if not (truthy value294)
-        value294 = (ui.lookup s "flagSort")
+      value294 = orElse (get (ui.lookup s "mine") "sort") (fn () -> Value = (ui.lookup s "flagSort"))
       value293 = orDefault value294 (str "name")
       value293
     desc:
-      mut value295 = undefined
       if truthy (get (ui.lookup s "mine") "sort")
-        value295 = (lnot (lnot (get (ui.lookup s "mine") "desc")))
+        (lnot (lnot (get (ui.lookup s "mine") "desc")))
       else
-        mut value296 = (seq (ui.lookup s "flagSort") (str "date"))
-        if not (truthy value296)
-          value296 = (seq (ui.lookup s "flagSort") (str "size"))
-        value295 = (sne value296 (ui.lookup s "flagReverse"))
-      value295
+        value296 = orElse (seq (ui.lookup s "flagSort") (str "date")) (fn () -> Value = (seq (ui.lookup s "flagSort") (str "size")))
+        (sne value296 (ui.lookup s "flagReverse"))
     foldersFirst:
       value297 = if truthy (sne (get (ui.lookup s "mine") "folders_first") undefined) then (lnot (lnot (get (ui.lookup s "mine") "folders_first"))) else (ui.lookup s "flagFoldersFirst")
       value297
     showHidden:
-      mut value298 = (ui.lookup s "flagAll")
-      if not (truthy value298)
-        value298 = (lnot (lnot (get (ui.lookup s "mine") "hidden")))
-      value298
+      value298 = orElse (ui.lookup s "flagAll") (fn () -> Value = (lnot (lnot (get (ui.lookup s "mine") "hidden"))))
+      orElse (ui.lookup s "flagAll") (fn () -> Value = (lnot (lnot (get (ui.lookup s "mine") "hidden"))))
     dir: ui.lookup s "startDir"
     back: arr []
     forward: arr []
     hostPrefix:
-      mut value299 = (call_method (ui.lookup s "dir") "match" [(new_regexp "^ssh:\\/\\/[^/]*" "")])
-      if not (truthy value299)
-        value299 = (arr [(str "")])
+      value299 = orElse (call_method (ui.lookup s "dir") "match" [(new_regexp "^ssh:\\/\\/[^/]*" "")]) (fn () -> Value = (arr [(str "")]))
       (get_idx value299 (num 0.0))
     bareDir:
       value300 = orDefault (call_method (ui.lookup s "dir") "substring" [(get (ui.lookup s "hostPrefix") "length")]) (str "/")
@@ -3073,10 +2804,8 @@ def view14 -> ui.Entry
       locals = rootScope
       (invoke context scopeObject locals "arrange" [(call_method (lookup context scopeObject locals "raw") "filter" [(fun "" (fn (invocation:Call) -> Value = fb_entriesCallback context scopeObject locals invocation.args))])])
     sortKeys:
-      mut value303 = (get (ui.lookup s "mine") "sortKeys")
-      if not (truthy value303)
-        value303 = (arr [])
-      value303
+      value303 = orElse (get (ui.lookup s "mine") "sortKeys") (fn () -> Value = (arr []))
+      orElse (get (ui.lookup s "mine") "sortKeys") (fn () -> Value = (arr []))
     openDirs:
       value304 = new_obj
       (object value304)
@@ -3107,22 +2836,18 @@ def view14 -> ui.Entry
     viewBottom: 1.0e9
     windowed: gt (ui.lookup s "viewTop") (neg (num 1.0e8))
     totalLines:
-      mut value315 = undefined
       if truthy (ui.lookup s "lined")
-        value315 = (get (ui.lookup s "rows") "length")
+        (get (ui.lookup s "rows") "length")
       else
         value316 = if truthy (seq (ui.lookup s "view") (str "list")) then (get (ui.lookup s "grid") "rows") else (num 0.0)
-        value315 = value316
-      value315
+        value316
     ui.bind "firstLine" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      mut value317 = undefined
       if truthy (lookup context scopeObject locals "windowed")
         value318 = if truthy (seq (lookup context scopeObject locals "view") (str "details")) then (invoke context scopeObject locals "lineAtY" [(div (sub (sub (lookup context scopeObject locals "viewTop") (lookup context scopeObject locals "headerH")) (num 4.0)) (lookup context scopeObject locals "row"))]) else (call_method (lookup context scopeObject locals "Math") "floor" [(div (sub (sub (lookup context scopeObject locals "viewTop") (lookup context scopeObject locals "headerH")) (num 4.0)) (lookup context scopeObject locals "row"))])
-        value317 = (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (sub value318 (num 40.0))])
+        (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (sub value318 (num 40.0))])
       else
-        value317 = (num 0.0)
-      value317
+        (num 0.0)
     ui.bind "rowLayout" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
       (fb_rowLayoutCallback context scopeObject locals [])
@@ -3145,10 +2870,8 @@ def view14 -> ui.Entry
       value327 = objectOrEmpty (get (ui.lookup s "mine") "colShown")
       value327
     colOrder:
-      mut value329 = (get (ui.lookup s "mine") "colOrder")
-      if not (truthy value329)
-        value329 = (arr [])
-      value329
+      value329 = orElse (get (ui.lookup s "mine") "colOrder") (fn () -> Value = (arr []))
+      orElse (get (ui.lookup s "mine") "colOrder") (fn () -> Value = (arr []))
     colW:
       value330 = objectOrEmpty (get (ui.lookup s "mine") "colW")
       value330
@@ -3201,10 +2924,8 @@ def view14 -> ui.Entry
       value377 = if truthy (ui.lookup s "showBar") then (num 26.0) else (num 0.0)
       value377
     navigated:
-      mut value378 = (gt (get (ui.lookup s "back") "length") (num 0.0))
-      if not (truthy value378)
-        value378 = (sne (ui.lookup s "dir") (ui.lookup s "startDir"))
-      value378
+      value378 = orElse (gt (get (ui.lookup s "back") "length") (num 0.0)) (fn () -> Value = (sne (ui.lookup s "dir") (ui.lookup s "startDir")))
+      orElse (gt (get (ui.lookup s "back") "length") (num 0.0)) (fn () -> Value = (sne (ui.lookup s "dir") (ui.lookup s "startDir")))
     headerH:
       value379 = if truthy (ui.lookup s "navigated") then (add (ui.lookup s "row") (num 6.0)) else (num 0.0)
       (add (ui.lookup s "barH") value379)
@@ -3217,46 +2938,30 @@ def view14 -> ui.Entry
     ui.value "held" (nullValue)
     putting: false
     canPaste:
-      mut value386 = (sne (ui.lookup s "held") nullValue)
-      if not (truthy value386)
-        value386 = (get (ui.lookup s "fileClip") "hasFiles")
-      value386
+      value386 = orElse (sne (ui.lookup s "held") nullValue) (fn () -> Value = (get (ui.lookup s "fileClip") "hasFiles"))
+      orElse (sne (ui.lookup s "held") nullValue) (fn () -> Value = (get (ui.lookup s "fileClip") "hasFiles"))
     apps: arr []
     appsMime: ""
     isArchive:
-      mut value388 = (ui.lookup s "menuEntry")
-      if truthy value388
-        value388 = (lnot (get (ui.lookup s "menuEntry") "dir"))
-      mut value387 = value388
-      if truthy value387
-        value387 = (call_method (new_regexp "\\.(tar(\\.(gz|xz|bz2|zst))?|tgz|zip|7z|rar)\$" "i") "test" [(get (ui.lookup s "menuEntry") "name")])
+      value388 = andThen (ui.lookup s "menuEntry") (fn () -> Value = (lnot (get (ui.lookup s "menuEntry") "dir")))
+      value387 = andThen (value388) (fn () -> Value = (call_method (new_regexp "\\.(tar(\\.(gz|xz|bz2|zst))?|tgz|zip|7z|rar)\$" "i") "test" [(get (ui.lookup s "menuEntry") "name")]))
       (lnot (lnot value387))
     ui.value "deleting" (nullValue)
     asking: ""
     ui.value "askFor" (nullValue)
     ui.value "propsFor" (nullValue)
     implicitHeight:
-      mut value390 = (ui.lookup s "collapseEmpty")
-      if truthy value390
-        value390 = (ui.lookup s "listed")
-      mut value389 = value390
-      if truthy value389
-        value389 = (seq (get (ui.lookup s "entries") "length") (num 0.0))
+      value390 = andThen (ui.lookup s "collapseEmpty") (fn () -> Value = (ui.lookup s "listed"))
+      value389 = andThen (value390) (fn () -> Value = (seq (get (ui.lookup s "entries") "length") (num 0.0)))
       value391 = if truthy value389 then (num 0.0) else (add (add (ui.lookup s "headerH") (ui.lookup s "bodyH")) (num 8.0))
       value391
     visible:
-      mut value393 = (ui.lookup s "collapseEmpty")
-      if truthy value393
-        value393 = (ui.lookup s "listed")
-      mut value392 = value393
-      if truthy value392
-        value392 = (seq (get (ui.lookup s "entries") "length") (num 0.0))
+      value393 = andThen (ui.lookup s "collapseEmpty") (fn () -> Value = (ui.lookup s "listed"))
+      value392 = andThen (value393) (fn () -> Value = (seq (get (ui.lookup s "entries") "length") (num 0.0)))
       (lnot value392)
     ui.on "keptChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
-      mut value394 = (lookup context scopeObject locals "kept")
-      if truthy value394
-        value394 = (sne (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "kept")]) (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "mine")]))
+      value394 = andThen (lookup context scopeObject locals "kept") (fn () -> Value = (sne (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "kept")]) (call_method (lookup context scopeObject locals "JSON") "stringify" [(lookup context scopeObject locals "mine")])))
       if truthy value394
         value395 = new_obj
         assign context scopeObject locals "mine" (call_method (lookup context scopeObject locals "Object") "assign" [(object value395), (lookup context scopeObject locals "kept")])
@@ -3270,9 +2975,7 @@ def view14 -> ui.Entry
       undefined
     ui.on "wantedChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
-      mut value405 = (lookup context scopeObject locals "wanted")
-      if truthy value405
-        value405 = (lnot (lookup context scopeObject locals "listed"))
+      value405 = andThen (lookup context scopeObject locals "wanted") (fn () -> Value = (lnot (lookup context scopeObject locals "listed")))
       if truthy value405
         invoke context scopeObject locals "list" []
       undefined
@@ -3437,12 +3140,8 @@ def view14 -> ui.Entry
             value425 = if truthy (seq (get (ui.lookup s "fb") "view") (str "details")) then (get (ui.lookup s "fb") "row") else (num 0.0)
             value425
           text:
-            mut value427 = (get (ui.lookup s "fb") "listed")
-            if truthy value427
-              value427 = (seq (get (get (ui.lookup s "fb") "raw") "length") (num 0.0))
-            mut value426 = value427
-            if truthy value426
-              value426 = (sne (get (ui.lookup s "fb") "dir") (str ""))
+            value427 = andThen (get (ui.lookup s "fb") "listed") (fn () -> Value = (seq (get (get (ui.lookup s "fb") "raw") "length") (num 0.0)))
+            value426 = andThen (value427) (fn () -> Value = (sne (get (ui.lookup s "fb") "dir") (str "")))
             value428 = if truthy value426 then (str "(empty)") else (str "")
             value428
           color: get (ui.lookup s "Theme") "textDim"
@@ -3481,28 +3180,23 @@ def view14 -> ui.Entry
             visible:
               (sne (get (ui.lookup s "fb") "draggingCol") (str ""))
             x:
-              mut value432 = undefined
-              if truthy (ui.lookup s "to")
-                value432 = (get (ui.lookup s "to") "x")
+              value432 = if truthy (ui.lookup s "to")
+                (get (ui.lookup s "to") "x")
               else
                 value433 = if truthy (get (get (ui.lookup s "fb") "tableCols") "length") then (add (get (get_idx (get (ui.lookup s "fb") "tableCols") (sub (get (get (ui.lookup s "fb") "tableCols") "length") (num 1.0))) "x") (get (get_idx (get (ui.lookup s "fb") "tableCols") (sub (get (get (ui.lookup s "fb") "tableCols") "length") (num 1.0))) "px")) else (num 0.0)
-                value432 = value433
+                value433
               (sub (add (get (ui.lookup s "fb") "arrowW") value432) (num 3.0))
             width: 2.0
             height: get (ui.lookup s "fb") "row"
             color: get (ui.lookup s "Theme") "accent"
         Repeater
           model:
-            mut value434 = (seq (get (ui.lookup s "fb") "view") (str "tiles"))
-            if not (truthy value434)
-              value434 = (seq (get (ui.lookup s "fb") "view") (str "commas"))
-            mut value435 = undefined
+            value434 = orElse (seq (get (ui.lookup s "fb") "view") (str "tiles")) (fn () -> Value = (seq (get (ui.lookup s "fb") "view") (str "commas")))
             if truthy value434
-              value435 = (num 0.0)
+              (num 0.0)
             else
               value436 = if truthy (get (ui.lookup s "fb") "lined") then (num 1.0) else (call_method (ui.lookup s "Math") "max" [(num 1.0), (get (get (ui.lookup s "fb") "grid") "cols")])
-              value435 = (mul (get (ui.lookup s "fb") "slotLines") value436)
-            value435
+              (mul (get (ui.lookup s "fb") "slotLines") value436)
           ui.delegate "delegate" "Rectangle" buildRectangle_delegate
         Repeater
           model:
@@ -3673,9 +3367,8 @@ def view14 -> ui.Entry
           ui.delegate "delegate" "SlimMenuItem" buildSlimMenuItem_delegate3
       SlimMenu
         title:
-          mut value446 = undefined
-          if truthy (get (get (ui.lookup s "itemMenu") "e") "dir")
-            value446 = (str "folders")
+          value446 = if truthy (get (get (ui.lookup s "itemMenu") "e") "dir")
+            (str "folders")
           else
             mut value447 = undefined
             if truthy (sne (call_method (ui.lookup s "fb") "ext" [(get (ui.lookup s "itemMenu") "e")]) (str ""))
@@ -3683,7 +3376,7 @@ def view14 -> ui.Entry
             else
               value448 = if truthy (sne (get (ui.lookup s "fb") "appsMime") (str "")) then (add (get (ui.lookup s "fb") "appsMime") (str " files")) else (str "these")
               value447 = value448
-            value446 = value447
+            value447
           (add (add (str "Always open ") value446) (str " with ▸"))
         enabled:
           (gt (get (get (ui.lookup s "fb") "apps") "length") (num 0.0))
@@ -3721,9 +3414,7 @@ def view14 -> ui.Entry
           value453 = if truthy (get (get (ui.lookup s "itemMenu") "e") "dir") then (str "Go here in the shell (cd)") else (str "Run it")
           value453
         visible:
-          mut value454 = (get (get (ui.lookup s "itemMenu") "e") "dir")
-          if not (truthy value454)
-            value454 = (get (get (ui.lookup s "itemMenu") "e") "exec")
+          value454 = orElse (get (get (ui.lookup s "itemMenu") "e") "dir") (fn () -> Value = (get (get (ui.lookup s "itemMenu") "e") "exec"))
           (lnot (lnot value454))
         height:
           value455 = if truthy (ui.lookup s "visible") then (ui.lookup s "implicitHeight") else (num 0.0)
@@ -3935,13 +3626,11 @@ def view14 -> ui.Entry
           ui.value "pixelSize" (num 13.0) "font"
           font.weight: get (ui.lookup s "Font") "DemiBold"
           text:
-            mut value466 = undefined
             if truthy (get (ui.lookup s "fb") "deleting")
               value467 = if truthy (get (get (ui.lookup s "fb") "deleting") "dir") then (str " and everything in it") else (str "")
-              value466 = (add (add (add (str "Delete ") (get (get (ui.lookup s "fb") "deleting") "name")) value467) (str " for good?"))
+              (add (add (add (str "Delete ") (get (get (ui.lookup s "fb") "deleting") "name")) value467) (str " for good?"))
             else
-              value466 = (str "")
-            value466
+              (str "")
         Text
           width: get (ui.lookup s "parent") "width"
           wrapMode: get (ui.lookup s "Text") "Wrap"
@@ -4062,13 +3751,8 @@ def view14 -> ui.Entry
         value480 = if truthy (ge (call_method (lookup context scopeObject locals "spec") "indexOf" [(str "#")]) (num 0.0)) then (invoke context scopeObject locals "parseInt" [(get_idx (call_method (lookup context scopeObject locals "spec") "split" [(str "#")]) (num 1.0))]) else (num 2500.0)
         value480
       running:
-        mut value481 = (sne (ui.lookup s "spec") (str ""))
-        if truthy value481
-          mut value482 = (lt (call_method (ui.lookup s "spec") "indexOf" [(str "@")]) (num 0.0))
-          if not (truthy value482)
-            value482 = (seq (get (ui.lookup s "fb") "startDir") (get_idx (call_method (get_idx (call_method (ui.lookup s "spec") "split" [(str "@")]) (num 1.0)) "split" [(str "#")]) (num 0.0)))
-          value481 = value482
-        value481
+        value481 = andThen (sne (ui.lookup s "spec") (str "")) (fn () -> Value = orElse (lt (call_method (ui.lookup s "spec") "indexOf" [(str "@")]) (num 0.0)) (fn () -> Value = (seq (get (ui.lookup s "fb") "startDir") (get_idx (call_method (get_idx (call_method (ui.lookup s "spec") "split" [(str "@")]) (num 1.0)) "split" [(str "#")]) (num 0.0)))))
+        andThen (sne (ui.lookup s "spec") (str "")) (fn () -> Value = orElse (lt (call_method (ui.lookup s "spec") "indexOf" [(str "@")]) (num 0.0)) (fn () -> Value = (seq (get (ui.lookup s "fb") "startDir") (get_idx (call_method (get_idx (call_method (ui.lookup s "spec") "split" [(str "@")]) (num 1.0)) "split" [(str "#")]) (num 0.0)))))
       ui.on "triggered" Timer_triggered
 
 pub def register -> ()

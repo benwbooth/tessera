@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -12,9 +13,7 @@ from ui_values import ge
 pub def searchAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "q" (call_method (get (lookup context scopeObject locals "findField") "text") "trim" [])
-  mut value0 = (seq (lookup context scopeObject locals "q") (str ""))
-  if not (truthy value0)
-    value0 = (lnot (lookup context scopeObject locals "backend"))
+  value0 = orElse (seq (lookup context scopeObject locals "q") (str "")) (fn () -> Value = (lnot (lookup context scopeObject locals "backend")))
   if truthy value0
     return undefined
   assign context scopeObject locals "showingSearch" (bool true)
@@ -66,9 +65,7 @@ pub def css context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     callbackScope4 = childScope locals
     obj_put callbackScope4 "n" (arg inputs4.args 0)
     obj_put callbackScope4 "d" (arg inputs4.args 1)
-    mut value1 = (get_idx (lookup context scopeObject callbackScope4 "a") (lookup context scopeObject callbackScope4 "n"))
-    if not (truthy value1)
-      value1 = (lookup context scopeObject callbackScope4 "d")
+    value1 = orElse (get_idx (lookup context scopeObject callbackScope4 "a") (lookup context scopeObject callbackScope4 "n")) (fn () -> Value = (lookup context scopeObject callbackScope4 "d"))
     (invoke context scopeObject callbackScope4 "c" [value1])
   obj_put locals "col" (fun "" onResult4)
   return (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (add (str "body{background:") (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "bg")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str ";font:14px/1.6 'Noto Sans','Segoe UI',system-ui,sans-serif;margin:0;display:flex;height:100vh;overflow:hidden}")) (str "a{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}h1,h2{border-bottom:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";padding-bottom:.25em}")) (str "h1{font-size:1.8em}h2{font-size:1.4em}h1,h2,h3,h4{margin:1.1em 0 .5em;line-height:1.25}")) (str "code{font-family:")) (lookup context scopeObject locals "fontFamily")) (str ",monospace;font-size:.88em;background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";padding:.15em .35em;border-radius:5px}")) (str "pre{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";padding:10px 12px;border-radius:7px;overflow:auto}pre code{background:none;padding:0}")) (str "table{border-collapse:collapse}th,td{border:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";padding:5px 10px}th{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str "}")) (str "::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";border-radius:5px}")) (str "nav{width:")) (get (lookup context scopeObject locals "page") "navWidth")) (str "px;flex:none;overflow:auto;padding:14px 10px 30px 14px;border-right:1px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";font-size:13px;line-height:1.35}")) (str "nav .title{font-weight:bold;font-size:15px;margin-bottom:10px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str "}")) (str "nav a{display:block;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str ";text-decoration:none;padding:2px 6px;border-radius:5px}")) (str "nav a:hover{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str "}")) (str "nav a.part{font-weight:bold;margin-top:10px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str "}")) (str "nav .topics a{padding-left:14px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "main{flex:1;overflow:auto;padding:16px 28px 60px}main>*{max-width:860px}")) (str "main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}")) (str "pre.bensh,pre.tessh{border-left:3px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}")) (str "#navsplit{flex:none;width:6px;margin-left:-3px;margin-right:-3px;cursor:col-resize;z-index:2}")) (str "#navsplit:hover,#navsplit.on{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str ";opacity:.5}")) (str ".ex-tabs{margin:.9em 0;position:relative}.ex-tabs>input{position:absolute;opacity:0;pointer-events:none}")) (str ".ex-tabs>label{display:inline-block;padding:3px 14px;margin-right:3px;border-radius:7px 7px 0 0;font-size:12px;cursor:pointer;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str ".ex-tabs>label:hover{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "text")])) (str "}")) (str ".ex-tabs>input:checked+label{background:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "field")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "fg")])) (str ";font-weight:bold}")) (str ".ex-pane{display:none}.ex-r-bash:checked~.ex-bash,.ex-r-bensh:checked~.ex-bensh,.ex-r-tessh:checked~.ex-tessh{display:block}")) (str ".ex-pane>pre:first-child{margin-top:0;border-top-left-radius:0}")) (str "pre.output{background:transparent;border:1px dashed ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";margin-top:-6px}")) (str "pre.output::before{content:'output';display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:2px}")) (str ".t-keyword{color:")) (invoke context scopeObject locals "col" [(num 5.0), (str "#c678dd")])) (str "}.t-string{color:")) (invoke context scopeObject locals "col" [(num 2.0), (str "#98c379")])) (str "}")) (str ".t-number,.t-constant,.t-attribute{color:")) (invoke context scopeObject locals "col" [(num 3.0), (str "#e5c07b")])) (str "}.t-function{color:")) (invoke context scopeObject locals "col" [(num 4.0), (str "#61afef")])) (str "}")) (str ".t-comment{color:")) (invoke context scopeObject locals "col" [(num 8.0), (str "#5c6370")])) (str ";font-style:italic}.t-operator,.t-property{color:")) (invoke context scopeObject locals "col" [(num 6.0), (str "#56b6c2")])) (str "}")) (str ".t-variable{color:")) (invoke context scopeObject locals "col" [(num 1.0), (str "#e06c75")])) (str "}.t-punctuation{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str ".t-embedded{color:")) (invoke context scopeObject locals "col" [(num 13.0), (str "#c678dd")])) (str ";font-weight:bold}.t-escape{color:")) (invoke context scopeObject locals "col" [(num 6.0), (str "#56b6c2")])) (str "}")) (str ".t-type,.t-constructor,.t-tag,.t-label,.t-namespace,.t-module{color:")) (invoke context scopeObject locals "col" [(num 3.0), (str "#e5c07b")])) (str "}")) (str "main li{margin:.5em 0}.hit{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";font-size:13px}.note{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "img{max-width:100%}blockquote{margin:.6em 0;padding:.2em 1em;border-left:3px solid ")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "divider")])) (str ";color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str "}")) (str "main>blockquote:first-child{border-left-color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str ";font-size:12.5px}")) (str ".msg{margin:40px auto;max-width:520px;color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "textDim")])) (str ";font-size:15px;text-align:center}")) (str "h1:target,h2:target,h3:target{color:")) (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "Theme") "accent")])) (str "}"))
@@ -88,24 +85,15 @@ pub def shell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def load context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "refresh" (arg arguments 0)
-  mut value3 = (lnot (lookup context scopeObject locals "backend"))
-  if not (truthy value3)
-    value3 = (lookup context scopeObject locals "busy")
-  mut value2 = value3
-  if not (truthy value2)
-    mut value4 = (lookup context scopeObject locals "asked")
-    if truthy value4
-      value4 = (lnot (lookup context scopeObject locals "refresh"))
-    value2 = value4
+  value3 = orElse (lnot (lookup context scopeObject locals "backend")) (fn () -> Value = (lookup context scopeObject locals "busy"))
+  value2 = orElse (value3) (fn () -> Value = andThen (lookup context scopeObject locals "asked") (fn () -> Value = (lnot (lookup context scopeObject locals "refresh"))))
   if truthy value2
     return undefined
   assign context scopeObject locals "asked" (bool true)
   assign context scopeObject locals "loadingKey" (lookup context scopeObject locals "key")
   assign context scopeObject locals "busy" (bool true)
   assign context scopeObject locals "error" (str "")
-  mut value5 = (sne (lookup context scopeObject locals "lang") (str "bensh"))
-  if truthy value5
-    value5 = (sne (lookup context scopeObject locals "lang") (str "tessh"))
+  value5 = andThen (sne (lookup context scopeObject locals "lang") (str "bensh")) (fn () -> Value = (sne (lookup context scopeObject locals "lang") (str "tessh")))
   if truthy value5
     call_method (lookup context scopeObject locals "web") "loadHtml" [(invoke context scopeObject locals "shell" [(add (add (str "<div class='msg'>Fetching <b>") (get (lookup context scopeObject locals "page") "title")) (str "</b> from its official site and converting it to Markdown…<br><br><span id='prog'></span><br><br>It's kept for next time (and offline).</div>"))]), (str "about:blank")]
   onResult5 = fn (inputs5:Call) -> Value
@@ -132,13 +120,8 @@ pub def load context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Chip_value_current context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value6 = (seq (get_idx (lookup context scopeObject locals "modelData") (num 0.0)) (get (lookup context scopeObject locals "page") "key"))
-  if not (truthy value6)
-    mut value7 = (seq (get (lookup context scopeObject locals "page") "guideId") (str ""))
-    if truthy value7
-      value7 = (seq (lookup context scopeObject locals "index") (num 0.0))
-    value6 = value7
-  value6
+  value6 = orElse (seq (get_idx (lookup context scopeObject locals "modelData") (num 0.0)) (get (lookup context scopeObject locals "page") "key")) (fn () -> Value = andThen (seq (get (lookup context scopeObject locals "page") "guideId") (str "")) (fn () -> Value = (seq (lookup context scopeObject locals "index") (num 0.0))))
+  orElse (seq (get_idx (lookup context scopeObject locals "modelData") (num 0.0)) (get (lookup context scopeObject locals "page") "key")) (fn () -> Value = andThen (seq (get (lookup context scopeObject locals "page") "guideId") (str "")) (fn () -> Value = (seq (lookup context scopeObject locals "index") (num 0.0))))
 
 pub def Chip_value_base context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -177,19 +160,15 @@ pub def page_value_key context:i64 scopeObject:i64 -> Value
 
 pub def page_value_choices context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value11 = undefined
   if truthy (lookup context scopeObject locals "backend")
     value12 = orDefault (call_method (lookup context scopeObject locals "backend") "guideChoices" [(lookup context scopeObject locals "lang")]) (str "[]")
-    value11 = (call_method (lookup context scopeObject locals "JSON") "parse" [value12])
+    (call_method (lookup context scopeObject locals "JSON") "parse" [value12])
   else
-    value11 = (arr [])
-  value11
+    (arr [])
 
 pub def page_value_fallbackTitle context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value13 = (seq (lookup context scopeObject locals "lang") (str "bensh"))
-  if not (truthy value13)
-    value13 = (seq (lookup context scopeObject locals "lang") (str "tessh"))
+  value13 = orElse (seq (lookup context scopeObject locals "lang") (str "bensh")) (fn () -> Value = (seq (lookup context scopeObject locals "lang") (str "tessh")))
   value14 = if truthy value13 then (str "bensh guide") else (add (lookup context scopeObject locals "lang") (str " guide"))
   value14
 
@@ -201,9 +180,7 @@ pub def bind_title_25Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
     (seq (get_idx (lookup context scopeObject callbackScope7 "x") (num 0.0)) (lookup context scopeObject callbackScope7 "key"))
   mut value15 = (call_method (lookup context scopeObject locals "choices") "find" [(fun "" onResult7)])
   if not (truthy value15)
-    mut value16 = (seq (lookup context scopeObject locals "guideId") (str ""))
-    if truthy value16
-      value16 = (get (lookup context scopeObject locals "choices") "length")
+    value16 = andThen (seq (lookup context scopeObject locals "guideId") (str "")) (fn () -> Value = (get (lookup context scopeObject locals "choices") "length"))
     value17 = if truthy value16 then (get_idx (lookup context scopeObject locals "choices") (num 0.0)) else nullValue
     value15 = value17
   obj_put locals "c" value15
@@ -218,9 +195,7 @@ pub def page_value_title context:i64 scopeObject:i64 -> Value
 pub def bind_navWidth_28Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "w" (get (get (lookup context scopeObject locals "page") "Window") "window")
-  mut value19 = (lookup context scopeObject locals "w")
-  if truthy value19
-    value19 = (get (lookup context scopeObject locals "w") "settings")
+  value19 = andThen (lookup context scopeObject locals "w") (fn () -> Value = (get (lookup context scopeObject locals "w") "settings"))
   value20 = if truthy value19 then (get (get (lookup context scopeObject locals "w") "settings") "guide_contents_width") else (num 230.0)
   obj_put locals "v" value20
   value21 = orDefault (lookup context scopeObject locals "v") (num 230.0)
@@ -263,13 +238,9 @@ pub def page_keyChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Va
 
 pub def Timer_value_running context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value23 = (get (lookup context scopeObject locals "page") "busy")
-  if truthy value23
-    value23 = (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
-  mut value22 = value23
-  if truthy value22
-    value22 = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
-  value22
+  value23 = andThen (get (lookup context scopeObject locals "page") "busy") (fn () -> Value = (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh")))
+  value22 = andThen (value23) (fn () -> Value = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
+  andThen (value23) (fn () -> Value = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
 
 pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -287,16 +258,11 @@ pub def subText_value_elide context:i64 scopeObject:i64 -> Value
 
 pub def subText_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value27 = (seq (get (lookup context scopeObject locals "page") "key") (str "bensh-advanced"))
-  if not (truthy value27)
-    value27 = (seq (get (lookup context scopeObject locals "page") "key") (str "tessh-advanced"))
-  mut value28 = undefined
+  value27 = orElse (seq (get (lookup context scopeObject locals "page") "key") (str "bensh-advanced")) (fn () -> Value = (seq (get (lookup context scopeObject locals "page") "key") (str "tessh-advanced")))
   if truthy value27
-    value28 = (str "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it")
+    (str "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it")
   else
-    mut value29 = (seq (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
-    if not (truthy value29)
-      value29 = (seq (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
+    value29 = orElse (seq (get (lookup context scopeObject locals "page") "lang") (str "bensh")) (fn () -> Value = (seq (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
     mut value30 = undefined
     if truthy value29
       value30 = (str "help TOPIC in bensh shows one part")
@@ -308,8 +274,7 @@ pub def subText_value_text context:i64 scopeObject:i64 -> Value
       else
         value31 = (str "From the language's own documentation; source and license at the top")
       value30 = value31
-    value28 = value30
-  value28
+    value30
 
 pub def subText_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -329,10 +294,8 @@ pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
 
 pub def Chip_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value35 = (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh"))
-  if truthy value35
-    value35 = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh"))
-  value35
+  value35 = andThen (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh")) (fn () -> Value = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
+  andThen (sne (get (lookup context scopeObject locals "page") "lang") (str "bensh")) (fn () -> Value = (sne (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
 
 pub def Chip_value_label context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -379,18 +342,15 @@ pub def web_newWindowRequested context:i64 scopeObject:i64 arguments:Array[Value
       value46 = (call_method (lookup context scopeObject locals "target") "split" [(str "/")])
       obj_put locals "l" (destr_idx value46 0)
       obj_put locals "id" (destr_idx value46 1)
-      mut value47 = undefined
-      if truthy (sne (get (lookup context scopeObject locals "page") "guideId") (str ""))
-        value47 = (get (lookup context scopeObject locals "page") "guideId")
+      value47 = if truthy (sne (get (lookup context scopeObject locals "page") "guideId") (str ""))
+        (get (lookup context scopeObject locals "page") "guideId")
       else
         value48 = if truthy (get (get (lookup context scopeObject locals "page") "choices") "length") then (get_idx (get_idx (get (lookup context scopeObject locals "page") "choices") (num 0.0)) (num 0.0)) else (get (lookup context scopeObject locals "page") "lang")
-        value47 = value48
+        value48
       obj_put locals "shown" value47
       mut value49 = (seq (lookup context scopeObject locals "l") (get (lookup context scopeObject locals "page") "lang"))
       if truthy value49
-        mut value50 = (lookup context scopeObject locals "id")
-        if not (truthy value50)
-          value50 = (lookup context scopeObject locals "shown")
+        value50 = orElse (lookup context scopeObject locals "id") (fn () -> Value = (lookup context scopeObject locals "shown"))
         value49 = (seq value50 (lookup context scopeObject locals "shown"))
       if truthy value49
         set (lookup context scopeObject locals "page") "showingSearch" (bool false)
@@ -434,9 +394,7 @@ pub def web_navigationRequested context:i64 scopeObject:i64 arguments:Array[Valu
 pub def web_loadingChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "r" (arg arguments 0)
-  mut value51 = (seq (get (lookup context scopeObject locals "r") "status") (get (lookup context scopeObject locals "WebEngineView") "LoadSucceededStatus"))
-  if truthy value51
-    value51 = (sne (get (lookup context scopeObject locals "findField") "text") (str ""))
+  value51 = andThen (seq (get (lookup context scopeObject locals "r") "status") (get (lookup context scopeObject locals "WebEngineView") "LoadSucceededStatus")) (fn () -> Value = (sne (get (lookup context scopeObject locals "findField") "text") (str "")))
   if truthy value51
     invoke context scopeObject locals "findText" [(get (lookup context scopeObject locals "findField") "text")]
   undefined
@@ -625,9 +583,7 @@ def view2 -> ui.Entry
             undefined
           ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
             locals = rootScope
-            mut value52 = (get (get (lookup context scopeObject locals "web") "Window") "window")
-            if truthy value52
-              value52 = (get (get (get (lookup context scopeObject locals "web") "Window") "window") "active")
+            value52 = andThen (get (get (lookup context scopeObject locals "web") "Window") "window") (fn () -> Value = (get (get (get (lookup context scopeObject locals "web") "Window") "window") "active"))
             if truthy value52
               call_method (lookup context scopeObject locals "Theme") "redrawWeb" [(lookup context scopeObject locals "web")]
               call_method (lookup context scopeObject locals "webKick") "restart" []

@@ -1,3 +1,4 @@
+from ui_values import andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -20,20 +21,16 @@ def view1 -> ui.Entry
     @readonly cap: string = (str "")
     @readonly ink: color = (color 0)
     cap:
-      mut value0 = (seq (get (get (ui.lookup s "r") "t") "length") (num 1.0))
-      if truthy value0
-        value0 = (ge (call_method (str "") "indexOf" [(get (ui.lookup s "r") "t")]) (num 0.0))
+      value0 = andThen (seq (get (get (ui.lookup s "r") "t") "length") (num 1.0)) (fn () -> Value = (ge (call_method (str "") "indexOf" [(get (ui.lookup s "r") "t")]) (num 0.0)))
       value1 = if truthy value0 then (get (ui.lookup s "r") "t") else (str "")
       if truthy value0 then (get (ui.lookup s "r") "t") else (str "")
     ink:
       (call_method (ui.lookup s "line") "color" [(get (ui.lookup s "r") "fg"), (get (ui.lookup s "Theme") "fg")])
     width:
-      mut value2 = undefined
       if truthy (sne (ui.lookup s "cap") (str ""))
-        value2 = (call_method (ui.lookup s "Math") "ceil" [(div (ui.lookup s "height") (num 2.0))])
+        (call_method (ui.lookup s "Math") "ceil" [(div (ui.lookup s "height") (num 2.0))])
       else
-        value2 = (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "rt") "implicitWidth")])
-      value2
+        (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "rt") "implicitWidth")])
     height:
       (add (call_method (ui.lookup s "Math") "ceil" [(get (ui.lookup s "fm") "height")]) (num 2.0))
     color:
@@ -64,14 +61,10 @@ pub def handle_color context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     return (lookup context scopeObject locals "fallback")
   if truthy (sne (get_idx (lookup context scopeObject locals "c") (num 0.0)) (str "p"))
     return (lookup context scopeObject locals "c")
-  mut value4 = (lookup context scopeObject locals "themeData")
-  if truthy value4
-    value4 = (get (lookup context scopeObject locals "themeData") "ansi")
+  value4 = andThen (lookup context scopeObject locals "themeData") (fn () -> Value = (get (lookup context scopeObject locals "themeData") "ansi"))
   obj_put locals "a" value4
   obj_put locals "i" (invoke context scopeObject locals "parseInt" [(call_method (lookup context scopeObject locals "c") "slice" [(num 1.0)])])
-  mut value5 = (lookup context scopeObject locals "a")
-  if truthy value5
-    value5 = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i"))
+  value5 = andThen (lookup context scopeObject locals "a") (fn () -> Value = (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i")))
   return (if truthy value5 then (get_idx (lookup context scopeObject locals "a") (lookup context scopeObject locals "i")) else (lookup context scopeObject locals "fallback"))
   undefined
 

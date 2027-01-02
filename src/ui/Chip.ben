@@ -1,3 +1,4 @@
+from ui_values import Value, andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -23,18 +24,14 @@ def view1 -> ui.Entry
     implicitHeight: 18.0
     radius: 5.0
     color:
-      mut value0 = undefined
       if truthy (get (ui.lookup s "chipHover") "hovered")
-        value0 = (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.12)])
+        (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.12)])
       else
-        value0 = (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.05)])
-      value0
+        (call_method (ui.lookup s "Theme") "mix" [(ui.lookup s "base"), (get (ui.lookup s "Theme") "fg"), (num 0.05)])
     @attached ToolTip
       visible:
-        mut value2 = (get (ui.lookup s "chipHover") "hovered")
-        if truthy value2
-          value2 = (sne (ui.lookup s "tip") (str ""))
-        value2
+        value2 = andThen (get (ui.lookup s "chipHover") "hovered") (fn () -> Value = (sne (ui.lookup s "tip") (str "")))
+        andThen (get (ui.lookup s "chipHover") "hovered") (fn () -> Value = (sne (ui.lookup s "tip") (str "")))
     @attached ToolTip
       text: ui.lookup s "tip"
     @attached ToolTip

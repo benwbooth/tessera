@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -45,9 +46,7 @@ pub def run context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def step context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "dir" (arg arguments 0)
-  mut value0 = (lnot (lookup context scopeObject locals "view"))
-  if not (truthy value0)
-    value0 = (seq (lookup context scopeObject locals "count") (num 0.0))
+  value0 = orElse (lnot (lookup context scopeObject locals "view")) (fn () -> Value = (seq (lookup context scopeObject locals "count") (num 0.0)))
   if truthy value0
     return undefined
   assign context scopeObject locals "index" (call_method (lookup context scopeObject locals "view") "findStep" [(lookup context scopeObject locals "dir")])
@@ -55,20 +54,16 @@ pub def step context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def bb_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value1 = undefined
   if truthy (lookup context scopeObject locals "on")
-    value1 = (get (lookup context scopeObject locals "Theme") "accent")
+    (get (lookup context scopeObject locals "Theme") "accent")
   else
     value2 = if truthy (get (lookup context scopeObject locals "h") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-    value1 = value2
-  value1
+    value2
 
 pub def bb_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value4 = (get (lookup context scopeObject locals "h") "hovered")
-  if truthy value4
-    value4 = (sne (lookup context scopeObject locals "tip") (str ""))
-  value4
+  value4 = andThen (get (lookup context scopeObject locals "h") "hovered") (fn () -> Value = (sne (lookup context scopeObject locals "tip") (str "")))
+  andThen (get (lookup context scopeObject locals "h") "hovered") (fn () -> Value = (sne (lookup context scopeObject locals "tip") (str "")))
 
 pub def Text_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -119,15 +114,9 @@ pub def Connections_value_target context:i64 scopeObject:i64 -> Value
 
 pub def refresh_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
-  mut value12 = (get (lookup context scopeObject locals "bar") "visible")
-  if truthy value12
-    value12 = (get (lookup context scopeObject locals "bar") "view")
-  mut value11 = value12
-  if truthy value11
-    value11 = (lnot (get (lookup context scopeObject locals "bar") "bad"))
-  mut value10 = value11
-  if truthy value10
-    value10 = (ge (get (lookup context scopeObject locals "bar") "count") (num 0.0))
+  value12 = andThen (get (lookup context scopeObject locals "bar") "visible") (fn () -> Value = (get (lookup context scopeObject locals "bar") "view"))
+  value11 = andThen (value12) (fn () -> Value = (lnot (get (lookup context scopeObject locals "bar") "bad")))
+  value10 = andThen (value11) (fn () -> Value = (ge (get (lookup context scopeObject locals "bar") "count") (num 0.0)))
   if truthy value10
     set (lookup context scopeObject locals "bar") "count" (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (get (lookup context scopeObject locals "bar") "view") "findRefresh" [])])
     set (lookup context scopeObject locals "bar") "index" (call_method (get (lookup context scopeObject locals "bar") "view") "findIndex" [])
@@ -170,9 +159,8 @@ pub def field_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
 
 pub def Text_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value23 = undefined
   if truthy (get (lookup context scopeObject locals "bar") "bad")
-    value23 = (str "bad regex")
+    (str "bad regex")
   else
     mut value24 = undefined
     if truthy (seq (get (lookup context scopeObject locals "field") "text") (str ""))
@@ -180,17 +168,11 @@ pub def Text_value_text context:i64 scopeObject:i64 -> Value
     else
       value25 = if truthy (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup context scopeObject locals "bar") "index") (num 1.0)) (str " of ")) (get (lookup context scopeObject locals "bar") "count"))
       value24 = value25
-    value23 = value24
-  value23
+    value24
 
 pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value26 = (get (lookup context scopeObject locals "bar") "bad")
-  if not (truthy value26)
-    mut value27 = (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0))
-    if truthy value27
-      value27 = (sne (get (lookup context scopeObject locals "field") "text") (str ""))
-    value26 = value27
+  value26 = orElse (get (lookup context scopeObject locals "bar") "bad") (fn () -> Value = andThen (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0)) (fn () -> Value = (sne (get (lookup context scopeObject locals "field") "text") (str ""))))
   value28 = if truthy value26 then (str "#e5534b") else (get (lookup context scopeObject locals "Theme") "textDim")
   value28
 

@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -34,9 +35,7 @@ def view1 -> ui.Entry
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value10 = (get (lookup context scopeObject locals "control") "activeFocus")
-  if not (truthy value10)
-    value10 = (get (get (lookup context scopeObject locals "control") "popup") "visible")
+  value10 = orElse (get (lookup context scopeObject locals "control") "activeFocus") (fn () -> Value = (get (get (lookup context scopeObject locals "control") "popup") "visible"))
   value11 = if truthy value10 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
   value11
 
@@ -60,13 +59,9 @@ def view2 -> ui.Entry
     ui.value "pixelSize" (num 12.0) "font"
     @attached ToolTip
       visible:
-        mut value5 = (ui.lookup s "hovered")
-        if truthy value5
-          value5 = (ui.lookup s "clipped")
-        mut value4 = value5
-        if truthy value4
-          value4 = (lnot (get (ui.lookup s "popup") "visible"))
-        value4
+        value5 = andThen (ui.lookup s "hovered") (fn () -> Value = (ui.lookup s "clipped"))
+        value4 = andThen (value5) (fn () -> Value = (lnot (get (ui.lookup s "popup") "visible")))
+        andThen (value5) (fn () -> Value = (lnot (get (ui.lookup s "popup") "visible")))
     @attached ToolTip
       delay: 500.0
     @attached ToolTip
@@ -79,9 +74,7 @@ def view2 -> ui.Entry
     Rectangle
       radius: 6.0
       color:
-        mut value8 = (get (ui.lookup s "control") "hovered")
-        if truthy value8
-          value8 = (lnot (get (ui.lookup s "control") "editable"))
+        value8 = andThen (get (ui.lookup s "control") "hovered") (fn () -> Value = (lnot (get (ui.lookup s "control") "editable")))
         value9 = if truthy value8 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "field"), (get (ui.lookup s "Theme") "text"), (num 0.05)]) else (get (ui.lookup s "Theme") "field")
         value9
       ui.bind "color" Rectangle_border_color "border"

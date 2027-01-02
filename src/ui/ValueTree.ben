@@ -1,3 +1,4 @@
+from ui_values import andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -37,9 +38,7 @@ pub def setAll context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "kids") "count")))
       break
     obj_put locals "l" (call_method (lookup context scopeObject locals "kids") "itemAt" [(lookup context scopeObject locals "i")])
-    mut value3 = (lookup context scopeObject locals "l")
-    if truthy value3
-      value3 = (get (lookup context scopeObject locals "l") "item")
+    value3 = andThen (lookup context scopeObject locals "l") (fn () -> Value = (get (lookup context scopeObject locals "l") "item"))
     if truthy value3
       call_method (get (lookup context scopeObject locals "l") "item") "setAll" [(lookup context scopeObject locals "v")]
   undefined
@@ -62,9 +61,7 @@ pub def Loader_loaded context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
   value4 = if truthy (get (get (lookup context scopeObject locals "vt") "node") "t") then (str ",") else (str "")
   set (lookup context scopeObject locals "item") "sep" value4
   set (lookup context scopeObject locals "item") "node" (get (lookup context scopeObject locals "modelData") "v")
-  mut value5 = (get (lookup context scopeObject locals "item") "folds")
-  if truthy value5
-    value5 = (lnot (lnot (get (get (lookup context scopeObject locals "modelData") "v") "e")))
+  value5 = andThen (get (lookup context scopeObject locals "item") "folds") (fn () -> Value = (lnot (lnot (get (get (lookup context scopeObject locals "modelData") "v") "e"))))
   set (lookup context scopeObject locals "item") "open" value5
   undefined
 
@@ -113,15 +110,11 @@ def view4 -> ui.Entry
     fontFamily: "monospace"
     pointSize: 10.0
     folds:
-      mut value7 = (ui.lookup s "node")
-      if truthy value7
-        value7 = (sne (get (ui.lookup s "node") "o") undefined)
-      value7
+      value7 = andThen (ui.lookup s "node") (fn () -> Value = (sne (get (ui.lookup s "node") "o") undefined))
+      andThen (ui.lookup s "node") (fn () -> Value = (sne (get (ui.lookup s "node") "o") undefined))
     open:
-      mut value8 = (ui.lookup s "folds")
-      if truthy value8
-        value8 = (lnot (lnot (get (ui.lookup s "node") "e")))
-      value8
+      value8 = andThen (ui.lookup s "folds") (fn () -> Value = (lnot (lnot (get (ui.lookup s "node") "e"))))
+      andThen (ui.lookup s "folds") (fn () -> Value = (lnot (lnot (get (ui.lookup s "node") "e"))))
     toggleW:
       (mul (call_method (ui.lookup s "tm") "advanceWidth" [(str "m")]) (num 2.0))
     FontMetrics
@@ -153,9 +146,8 @@ def view4 -> ui.Entry
           @id head
           text:
             value11 = if truthy (get (ui.lookup s "vt") "wrapped") then (str "(") else (str "")
-            mut value12 = undefined
-            if truthy (lnot (get (ui.lookup s "vt") "folds"))
-              value12 = (add (get (get (ui.lookup s "vt") "node") "s") (get (ui.lookup s "vt") "sep"))
+            value12 = if truthy (lnot (get (ui.lookup s "vt") "folds"))
+              (add (get (get (ui.lookup s "vt") "node") "s") (get (ui.lookup s "vt") "sep"))
             else
               mut value13 = undefined
               if truthy (get (ui.lookup s "vt") "open")
@@ -163,7 +155,7 @@ def view4 -> ui.Entry
               else
                 value14 = if truthy (get (ui.lookup s "vt") "wrapped") then (str ")") else (str "")
                 value13 = (add (add (get (get (ui.lookup s "vt") "node") "f") value14) (get (ui.lookup s "vt") "sep"))
-              value12 = value13
+              value13
             (call_method (ui.lookup s "vt") "colored" [(add (add (get (ui.lookup s "vt") "keyText") value11) value12)])
       MouseArea
         @id arrowMouse
@@ -175,10 +167,8 @@ def view4 -> ui.Entry
           value15
         @attached ToolTip
           visible:
-            mut value17 = (get (ui.lookup s "vt") "folds")
-            if truthy value17
-              value17 = (ui.lookup s "containsMouse")
-            value17
+            value17 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (ui.lookup s "containsMouse"))
+            andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (ui.lookup s "containsMouse"))
         @attached ToolTip
           delay: 700.0
         @attached ToolTip
@@ -195,40 +185,28 @@ def view4 -> ui.Entry
           undefined
     Column
       visible:
-        mut value21 = (get (ui.lookup s "vt") "folds")
-        if truthy value21
-          value21 = (get (ui.lookup s "vt") "open")
-        value21
+        value21 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
+        andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
       x: get (ui.lookup s "vt") "toggleW"
       Repeater
         model:
-          mut value23 = (get (ui.lookup s "vt") "folds")
-          if truthy value23
-            value23 = (get (ui.lookup s "vt") "open")
-          mut value22 = value23
-          if truthy value22
-            value22 = (get (get (ui.lookup s "vt") "node") "rows")
+          value23 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
+          value22 = andThen (value23) (fn () -> Value = (get (get (ui.lookup s "vt") "node") "rows"))
           value24 = if truthy value22 then (get (get (ui.lookup s "vt") "node") "rows") else (arr [])
           value24
         ui.delegate "delegate" "ValueTree.Line" buildValueTreeLine_delegate
       Repeater
         @id kids
         model:
-          mut value26 = (get (ui.lookup s "vt") "folds")
-          if truthy value26
-            value26 = (get (ui.lookup s "vt") "open")
-          mut value25 = value26
-          if truthy value25
-            value25 = (get (get (ui.lookup s "vt") "node") "items")
+          value26 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
+          value25 = andThen (value26) (fn () -> Value = (get (get (ui.lookup s "vt") "node") "items"))
           value27 = if truthy value25 then (get (get (ui.lookup s "vt") "node") "items") else (arr [])
           value27
         ui.delegate "delegate" "Loader" buildLoader_delegate
     ValueTree.Line
       visible:
-        mut value28 = (get (ui.lookup s "vt") "folds")
-        if truthy value28
-          value28 = (get (ui.lookup s "vt") "open")
-        value28
+        value28 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
+        andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
       x: get (ui.lookup s "vt") "toggleW"
       text:
         value29 = if truthy (get (ui.lookup s "vt") "wrapped") then (str ")") else (str "")

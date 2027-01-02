@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -12,9 +13,7 @@ pub def run context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "k" (lookup context scopeObject locals "kind")
   obj_put locals "text" (get (lookup context scopeObject locals "field") "text")
   invoke context scopeObject locals "close" []
-  mut value0 = (seq (lookup context scopeObject locals "k") (str "/"))
-  if not (truthy value0)
-    value0 = (seq (lookup context scopeObject locals "k") (str "?"))
+  value0 = orElse (seq (lookup context scopeObject locals "k") (str "/")) (fn () -> Value = (seq (lookup context scopeObject locals "k") (str "?")))
   if truthy value0
     obj_put locals "r" (call_method (lookup context scopeObject locals "ex") "search" [(lookup context scopeObject locals "text"), (seq (lookup context scopeObject locals "k") (str "?"))])
     if truthy (sne (lookup context scopeObject locals "r") (str ""))
@@ -82,47 +81,30 @@ def view1 -> ui.Entry
 pub def field_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "e" (arg arguments 0)
-  mut value8 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Escape"))
-  if not (truthy value8)
-    mut value9 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Backspace"))
-    if truthy value9
-      value9 = (seq (lookup context scopeObject locals "text") (str ""))
-    value8 = value9
+  value8 = orElse (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Escape")) (fn () -> Value = andThen (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Backspace")) (fn () -> Value = (seq (lookup context scopeObject locals "text") (str ""))))
   if truthy value8
     call_method (lookup context scopeObject locals "line") "close" []
     set (lookup context scopeObject locals "e") "accepted" (bool true)
     return undefined
-  mut value10 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Return"))
-  if not (truthy value10)
-    value10 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Enter"))
+  value10 = orElse (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Return")) (fn () -> Value = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Enter")))
   if truthy value10
     call_method (lookup context scopeObject locals "line") "run" []
     set (lookup context scopeObject locals "e") "accepted" (bool true)
     return undefined
-  mut value11 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Tab"))
-  if truthy value11
-    value11 = (get (lookup context scopeObject locals "choices") "length")
+  value11 = andThen (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Tab")) (fn () -> Value = (get (lookup context scopeObject locals "choices") "length"))
   if truthy value11
     invoke context scopeObject locals "complete" []
     set (lookup context scopeObject locals "e") "accepted" (bool true)
     return undefined
-  mut value14 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Down"))
-  if not (truthy value14)
-    value14 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Up"))
-  mut value13 = value14
-  if truthy value13
-    value13 = (gt (get (lookup context scopeObject locals "choices") "length") (num 1.0))
-  mut value12 = value13
-  if truthy value12
-    value12 = (lt (get (lookup context scopeObject locals "line") "historyAt") (num 0.0))
+  value14 = orElse (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Down")) (fn () -> Value = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Up")))
+  value13 = andThen (value14) (fn () -> Value = (gt (get (lookup context scopeObject locals "choices") "length") (num 1.0)))
+  value12 = andThen (value13) (fn () -> Value = (lt (get (lookup context scopeObject locals "line") "historyAt") (num 0.0)))
   if truthy value12
     value15 = if truthy (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Down")) then (num 1.0) else (sub (get (lookup context scopeObject locals "choices") "length") (num 1.0))
     assign context scopeObject locals "pick" (mod (add (lookup context scopeObject locals "pick") value15) (get (lookup context scopeObject locals "choices") "length"))
     set (lookup context scopeObject locals "e") "accepted" (bool true)
     return undefined
-  mut value16 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Up"))
-  if not (truthy value16)
-    value16 = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Down"))
+  value16 = orElse (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Up")) (fn () -> Value = (seq (get (lookup context scopeObject locals "e") "key") (get (lookup context scopeObject locals "Qt") "Key_Down")))
   if truthy value16
     value17 = if truthy (get (lookup context scopeObject locals "line") "ex") then (get (get (lookup context scopeObject locals "line") "ex") "history") else (arr [])
     obj_put locals "h" value17
@@ -191,10 +173,8 @@ def view2 -> ui.Entry
     maxHeight: 300.0
     historyAt: neg (num 1.0)
     visible:
-      mut value4 = (sne (ui.lookup s "kind") (str ""))
-      if not (truthy value4)
-        value4 = (sne (ui.lookup s "message") (str ""))
-      value4
+      value4 = orElse (sne (ui.lookup s "kind") (str "")) (fn () -> Value = (sne (ui.lookup s "message") (str "")))
+      orElse (sne (ui.lookup s "kind") (str "")) (fn () -> Value = (sne (ui.lookup s "message") (str "")))
     height:
       value5 = if truthy (sne (ui.lookup s "kind") (str "")) then (num 24.0) else (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (add (get (ui.lookup s "msg") "implicitHeight") (num 10.0))])
       value5
@@ -226,9 +206,7 @@ def view2 -> ui.Entry
       ui.method "complete" complete
       pick: 0.0
       choices:
-        mut value6 = (seq (get (ui.lookup s "line") "kind") (str ":"))
-        if truthy value6
-          value6 = (get (ui.lookup s "line") "ex")
+        value6 = andThen (seq (get (ui.lookup s "line") "kind") (str ":")) (fn () -> Value = (get (ui.lookup s "line") "ex"))
         value7 = if truthy value6 then (call_method (get (ui.lookup s "line") "ex") "completions" [(ui.lookup s "text")]) else (arr [])
         value7
       visible: sne (get (ui.lookup s "line") "kind") (str "")
@@ -252,10 +230,8 @@ def view2 -> ui.Entry
     Text
       @id msg
       visible:
-        mut value22 = (seq (get (ui.lookup s "line") "kind") (str ""))
-        if truthy value22
-          value22 = (sne (get (ui.lookup s "line") "message") (str ""))
-        value22
+        value22 = andThen (seq (get (ui.lookup s "line") "kind") (str "")) (fn () -> Value = (sne (get (ui.lookup s "line") "message") (str "")))
+        andThen (seq (get (ui.lookup s "line") "kind") (str "")) (fn () -> Value = (sne (get (ui.lookup s "line") "message") (str "")))
       x: 8.001
       y: 5.001
       width:
@@ -276,10 +252,8 @@ def view2 -> ui.Entry
           undefined
     Rectangle
       visible:
-        mut value24 = (seq (get (ui.lookup s "line") "kind") (str ":"))
-        if truthy value24
-          value24 = (gt (get (get (ui.lookup s "field") "choices") "length") (num 0.0))
-        value24
+        value24 = andThen (seq (get (ui.lookup s "line") "kind") (str ":")) (fn () -> Value = (gt (get (get (ui.lookup s "field") "choices") "length") (num 0.0)))
+        andThen (seq (get (ui.lookup s "line") "kind") (str ":")) (fn () -> Value = (gt (get (get (ui.lookup s "field") "choices") "length") (num 0.0)))
       anchors.left: get (ui.lookup s "parent") "left"
       ui.value "leftMargin" (num 4.0) "anchors"
       anchors.bottom: get (ui.lookup s "parent") "top"

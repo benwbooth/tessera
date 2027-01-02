@@ -74,11 +74,10 @@ pub def PathSvg_pathCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] a
   if truthy (lnot (get (lookup context scopeObject locals "cs") "seam"))
     return (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (get (lookup context scopeObject locals "cs") "width"), (lookup context scopeObject locals "h"), (num 0.0)])
   obj_put locals "W" (sub (get (lookup context scopeObject locals "cs") "width") (num 1.0))
-  mut value3 = undefined
-  if truthy (get (lookup context scopeObject locals "cs") "flatRight")
-    value3 = (add (str ("M " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " " + (to_str (lookup context scopeObject locals "h")) + " L " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 0.0)]))
+  value3 = if truthy (get (lookup context scopeObject locals "cs") "flatRight")
+    (add (str ("M " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " 0 L " + (to_str (add (lookup context scopeObject locals "W") (num 1.0))) + " " + (to_str (lookup context scopeObject locals "h")) + " L " + (to_str (sub (lookup context scopeObject locals "W") (num 0.5))) + " " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 0.0)]))
   else
-    value3 = (add (str ("M 0 0 L 1.5 0 L 1.5 " + (to_str (lookup context scopeObject locals "h")) + " L 0 " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 1.0)]))
+    (add (str ("M 0 0 L 1.5 0 L 1.5 " + (to_str (lookup context scopeObject locals "h")) + " L 0 " + (to_str (lookup context scopeObject locals "h")) + " Z ")) (call_method (lookup context scopeObject locals "cs") "path" [(get (lookup context scopeObject locals "cs") "cap"), (lookup context scopeObject locals "W"), (lookup context scopeObject locals "h"), (num 1.0)]))
   return value3
   undefined
 

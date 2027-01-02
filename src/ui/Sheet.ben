@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -44,9 +45,7 @@ pub def sb_border_color context:i64 scopeObject:i64 -> Value
 
 pub def sb_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value14 = (lookup context scopeObject locals "activeFocus")
-  if truthy value14
-    value14 = (lnot (lookup context scopeObject locals "primary"))
+  value14 = andThen (lookup context scopeObject locals "activeFocus") (fn () -> Value = (lnot (lookup context scopeObject locals "primary")))
   value15 = if truthy value14 then (num 2.0) else (num 1.0)
   value15
 
@@ -72,7 +71,6 @@ def view2 -> ui.Entry
     implicitHeight: 30.0
     radius: 8.0
     color:
-      mut value8 = undefined
       if truthy (ui.lookup s "primary")
         mut value9 = undefined
         if truthy (ui.lookup s "danger")
@@ -81,11 +79,10 @@ def view2 -> ui.Entry
         else
           value11 = if truthy (get (ui.lookup s "sbh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
           value9 = value11
-        value8 = value9
+        value9
       else
         value12 = if truthy (get (ui.lookup s "sbh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
-        value8 = value12
-      value8
+        value12
     ui.bind "color" sb_border_color "border"
     ui.bind "width" sb_border_width "border"
     @attached Keys
@@ -207,9 +204,7 @@ def view3 -> ui.Entry
           margins: 20.0
         @attached Layout
           bottomMargin:
-            mut value27 = (sne (get (ui.lookup s "sheet") "message") (str ""))
-            if not (truthy value27)
-              value27 = (get (ui.lookup s "sheet") "input")
+            value27 = orElse (sne (get (ui.lookup s "sheet") "message") (str "")) (fn () -> Value = (get (ui.lookup s "sheet") "input"))
             value28 = if truthy value27 then (num 6.0) else (num 16.0)
             value28
         text: get (ui.lookup s "sheet") "title"
