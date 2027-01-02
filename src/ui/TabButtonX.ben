@@ -30,42 +30,35 @@ pub def startExternalDrag context:i64 scopeObject:i64 arguments:Array[Value] -> 
 
 pub def glyph_font_pixelSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value19 = if truthy (gt (get (lookup context scopeObject locals "tab") "number") (num 0.0)) then (num 10.0) else (num 11.0)
-  value19
+  if truthy (gt (get (lookup context scopeObject locals "tab") "number") (num 0.0)) then (num 10.0) else (num 11.0)
 
 pub def viewIcon_anchors_left context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value20 = if truthy (get (lookup context scopeObject locals "glyph") "visible") then (get (lookup context scopeObject locals "glyph") "right") else (get (lookup context scopeObject locals "parent") "left")
-  value20
+  if truthy (get (lookup context scopeObject locals "glyph") "visible") then (get (lookup context scopeObject locals "glyph") "right") else (get (lookup context scopeObject locals "parent") "left")
 
 pub def viewIcon_anchors_leftMargin context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value21 = if truthy (get (lookup context scopeObject locals "glyph") "visible") then (num 6.0) else (num 12.0)
-  value21
+  if truthy (get (lookup context scopeObject locals "glyph") "visible") then (num 6.0) else (num 12.0)
 
 pub def viewIcon_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value26 = if truthy (seq (get (lookup context scopeObject locals "tab") "view") (str "notebook")) then (str "") else (str "monospace")
-  value26
+  if truthy (seq (get (lookup context scopeObject locals "tab") "view") (str "notebook")) then (str "") else (str "monospace")
 
 pub def viewIcon_font_pixelSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value27 = if truthy (seq (get (lookup context scopeObject locals "tab") "view") (str "notebook")) then (num 12.0) else (num 10.0)
-  value27
+  if truthy (seq (get (lookup context scopeObject locals "tab") "view") (str "notebook")) then (num 12.0) else (num 10.0)
 
 pub def title_anchors_left context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "viewIcon") "visible")
     (get (lookup context scopeObject locals "viewIcon") "right")
   else
-    value29 = if truthy (get (lookup context scopeObject locals "glyph") "visible") then (get (lookup context scopeObject locals "glyph") "right") else (get (lookup context scopeObject locals "parent") "left")
-    value29
+    if truthy (get (lookup context scopeObject locals "glyph") "visible") then (get (lookup context scopeObject locals "glyph") "right") else (get (lookup context scopeObject locals "parent") "left")
 
 pub def title_anchors_leftMargin context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value30 = orElse (get (lookup context scopeObject locals "viewIcon") "visible") (fn () -> Value = (get (lookup context scopeObject locals "glyph") "visible"))
-  value31 = if truthy value30 then (num 6.0) else (num 13.0)
-  value31
+  if truthy value30 then (num 6.0) else (num 13.0)
 
 pub def build_TabButtonX buildRequest:ui_core.BuildReq -> i64
   ui.mount "TabButtonX" buildRequest view1
@@ -123,13 +116,11 @@ def view1 -> ui.Entry
       if truthy (ui.lookup s "raised")
         (ui.lookup s "surface")
       else
-        value4 = if truthy (ui.lookup s "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "chrome")
-        value4
+        if truthy (ui.lookup s "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "chrome")
     implicitHeight: 32.0
     implicitWidth: 170.0
     opacity:
-      value5 = if truthy (ui.lookup s "external") then (num 0.4) else (num 1.0)
-      value5
+      if truthy (ui.lookup s "external") then (num 0.4) else (num 1.0)
     @attached Drag
       dragType: get (ui.lookup s "Drag") "Automatic"
     @attached Drag
@@ -190,15 +181,12 @@ def view1 -> ui.Entry
       anchors.left: get (ui.lookup s "parent") "left"
       anchors.right: get (ui.lookup s "parent") "right"
       y:
-        value13 = if truthy (get (ui.lookup s "tab") "flipped") then (sub (get (ui.lookup s "tab") "height") (ui.lookup s "height")) else (num 0.0)
-        value13
+        if truthy (get (ui.lookup s "tab") "flipped") then (sub (get (ui.lookup s "tab") "height") (ui.lookup s "height")) else (num 0.0)
       height: 2.0
       color:
-        value14 = if truthy (gt (get (get (ui.lookup s "tab") "tabColor") "a") (num 0.0)) then (get (ui.lookup s "tab") "tabColor") else (get (ui.lookup s "Theme") "accent")
-        value14
+        if truthy (gt (get (get (ui.lookup s "tab") "tabColor") "a") (num 0.0)) then (get (ui.lookup s "tab") "tabColor") else (get (ui.lookup s "Theme") "accent")
       opacity:
-        value15 = if truthy (get (ui.lookup s "tab") "raised") then (num 1.0) else (num 0.55)
-        value15
+        if truthy (get (ui.lookup s "tab") "raised") then (num 1.0) else (num 0.55)
     Rectangle
       anchors.right: get (ui.lookup s "parent") "right"
       width: 1.0
@@ -208,8 +196,7 @@ def view1 -> ui.Entry
         value16 = orElse (get (ui.lookup s "tab") "raised") (fn () -> Value = (lnot (get (ui.lookup s "tab") "nextIsCurrent")))
         orElse (get (ui.lookup s "tab") "raised") (fn () -> Value = (lnot (get (ui.lookup s "tab") "nextIsCurrent")))
       opacity:
-        value17 = if truthy (get (ui.lookup s "tab") "raised") then (num 1.0) else (num 0.7)
-        value17
+        if truthy (get (ui.lookup s "tab") "raised") then (num 1.0) else (num 0.7)
     Rectangle
       anchors.left: get (ui.lookup s "parent") "left"
       width: 1.0
@@ -221,8 +208,7 @@ def view1 -> ui.Entry
       anchors.left: get (ui.lookup s "parent") "left"
       anchors.right: get (ui.lookup s "parent") "right"
       y:
-        value18 = if truthy (get (ui.lookup s "tab") "flipped") then (num 0.0) else (sub (get (ui.lookup s "tab") "height") (num 1.0))
-        value18
+        if truthy (get (ui.lookup s "tab") "flipped") then (num 0.0) else (sub (get (ui.lookup s "tab") "height") (num 1.0))
       height: 1.0
       color: get (ui.lookup s "Theme") "divider"
     Text
@@ -245,15 +231,13 @@ def view1 -> ui.Entry
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       ui.value "verticalCenterOffset" (num 0.001) "anchors"
       text:
-        value22 = if truthy (seq (get (ui.lookup s "tab") "view") (str "notebook")) then (str "▤") else (str ">_")
-        value22
+        if truthy (seq (get (ui.lookup s "tab") "view") (str "notebook")) then (str "▤") else (str ">_")
       color:
         if truthy (seq (get (ui.lookup s "tab") "view") (str "notebook"))
           (get (ui.lookup s "Theme") "accent")
         else
           value24 = orElse (get (ui.lookup s "tab") "raised") (fn () -> Value = (get (ui.lookup s "tab") "hovered"))
-          value25 = if truthy value24 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-          value25
+          if truthy value24 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       ui.bind "family" viewIcon_font_family "font"
       ui.bind "pixelSize" viewIcon_font_pixelSize "font"
       font.weight: get (ui.lookup s "Font") "Bold"
@@ -276,13 +260,11 @@ def view1 -> ui.Entry
         if truthy (get (ui.lookup s "tab") "raised")
           (get (ui.lookup s "Theme") "text")
         else
-          value33 = if truthy (get (ui.lookup s "tab") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-          value33
+          if truthy (get (ui.lookup s "tab") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       ui.value "pixelSize" (num 12.0) "font"
       clip: true
       elide:
-        value34 = if truthy (ui.lookup s "isPath") then (get (ui.lookup s "Text") "ElideLeft") else (get (ui.lookup s "Text") "ElideNone")
-        value34
+        if truthy (ui.lookup s "isPath") then (get (ui.lookup s "Text") "ElideLeft") else (get (ui.lookup s "Text") "ElideNone")
       renderType: get (ui.lookup s "Text") "NativeRendering"
       ToolTip
         visible:
@@ -328,18 +310,15 @@ def view1 -> ui.Entry
         height: 6.0
         radius: 3.0
         color:
-          value40 = if truthy (get (ui.lookup s "tab") "bell") then (str "#e8853d") else (get (ui.lookup s "Theme") "accent")
-          value40
+          if truthy (get (ui.lookup s "tab") "bell") then (str "#e8853d") else (get (ui.lookup s "Theme") "accent")
       Rectangle
         anchors.fill: ui.lookup s "parent"
         radius: 4.0
         visible: gt (ui.lookup s "opacity") (num 0.0)
         opacity:
-          value41 = if truthy (get (ui.lookup s "tail") "showClose") then (num 1.0) else (num 0.0)
-          value41
+          if truthy (get (ui.lookup s "tail") "showClose") then (num 1.0) else (num 0.0)
         color:
-          value42 = if truthy (get (ui.lookup s "closeHover") "hovered") then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "tab") "fill"), (get (ui.lookup s "Theme") "fg"), (num 0.14)]) else (str "transparent")
-          value42
+          if truthy (get (ui.lookup s "closeHover") "hovered") then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "tab") "fill"), (get (ui.lookup s "Theme") "fg"), (num 0.14)]) else (str "transparent")
         Behavior
           ui.reference "animation" 25
           NumberAnimation
@@ -349,8 +328,7 @@ def view1 -> ui.Entry
         Canvas
           @property ink: color = (color 0)
           ink:
-            value43 = if truthy (get (ui.lookup s "closeHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-            value43
+            if truthy (get (ui.lookup s "closeHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
           anchors.centerIn: ui.lookup s "parent"
           width: 10.0
           height: 10.0

@@ -29,8 +29,7 @@ def view1 -> ui.Entry
         if truthy (seq (get (ui.lookup s "bar") "policy") (get (ui.lookup s "ScrollBar") "AlwaysOff"))
           (num 0.0)
         else
-          value3 = if truthy (get (ui.lookup s "bar") "lit") then (num 0.95) else (num 0.7)
-          value3
+          if truthy (get (ui.lookup s "bar") "lit") then (num 0.95) else (num 0.7)
     Rectangle
       color:
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])

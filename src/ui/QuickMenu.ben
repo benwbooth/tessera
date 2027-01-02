@@ -26,8 +26,7 @@ pub def move context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "k" (num 1.0)
   while truthy (le (lookup context scopeObject locals "k") (lookup context scopeObject locals "n"))
     value6 = if truthy (lt (lookup context scopeObject locals "sel") (num 0.0))
-      value7 = if truthy (gt (lookup context scopeObject locals "d") (num 0.0)) then (neg (num 1.0)) else (num 0.0)
-      value7
+      if truthy (gt (lookup context scopeObject locals "d") (num 0.0)) then (neg (num 1.0)) else (num 0.0)
     else
       (lookup context scopeObject locals "sel")
     obj_put locals "i" (mod (add (add value6 (mul (lookup context scopeObject locals "d") (lookup context scopeObject locals "k"))) (mul (lookup context scopeObject locals "n") (num 4.0))) (lookup context scopeObject locals "n"))
@@ -72,18 +71,15 @@ pub def openAt context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def label_font_pixelSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value25 = if truthy (get (lookup context scopeObject locals "row") "isHead") then (num 10.0) else (num 12.0)
-  value25
+  if truthy (get (lookup context scopeObject locals "row") "isHead") then (num 10.0) else (num 12.0)
 
 pub def label_font_weight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value26 = if truthy (get (lookup context scopeObject locals "row") "isHead") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value26
+  if truthy (get (lookup context scopeObject locals "row") "isHead") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def label_font_letterSpacing context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value27 = if truthy (get (lookup context scopeObject locals "row") "isHead") then (num 0.4) else (num 0.0)
-  value27
+  if truthy (get (lookup context scopeObject locals "row") "isHead") then (num 0.4) else (num 0.0)
 
 pub def buildItem_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
@@ -107,11 +103,9 @@ def view1 -> ui.Entry
     width:
       (call_method (ui.lookup s "Math") "max" [(ui.lookup s "implicitWidth"), (get (ui.lookup s "col") "width")])
     implicitWidth:
-      value16 = if truthy (ui.lookup s "isSep") then (num 0.0) else (add (add (add (add (num 22.0) (get (ui.lookup s "label") "implicitWidth")) (num 24.0)) (get (ui.lookup s "keyText") "implicitWidth")) (num 8.0))
-      value16
+      if truthy (ui.lookup s "isSep") then (num 0.0) else (add (add (add (add (num 22.0) (get (ui.lookup s "label") "implicitWidth")) (num 24.0)) (get (ui.lookup s "keyText") "implicitWidth")) (num 8.0))
     height:
-      value17 = if truthy (ui.lookup s "isSep") then (num 7.0) else (num 22.0)
-      value17
+      if truthy (ui.lookup s "isSep") then (num 7.0) else (num 22.0)
     Rectangle
       visible: get (ui.lookup s "row") "isSep"
       x: 6.0
@@ -133,31 +127,27 @@ def view1 -> ui.Entry
         (lnot (lnot (get (get (ui.lookup s "row") "modelData") "checked")))
       text: "✓"
       color:
-        value18 = if truthy (get (ui.lookup s "row") "lit") then (str "white") else (get (ui.lookup s "qm") "ink")
-        value18
+        if truthy (get (ui.lookup s "row") "lit") then (str "white") else (get (ui.lookup s "qm") "ink")
       ui.value "pixelSize" (num 11.0) "font"
       renderType: get (ui.lookup s "Text") "NativeRendering"
     Text
       @id label
       visible: lnot (get (ui.lookup s "row") "isSep")
       x:
-        value19 = if truthy (get (ui.lookup s "row") "isHead") then (num 8.0) else (num 22.0)
-        value19
+        if truthy (get (ui.lookup s "row") "isHead") then (num 8.0) else (num 22.0)
       y:
         (add (div (sub (get (ui.lookup s "parent") "height") (ui.lookup s "height")) (num 2.0)) (num 0.001))
       text:
         if truthy (get (ui.lookup s "row") "isHead")
           (get (get (ui.lookup s "row") "modelData") "header")
         else
-          value21 = orDefault (get (get (ui.lookup s "row") "modelData") "label") (str "")
-          value21
+          orDefault (get (get (ui.lookup s "row") "modelData") "label") (str "")
       color:
         if truthy (get (ui.lookup s "row") "lit")
           (str "white")
         else
           value23 = orElse (get (ui.lookup s "row") "isHead") (fn () -> Value = (seq (get (get (ui.lookup s "row") "modelData") "enabled") (bool false)))
-          value24 = if truthy value23 then (get (ui.lookup s "qm") "faint") else (get (ui.lookup s "qm") "ink")
-          value24
+          if truthy value23 then (get (ui.lookup s "qm") "faint") else (get (ui.lookup s "qm") "ink")
       ui.bind "pixelSize" label_font_pixelSize "font"
       ui.bind "weight" label_font_weight "font"
       ui.bind "letterSpacing" label_font_letterSpacing "font"
@@ -170,11 +160,9 @@ def view1 -> ui.Entry
       y:
         (add (div (sub (get (ui.lookup s "parent") "height") (ui.lookup s "height")) (num 2.0)) (num 0.001))
       text:
-        value28 = orDefault (get (get (ui.lookup s "row") "modelData") "key") (str "")
-        value28
+        orDefault (get (get (ui.lookup s "row") "modelData") "key") (str "")
       color:
-        value29 = if truthy (get (ui.lookup s "row") "lit") then (str "white") else (get (ui.lookup s "qm") "faint")
-        value29
+        if truthy (get (ui.lookup s "row") "lit") then (str "white") else (get (ui.lookup s "qm") "faint")
       ui.value "pixelSize" (num 11.0) "font"
       renderType: get (ui.lookup s "Text") "NativeRendering"
     HoverHandler

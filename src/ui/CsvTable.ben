@@ -230,8 +230,7 @@ pub def cell context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       return (str "")
   obj_put locals "r" (get_idx (lookup context scopeObject locals "p") (sub (lookup context scopeObject locals "row") (mul (lookup context scopeObject locals "pg") (lookup context scopeObject locals "pageSize"))))
   value49 = if truthy (lookup context scopeObject locals "r")
-    value50 = if truthy (seq (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col")) undefined) then (str "") else (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col"))
-    value50
+    if truthy (seq (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col")) undefined) then (str "") else (get_idx (lookup context scopeObject locals "r") (lookup context scopeObject locals "col"))
   else
     (str "")
   return value49
@@ -469,8 +468,7 @@ pub def sortBy context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         onResult14 = fn (inputs14:Call) -> Value
           callbackScope14 = childScope locals
           obj_put callbackScope14 "x" (arg inputs14.args 0)
-          value76 = if truthy (seq (get_idx (lookup context scopeObject callbackScope14 "x") (num 0.0)) (lookup context scopeObject callbackScope14 "c")) then (arr [(lookup context scopeObject callbackScope14 "c"), (bool true)]) else (lookup context scopeObject callbackScope14 "x")
-          value76
+          if truthy (seq (get_idx (lookup context scopeObject callbackScope14 "x") (num 0.0)) (lookup context scopeObject callbackScope14 "c")) then (arr [(lookup context scopeObject callbackScope14 "c"), (bool true)]) else (lookup context scopeObject callbackScope14 "x")
         (call_method (lookup context scopeObject locals "s") "map" [(fun "" onResult14)])
       else
         (arr [(arr [(lookup context scopeObject locals "c"), (bool true)])])
@@ -517,12 +515,10 @@ def view1 -> ui.Entry
       locals = rootScope
       (call_method (get (lookup context scopeObject locals "tv") "sort") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get_idx (arg invocation.args 0) (num 0.0)) (lookup context scopeObject locals "modelData"))))])
     width:
-      value77 = orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
-      value77
+      orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
     height: get (ui.lookup s "head") "height"
     color:
-      value78 = if truthy (get (ui.lookup s "hh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-      value78
+      if truthy (get (ui.lookup s "hh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
     Rectangle
       anchors.right: get (ui.lookup s "parent") "right"
       width: 1.0
@@ -537,8 +533,7 @@ def view1 -> ui.Entry
       elide: get (ui.lookup s "Text") "ElideRight"
       text:
         value79 = if truthy (get (ui.lookup s "hc") "s")
-          value80 = if truthy (get_idx (get (ui.lookup s "hc") "s") (num 1.0)) then (str " ▼") else (str " ▲")
-          value80
+          if truthy (get_idx (get (ui.lookup s "hc") "s") (num 1.0)) then (str " ▼") else (str " ▲")
         else
           (str "")
         (add (get (ui.lookup s "hc") "modelData") value79)
@@ -551,8 +546,7 @@ def view1 -> ui.Entry
     HoverHandler
       @id hh
       cursorShape:
-        value81 = if truthy (get (ui.lookup s "tv") "wholeQuery") then (get (ui.lookup s "Qt") "ArrowCursor") else (get (ui.lookup s "Qt") "PointingHandCursor")
-        value81
+        if truthy (get (ui.lookup s "tv") "wholeQuery") then (get (ui.lookup s "Qt") "ArrowCursor") else (get (ui.lookup s "Qt") "PointingHandCursor")
     TapHandler
       enabled: lnot (get (ui.lookup s "tv") "wholeQuery")
       ui.on "tapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -671,8 +665,7 @@ def view3 -> ui.Entry
       value95 = andThen (seq (get (ui.lookup s "tv") "editRow") (get (ui.lookup s "rowItem") "index")) (fn () -> Value = (seq (get (ui.lookup s "tv") "editCol") (ui.lookup s "index")))
       andThen (seq (get (ui.lookup s "tv") "editRow") (get (ui.lookup s "rowItem") "index")) (fn () -> Value = (seq (get (ui.lookup s "tv") "editCol") (ui.lookup s "index")))
     width:
-      value96 = orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
-      value96
+      orDefault (get_idx (get (ui.lookup s "tv") "widths") (ui.lookup s "modelData")) (num 80.0)
     height: get (ui.lookup s "parent") "height"
     TapHandler
       ui.on "doubleTapped" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -692,15 +685,13 @@ def view3 -> ui.Entry
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       ui.value "verticalCenterOffset" (num 0.001) "anchors"
       horizontalAlignment:
-        value97 = if truthy (get (ui.lookup s "parent") "num") then (get (ui.lookup s "Text") "AlignRight") else (get (ui.lookup s "Text") "AlignLeft")
-        value97
+        if truthy (get (ui.lookup s "parent") "num") then (get (ui.lookup s "Text") "AlignRight") else (get (ui.lookup s "Text") "AlignLeft")
       elide: get (ui.lookup s "Text") "ElideRight"
       ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
         locals = rootScope
         (Text_textCallback context scopeObject locals [])
       color:
-        value98 = if truthy (get (ui.lookup s "parent") "num") then (call_method (ui.lookup s "tv") "ansi" [(num 3.0), (str "#d19a66")]) else (get (ui.lookup s "Theme") "text")
-        value98
+        if truthy (get (ui.lookup s "parent") "num") then (call_method (ui.lookup s "tv") "ansi" [(num 3.0), (str "#d19a66")]) else (get (ui.lookup s "Theme") "text")
       font.family: get (ui.lookup s "tv") "fontFamily"
       font.pointSize: get (ui.lookup s "tv") "pointSize"
       renderType: get (ui.lookup s "Text") "NativeRendering"
@@ -719,8 +710,7 @@ def view4 -> ui.Entry
       if truthy (seq (get (ui.lookup s "tv") "selRow") (ui.lookup s "index"))
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.22)])
       else
-        value100 = if truthy (mod (ui.lookup s "index") (num 2.0)) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.025)]) else (str "transparent")
-        value100
+        if truthy (mod (ui.lookup s "index") (num 2.0)) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.025)]) else (str "transparent")
     Text
       width: 44.0
       horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
@@ -772,8 +762,7 @@ def view5 -> ui.Entry
       elide: get (ui.lookup s "Text") "ElideRight"
       text: get (ui.lookup s "parent") "modelData"
       color:
-        value103 = if truthy (get (ui.lookup s "parent") "on") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-        value103
+        if truthy (get (ui.lookup s "parent") "on") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       ui.value "pixelSize" (num 12.0) "font"
       renderType: get (ui.lookup s "Text") "NativeRendering"
     Chip
@@ -809,31 +798,27 @@ pub def tv_tableWidthCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value115 = if truthy (get (lookup context scopeObject locals "filterField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value115
+  if truthy (get (lookup context scopeObject locals "filterField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Rectangle_border_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (sne (get (lookup context scopeObject locals "tv") "error") (str ""))
     (call_method (lookup context scopeObject locals "tv") "ansi" [(num 1.0), (str "#e06c75")])
   else
-    value117 = if truthy (get (lookup context scopeObject locals "queryField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-    value117
+    if truthy (get (lookup context scopeObject locals "queryField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Text_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (sne (get (lookup context scopeObject locals "tv") "error") (str ""))
     (get (lookup context scopeObject locals "tv") "error")
   else
-    mut value124 = undefined
     if truthy (sne (get (lookup context scopeObject locals "tv") "note") (str ""))
-      value124 = (get (lookup context scopeObject locals "tv") "note")
+      (get (lookup context scopeObject locals "tv") "note")
     else
       value125 = orElse (sne (get (lookup context scopeObject locals "tv") "filter") (str "")) (fn () -> Value = andThen (sne (get (lookup context scopeObject locals "tv") "query") (str "")) (fn () -> Value = (lnot (get (lookup context scopeObject locals "tv") "wholeQuery"))))
       value127 = if truthy value125 then (add (str " of ") (call_method (get (lookup context scopeObject locals "tv") "rows") "toLocaleString" [(call_method (lookup context scopeObject locals "Qt") "locale" []), (str "f"), (num 0.0)])) else (str "")
       value128 = if truthy (get (lookup context scopeObject locals "tv") "done") then (str "") else (str " (reading…)")
-      value124 = (add (add (add (call_method (get (lookup context scopeObject locals "tv") "total") "toLocaleString" [(call_method (lookup context scopeObject locals "Qt") "locale" []), (str "f"), (num 0.0)]) value127) (str " rows")) value128)
-    value124
+      (add (add (add (call_method (get (lookup context scopeObject locals "tv") "total") "toLocaleString" [(call_method (lookup context scopeObject locals "Qt") "locale" []), (str "f"), (num 0.0)]) value127) (str " rows")) value128)
 
 pub def MomentumWheel_value_flick context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1123,15 +1108,12 @@ def view6 -> ui.Entry
         ui.bind "text" Text_value_text
         topPadding: 5.001
         color:
-          value129 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (call_method (ui.lookup s "tv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (ui.lookup s "Theme") "textDim")
-          value129
+          if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (call_method (ui.lookup s "tv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (ui.lookup s "Theme") "textDim")
         ui.value "pixelSize" (num 11.0) "font"
         elide:
-          value130 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "ElideNone") else (get (ui.lookup s "Text") "ElideRight")
-          value130
+          if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "ElideNone") else (get (ui.lookup s "Text") "ElideRight")
         wrapMode:
-          value131 = if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "Wrap") else (get (ui.lookup s "Text") "NoWrap")
-          value131
+          if truthy (sne (get (ui.lookup s "tv") "error") (str "")) then (get (ui.lookup s "Text") "Wrap") else (get (ui.lookup s "Text") "NoWrap")
         width:
           (call_method (ui.lookup s "Math") "max" [(num 60.0), (sub (sub (get (ui.lookup s "tv") "width") (ui.lookup s "x")) (num 4.0))])
         renderType: get (ui.lookup s "Text") "NativeRendering"

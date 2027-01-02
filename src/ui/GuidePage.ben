@@ -125,13 +125,11 @@ pub def Chip_value_current context:i64 scopeObject:i64 -> Value
 
 pub def Chip_value_base context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value8 = if truthy (lookup context scopeObject locals "current") then (call_method (lookup context scopeObject locals "Theme") "mix" [(get (lookup context scopeObject locals "Theme") "panel"), (get (lookup context scopeObject locals "Theme") "accent"), (num 0.35)]) else (get (lookup context scopeObject locals "Theme") "panel")
-  value8
+  if truthy (lookup context scopeObject locals "current") then (call_method (lookup context scopeObject locals "Theme") "mix" [(get (lookup context scopeObject locals "Theme") "panel"), (get (lookup context scopeObject locals "Theme") "accent"), (num 0.35)]) else (get (lookup context scopeObject locals "Theme") "panel")
 
 pub def Chip_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value9 = if truthy (lookup context scopeObject locals "current") then (str "The guide shown") else (add (add (str "Show ") (get_idx (lookup context scopeObject locals "modelData") (num 1.0))) (str " instead (kept apart: each is fetched once)"))
-  value9
+  if truthy (lookup context scopeObject locals "current") then (str "The guide shown") else (add (add (str "Show ") (get_idx (lookup context scopeObject locals "modelData") (num 1.0))) (str " instead (kept apart: each is fetched once)"))
 
 pub def Chip_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -155,8 +153,7 @@ def view1 -> ui.Entry
 
 pub def page_value_key context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value10 = if truthy (sne (lookup context scopeObject locals "guideId") (str "")) then (lookup context scopeObject locals "guideId") else (lookup context scopeObject locals "lang")
-  value10
+  if truthy (sne (lookup context scopeObject locals "guideId") (str "")) then (lookup context scopeObject locals "guideId") else (lookup context scopeObject locals "lang")
 
 pub def page_value_choices context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -169,8 +166,7 @@ pub def page_value_choices context:i64 scopeObject:i64 -> Value
 pub def page_value_fallbackTitle context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value13 = orElse (seq (lookup context scopeObject locals "lang") (str "bensh")) (fn () -> Value = (seq (lookup context scopeObject locals "lang") (str "tessh")))
-  value14 = if truthy value13 then (str "bensh guide") else (add (lookup context scopeObject locals "lang") (str " guide"))
-  value14
+  if truthy value13 then (str "bensh guide") else (add (lookup context scopeObject locals "lang") (str " guide"))
 
 pub def bind_title_25Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -263,18 +259,13 @@ pub def subText_value_text context:i64 scopeObject:i64 -> Value
     (str "The ABS Guide's examples, bash beside bensh; help advanced in bensh lists it")
   else
     value29 = orElse (seq (get (lookup context scopeObject locals "page") "lang") (str "bensh")) (fn () -> Value = (seq (get (lookup context scopeObject locals "page") "lang") (str "tessh")))
-    mut value30 = undefined
     if truthy value29
-      value30 = (str "help TOPIC in bensh shows one part")
+      (str "help TOPIC in bensh shows one part")
     else
-      mut value31 = undefined
       if truthy (get (lookup context scopeObject locals "page") "busy")
-        value32 = orDefault (get (lookup context scopeObject locals "page") "progress") (str "Fetching…")
-        value31 = value32
+        orDefault (get (lookup context scopeObject locals "page") "progress") (str "Fetching…")
       else
-        value31 = (str "From the language's own documentation; source and license at the top")
-      value30 = value31
-    value30
+        (str "From the language's own documentation; source and license at the top")
 
 pub def subText_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -289,8 +280,7 @@ pub def findField_value_preferredWidth context:i64 scopeObject:i64 -> Value
 
 pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value34 = if truthy (gt (get (get (lookup context scopeObject locals "page") "choices") "length") (num 1.0)) then (get (lookup context scopeObject locals "page") "choices") else (arr [])
-  value34
+  if truthy (gt (get (get (lookup context scopeObject locals "page") "choices") "length") (num 1.0)) then (get (lookup context scopeObject locals "page") "choices") else (arr [])
 
 pub def Chip_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -299,13 +289,11 @@ pub def Chip_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Chip_value_label context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value36 = if truthy (sne (get (lookup context scopeObject locals "page") "error") (str "")) then (str "Retry") else (str "↻ Refresh")
-  value36
+  if truthy (sne (get (lookup context scopeObject locals "page") "error") (str "")) then (str "Retry") else (str "↻ Refresh")
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value38 = if truthy (get (lookup context scopeObject locals "findField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value38
+  if truthy (get (lookup context scopeObject locals "findField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def findField_returnPressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -345,8 +333,7 @@ pub def web_newWindowRequested context:i64 scopeObject:i64 arguments:Array[Value
       value47 = if truthy (sne (get (lookup context scopeObject locals "page") "guideId") (str ""))
         (get (lookup context scopeObject locals "page") "guideId")
       else
-        value48 = if truthy (get (get (lookup context scopeObject locals "page") "choices") "length") then (get_idx (get_idx (get (lookup context scopeObject locals "page") "choices") (num 0.0)) (num 0.0)) else (get (lookup context scopeObject locals "page") "lang")
-        value48
+        if truthy (get (get (lookup context scopeObject locals "page") "choices") "length") then (get_idx (get_idx (get (lookup context scopeObject locals "page") "choices") (num 0.0)) (num 0.0)) else (get (lookup context scopeObject locals "page") "lang")
       obj_put locals "shown" value47
       mut value49 = (seq (lookup context scopeObject locals "l") (get (lookup context scopeObject locals "page") "lang"))
       if truthy value49

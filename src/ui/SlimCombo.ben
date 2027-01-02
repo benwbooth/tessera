@@ -31,8 +31,7 @@ def view1 -> ui.Entry
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value10 = orElse (get (lookup context scopeObject locals "control") "activeFocus") (fn () -> Value = (get (get (lookup context scopeObject locals "control") "popup") "visible"))
-  value11 = if truthy value10 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value11
+  if truthy value10 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def build_SlimCombo buildRequest:ui_core.BuildReq -> i64
   ui.mount "SlimCombo" buildRequest view2
@@ -70,8 +69,7 @@ def view2 -> ui.Entry
       radius: 6.0
       color:
         value8 = andThen (get (ui.lookup s "control") "hovered") (fn () -> Value = (lnot (get (ui.lookup s "control") "editable")))
-        value9 = if truthy value8 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "field"), (get (ui.lookup s "Theme") "text"), (num 0.05)]) else (get (ui.lookup s "Theme") "field")
-        value9
+        if truthy value8 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "field"), (get (ui.lookup s "Theme") "text"), (num 0.05)]) else (get (ui.lookup s "Theme") "field")
       ui.bind "color" Rectangle_border_color "border"
     Text
       x:
@@ -87,8 +85,7 @@ def view2 -> ui.Entry
       rightPadding: 0.0
       verticalAlignment: get (ui.lookup s "Text") "AlignVCenter"
       text:
-        value12 = if truthy (get (ui.lookup s "control") "editable") then (get (ui.lookup s "control") "editText") else (get (ui.lookup s "control") "displayText")
-        value12
+        if truthy (get (ui.lookup s "control") "editable") then (get (ui.lookup s "control") "editText") else (get (ui.lookup s "control") "displayText")
       enabled: get (ui.lookup s "control") "editable"
       readOnly: lnot (get (ui.lookup s "control") "editable")
       autoScroll: get (ui.lookup s "control") "editable"

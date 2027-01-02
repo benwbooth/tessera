@@ -71,8 +71,7 @@ def view2 -> ui.Entry
       base: get (ui.lookup s "Theme") "field"
       label:
         value8 = andThen (get (ui.lookup s "copied") "running") (fn () -> Value = (seq (get (ui.lookup s "help") "lastCopied") (get (ui.lookup s "code") "cmd")))
-        value9 = if truthy value8 then (str "Copied") else (str "Copy")
-        value9
+        if truthy value8 then (str "Copied") else (str "Copy")
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         set (lookup context scopeObject locals "help") "lastCopied" (get (lookup context scopeObject locals "code") "cmd")
@@ -90,13 +89,11 @@ def view3 -> ui.Entry
 
 pub def b_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value18 = if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value18
+  if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def bt_font_weight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value24 = if truthy (get (lookup context scopeObject locals "b") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value24
+  if truthy (get (lookup context scopeObject locals "b") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def buildNixHelpBtn_Btn buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view4
@@ -116,11 +113,9 @@ def view4 -> ui.Entry
     radius: 8.0
     color:
       if truthy (ui.lookup s "primary")
-        value16 = if truthy (get (ui.lookup s "bh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
-        value16
+        if truthy (get (ui.lookup s "bh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
       else
-        value17 = if truthy (get (ui.lookup s "bh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
-        value17
+        if truthy (get (ui.lookup s "bh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
     ui.bind "color" b_border_color "border"
     @attached ToolTip
       visible:
@@ -135,8 +130,7 @@ def view4 -> ui.Entry
       anchors.centerIn: ui.lookup s "parent"
       ui.value "verticalCenterOffset" (num 0.001) "anchors"
       color:
-        value23 = if truthy (get (ui.lookup s "b") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
-        value23
+        if truthy (get (ui.lookup s "b") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
       ui.value "pixelSize" (num 13.0) "font"
       ui.bind "weight" bt_font_weight "font"
       renderType: get (ui.lookup s "Text") "NativeRendering"

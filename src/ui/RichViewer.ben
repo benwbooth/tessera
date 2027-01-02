@@ -174,8 +174,7 @@ def view2 -> ui.Entry
     @property modelData: var = (undefined)
     @property index: int = (num 0.0)
     width:
-      value23 = orDefault (get_idx (get (ui.lookup s "viewer") "colWidths") (ui.lookup s "index")) (num 80.0)
-      value23
+      orDefault (get_idx (get (ui.lookup s "viewer") "colWidths") (ui.lookup s "index")) (num 80.0)
     height: 26.0
     color:
       (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.08)])
@@ -186,8 +185,7 @@ def view2 -> ui.Entry
         (sub (get (ui.lookup s "parent") "width") (num 16.0))
       text:
         value24 = if truthy (seq (get (ui.lookup s "viewer") "sortCol") (ui.lookup s "index"))
-          value25 = if truthy (get (ui.lookup s "viewer") "sortDesc") then (str "  ▾") else (str "  ▴")
-          value25
+          if truthy (get (ui.lookup s "viewer") "sortDesc") then (str "  ▾") else (str "  ▴")
         else
           (str "")
         (add (ui.lookup s "modelData") value24)
@@ -215,13 +213,11 @@ def view3 -> ui.Entry
       (get_idx (get (ui.lookup s "viewer") "colWidths") (ui.lookup s "index"))
     height: 24.0
     color:
-      value26 = if truthy (mod (ui.lookup s "rowIndex") (num 2.0)) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.03)]) else (str "transparent")
-      value26
+      if truthy (mod (ui.lookup s "rowIndex") (num 2.0)) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.03)]) else (str "transparent")
     Text
       @readonly v: string = (str "")
       v:
-        value27 = if truthy (sne (get_idx (ui.lookup s "modelData") (ui.lookup s "index")) undefined) then (get_idx (ui.lookup s "modelData") (ui.lookup s "index")) else (str "")
-        value27
+        if truthy (sne (get_idx (ui.lookup s "modelData") (ui.lookup s "index")) undefined) then (get_idx (ui.lookup s "modelData") (ui.lookup s "index")) else (str "")
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       x: 8.0
       width:
@@ -230,8 +226,7 @@ def view3 -> ui.Entry
       ui.bind "horizontalAlignment" fn (context:i64, scopeObject:i64) -> ui.Value
         locals = rootScope
         value28 = andThen (sne (lookup context scopeObject locals "v") (str "")) (fn () -> Value = (lnot (invoke context scopeObject locals "isNaN" [(invoke context scopeObject locals "Number" [(lookup context scopeObject locals "v")])])))
-        value29 = if truthy value28 then (get (lookup context scopeObject locals "Text") "AlignRight") else (get (lookup context scopeObject locals "Text") "AlignLeft")
-        value29
+        if truthy value28 then (get (lookup context scopeObject locals "Text") "AlignRight") else (get (lookup context scopeObject locals "Text") "AlignLeft")
       font.family: get (ui.lookup s "viewer") "fontFamily"
       ui.value "pointSize" (num 10.0) "font"
       color: get (ui.lookup s "Theme") "text"
@@ -500,19 +495,14 @@ def view5 -> ui.Entry
         (add (get (ui.lookup s "jsonList") "contentHeight") (num 16.0))
       else
         value32 = orElse (seq (ui.lookup s "kind") (str "csv")) (fn () -> Value = (seq (ui.lookup s "kind") (str "tsv")))
-        mut value33 = undefined
         if truthy value32
-          value33 = (get (ui.lookup s "tableFlick") "contentHeight")
+          (get (ui.lookup s "tableFlick") "contentHeight")
         else
           value34 = orElse (seq (ui.lookup s "kind") (str "html")) (fn () -> Value = (seq (ui.lookup s "kind") (str "markdown")))
-          mut value35 = undefined
           if truthy value34
-            value35 = (add (get (ui.lookup s "docText") "implicitHeight") (num 32.0))
+            (add (get (ui.lookup s "docText") "implicitHeight") (num 32.0))
           else
-            value36 = if truthy (seq (ui.lookup s "kind") (str "svg")) then (num 320.0) else (num 100.0)
-            value35 = value36
-          value33 = value35
-        value33
+            if truthy (seq (ui.lookup s "kind") (str "svg")) then (num 320.0) else (num 100.0)
     ui.value "json" (nullValue)
     folded:
       value37 = new_obj
@@ -532,11 +522,9 @@ def view5 -> ui.Entry
       locals = rootScope
       (viewer_colWidthsCallback context scopeObject locals [])
     implicitHeight:
-      value75 = if truthy (ui.lookup s "embedded") then (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (ui.lookup s "contentHeight")]) else (num 400.0)
-      value75
+      if truthy (ui.lookup s "embedded") then (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (ui.lookup s "contentHeight")]) else (num 400.0)
     color:
-      value76 = if truthy (ui.lookup s "embedded") then (str "transparent") else (get (ui.lookup s "Theme") "bg")
-      value76
+      if truthy (ui.lookup s "embedded") then (str "transparent") else (get (ui.lookup s "Theme") "bg")
     focus:
       value77 = andThen (ui.lookup s "visible") (fn () -> Value = (lnot (ui.lookup s "embedded")))
       andThen (ui.lookup s "visible") (fn () -> Value = (lnot (ui.lookup s "embedded")))
@@ -563,8 +551,7 @@ def view5 -> ui.Entry
       visible: lnot (get (ui.lookup s "viewer") "embedded")
       width: get (ui.lookup s "parent") "width"
       height:
-        value82 = if truthy (ui.lookup s "visible") then (num 34.0) else (num 0.0)
-        value82
+        if truthy (ui.lookup s "visible") then (num 34.0) else (num 0.0)
       color:
         (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.05)])
       Rectangle
@@ -639,8 +626,7 @@ def view5 -> ui.Entry
         ui.delegate "delegate" "Text" buildText_delegate
         ScrollBar
           policy:
-            value90 = if truthy (gt (get (ui.lookup s "jsonList") "contentHeight") (get (ui.lookup s "jsonList") "height")) then (get (ui.lookup s "ScrollBar") "AlwaysOn") else (get (ui.lookup s "ScrollBar") "AsNeeded")
-            value90
+            if truthy (gt (get (ui.lookup s "jsonList") "contentHeight") (get (ui.lookup s "jsonList") "height")) then (get (ui.lookup s "ScrollBar") "AlwaysOn") else (get (ui.lookup s "ScrollBar") "AsNeeded")
         MomentumWheel
           flick: ui.lookup s "jsonList"
       Text
@@ -681,8 +667,7 @@ def view5 -> ui.Entry
           Row
             Repeater
               model:
-                value95 = if truthy (get (get (ui.lookup s "viewer") "table") "length") then (get_idx (get (ui.lookup s "viewer") "table") (num 0.0)) else (arr [])
-                value95
+                if truthy (get (get (ui.lookup s "viewer") "table") "length") then (get_idx (get (ui.lookup s "viewer") "table") (num 0.0)) else (arr [])
               ui.delegate "delegate" "Rectangle" buildRectangle_delegate
           Repeater
             model: get (ui.lookup s "viewer") "sortedBody"
@@ -707,11 +692,9 @@ def view5 -> ui.Entry
           width:
             (sub (get (ui.lookup s "docFlick") "width") (num 12.0))
           text:
-            value98 = if truthy (get (ui.lookup s "docFlick") "visible") then (get (ui.lookup s "viewer") "text") else (str "")
-            value98
+            if truthy (get (ui.lookup s "docFlick") "visible") then (get (ui.lookup s "viewer") "text") else (str "")
           textFormat:
-            value99 = if truthy (seq (get (ui.lookup s "viewer") "kind") (str "html")) then (get (ui.lookup s "Text") "RichText") else (get (ui.lookup s "Text") "MarkdownText")
-            value99
+            if truthy (seq (get (ui.lookup s "viewer") "kind") (str "html")) then (get (ui.lookup s "Text") "RichText") else (get (ui.lookup s "Text") "MarkdownText")
           wrapMode: get (ui.lookup s "Text") "Wrap"
           color: get (ui.lookup s "Theme") "text"
           linkColor: get (ui.lookup s "Theme") "accent"
@@ -728,8 +711,7 @@ def view5 -> ui.Entry
         fillMode: get (ui.lookup s "Image") "PreserveAspectFit"
         ui.bind "source" fn (context:i64, scopeObject:i64) -> ui.Value
           locals = rootScope
-          value100 = if truthy (lookup context scopeObject locals "visible") then (add (str "data:image/svg+xml;utf8,") (invoke context scopeObject locals "encodeURIComponent" [(get (lookup context scopeObject locals "viewer") "text")])) else (str "")
-          value100
+          if truthy (lookup context scopeObject locals "visible") then (add (str "data:image/svg+xml;utf8,") (invoke context scopeObject locals "encodeURIComponent" [(get (lookup context scopeObject locals "viewer") "text")])) else (str "")
         sourceSize.width: mul (ui.lookup s "width") (num 2.0)
         sourceSize.height: mul (ui.lookup s "height") (num 2.0)
 

@@ -40,19 +40,16 @@ def view1 -> ui.Entry
 
 pub def sb_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value13 = if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value13
+  if truthy (lookup context scopeObject locals "primary") then (str "transparent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def sb_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value14 = andThen (lookup context scopeObject locals "activeFocus") (fn () -> Value = (lnot (lookup context scopeObject locals "primary")))
-  value15 = if truthy value14 then (num 2.0) else (num 1.0)
-  value15
+  if truthy value14 then (num 2.0) else (num 1.0)
 
 pub def sbt_font_weight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value18 = if truthy (get (lookup context scopeObject locals "sb") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value18
+  if truthy (get (lookup context scopeObject locals "sb") "primary") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def buildSheetSheetButton_SheetButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
@@ -72,17 +69,12 @@ def view2 -> ui.Entry
     radius: 8.0
     color:
       if truthy (ui.lookup s "primary")
-        mut value9 = undefined
         if truthy (ui.lookup s "danger")
-          value10 = if truthy (get (ui.lookup s "sbh") "hovered") then (str "#e0606a") else (str "#d9474f")
-          value9 = value10
+          if truthy (get (ui.lookup s "sbh") "hovered") then (str "#e0606a") else (str "#d9474f")
         else
-          value11 = if truthy (get (ui.lookup s "sbh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
-          value9 = value11
-        value9
+          if truthy (get (ui.lookup s "sbh") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
       else
-        value12 = if truthy (get (ui.lookup s "sbh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
-        value12
+        if truthy (get (ui.lookup s "sbh") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (get (ui.lookup s "Theme") "field")
     ui.bind "color" sb_border_color "border"
     ui.bind "width" sb_border_width "border"
     @attached Keys
@@ -91,8 +83,7 @@ def view2 -> ui.Entry
       @id sbt
       anchors.centerIn: ui.lookup s "parent"
       color:
-        value17 = if truthy (get (ui.lookup s "sb") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
-        value17
+        if truthy (get (ui.lookup s "sb") "primary") then (str "white") else (get (ui.lookup s "Theme") "text")
       ui.value "pixelSize" (num 13.0) "font"
       ui.bind "weight" sbt_font_weight "font"
     HoverHandler
@@ -102,8 +93,7 @@ def view2 -> ui.Entry
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value38 = if truthy (get (lookup context scopeObject locals "field") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value38
+  if truthy (get (lookup context scopeObject locals "field") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def build_Sheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "Sheet" buildRequest view3
@@ -205,8 +195,7 @@ def view3 -> ui.Entry
         @attached Layout
           bottomMargin:
             value27 = orElse (sne (get (ui.lookup s "sheet") "message") (str "")) (fn () -> Value = (get (ui.lookup s "sheet") "input"))
-            value28 = if truthy value27 then (num 6.0) else (num 16.0)
-            value28
+            if truthy value27 then (num 6.0) else (num 16.0)
         text: get (ui.lookup s "sheet") "title"
         color: get (ui.lookup s "Theme") "text"
         ui.value "pixelSize" (num 15.0) "font"
@@ -222,8 +211,7 @@ def view3 -> ui.Entry
           rightMargin: 20.0
         @attached Layout
           bottomMargin:
-            value33 = if truthy (get (ui.lookup s "sheet") "input") then (num 10.0) else (num 18.0)
-            value33
+            if truthy (get (ui.lookup s "sheet") "input") then (num 10.0) else (num 18.0)
         text: get (ui.lookup s "sheet") "message"
         textFormat: get (ui.lookup s "Text") "PlainText"
         color: get (ui.lookup s "Theme") "textDim"

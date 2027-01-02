@@ -61,8 +61,7 @@ pub def context context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value5 = if truthy (lookup context scopeObject locals "pane") then (get (lookup context scopeObject locals "pane") "view") else nullValue
   obj_put locals "v" value5
   value6 = if truthy (lookup context scopeObject locals "v")
-    value7 = if truthy (sne (get (lookup context scopeObject locals "v") "pwd") (str "")) then (get (lookup context scopeObject locals "v") "pwd") else (get (lookup context scopeObject locals "pane") "procCwd")
-    value7
+    if truthy (sne (get (lookup context scopeObject locals "v") "pwd") (str "")) then (get (lookup context scopeObject locals "v") "pwd") else (get (lookup context scopeObject locals "pane") "procCwd")
   else
     (str "")
   obj_put locals "cwd" value6
@@ -435,22 +434,18 @@ def view1 -> ui.Entry
     height: 22.0
     radius: 6.0
     opacity:
-      value60 = if truthy (ui.lookup s "enabledAct") then (num 1.0) else (num 0.4)
-      value60
+      if truthy (ui.lookup s "enabledAct") then (num 1.0) else (num 0.4)
     color:
       if truthy (ui.lookup s "primary")
-        value62 = if truthy (get (ui.lookup s "actHover") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
-        value62
+        if truthy (get (ui.lookup s "actHover") "hovered") then (call_method (ui.lookup s "Qt") "lighter" [(get (ui.lookup s "Theme") "accent"), (num 1.1)]) else (get (ui.lookup s "Theme") "accent")
       else
-        value63 = if truthy (get (ui.lookup s "actHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])
-        value63
+        if truthy (get (ui.lookup s "actHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.06)])
     Text
       @id actText
       anchors.centerIn: ui.lookup s "parent"
       text: get (ui.lookup s "act") "label"
       color:
-        value64 = if truthy (get (ui.lookup s "act") "primary") then (get (ui.lookup s "Theme") "bg") else (get (ui.lookup s "Theme") "text")
-        value64
+        if truthy (get (ui.lookup s "act") "primary") then (get (ui.lookup s "Theme") "bg") else (get (ui.lookup s "Theme") "text")
       ui.value "pixelSize" (num 11.0) "font"
       font.weight: get (ui.lookup s "Font") "DemiBold"
     HoverHandler
@@ -465,8 +460,7 @@ def view1 -> ui.Entry
 pub def code_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value68 = andThen (get (lookup context scopeObject locals "panel") "pane") (fn () -> Value = (get (get (lookup context scopeObject locals "panel") "pane") "view"))
-  value69 = if truthy value68 then (get (get (get (lookup context scopeObject locals "panel") "pane") "view") "fontFamily") else (str "monospace")
-  value69
+  if truthy value68 then (get (get (get (lookup context scopeObject locals "panel") "pane") "view") "fontFamily") else (str "monospace")
 
 pub def buildItem_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
@@ -478,8 +472,7 @@ def view2 -> ui.Entry
     ui.component "Act" "AssistantPanel.Act" buildAssistantPanelAct_Act
     width: get (ui.lookup s "body") "width"
     height:
-      value65 = if truthy (get (ui.lookup s "modelData") "code") then (get (ui.lookup s "codeBox") "height") else (get (ui.lookup s "mdText") "implicitHeight")
-      value65
+      if truthy (get (ui.lookup s "modelData") "code") then (get (ui.lookup s "codeBox") "height") else (get (ui.lookup s "mdText") "implicitHeight")
     TextEdit
       @id mdText
       visible:
@@ -509,8 +502,7 @@ def view2 -> ui.Entry
           (call_method (lookup context scopeObject locals "panel") "textMenuFor" [(lookup context scopeObject locals "parent"), (call_method (lookup context scopeObject locals "Qt") "point" [(get (lookup context scopeObject locals "m") "x"), (get (lookup context scopeObject locals "m") "y")])])
       HoverHandler
         cursorShape:
-          value66 = if truthy (sne (get (ui.lookup s "mdText") "hoveredLink") (str "")) then (get (ui.lookup s "Qt") "PointingHandCursor") else (get (ui.lookup s "Qt") "IBeamCursor")
-          value66
+          if truthy (sne (get (ui.lookup s "mdText") "hoveredLink") (str "")) then (get (ui.lookup s "Qt") "PointingHandCursor") else (get (ui.lookup s "Qt") "IBeamCursor")
     Rectangle
       @id codeBox
       visible: get (get (ui.lookup s "part") "modelData") "code"
@@ -591,8 +583,7 @@ def view2 -> ui.Entry
             if truthy (sne (get (ui.lookup s "panel") "waitingFor") (str ""))
               (str "Running…")
             else
-              value72 = if truthy (get (ui.lookup s "actions") "inNotebook") then (str "▶ Add card") else (str "▶ Run")
-              value72
+              if truthy (get (ui.lookup s "actions") "inNotebook") then (str "▶ Add card") else (str "▶ Run")
           primary: true
           enabledAct:
             value74 = andThen (sne (get (ui.lookup s "panel") "pane") nullValue) (fn () -> Value = (seq (get (ui.lookup s "panel") "waitingFor") (str "")))
@@ -669,8 +660,7 @@ def view3 -> ui.Entry
           value80 = if truthy (seq (get (get (ui.lookup s "msg") "modelData") "status") (num 0.0)) then (str "") else (add (add (str "  (exit ") (get (get (ui.lookup s "msg") "modelData") "status")) (str ")"))
           (add (add (add value78 (str "ran ")) value79) value80)
         color:
-          value81 = if truthy (seq (get (get (ui.lookup s "msg") "modelData") "status") (num 0.0)) then (get (ui.lookup s "Theme") "textDim") else (str "#e06c75")
-          value81
+          if truthy (seq (get (get (ui.lookup s "msg") "modelData") "status") (num 0.0)) then (get (ui.lookup s "Theme") "textDim") else (str "#e06c75")
         ui.value "pixelSize" (num 11.0) "font"
         elide: get (ui.lookup s "Text") "ElideRight"
       TextEdit
@@ -695,8 +685,7 @@ def view3 -> ui.Entry
             (call_method (lookup context scopeObject locals "panel") "textMenuFor" [(lookup context scopeObject locals "parent"), (call_method (lookup context scopeObject locals "Qt") "point" [(get (lookup context scopeObject locals "m") "x"), (get (lookup context scopeObject locals "m") "y")])])
       Repeater
         model:
-          value82 = if truthy (seq (get (get (ui.lookup s "msg") "modelData") "role") (str "assistant")) then (call_method (ui.lookup s "panel") "parts" [(get (get (ui.lookup s "msg") "modelData") "content")]) else (arr [])
-          value82
+          if truthy (seq (get (get (ui.lookup s "msg") "modelData") "role") (str "assistant")) then (call_method (ui.lookup s "panel") "parts" [(get (get (ui.lookup s "msg") "modelData") "content")]) else (arr [])
         ui.delegate "delegate" "Item" buildItem_delegate
       Text
         visible:
@@ -724,16 +713,14 @@ def view4 -> ui.Entry
       radius: 7.0
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       color:
-        value85 = if truthy (get (ui.lookup s "opt") "on") then (get (ui.lookup s "Theme") "accent") else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.18)])
-        value85
+        if truthy (get (ui.lookup s "opt") "on") then (get (ui.lookup s "Theme") "accent") else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.18)])
       Rectangle
         width: 10.0
         height: 10.0
         radius: 5.0
         y: 2.0
         x:
-          value86 = if truthy (get (ui.lookup s "opt") "on") then (num 14.0) else (num 2.0)
-          value86
+          if truthy (get (ui.lookup s "opt") "on") then (num 14.0) else (num 2.0)
         color: get (ui.lookup s "Theme") "bg"
         Behavior
           ui.reference "animation" 4
@@ -752,8 +739,7 @@ def view4 -> ui.Entry
 pub def history_refreshCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "k" (arg arguments 0)
-  value89 = if truthy (seq (call_method (lookup context scopeObject locals "q") "trim" []) (str "")) then (call_method (get (lookup context scopeObject locals "panel") "controller") "chatsList" [(lookup context scopeObject locals "k")]) else (call_method (get (lookup context scopeObject locals "panel") "controller") "chatsSearch" [(lookup context scopeObject locals "k"), (lookup context scopeObject locals "q")])
-  value89
+  if truthy (seq (call_method (lookup context scopeObject locals "q") "trim" []) (str "")) then (call_method (get (lookup context scopeObject locals "panel") "controller") "chatsList" [(lookup context scopeObject locals "k")]) else (call_method (get (lookup context scopeObject locals "panel") "controller") "chatsSearch" [(lookup context scopeObject locals "k"), (lookup context scopeObject locals "q")])
 
 pub def history_refreshCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -805,8 +791,7 @@ pub def choose context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Text_font_weight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value101 = if truthy (get (lookup context scopeObject locals "row") "here") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value101
+  if truthy (get (lookup context scopeObject locals "row") "here") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view5
@@ -825,8 +810,7 @@ def view5 -> ui.Entry
     radius: 5.0
     color:
       value94 = orElse (seq (ui.lookup s "index") (get (ui.lookup s "history") "current")) (fn () -> Value = (get (ui.lookup s "rowHover") "hovered"))
-      value95 = if truthy value94 then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-      value95
+      if truthy value94 then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
     ColumnLayout
       @id rowCol
       x: 8.0
@@ -861,8 +845,7 @@ def view5 -> ui.Entry
           fillWidth: true
         visible: sne (ui.lookup s "text") (str "")
         text:
-          value104 = orDefault (get (get (ui.lookup s "row") "modelData") "snippet") (str "")
-          value104
+          orDefault (get (get (ui.lookup s "row") "modelData") "snippet") (str "")
         color: get (ui.lookup s "Theme") "textDim"
         ui.value "pixelSize" (num 11.0) "font"
         elide: get (ui.lookup s "Text") "ElideRight"
@@ -956,24 +939,20 @@ pub def choose2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Text_anchors_verticalCenterOffset context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value127 = if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (num 3.0) else (num 0.0)
-  value127
+  if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (num 3.0) else (num 0.0)
 
 pub def Text_font_pixelSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value131 = if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (num 10.0) else (num 12.0)
-  value131
+  if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (num 10.0) else (num 12.0)
 
 pub def Text_font_weight2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value132 = orElse (get (get (lookup context scopeObject locals "mrow") "modelData") "header") (fn () -> Value = (get (lookup context scopeObject locals "mrow") "here"))
-  value133 = if truthy value132 then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value133
+  if truthy value132 then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def Text_font_capitalization context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value134 = if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (get (lookup context scopeObject locals "Font") "AllUppercase") else (get (lookup context scopeObject locals "Font") "MixedCase")
-  value134
+  if truthy (get (get (lookup context scopeObject locals "mrow") "modelData") "header") then (get (lookup context scopeObject locals "Font") "AllUppercase") else (get (lookup context scopeObject locals "Font") "MixedCase")
 
 pub def buildRectangle_delegate2 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view6
@@ -989,13 +968,11 @@ def view6 -> ui.Entry
       andThen (lnot (get (ui.lookup s "modelData") "header")) (fn () -> Value = (seq (get (ui.lookup s "modelData") "ref") (get (ui.lookup s "panel") "pickedModel")))
     width: get (ui.lookup s "modelList") "width"
     height:
-      value123 = if truthy (get (ui.lookup s "modelData") "header") then (num 24.0) else (num 26.0)
-      value123
+      if truthy (get (ui.lookup s "modelData") "header") then (num 24.0) else (num 26.0)
     radius: 5.0
     color:
       value124 = andThen (lnot (get (ui.lookup s "modelData") "header")) (fn () -> Value = orElse (seq (ui.lookup s "index") (get (ui.lookup s "models") "current")) (fn () -> Value = (get (ui.lookup s "mrowHover") "hovered")))
-      value126 = if truthy value124 then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-      value126
+      if truthy value124 then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
     Text
       x: 8.0
       width:
@@ -1009,8 +986,7 @@ def view6 -> ui.Entry
           value129 = if truthy (get (ui.lookup s "mrow") "here") then (str "✓ ") else (str " ")
           (add value129 (get (get (ui.lookup s "mrow") "modelData") "label"))
       color:
-        value130 = if truthy (get (get (ui.lookup s "mrow") "modelData") "header") then (get (ui.lookup s "Theme") "textDim") else (get (ui.lookup s "Theme") "text")
-        value130
+        if truthy (get (get (ui.lookup s "mrow") "modelData") "header") then (get (ui.lookup s "Theme") "textDim") else (get (ui.lookup s "Theme") "text")
       ui.bind "pixelSize" Text_font_pixelSize "font"
       ui.bind "weight" Text_font_weight2 "font"
       ui.bind "capitalization" Text_font_capitalization "font"
@@ -1188,13 +1164,11 @@ pub def cardPoll_triggered context:i64 scopeObject:i64 arguments:Array[Value] ->
 
 pub def modelChip_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value210 = if truthy (get (lookup context scopeObject locals "models") "opened") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value210
+  if truthy (get (lookup context scopeObject locals "models") "opened") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value238 = if truthy (get (lookup context scopeObject locals "input") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value238
+  if truthy (get (lookup context scopeObject locals "input") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def input_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1224,13 +1198,11 @@ pub def input_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
 
 pub def Rectangle_border_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value259 = if truthy (get (lookup context scopeObject locals "search") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value259
+  if truthy (get (lookup context scopeObject locals "search") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Rectangle_border_color3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value277 = if truthy (get (lookup context scopeObject locals "modelSearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value277
+  if truthy (get (lookup context scopeObject locals "modelSearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def build_AssistantPanel buildRequest:ui_core.BuildReq -> i64
   ui.mount "AssistantPanel" buildRequest view7
@@ -1384,8 +1356,7 @@ def view7 -> ui.Entry
       locals = rootScope
       (panel_aiSetCallback context scopeObject locals [])
     pickedModel:
-      value142 = orDefault (get (ui.lookup s "aiSet") "assistant_model") (str "")
-      value142
+      orDefault (get (ui.lookup s "aiSet") "assistant_model") (str "")
     ready:
       value144 = andThen (sne (ui.lookup s "controller") nullValue) (fn () -> Value = (ge (get (ui.lookup s "controller") "revision") (num 0.0)))
       value143 = andThen (value144) (fn () -> Value = orElse (sne (ui.lookup s "pickedModel") (str "")) (fn () -> Value = (call_method (ui.lookup s "controller") "aiReady" [(str "chat")])))
@@ -1400,8 +1371,7 @@ def view7 -> ui.Entry
       (panel_defaultNameCallback context scopeObject locals [])
     modelName:
       if truthy (sne (ui.lookup s "pickedModel") (str ""))
-        value154 = orElse (get_idx (ui.lookup s "modelLabels") (ui.lookup s "pickedModel")) (fn () -> Value = (ui.lookup s "pickedModel"))
-        value154
+        orElse (get_idx (ui.lookup s "modelLabels") (ui.lookup s "pickedModel")) (fn () -> Value = (ui.lookup s "pickedModel"))
       else
         value155 = if truthy (sne (ui.lookup s "defaultName") (str "")) then (add (str " · ") (ui.lookup s "defaultName")) else (str "")
         (add (str "Default") value155)
@@ -1573,8 +1543,7 @@ def view7 -> ui.Entry
           radius: 6.0
           color:
             value189 = orElse (get (ui.lookup s "titleHover") "hovered") (fn () -> Value = (get (ui.lookup s "history") "opened"))
-            value190 = if truthy value189 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.07)]) else (str "transparent")
-            value190
+            if truthy value189 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.07)]) else (str "transparent")
           @attached ToolTip
             visible:
               value192 = andThen (get (ui.lookup s "titleHover") "hovered") (fn () -> Value = (lnot (get (ui.lookup s "history") "opened")))
@@ -1597,8 +1566,7 @@ def view7 -> ui.Entry
                 fillWidth: true
               Text
                 text:
-                  value196 = if truthy (sne (get (ui.lookup s "panel") "chatTitle") (str "")) then (get (ui.lookup s "panel") "chatTitle") else (str "Assistant")
-                  value196
+                  if truthy (sne (get (ui.lookup s "panel") "chatTitle") (str "")) then (get (ui.lookup s "panel") "chatTitle") else (str "Assistant")
                 color: get (ui.lookup s "Theme") "text"
                 ui.value "pixelSize" (num 13.0) "font"
                 font.weight: get (ui.lookup s "Font") "DemiBold"
@@ -1627,13 +1595,11 @@ def view7 -> ui.Entry
         BarButton
           icon: "trash"
           tip:
-            value201 = if truthy (ui.lookup s "enabled") then (str "Delete this conversation") else (str "Delete this conversation (it's empty)")
-            value201
+            if truthy (ui.lookup s "enabled") then (str "Delete this conversation") else (str "Delete this conversation (it's empty)")
           enabled:
             (gt (get (get (ui.lookup s "panel") "messages") "length") (num 0.0))
           opacity:
-            value202 = if truthy (ui.lookup s "enabled") then (num 1.0) else (num 0.35)
-            value202
+            if truthy (ui.lookup s "enabled") then (num 1.0) else (num 0.35)
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
             call_method (lookup context scopeObject locals "panel") "askRemove" [(get (lookup context scopeObject locals "panel") "chatId"), (get (lookup context scopeObject locals "panel") "chatTitle")]
@@ -1661,8 +1627,7 @@ def view7 -> ui.Entry
         radius: 6.0
         color:
           value208 = orElse (get (ui.lookup s "chipHover") "hovered") (fn () -> Value = (get (ui.lookup s "models") "opened"))
-          value209 = if truthy value208 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.09)]) else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.04)])
-          value209
+          if truthy value208 then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.09)]) else (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.04)])
         ui.bind "color" modelChip_border_color "border"
         @attached ToolTip
           visible:
@@ -1685,11 +1650,9 @@ def view7 -> ui.Entry
             @attached Layout
               fillWidth: true
             text:
-              value216 = if truthy (get (ui.lookup s "panel") "ready") then (get (ui.lookup s "panel") "modelName") else (str "None set up — pick one")
-              value216
+              if truthy (get (ui.lookup s "panel") "ready") then (get (ui.lookup s "panel") "modelName") else (str "None set up — pick one")
             color:
-              value217 = if truthy (get (ui.lookup s "panel") "ready") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-              value217
+              if truthy (get (ui.lookup s "panel") "ready") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
             ui.value "pixelSize" (num 11.0) "font"
             elide: get (ui.lookup s "Text") "ElideRight"
           Text
@@ -1739,8 +1702,7 @@ def view7 -> ui.Entry
           horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
           wrapMode: get (ui.lookup s "Text") "Wrap"
           text:
-            value224 = if truthy (get (ui.lookup s "panel") "ready") then (str "Ask anything about your terminal. The assistant sees the folder you're in and the terminal's last lines; commands it suggests run when you press Run, and their output comes back to it.") else (str "Set up a model in Preferences › AI (a local one with Ollama, or Claude, OpenAI, Gemini, ...).")
-            value224
+            if truthy (get (ui.lookup s "panel") "ready") then (str "Ask anything about your terminal. The assistant sees the folder you're in and the terminal's last lines; commands it suggests run when you press Run, and their output comes back to it.") else (str "Set up a model in Preferences › AI (a local one with Ollama, or Claude, OpenAI, Gemini, ...).")
           color: get (ui.lookup s "Theme") "textDim"
           ui.value "pixelSize" (num 12.0) "font"
       TextEdit
@@ -1755,8 +1717,7 @@ def view7 -> ui.Entry
         MacMenuItem
           text:
             value225 = andThen (get (ui.lookup s "textMenu") "target") (fn () -> Value = (sne (get (get (ui.lookup s "textMenu") "target") "selectedText") (str "")))
-            value226 = if truthy value225 then (str "Copy") else (str "Copy All")
-            value226
+            if truthy value225 then (str "Copy") else (str "Copy All")
           ui.value "name" (str "edit-copy") "icon"
           shortcutText: "Ctrl+C"
           ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -1777,8 +1738,7 @@ def view7 -> ui.Entry
             value227 = andThen (lnot (lnot (get (ui.lookup s "textMenu") "target"))) (fn () -> Value = (lnot (get (get (ui.lookup s "textMenu") "target") "readOnly")))
             andThen (lnot (lnot (get (ui.lookup s "textMenu") "target"))) (fn () -> Value = (lnot (get (get (ui.lookup s "textMenu") "target") "readOnly")))
           height:
-            value228 = if truthy (ui.lookup s "visible") then (ui.lookup s "implicitHeight") else (num 0.0)
-            value228
+            if truthy (ui.lookup s "visible") then (ui.lookup s "implicitHeight") else (num 0.0)
           ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
             call_method (get (lookup context scopeObject locals "textMenu") "target") "forceActiveFocus" []
@@ -1875,8 +1835,7 @@ def view7 -> ui.Entry
             Text
               visible: seq (get (ui.lookup s "input") "text") (str "")
               text:
-                value250 = if truthy (get (ui.lookup s "panel") "busy") then (str "Esc stops it") else (str "Ask, or describe what you want to do…")
-                value250
+                if truthy (get (ui.lookup s "panel") "busy") then (str "Esc stops it") else (str "Ask, or describe what you want to do…")
               color: get (ui.lookup s "Theme") "textDim"
               opacity: 0.7
               ui.value "pixelSize" (num 13.0) "font"
@@ -1888,16 +1847,13 @@ def view7 -> ui.Entry
           height: 28.0
           radius: 6.0
           color:
-            value251 = if truthy (get (ui.lookup s "sendHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-            value251
+            if truthy (get (ui.lookup s "sendHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
           Text
             anchors.centerIn: ui.lookup s "parent"
             text:
-              value252 = if truthy (get (ui.lookup s "panel") "busy") then (str "■") else (str "↑")
-              value252
+              if truthy (get (ui.lookup s "panel") "busy") then (str "■") else (str "↑")
             color:
-              value253 = if truthy (get (ui.lookup s "panel") "busy") then (str "#e06c75") else (get (ui.lookup s "Theme") "accent")
-              value253
+              if truthy (get (ui.lookup s "panel") "busy") then (str "#e06c75") else (get (ui.lookup s "Theme") "accent")
             ui.value "pixelSize" (num 15.0) "font"
             font.weight: get (ui.lookup s "Font") "Bold"
           HoverHandler
@@ -2044,8 +2000,7 @@ def view7 -> ui.Entry
             visible: seq (get (ui.lookup s "search") "text") (str "")
             radius: 5.0
             color:
-              value268 = if truthy (get (ui.lookup s "newHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
-              value268
+              if truthy (get (ui.lookup s "newHover") "hovered") then (get (ui.lookup s "Theme") "tabHover") else (str "transparent")
             Text
               x: 8.0
               anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
@@ -2085,8 +2040,7 @@ def view7 -> ui.Entry
             visible:
               (seq (get (get (ui.lookup s "history") "rows") "length") (num 0.0))
             text:
-              value272 = if truthy (seq (get (ui.lookup s "search") "text") (str "")) then (str "No past conversations") else (str "Nothing matches")
-              value272
+              if truthy (seq (get (ui.lookup s "search") "text") (str "")) then (str "No past conversations") else (str "Nothing matches")
             color: get (ui.lookup s "Theme") "textDim"
             ui.value "pixelSize" (num 12.0) "font"
     Rectangle
@@ -2228,8 +2182,7 @@ def view7 -> ui.Entry
               if truthy (get (ui.lookup s "panel") "modelsLoading")
                 (str "Looking for models…")
               else
-                value290 = if truthy (seq (get (ui.lookup s "modelSearch") "text") (str "")) then (str "No other models found") else (str "Nothing matches")
-                value290
+                if truthy (seq (get (ui.lookup s "modelSearch") "text") (str "")) then (str "No other models found") else (str "Nothing matches")
             color: get (ui.lookup s "Theme") "textDim"
             ui.value "pixelSize" (num 12.0) "font"
 

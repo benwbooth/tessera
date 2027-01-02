@@ -14,8 +14,7 @@ pub def btn_value_hot context:i64 scopeObject:i64 -> Value
 
 pub def btn_value_ink context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value1 = if truthy (lookup context scopeObject locals "hot") then (get (lookup context scopeObject locals "Theme") "text") else (get (lookup context scopeObject locals "Theme") "textDim")
-  value1
+  if truthy (lookup context scopeObject locals "hot") then (get (lookup context scopeObject locals "Theme") "text") else (get (lookup context scopeObject locals "Theme") "textDim")
 
 pub def btn_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -36,14 +35,12 @@ pub def IconImage_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value7 = if truthy (get (lookup context scopeObject locals "tap") "pressed") then (get (lookup context scopeObject locals "Theme") "divider") else (get (lookup context scopeObject locals "Theme") "tabHover")
-  value7
+  if truthy (get (lookup context scopeObject locals "tap") "pressed") then (get (lookup context scopeObject locals "Theme") "divider") else (get (lookup context scopeObject locals "Theme") "tabHover")
 
 pub def Rectangle_value_opacity context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value8 = orElse (get (lookup context scopeObject locals "btn") "hot") (fn () -> Value = (get (lookup context scopeObject locals "tap") "pressed"))
-  value9 = if truthy value8 then (num 1.0) else (num 0.0)
-  value9
+  if truthy value8 then (num 1.0) else (num 0.0)
 
 pub def IconImage_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope

@@ -114,13 +114,11 @@ def view4 -> ui.Entry
 
 pub def tg_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value17 = if truthy (lookup context scopeObject locals "checked") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value17
+  if truthy (lookup context scopeObject locals "checked") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Rectangle_value_x context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value18 = if truthy (get (lookup context scopeObject locals "tg") "checked") then (sub (sub (get (lookup context scopeObject locals "tg") "width") (lookup context scopeObject locals "width")) (num 3.0)) else (num 3.0)
-  value18
+  if truthy (get (lookup context scopeObject locals "tg") "checked") then (sub (sub (get (lookup context scopeObject locals "tg") "width") (lookup context scopeObject locals "width")) (num 3.0)) else (num 3.0)
 
 pub def buildPreferencesToggle_Toggle buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view5
@@ -171,13 +169,11 @@ pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
   if truthy (lookup context scopeObject locals "on")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value20 = if truthy (get (lookup context scopeObject locals "h") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-    value20
+    if truthy (get (lookup context scopeObject locals "h") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def t_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value21 = if truthy (get (lookup context scopeObject locals "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
-  value21
+  if truthy (get (lookup context scopeObject locals "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view6
@@ -234,8 +230,7 @@ pub def st_value_display context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value24 = if truthy (get (lookup context scopeObject locals "mh") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-  value24
+  if truthy (get (lookup context scopeObject locals "mh") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def TapHandler_tapped context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -244,8 +239,7 @@ pub def TapHandler_tapped context:i64 scopeObject:i64 arguments:Array[Value] -> 
 
 pub def Rectangle_value_color3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value28 = if truthy (get (lookup context scopeObject locals "ph") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-  value28
+  if truthy (get (lookup context scopeObject locals "ph") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def TapHandler_tapped2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -364,8 +358,7 @@ def view9 -> ui.Entry
 
 pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value34 = if truthy (get (lookup context scopeObject locals "fld") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value34
+  if truthy (get (lookup context scopeObject locals "fld") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def fld_editingFinished context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -404,14 +397,12 @@ pub def pb_value_implicitWidth context:i64 scopeObject:i64 -> Value
 
 pub def pb_value_opacity context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value36 = if truthy (lookup context scopeObject locals "enabled2") then (num 1.0) else (num 0.45)
-  value36
+  if truthy (lookup context scopeObject locals "enabled2") then (num 1.0) else (num 0.45)
 
 pub def pb_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value37 = andThen (get (lookup context scopeObject locals "pbh") "hovered") (fn () -> Value = (lookup context scopeObject locals "enabled2"))
-  value38 = if truthy value37 then (get (lookup context scopeObject locals "Theme") "tabHover") else (get (lookup context scopeObject locals "Theme") "field")
-  value38
+  if truthy value37 then (get (lookup context scopeObject locals "Theme") "tabHover") else (get (lookup context scopeObject locals "Theme") "field")
 
 pub def TapHandler_tapped3 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -481,8 +472,7 @@ pub def keyName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def kf_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value42 = orElse (lookup context scopeObject locals "recording") (fn () -> Value = (lookup context scopeObject locals "activeFocus"))
-  value43 = if truthy value42 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value43
+  if truthy value42 then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def kf_pressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -527,14 +517,12 @@ pub def Text_value_text2 context:i64 scopeObject:i64 -> Value
   if truthy (get (lookup context scopeObject locals "kf") "recording")
     (str "Press keys…")
   else
-    value50 = orDefault (get (lookup context scopeObject locals "kf") "value") (str "Click to record")
-    value50
+    orDefault (get (lookup context scopeObject locals "kf") "value") (str "Click to record")
 
 pub def Text_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value51 = andThen (get (lookup context scopeObject locals "kf") "value") (fn () -> Value = (lnot (get (lookup context scopeObject locals "kf") "recording")))
-  value52 = if truthy value51 then (get (lookup context scopeObject locals "Theme") "text") else (get (lookup context scopeObject locals "Theme") "textDim")
-  value52
+  if truthy value51 then (get (lookup context scopeObject locals "Theme") "text") else (get (lookup context scopeObject locals "Theme") "textDim")
 
 pub def TapHandler_tapped4 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -572,8 +560,7 @@ def view12 -> ui.Entry
 
 pub def smb_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value53 = if truthy (get (lookup context scopeObject locals "smh") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-  value53
+  if truthy (get (lookup context scopeObject locals "smh") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def buildPreferencesSmallButton_SmallButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view13
@@ -642,13 +629,11 @@ def view15 -> ui.Entry
 
 pub def swatch_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value54 = if truthy (get (lookup context scopeObject locals "card") "selected") then (num 2.0) else (num 1.0)
-  value54
+  if truthy (get (lookup context scopeObject locals "card") "selected") then (num 2.0) else (num 1.0)
 
 pub def swatch_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value55 = if truthy (get (lookup context scopeObject locals "card") "selected") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value55
+  if truthy (get (lookup context scopeObject locals "card") "selected") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -951,18 +936,15 @@ pub def Rectangle_value_color6 context:i64 scopeObject:i64 -> Value
   if truthy (lookup context scopeObject locals "on")
     (get (lookup context scopeObject locals "Theme") "tabHover")
   else
-    value70 = if truthy (get (lookup context scopeObject locals "sh") "hovered") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "tabHover") "r"), (get (get (lookup context scopeObject locals "Theme") "tabHover") "g"), (get (get (lookup context scopeObject locals "Theme") "tabHover") "b"), (num 0.6)]) else (str "transparent")
-    value70
+    if truthy (get (lookup context scopeObject locals "sh") "hovered") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "tabHover") "r"), (get (get (lookup context scopeObject locals "Theme") "tabHover") "g"), (get (get (lookup context scopeObject locals "Theme") "tabHover") "b"), (num 0.6)]) else (str "transparent")
 
 pub def Text_value_color8 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value72 = if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "textDim")
-  value72
+  if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "textDim")
 
 pub def Text_font_weight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value74 = if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
-  value74
+  if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Font") "DemiBold") else (get (lookup context scopeObject locals "Font") "Normal")
 
 pub def buildRectangle_delegate3 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view17
@@ -1009,13 +991,11 @@ pub def Rectangle_value_color7 context:i64 scopeObject:i64 -> Value
   if truthy (lookup context scopeObject locals "on")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value77 = if truthy (get (lookup context scopeObject locals "ph2") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-    value77
+    if truthy (get (lookup context scopeObject locals "ph2") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def Text_value_color9 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value79 = if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
-  value79
+  if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
 
 pub def Text_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1023,8 +1003,7 @@ pub def Text_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_color10 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value80 = if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "accent")
-  value80
+  if truthy (get (get (lookup context scopeObject locals "parent") "parent") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "accent")
 
 pub def buildRectangle_delegate4 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view18
@@ -1065,8 +1044,7 @@ pub def Rectangle_value_width2 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color8 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value81 = if truthy (seq (lookup context scopeObject locals "modelData") (str "|")) then (str "transparent") else (get (lookup context scopeObject locals "Theme") "field")
-  value81
+  if truthy (seq (lookup context scopeObject locals "modelData") (str "|")) then (str "transparent") else (get (lookup context scopeObject locals "Theme") "field")
 
 pub def TapHandler_tapped5 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1214,8 +1192,7 @@ pub def Preferences_Hint_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def grid_value_preferredHeight context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value89 = if truthy (seq (get (get (lookup context scopeObject locals "prefs") "prof") "theme_mode") (str "system")) then (num 340.0) else (num 540.0)
-  value89
+  if truthy (seq (get (get (lookup context scopeObject locals "prefs") "prof") "theme_mode") (str "system")) then (num 340.0) else (num 540.0)
 
 pub def grid_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1289,18 +1266,15 @@ def view21 -> ui.Entry
 
 pub def Text_value_color11 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value94 = if truthy (seq (lookup context scopeObject locals "index") (num 1.0)) then (get_idx (get (get (lookup context scopeObject locals "Theme") "term") "ansi") (num 2.0)) else (get (lookup context scopeObject locals "Theme") "fg")
-  value94
+  if truthy (seq (lookup context scopeObject locals "index") (num 1.0)) then (get_idx (get (get (lookup context scopeObject locals "Theme") "term") "ansi") (num 2.0)) else (get (lookup context scopeObject locals "Theme") "fg")
 
 pub def Text_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value95 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
-  value95
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
 
 pub def Text_font_pointSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value96 = if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") else (num 11.0)
-  value96
+  if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") else (num 11.0)
 
 pub def Text_font_letterSpacing context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1351,8 +1325,7 @@ pub def Preferences_Field_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Field_value_placeholderText context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value99 = if truthy (seq (get (lookup context scopeObject locals "modelData") "action") (str "send_hex")) then (str "0x1b 0x5b 0x41") else (str "text")
-  value99
+  if truthy (seq (get (lookup context scopeObject locals "modelData") "action") (str "send_hex")) then (str "0x1b 0x5b 0x41") else (str "text")
 
 pub def Preferences_Field_commit context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1423,8 +1396,7 @@ pub def Preferences_Field_value_placeholderText2 context:i64 scopeObject:i64 -> 
   if truthy (seq (get (lookup context scopeObject locals "modelData") "action") (str "highlight"))
     (str "#d9b43b")
   else
-    value104 = if truthy (seq (get (lookup context scopeObject locals "modelData") "action") (str "notify")) then (str "title") else (str "text")
-    value104
+    if truthy (seq (get (lookup context scopeObject locals "modelData") "action") (str "notify")) then (str "title") else (str "text")
 
 pub def Preferences_Field_commit3 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1554,16 +1526,14 @@ pub def pcard_value_color context:i64 scopeObject:i64 -> Value
 
 pub def pcard_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value113 = if truthy (lookup context scopeObject locals "chosen") then (num 2.0) else (num 1.0)
-  value113
+  if truthy (lookup context scopeObject locals "chosen") then (num 2.0) else (num 1.0)
 
 pub def pcard_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (lookup context scopeObject locals "chosen")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value115 = if truthy (get (lookup context scopeObject locals "cardHover") "hovered") then (get (lookup context scopeObject locals "Theme") "textDim") else (get (lookup context scopeObject locals "Theme") "divider")
-    value115
+    if truthy (get (lookup context scopeObject locals "cardHover") "hovered") then (get (lookup context scopeObject locals "Theme") "textDim") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def pcol_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1582,8 +1552,7 @@ pub def StarshipLine_value_lines context:i64 scopeObject:i64 -> Value
 
 pub def StarshipLine_value_fontFamily context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value120 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
-  value120
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
 
 pub def buildPreferencesPromptCard_PromptCard buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view27
@@ -1636,13 +1605,11 @@ pub def Rectangle_value_width3 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color9 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value121 = if truthy (get (lookup context scopeObject locals "st") "on") then (call_method (lookup context scopeObject locals "Theme") "mix" [(get (lookup context scopeObject locals "Theme") "panel"), (get (lookup context scopeObject locals "Theme") "accent"), (num 0.3)]) else (get (lookup context scopeObject locals "Theme") "field")
-  value121
+  if truthy (get (lookup context scopeObject locals "st") "on") then (call_method (lookup context scopeObject locals "Theme") "mix" [(get (lookup context scopeObject locals "Theme") "panel"), (get (lookup context scopeObject locals "Theme") "accent"), (num 0.3)]) else (get (lookup context scopeObject locals "Theme") "field")
 
 pub def Rectangle_border_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value122 = if truthy (get (lookup context scopeObject locals "st") "on") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value122
+  if truthy (get (lookup context scopeObject locals "st") "on") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def modText_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1781,20 +1748,16 @@ pub def Text_value_keyless context:i64 scopeObject:i64 -> Value
 pub def Text_value_text7 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (lookup context scopeObject locals "keyless")
-    value136 = if truthy (seq (get (get (lookup context scopeObject locals "provRow") "modelData") "kind") (str "cli")) then (str "isn't installed") else (str "needs an API key")
-    value136
+    if truthy (seq (get (get (lookup context scopeObject locals "provRow") "modelData") "kind") (str "cli")) then (str "isn't installed") else (str "needs an API key")
   else
-    mut value137 = undefined
     if truthy (seq (lookup context scopeObject locals "m") undefined)
-      value137 = (str "checking…")
+      (str "checking…")
     else
       mut value138 = lookup context scopeObject locals "m"
       if throwing
         catch_value
         value138 = undefined
-      value139 = if truthy (seq (typeof value138) (str "string")) then (call_method (lookup context scopeObject locals "m") "replace" [(new_regexp "^error: " ""), (str "⚠ ")]) else (add (get (lookup context scopeObject locals "m") "length") (str " models"))
-      value137 = value139
-    value137
+      if truthy (seq (typeof value138) (str "string")) then (call_method (lookup context scopeObject locals "m") "replace" [(new_regexp "^error: " ""), (str "⚠ ")]) else (add (get (lookup context scopeObject locals "m") "length") (str " models"))
 
 pub def Text_value_color13 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1802,8 +1765,7 @@ pub def Text_value_color13 context:i64 scopeObject:i64 -> Value
   if throwing
     catch_value
     value140 = undefined
-  value141 = if truthy (seq (typeof value140) (str "string")) then (str "#e06c75") else (get (lookup context scopeObject locals "Theme") "textDim")
-  value141
+  if truthy (seq (typeof value140) (str "string")) then (str "#e06c75") else (get (lookup context scopeObject locals "Theme") "textDim")
 
 pub def Preferences_PlainButton_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1826,8 +1788,7 @@ pub def RowLayout_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_text8 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value143 = if truthy (seq (get (get (lookup context scopeObject locals "provRow") "modelData") "kind") (str "cli")) then (str "Program") else (str "Address")
-  value143
+  if truthy (seq (get (get (lookup context scopeObject locals "provRow") "modelData") "kind") (str "cli")) then (str "Program") else (str "Address")
 
 pub def Preferences_Field_commit6 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1845,13 +1806,11 @@ pub def RowLayout_value_visible2 context:i64 scopeObject:i64 -> Value
 pub def keyField_value_placeholderText context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value149 = andThen (ge (get (get (lookup context scopeObject locals "prefs") "controller") "revision") (num 0.0)) (fn () -> Value = (call_method (get (lookup context scopeObject locals "prefs") "controller") "aiHasKey" [(get (get (lookup context scopeObject locals "provRow") "modelData") "id")]))
-  value150 = if truthy value149 then (str "•••• set (type to replace)") else (str "Paste the key, or env:VARIABLE")
-  value150
+  if truthy value149 then (str "•••• set (type to replace)") else (str "Paste the key, or env:VARIABLE")
 
 pub def Rectangle_border_color3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value151 = if truthy (get (lookup context scopeObject locals "keyField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value151
+  if truthy (get (lookup context scopeObject locals "keyField") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def keyField_editingFinished context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2083,8 +2042,7 @@ pub def prefs_value_promptPresets context:i64 scopeObject:i64 -> Value
 
 pub def prefs_value_promptTheme context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value171 = objectOrEmpty (call_method (lookup context scopeObject locals "themes") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "name") (get (lookup context scopeObject locals "prof") "theme"))))])
-  value171
+  objectOrEmpty (call_method (lookup context scopeObject locals "themes") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "name") (get (lookup context scopeObject locals "prof") "theme"))))])
 
 pub def prefs_palette_highlight context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2288,8 +2246,7 @@ pub def Preferences_ChoiceBox_value_values4 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_ChoiceBox_value_value context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value217 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "editor_keys") (str "emacs")
-  value217
+  orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "editor_keys") (str "emacs")
 
 pub def Preferences_ChoiceBox_chosen4 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2344,8 +2301,7 @@ pub def Preferences_ChoiceBox_value_values6 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_ChoiceBox_value_value3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value223 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "markdown_style") (str "rich")
-  value223
+  orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "markdown_style") (str "rich")
 
 pub def Preferences_ChoiceBox_chosen6 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2354,8 +2310,7 @@ pub def Preferences_ChoiceBox_chosen6 context:i64 scopeObject:i64 arguments:Arra
 
 pub def defaultKernelBox_value_value context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value225 = if truthy (sne (get (get (lookup context scopeObject locals "prefs") "settings") "notebook_kernel") undefined) then (get (get (lookup context scopeObject locals "prefs") "settings") "notebook_kernel") else (str "bensh")
-  value225
+  if truthy (sne (get (get (lookup context scopeObject locals "prefs") "settings") "notebook_kernel") undefined) then (get (get (lookup context scopeObject locals "prefs") "settings") "notebook_kernel") else (str "bensh")
 
 pub def bind_values_438Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -2426,8 +2381,7 @@ pub def Preferences_ToggleRow_toggled9 context:i64 scopeObject:i64 arguments:Arr
 
 pub def Preferences_Row2_value_hint context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value231 = if truthy (call_method (get (lookup context scopeObject locals "prefs") "controller") "hasStarship" []) then (str "Starship uses your starship.toml (every module, your colors).") else (str "Starship isn't installed: the built-in segments below.")
-  value231
+  if truthy (call_method (get (lookup context scopeObject locals "prefs") "controller") "hasStarship" []) then (str "Starship uses your starship.toml (every module, your colors).") else (str "Starship isn't installed: the built-in segments below.")
 
 pub def Preferences_Segmented_value_options2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2444,8 +2398,7 @@ pub def Preferences_Segmented_value_options2 context:i64 scopeObject:i64 -> Valu
 
 pub def Preferences_Segmented_value_value context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value235 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_engine") (str "auto")
-  value235
+  orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_engine") (str "auto")
 
 pub def Preferences_Segmented_picked2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2495,8 +2448,7 @@ pub def Preferences_ChoiceBox_chosen7 context:i64 scopeObject:i64 arguments:Arra
 pub def Preferences_Row2_value_hint2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value241 = orElse (ge (call_method (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") "indexOf" [(str "grammars")]) (num 0.0)) (fn () -> Value = (ge (call_method (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") "indexOf" [(str "languages")]) (num 0.0)))
-  value242 = if truthy value241 then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (add (add (num 18.0) (call_method (get (lookup context scopeObject locals "prefs") "controller") "grammarCount" [])) (str " languages for highlighting and checks: 18 built in, the rest from Helix's tree-sitter grammars, each fetched the first time it's used (Helix's archive, about 16 MB, once). Download All gets them all for working offline (about 185 MB)."))
-  value242
+  if truthy value241 then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (add (add (num 18.0) (call_method (get (lookup context scopeObject locals "prefs") "controller") "grammarCount" [])) (str " languages for highlighting and checks: 18 built in, the rest from Helix's tree-sitter grammars, each fetched the first time it's used (Helix's archive, about 16 MB, once). Download All gets them all for working offline (about 185 MB)."))
 
 pub def Preferences_PlainButton_value_enabled23 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2504,8 +2456,7 @@ pub def Preferences_PlainButton_value_enabled23 context:i64 scopeObject:i64 -> V
 
 pub def Preferences_Row2_value_hint3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value244 = if truthy (ge (call_method (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") "indexOf" [(str "guides")]) (num 0.0)) then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (str "The Guide chip opens each language's own documentation, fetched from its site the first time and kept (refreshed after a month). Download All fetches them all now, for reading offline (about 100 MB).")
-  value244
+  if truthy (ge (call_method (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") "indexOf" [(str "guides")]) (num 0.0)) then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (str "The Guide chip opens each language's own documentation, fetched from its site the first time and kept (refreshed after a month). Download All fetches them all now, for reading offline (about 100 MB).")
 
 pub def Preferences_PlainButton_value_enabled24 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2513,8 +2464,7 @@ pub def Preferences_PlainButton_value_enabled24 context:i64 scopeObject:i64 -> V
 
 pub def Preferences_Row2_value_hint4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value246 = if truthy (sne (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") (str "")) then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (str "Completions show help from man and info pages, tldr-pages (examples, fetched once) and fish-shell's completions (subcommands and options for thousands of commands).")
-  value246
+  if truthy (sne (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") (str "")) then (get (get (lookup context scopeObject locals "prefs") "controller") "helpStatus") else (str "Completions show help from man and info pages, tldr-pages (examples, fetched once) and fish-shell's completions (subcommands and options for thousands of commands).")
 
 pub def Preferences_PlainButton_value_enabled25 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2526,8 +2476,7 @@ pub def Preferences_Stepper_value_value context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Stepper_value_display context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value248 = if truthy (gt (get (get (lookup context scopeObject locals "prefs") "settings") "undo_close_seconds") (num 0.0)) then (add (get (get (lookup context scopeObject locals "prefs") "settings") "undo_close_seconds") (str " s")) else (str "Off")
-  value248
+  if truthy (gt (get (get (lookup context scopeObject locals "prefs") "settings") "undo_close_seconds") (num 0.0)) then (add (get (get (lookup context scopeObject locals "prefs") "settings") "undo_close_seconds") (str " s")) else (str "Off")
 
 pub def Preferences_Stepper_moved context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2667,8 +2616,7 @@ pub def ColumnLayout_value_visible3 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Field_value_saved context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value260 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "name") (str "")
-  value260
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "name") (str "")
 
 pub def Preferences_Field_commit8 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2698,8 +2646,7 @@ pub def Preferences_Field_value_visible3 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Field_value_saved2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value264 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "command") (str "")
-  value264
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "command") (str "")
 
 pub def Preferences_Field_commit9 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2708,8 +2655,7 @@ pub def Preferences_Field_commit9 context:i64 scopeObject:i64 arguments:Array[Va
 
 pub def Preferences_Field_value_saved3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value266 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "send_text") (str "")
-  value266
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "send_text") (str "")
 
 pub def Preferences_Field_commit10 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2740,8 +2686,7 @@ pub def Preferences_Field_value_visible4 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Field_value_saved4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value271 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "directory") (str "")
-  value271
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "directory") (str "")
 
 pub def Preferences_Field_commit11 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2750,8 +2695,7 @@ pub def Preferences_Field_commit11 context:i64 scopeObject:i64 arguments:Array[V
 
 pub def Preferences_Field_value_saved5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value273 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "tab_title") (str "")
-  value273
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "tab_title") (str "")
 
 pub def Preferences_Field_commit12 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2760,8 +2704,7 @@ pub def Preferences_Field_commit12 context:i64 scopeObject:i64 arguments:Array[V
 
 pub def Preferences_Field_value_saved6 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value275 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "badge") (str "")
-  value275
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "badge") (str "")
 
 pub def Preferences_Field_commit13 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2797,8 +2740,7 @@ pub def themeSearch_value_placeholderText context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_border_color4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value285 = if truthy (get (lookup context scopeObject locals "themeSearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value285
+  if truthy (get (lookup context scopeObject locals "themeSearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def Preferences_Segmented_value_options6 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2890,8 +2832,7 @@ pub def SlimCombo_value_model2 context:i64 scopeObject:i64 -> Value
 
 pub def SlimCombo_value_currentIndex2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value302 = if truthy (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") then (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (add (call_method (get (lookup context scopeObject locals "prefs") "fonts") "indexOf" [(get (get (lookup context scopeObject locals "prefs") "prof") "font_family")]) (num 1.0))]) else (num 0.0)
-  value302
+  if truthy (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") then (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (add (call_method (get (lookup context scopeObject locals "prefs") "fonts") "indexOf" [(get (get (lookup context scopeObject locals "prefs") "prof") "font_family")]) (num 1.0))]) else (num 0.0)
 
 pub def SlimCombo_activated2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2901,13 +2842,11 @@ pub def SlimCombo_activated2 context:i64 scopeObject:i64 arguments:Array[Value] 
 
 pub def Preferences_Stepper_value_step context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value305 = if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (num 0.5) else (num 11.0)
-  value305
+  if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (num 0.5) else (num 11.0)
 
 pub def Preferences_Stepper_value_display2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value306 = if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (add (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (str " pt")) else (str "System")
-  value306
+  if truthy (gt (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (num 0.0)) then (add (get (get (lookup context scopeObject locals "prefs") "prof") "font_size") (str " pt")) else (str "System")
 
 pub def Preferences_Stepper_moved2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2987,8 +2926,7 @@ pub def ColumnLayout_value_visible7 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Stepper_value_step2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value318 = if truthy (ge (get (get (lookup context scopeObject locals "prefs") "prof") "scrollback") (num 10000.0)) then (num 10000.0) else (num 1000.0)
-  value318
+  if truthy (ge (get (get (lookup context scopeObject locals "prefs") "prof") "scrollback") (num 10000.0)) then (num 10000.0) else (num 1000.0)
 
 pub def Preferences_Stepper_value_display3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3118,8 +3056,7 @@ pub def Preferences_Field_value_visible5 context:i64 scopeObject:i64 -> Value
 
 pub def Preferences_Field_value_saved7 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value332 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "ignored_jobs") (str "")
-  value332
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "ignored_jobs") (str "")
 
 pub def Preferences_Field_commit14 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -3133,8 +3070,7 @@ pub def Preferences_ToggleRow_toggled40 context:i64 scopeObject:i64 arguments:Ar
 
 pub def Preferences_Field_value_saved8 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value335 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "log_folder") (str "")
-  value335
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "log_folder") (str "")
 
 pub def Preferences_Field_commit15 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -3244,8 +3180,7 @@ pub def ColumnLayout_value_visible13 context:i64 scopeObject:i64 -> Value
 pub def Preferences_Row2_value_hint5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value362 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_config") (str "own")
-  value363 = if truthy (seq value362 (str "tessera")) then (str "The prompt built on this page (Tessera keeps its own starship.toml; yours is left alone).") else (str "Your own starship.toml. Build one here and choose Use This Prompt to switch.")
-  value363
+  if truthy (seq value362 (str "tessera")) then (str "The prompt built on this page (Tessera keeps its own starship.toml; yours is left alone).") else (str "Your own starship.toml. Build one here and choose Use This Prompt to switch.")
 
 pub def Preferences_Segmented_value_options11 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3259,8 +3194,7 @@ pub def Preferences_Segmented_value_options11 context:i64 scopeObject:i64 -> Val
 
 pub def Preferences_Segmented_value_value2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value366 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_config") (str "own")
-  value366
+  orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_config") (str "own")
 
 pub def Preferences_Segmented_picked11 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -3282,8 +3216,7 @@ pub def Preferences_PlainButton_clicked12 context:i64 scopeObject:i64 arguments:
 pub def Preferences_Hint_value_text2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value368 = orDefault (get (get (lookup context scopeObject locals "prefs") "settings") "prompt_config") (str "own")
-  value369 = if truthy (seq value368 (str "tessera")) then (str "In use.") else (str "")
-  value369
+  if truthy (seq value368 (str "tessera")) then (str "In use.") else (str "")
 
 pub def bind_states_660Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -3315,13 +3248,11 @@ pub def Repeater_value_model8 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_border_color5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value377 = if truthy (get (lookup context scopeObject locals "tomlEdit") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value377
+  if truthy (get (lookup context scopeObject locals "tomlEdit") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def tomlEdit_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value378 = orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
-  value378
+  orDefault (get (get (lookup context scopeObject locals "prefs") "prof") "font_family") (str "monospace")
 
 pub def tomlEdit_textChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -3344,20 +3275,15 @@ pub def Preferences_Hint_value_text3 context:i64 scopeObject:i64 -> Value
   if truthy (get (lookup context scopeObject locals "h") "checking")
     (str "Looking for Hearth…")
   else
-    mut value386 = undefined
     if truthy (lnot (get (lookup context scopeObject locals "h") "running"))
-      value387 = if truthy (get (lookup context scopeObject locals "h") "error") then (add (str "⚠ ") (get (lookup context scopeObject locals "h") "error")) else (str "Hearth's AI hub isn't running here: the models below answer.")
-      value386 = value387
+      if truthy (get (lookup context scopeObject locals "h") "error") then (add (str "⚠ ") (get (lookup context scopeObject locals "h") "error")) else (str "Hearth's AI hub isn't running here: the models below answer.")
     else
-      mut value388 = undefined
       if truthy (get (lookup context scopeObject locals "h") "error")
-        value388 = (add (str "⚠ ") (get (lookup context scopeObject locals "h") "error"))
+        (add (str "⚠ ") (get (lookup context scopeObject locals "h") "error"))
       else
         value389 = if truthy (sne (get (get (lookup context scopeObject locals "prefs") "ai") "hearth") (bool false)) then (str "In use. ") else (str "Running (not used). ")
         value390 = if truthy (get (get (lookup context scopeObject locals "prefs") "ai") "inline_model") then (get (get (lookup context scopeObject locals "prefs") "ai") "inline_model") else (invoke context scopeObject locals "label" [(get (lookup context scopeObject locals "h") "fast")])
-        value388 = (add (add (add (add (add value389 (str "The assistant, commands and fixes: ")) (invoke context scopeObject locals "label" [(get (lookup context scopeObject locals "h") "default")])) (str ". Suggestions and checks: ")) value390) (str "."))
-      value386 = value388
-    value386
+        (add (add (add (add (add value389 (str "The assistant, commands and fixes: ")) (invoke context scopeObject locals "label" [(get (lookup context scopeObject locals "h") "default")])) (str ". Suggestions and checks: ")) value390) (str "."))
 
 pub def Repeater_value_model9 context:i64 scopeObject:i64 -> Value
   locals = rootScope

@@ -129,11 +129,9 @@ def view4 -> ui.Entry
             anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
             topPadding: 0.001
             text:
-              value9 = if truthy (get (ui.lookup s "vt") "open") then (str "▾") else (str "▸")
-              value9
+              if truthy (get (ui.lookup s "vt") "open") then (str "▾") else (str "▸")
             color:
-              value10 = if truthy (get (ui.lookup s "arrowMouse") "containsMouse") then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "textDim")
-              value10
+              if truthy (get (ui.lookup s "arrowMouse") "containsMouse") then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "textDim")
             font.family: get (ui.lookup s "vt") "fontFamily"
             font.pointSize: get (ui.lookup s "vt") "pointSize"
             renderType: get (ui.lookup s "Text") "NativeRendering"
@@ -144,13 +142,11 @@ def view4 -> ui.Entry
             value12 = if truthy (lnot (get (ui.lookup s "vt") "folds"))
               (add (get (get (ui.lookup s "vt") "node") "s") (get (ui.lookup s "vt") "sep"))
             else
-              mut value13 = undefined
               if truthy (get (ui.lookup s "vt") "open")
-                value13 = (get (get (ui.lookup s "vt") "node") "o")
+                (get (get (ui.lookup s "vt") "node") "o")
               else
                 value14 = if truthy (get (ui.lookup s "vt") "wrapped") then (str ")") else (str "")
-                value13 = (add (add (get (get (ui.lookup s "vt") "node") "f") value14) (get (ui.lookup s "vt") "sep"))
-              value13
+                (add (add (get (get (ui.lookup s "vt") "node") "f") value14) (get (ui.lookup s "vt") "sep"))
             (call_method (ui.lookup s "vt") "colored" [(add (add (get (ui.lookup s "vt") "keyText") value11) value12)])
       MouseArea
         @id arrowMouse
@@ -158,8 +154,7 @@ def view4 -> ui.Entry
         anchors.fill: ui.lookup s "parent"
         hoverEnabled: true
         cursorShape:
-          value15 = if truthy (get (ui.lookup s "vt") "folds") then (get (ui.lookup s "Qt") "PointingHandCursor") else (get (ui.lookup s "Qt") "ArrowCursor")
-          value15
+          if truthy (get (ui.lookup s "vt") "folds") then (get (ui.lookup s "Qt") "PointingHandCursor") else (get (ui.lookup s "Qt") "ArrowCursor")
         @attached ToolTip
           visible:
             value17 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (ui.lookup s "containsMouse"))
@@ -187,16 +182,14 @@ def view4 -> ui.Entry
         model:
           value23 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
           value22 = andThen (value23) (fn () -> Value = (get (get (ui.lookup s "vt") "node") "rows"))
-          value24 = if truthy value22 then (get (get (ui.lookup s "vt") "node") "rows") else (arr [])
-          value24
+          if truthy value22 then (get (get (ui.lookup s "vt") "node") "rows") else (arr [])
         ui.delegate "delegate" "ValueTree.Line" buildValueTreeLine_delegate
       Repeater
         @id kids
         model:
           value26 = andThen (get (ui.lookup s "vt") "folds") (fn () -> Value = (get (ui.lookup s "vt") "open"))
           value25 = andThen (value26) (fn () -> Value = (get (get (ui.lookup s "vt") "node") "items"))
-          value27 = if truthy value25 then (get (get (ui.lookup s "vt") "node") "items") else (arr [])
-          value27
+          if truthy value25 then (get (get (ui.lookup s "vt") "node") "items") else (arr [])
         ui.delegate "delegate" "Loader" buildLoader_delegate
     ValueTree.Line
       visible:

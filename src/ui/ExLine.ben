@@ -45,8 +45,7 @@ def view1 -> ui.Entry
     height: 20.0
     radius: 4.0
     color:
-      value2 = if truthy (seq (ui.lookup s "index") (get (ui.lookup s "field") "pick")) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.35)]) else (str "transparent")
-      value2
+      if truthy (seq (ui.lookup s "index") (get (ui.lookup s "field") "pick")) then (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "accent"), (num 0.35)]) else (str "transparent")
     Row
       x: 6.001
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
@@ -176,8 +175,7 @@ def view2 -> ui.Entry
       value4 = orElse (sne (ui.lookup s "kind") (str "")) (fn () -> Value = (sne (ui.lookup s "message") (str "")))
       orElse (sne (ui.lookup s "kind") (str "")) (fn () -> Value = (sne (ui.lookup s "message") (str "")))
     height:
-      value5 = if truthy (sne (ui.lookup s "kind") (str "")) then (num 24.0) else (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (add (get (ui.lookup s "msg") "implicitHeight") (num 10.0))])
-      value5
+      if truthy (sne (ui.lookup s "kind") (str "")) then (num 24.0) else (call_method (ui.lookup s "Math") "min" [(ui.lookup s "maxHeight"), (add (get (ui.lookup s "msg") "implicitHeight") (num 10.0))])
     color:
       (call_method (ui.lookup s "Theme") "mix" [(get (ui.lookup s "Theme") "bg"), (get (ui.lookup s "Theme") "fg"), (num 0.08)])
     border.color: get (ui.lookup s "Theme") "divider"
@@ -207,8 +205,7 @@ def view2 -> ui.Entry
       pick: 0.0
       choices:
         value6 = andThen (seq (get (ui.lookup s "line") "kind") (str ":")) (fn () -> Value = (get (ui.lookup s "line") "ex"))
-        value7 = if truthy value6 then (call_method (get (ui.lookup s "line") "ex") "completions" [(ui.lookup s "text")]) else (arr [])
-        value7
+        if truthy value6 then (call_method (get (ui.lookup s "line") "ex") "completions" [(ui.lookup s "text")]) else (arr [])
       visible: sne (get (ui.lookup s "line") "kind") (str "")
       anchors.left: get (ui.lookup s "prefix") "right"
       ui.value "leftMargin" (num 2.0) "anchors"
@@ -238,8 +235,7 @@ def view2 -> ui.Entry
         (sub (get (ui.lookup s "parent") "width") (num 16.0))
       text: get (ui.lookup s "line") "message"
       color:
-        value23 = if truthy (get (ui.lookup s "line") "error") then (get (ui.lookup s "line") "errorColor") else (get (ui.lookup s "Theme") "text")
-        value23
+        if truthy (get (ui.lookup s "line") "error") then (get (ui.lookup s "line") "errorColor") else (get (ui.lookup s "Theme") "text")
       font: get (ui.lookup s "line") "font"
       wrapMode: get (ui.lookup s "Text") "WrapAnywhere"
       renderType: get (ui.lookup s "Text") "NativeRendering"

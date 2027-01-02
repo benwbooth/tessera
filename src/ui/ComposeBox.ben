@@ -901,14 +901,12 @@ pub def handle_trackPairs_62 context:i64 scopeObject:i64 arguments:Array[Value] 
     value137 = if truthy (lt (get (lookup context scopeObject locals "q") "open") (lookup context scopeObject locals "a"))
       (get (lookup context scopeObject locals "q") "open")
     else
-      value138 = if truthy (ge (get (lookup context scopeObject locals "q") "open") (lookup context scopeObject locals "endWas")) then (add (get (lookup context scopeObject locals "q") "open") (lookup context scopeObject locals "delta")) else (neg (num 1.0))
-      value138
+      if truthy (ge (get (lookup context scopeObject locals "q") "open") (lookup context scopeObject locals "endWas")) then (add (get (lookup context scopeObject locals "q") "open") (lookup context scopeObject locals "delta")) else (neg (num 1.0))
     obj_put locals "o" value137
     value139 = if truthy (lt (get (lookup context scopeObject locals "q") "close") (lookup context scopeObject locals "a"))
       (get (lookup context scopeObject locals "q") "close")
     else
-      value140 = if truthy (ge (get (lookup context scopeObject locals "q") "close") (lookup context scopeObject locals "endWas")) then (add (get (lookup context scopeObject locals "q") "close") (lookup context scopeObject locals "delta")) else (neg (num 1.0))
-      value140
+      if truthy (ge (get (lookup context scopeObject locals "q") "close") (lookup context scopeObject locals "endWas")) then (add (get (lookup context scopeObject locals "q") "close") (lookup context scopeObject locals "delta")) else (neg (num 1.0))
     obj_put locals "c" value139
     value141 = andThen (ge (lookup context scopeObject locals "o") (num 0.0)) (fn () -> Value = (gt (lookup context scopeObject locals "c") (lookup context scopeObject locals "o")))
     if truthy value141
@@ -1078,8 +1076,7 @@ pub def handle_newline_72 context:i64 scopeObject:i64 arguments:Array[Value] -> 
     (call_method (new_regexp "[:([{]\$" "") "test" [(lookup context scopeObject locals "before")])
   else
     value175 = orElse (seq (lookup context scopeObject locals "lang") (str "bensh")) (fn () -> Value = (seq (lookup context scopeObject locals "lang") (str "tessh")))
-    value176 = if truthy value175 then (invoke context scopeObject locals "tesshOpens" [(lookup context scopeObject locals "before")]) else (call_method (new_regexp "(\\b(do|then|else|in)|[{(\\[]|\\|\\||&&|\\||\\\\)\$" "") "test" [(lookup context scopeObject locals "before")])
-    value176
+    if truthy value175 then (invoke context scopeObject locals "tesshOpens" [(lookup context scopeObject locals "before")]) else (call_method (new_regexp "(\\b(do|then|else|in)|[{(\\[]|\\|\\||&&|\\||\\\\)\$" "") "test" [(lookup context scopeObject locals "before")])
   obj_put locals "opens" value174
   value177 = if truthy (lookup context scopeObject locals "opens") then (invoke context scopeObject locals "indentFor" [(add (invoke context scopeObject locals "colsOf" [(lookup context scopeObject locals "ind")]) (lookup context scopeObject locals "tabSize"))]) else (lookup context scopeObject locals "ind")
   obj_put locals "deeper" value177
@@ -1242,8 +1239,7 @@ pub def handle_smartKey_78 context:i64 scopeObject:i64 arguments:Array[Value] ->
     value194 = if truthy (seq (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "p")) undefined)
       (str "\n")
     else
-      value195 = if truthy (seq (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "p")) (str " ")) then (str "\n") else (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "p"))
-      value195
+      if truthy (seq (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "p")) (str " ")) then (str "\n") else (get_idx (lookup context scopeObject locals "t") (lookup context scopeObject locals "p"))
     obj_put locals "next" value194
     if truthy (lt (call_method (lookup context scopeObject locals "closeBefore") "indexOf" [(lookup context scopeObject locals "next")]) (num 0.0))
       return (bool false)
@@ -1354,13 +1350,11 @@ pub def handle_requestComplete_83 context:i64 scopeObject:i64 arguments:Array[Va
     if truthy (lookup context scopeObject callbackScope23 "hist")
       (call_method (lookup context scopeObject callbackScope23 "controller") "historySearch" [(lookup context scopeObject callbackScope23 "k"), (lookup context scopeObject callbackScope23 "query"), (get (lookup context scopeObject callbackScope23 "box") "lang")])
     else
-      mut value219 = undefined
       if truthy (lookup context scopeObject callbackScope23 "tessh")
-        value219 = (call_method (lookup context scopeObject callbackScope23 "controller") "completeTessh" [(lookup context scopeObject callbackScope23 "k"), (lookup context scopeObject callbackScope23 "text"), (lookup context scopeObject callbackScope23 "cursor"), (get (lookup context scopeObject callbackScope23 "box") "cwd")])
+        (call_method (lookup context scopeObject callbackScope23 "controller") "completeTessh" [(lookup context scopeObject callbackScope23 "k"), (lookup context scopeObject callbackScope23 "text"), (lookup context scopeObject callbackScope23 "cursor"), (get (lookup context scopeObject callbackScope23 "box") "cwd")])
       else
         value220 = if truthy (get (lookup context scopeObject callbackScope23 "box") "view") then (get (get (lookup context scopeObject callbackScope23 "box") "view") "aliases") else (str "{}")
-        value219 = (call_method (lookup context scopeObject callbackScope23 "controller") "complete" [(lookup context scopeObject callbackScope23 "k"), (lookup context scopeObject callbackScope23 "text"), (lookup context scopeObject callbackScope23 "cursor"), (get (lookup context scopeObject callbackScope23 "box") "cwd"), value220, (get (lookup context scopeObject callbackScope23 "box") "shellPid"), (get (lookup context scopeObject callbackScope23 "box") "sshHost")])
-      value219
+        (call_method (lookup context scopeObject callbackScope23 "controller") "complete" [(lookup context scopeObject callbackScope23 "k"), (lookup context scopeObject callbackScope23 "text"), (lookup context scopeObject callbackScope23 "cursor"), (get (lookup context scopeObject callbackScope23 "box") "cwd"), value220, (get (lookup context scopeObject callbackScope23 "box") "shellPid"), (get (lookup context scopeObject callbackScope23 "box") "sshHost")])
   onResult24 = fn (inputs24:Call) -> Value
     callbackScope24 = childScope locals
     obj_put callbackScope24 "json" (arg inputs24.args 0)
@@ -1372,8 +1366,7 @@ pub def handle_requestComplete_83 context:i64 scopeObject:i64 arguments:Array[Va
     value224 = if truthy (lookup context scopeObject callbackScope24 "hist")
       (sne (get (lookup context scopeObject callbackScope24 "box") "historyQuery") (lookup context scopeObject callbackScope24 "query"))
     else
-      value225 = orElse (sne (get (lookup context scopeObject callbackScope24 "edit") "text") (lookup context scopeObject callbackScope24 "text")) (fn () -> Value = (sne (get (lookup context scopeObject callbackScope24 "edit") "cursorPosition") (lookup context scopeObject callbackScope24 "cursor")))
-      value225
+      orElse (sne (get (lookup context scopeObject callbackScope24 "edit") "text") (lookup context scopeObject callbackScope24 "text")) (fn () -> Value = (sne (get (lookup context scopeObject callbackScope24 "edit") "cursorPosition") (lookup context scopeObject callbackScope24 "cursor")))
     if truthy value224
       return undefined
     obj_put callbackScope24 "r" undefined
@@ -1679,8 +1672,7 @@ pub def handle_docKey_104 context:i64 scopeObject:i64 arguments:Array[Value] -> 
       callbackScope31 = childScope locals
       obj_put callbackScope31 "w" (arg inputs31.args 0)
       (lt (call_method (lookup context scopeObject callbackScope31 "w") "indexOf" [(str "=")]) (num 0.0))
-    value282 = orDefault (get_idx (call_method (call_method (call_method (call_method (call_method (invoke context scopeObject locals "docLine" []) "split" [(new_regexp "[|;&]" "")]) "pop" []) "trim" []) "split" [(new_regexp "\\s+" "")]) "filter" [(fun "" onResult31)]) (num 0.0)) (str "")
-    value282
+    orDefault (get_idx (call_method (call_method (call_method (call_method (call_method (invoke context scopeObject locals "docLine" []) "split" [(new_regexp "[|;&]" "")]) "pop" []) "trim" []) "split" [(new_regexp "\\s+" "")]) "filter" [(fun "" onResult31)]) (num 0.0)) (str "")
   obj_put locals "ctx" value281
   return (add (add (add (add (invoke context scopeObject locals "docKind" [(lookup context scopeObject locals "i")]) (str "")) (lookup context scopeObject locals "ctx")) (str "")) (get (lookup context scopeObject locals "i") "label"))
   undefined
@@ -2732,12 +2724,10 @@ pub def buildTextDelegate buildRequest:ui_core.BuildReq -> i64
     (add (lookup context item_Text_41 locals "index") (num 1.0))
   ui_core.bind item_Text_41 "color" fn () -> Value
     locals = rootScope
-    value439 = if truthy (seq (lookup context item_Text_41 locals "index") (get (lookup context item_Text_41 locals "box") "cursorLine")) then (get (lookup context item_Text_41 locals "Theme") "text") else (get (lookup context item_Text_41 locals "Theme") "textDim")
-    value439
+    if truthy (seq (lookup context item_Text_41 locals "index") (get (lookup context item_Text_41 locals "box") "cursorLine")) then (get (lookup context item_Text_41 locals "Theme") "text") else (get (lookup context item_Text_41 locals "Theme") "textDim")
   ui_core.bind item_Text_41 "opacity" fn () -> Value
     locals = rootScope
-    value440 = if truthy (seq (lookup context item_Text_41 locals "index") (get (lookup context item_Text_41 locals "box") "cursorLine")) then (num 0.8) else (num 0.5)
-    value440
+    if truthy (seq (lookup context item_Text_41 locals "index") (get (lookup context item_Text_41 locals "box") "cursorLine")) then (num 0.8) else (num 0.5)
   ui_core.bind item_Text_41 "font" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_41 locals "edit") "font")
@@ -2767,8 +2757,7 @@ pub def handle_shiftSideOf_172 context:i64 scopeObject:i64 arguments:Array[Value
 
 pub def bind_border_179 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value455 = if truthy (get (lookup context scopeObject locals "edit") "activeFocus") then (num 0.0) else (num 1.0)
-  value455
+  if truthy (get (lookup context scopeObject locals "edit") "activeFocus") then (num 0.0) else (num 1.0)
 
 pub def bind_border_180 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2813,8 +2802,7 @@ pub def buildCursor buildRequest:ui_core.BuildReq -> i64
     (get (lookup context item_Rectangle_44 locals "fm") "height")
   ui_core.bind item_Rectangle_44 "color" fn () -> Value
     locals = rootScope
-    value454 = if truthy (get (lookup context item_Rectangle_44 locals "edit") "activeFocus") then (get (lookup context item_Rectangle_44 locals "box") "cursorColor") else (str "transparent")
-    value454
+    if truthy (get (lookup context item_Rectangle_44 locals "edit") "activeFocus") then (get (lookup context item_Rectangle_44 locals "box") "cursorColor") else (str "transparent")
   ui_core.bind_sub item_Rectangle_44 "border" "width" (fn () -> Value = bind_border_179 context item_Rectangle_44)
   ui_core.bind_sub item_Rectangle_44 "border" "color" (fn () -> Value = bind_border_180 context item_Rectangle_44)
   ui_core.bind item_Rectangle_44 "opacity" fn () -> Value
@@ -2825,8 +2813,7 @@ pub def buildCursor buildRequest:ui_core.BuildReq -> i64
     else
       value460 = andThen (seq (get (lookup context item_Rectangle_44 locals "box") "keys") (str "vi")) (fn () -> Value = (lnot (get (lookup context item_Rectangle_44 locals "box") "viNormal")))
       value459 = andThen (value460) (fn () -> Value = (get (lookup context item_Rectangle_44 locals "edit") "activeFocus"))
-      value461 = if truthy value459 then (num 0.85) else (num 1.0)
-      value461
+      if truthy value459 then (num 0.85) else (num 1.0)
   ui_core.bind_sub item_Text_45 "anchors" "fill" (fn () -> Value = bind_anchors_182 context item_Text_45)
   ui_core.bind item_Text_45 "text" fn () -> Value
     locals = rootScope
@@ -2872,8 +2859,7 @@ pub def buildCompletionRow buildRequest:ui_core.BuildReq -> i64
     (get (lookup context item_Rectangle_48 locals "Theme") "fg")
   ui_core.bind item_Rectangle_48 "opacity" fn () -> Value
     locals = rootScope
-    value462 = if truthy (get (lookup context item_Rectangle_48 locals "modelData") "on") then (num 0.4) else (num 0.22)
-    value462
+    if truthy (get (lookup context item_Rectangle_48 locals "modelData") "on") then (num 0.4) else (num 0.22)
   ui_core.defer_bindings_end
   item_Rectangle_48
 
@@ -2921,18 +2907,15 @@ pub def handle_isPicked_203 context:i64 scopeObject:i64 arguments:Array[Value] -
   value463 = if truthy (call_method (lookup context scopeObject locals "id") "startsWith" [(str "shell:")])
     mut value464 = (sne (get (lookup context scopeObject locals "box") "langOverride") (str ""))
     if truthy value464
-      mut value465 = undefined
-      if truthy (sne (get (lookup context scopeObject locals "box") "runShell") (str ""))
-        value465 = (seq (lookup context scopeObject locals "id") (add (str "shell:") (get (lookup context scopeObject locals "box") "runShell")))
+      value465 = if truthy (sne (get (lookup context scopeObject locals "box") "runShell") (str ""))
+        (seq (lookup context scopeObject locals "id") (add (str "shell:") (get (lookup context scopeObject locals "box") "runShell")))
       else
         value467 = orDefault (get (lookup context scopeObject locals "box") "shellName") (str "bash")
-        value466 = andThen (seq (lookup context scopeObject locals "id") (add (str "shell:") value467)) (fn () -> Value = (seq (get (lookup context scopeObject locals "box") "langOverride") (str "bash")))
-        value465 = value466
+        andThen (seq (lookup context scopeObject locals "id") (add (str "shell:") value467)) (fn () -> Value = (seq (get (lookup context scopeObject locals "box") "langOverride") (str "bash")))
       value464 = value465
     value464
   else
-    value468 = andThen (seq (get (lookup context scopeObject locals "box") "runShell") (str "")) (fn () -> Value = (seq (get (lookup context scopeObject locals "box") "langOverride") (lookup context scopeObject locals "id")))
-    value468
+    andThen (seq (get (lookup context scopeObject locals "box") "runShell") (str "")) (fn () -> Value = (seq (get (lookup context scopeObject locals "box") "langOverride") (lookup context scopeObject locals "id")))
   return value463
   undefined
 
@@ -2963,13 +2946,10 @@ pub def buildHoverRow buildRequest:ui_core.BuildReq -> i64
     if truthy (seq (lookup context item_Rectangle_103 locals "index") (get (lookup context item_Rectangle_103 locals "langPop") "sel"))
       (call_method (lookup context item_Rectangle_103 locals "Theme") "mix" [(get (lookup context item_Rectangle_103 locals "Theme") "bg"), (get (lookup context item_Rectangle_103 locals "Theme") "accent"), (num 0.35)])
     else
-      mut value470 = undefined
       if truthy (get (lookup context item_Rectangle_103 locals "lh") "hovered")
-        value470 = (get (lookup context item_Rectangle_103 locals "Theme") "tabHover")
+        (get (lookup context item_Rectangle_103 locals "Theme") "tabHover")
       else
-        value471 = if truthy (call_method (lookup context item_Rectangle_103 locals "langPop") "isPicked" [(get_idx (lookup context item_Rectangle_103 locals "modelData") (num 0.0))]) then (call_method (lookup context item_Rectangle_103 locals "Theme") "mix" [(get (lookup context item_Rectangle_103 locals "Theme") "bg"), (get (lookup context item_Rectangle_103 locals "Theme") "accent"), (num 0.25)]) else (str "transparent")
-        value470 = value471
-      value470
+        if truthy (call_method (lookup context item_Rectangle_103 locals "langPop") "isPicked" [(get_idx (lookup context item_Rectangle_103 locals "modelData") (num 0.0))]) then (call_method (lookup context item_Rectangle_103 locals "Theme") "mix" [(get (lookup context item_Rectangle_103 locals "Theme") "bg"), (get (lookup context item_Rectangle_103 locals "Theme") "accent"), (num 0.25)]) else (str "transparent")
   ui_core.set_value item_Text_104 "x" (num 8.0)
   ui_core.bind_sub item_Text_104 "anchors" "verticalCenter" (fn () -> Value = bind_anchors_207 context item_Text_104)
   ui_core.bind item_Text_104 "text" fn () -> Value
@@ -3010,8 +2990,7 @@ pub def bind_anchors_218 context:i64 scopeObject:i64 -> Value
 pub def bind_font_221 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value483 = orElse (seq (get (lookup context scopeObject locals "modelData") "kind") (str "dir")) (fn () -> Value = (seq (get (lookup context scopeObject locals "modelData") "kind") (str "file")))
-  value484 = if truthy value483 then (str "Symbols Nerd Font Mono") else (get (get (get (lookup context scopeObject locals "Qt") "application") "font") "family")
-  value484
+  if truthy value483 then (str "Symbols Nerd Font Mono") else (get (get (get (lookup context scopeObject locals "Qt") "application") "font") "family")
 
 pub def bind_anchors_223 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3031,8 +3010,7 @@ pub def bind_font_231 context:i64 scopeObject:i64 -> Value
 
 pub def bind_anchors_233 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value490 = if truthy (get (lookup context scopeObject locals "compPopup") "hist") then undefined else (get (lookup context scopeObject locals "lbl") "right")
-  value490
+  if truthy (get (lookup context scopeObject locals "compPopup") "hist") then undefined else (get (lookup context scopeObject locals "lbl") "right")
 
 pub def bind_anchors_234 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3070,8 +3048,7 @@ pub def buildHistoryRow buildRequest:ui_core.BuildReq -> i64
     if truthy (seq (lookup context item_Rectangle_128 locals "index") (get (lookup context item_Rectangle_128 locals "box") "compIndex"))
       (call_method (lookup context item_Rectangle_128 locals "Theme") "mix" [(get (lookup context item_Rectangle_128 locals "Theme") "bg"), (get (lookup context item_Rectangle_128 locals "Theme") "accent"), (num 0.35)])
     else
-      value473 = if truthy (get (lookup context item_Rectangle_128 locals "rowHover") "hovered") then (get (lookup context item_Rectangle_128 locals "Theme") "tabHover") else (str "transparent")
-      value473
+      if truthy (get (lookup context item_Rectangle_128 locals "rowHover") "hovered") then (get (lookup context item_Rectangle_128 locals "Theme") "tabHover") else (str "transparent")
   value474 = ui_core.attached item_Rectangle_128 "ToolTip"
   ui_core.bind value474 "visible" (fn () -> Value = bind_visible_216 context item_Rectangle_128)
   value477 = ui_core.attached item_Rectangle_128 "ToolTip"
@@ -3095,8 +3072,7 @@ pub def buildHistoryRow buildRequest:ui_core.BuildReq -> i64
     obj_put value480 "host" (str "@")
     obj_put value480 "variable" (str "\$")
     obj_put value480 "value" (str "•")
-    value479 = orDefault (get_idx (object value480) (get (lookup context item_Text_129 locals "modelData") "kind")) (str "•")
-    value479
+    orDefault (get_idx (object value480) (get (lookup context item_Text_129 locals "modelData") "kind")) (str "•")
   ui_core.bind item_Text_129 "color" fn () -> Value
     locals = rootScope
     value482 = new_obj
@@ -3119,21 +3095,18 @@ pub def buildHistoryRow buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_w item_Text_130
   ui_core.bind item_Text_130 "width" fn () -> Value
     locals = rootScope
-    value485 = if truthy (get (lookup context item_Text_130 locals "compPopup") "hist") then (sub (sub (sub (get (lookup context item_Text_130 locals "compList") "width") (get (lookup context item_Text_130 locals "kindTag") "width")) (num 32.0)) (call_method (lookup context item_Text_130 locals "Math") "min" [(get (lookup context item_Text_130 locals "histDetail") "implicitWidth"), (num 260.0)])) else (call_method (lookup context item_Text_130 locals "Math") "min" [(lookup context item_Text_130 locals "implicitWidth"), (mul (get (lookup context item_Text_130 locals "compList") "width") (num 0.45))])
-    value485
+    if truthy (get (lookup context item_Text_130 locals "compPopup") "hist") then (sub (sub (sub (get (lookup context item_Text_130 locals "compList") "width") (get (lookup context item_Text_130 locals "kindTag") "width")) (num 32.0)) (call_method (lookup context item_Text_130 locals "Math") "min" [(get (lookup context item_Text_130 locals "histDetail") "implicitWidth"), (num 260.0)])) else (call_method (lookup context item_Text_130 locals "Math") "min" [(lookup context item_Text_130 locals "implicitWidth"), (mul (get (lookup context item_Text_130 locals "compList") "width") (num 0.45))])
   ui_core.bind item_Text_130 "elide" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_130 locals "Text") "ElideRight")
   ui_core.bind item_Text_130 "text" fn () -> Value
     locals = rootScope
     value486 = andThen (get (lookup context item_Text_130 locals "compPopup") "hist") (fn () -> Value = (get (lookup context item_Text_130 locals "modelData") "spans"))
-    value487 = if truthy value486 then (call_method (lookup context item_Text_130 locals "box") "coloredLine" [(get (lookup context item_Text_130 locals "modelData") "label"), (get (lookup context item_Text_130 locals "modelData") "spans")]) else (get (lookup context item_Text_130 locals "modelData") "label")
-    value487
+    if truthy value486 then (call_method (lookup context item_Text_130 locals "box") "coloredLine" [(get (lookup context item_Text_130 locals "modelData") "label"), (get (lookup context item_Text_130 locals "modelData") "spans")]) else (get (lookup context item_Text_130 locals "modelData") "label")
   ui_core.bind item_Text_130 "textFormat" fn () -> Value
     locals = rootScope
     value488 = andThen (get (lookup context item_Text_130 locals "compPopup") "hist") (fn () -> Value = (get (lookup context item_Text_130 locals "modelData") "spans"))
-    value489 = if truthy value488 then (get (lookup context item_Text_130 locals "Text") "StyledText") else (get (lookup context item_Text_130 locals "Text") "PlainText")
-    value489
+    if truthy value488 then (get (lookup context item_Text_130 locals "Text") "StyledText") else (get (lookup context item_Text_130 locals "Text") "PlainText")
   ui_core.bind item_Text_130 "color" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_130 locals "Theme") "text")
@@ -3331,16 +3304,14 @@ pub def bind_anchors_389 context:i64 scopeObject:i64 -> Value
   if truthy (get (lookup context scopeObject locals "problemNote") "visible")
     (get (lookup context scopeObject locals "problemNote") "bottom")
   else
-    value659 = if truthy (get (lookup context scopeObject locals "modeTag") "visible") then (get (lookup context scopeObject locals "modeTag") "bottom") else (get (lookup context scopeObject locals "parent") "top")
-    value659
+    if truthy (get (lookup context scopeObject locals "modeTag") "visible") then (get (lookup context scopeObject locals "modeTag") "bottom") else (get (lookup context scopeObject locals "parent") "top")
 
 pub def bind_anchors_390 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "problemNote") "visible")
     (num 3.0)
   else
-    value661 = if truthy (get (lookup context scopeObject locals "modeTag") "visible") then (num 2.0) else (num 5.0)
-    value661
+    if truthy (get (lookup context scopeObject locals "modeTag") "visible") then (num 2.0) else (num 5.0)
 
 pub def bind_border_407 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3375,14 +3346,12 @@ pub def bind_anchors_437 context:i64 scopeObject:i64 -> Value
 
 pub def bind_font_447 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value680 = if truthy (get (lookup context scopeObject locals "box") "view") then (get (get (lookup context scopeObject locals "box") "view") "fontFamily") else (str "monospace")
-  value680
+  if truthy (get (lookup context scopeObject locals "box") "view") then (get (get (lookup context scopeObject locals "box") "view") "fontFamily") else (str "monospace")
 
 pub def bind_font_448 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value681 = andThen (get (lookup context scopeObject locals "box") "view") (fn () -> Value = (gt (get (get (lookup context scopeObject locals "box") "view") "fontPointSize") (num 0.0)))
-  value682 = if truthy value681 then (get (get (lookup context scopeObject locals "box") "view") "fontPointSize") else (num 11.0)
-  value682
+  if truthy value681 then (get (get (lookup context scopeObject locals "box") "view") "fontPointSize") else (num 11.0)
 
 pub def bind_priority_453 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -3652,8 +3621,7 @@ pub def bind_border_603 context:i64 scopeObject:i64 -> Value
 
 pub def bind_border_608 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value797 = if truthy (get (lookup context scopeObject locals "langFilter") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value797
+  if truthy (get (lookup context scopeObject locals "langFilter") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def handle_returnPressed_610 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -3963,8 +3931,7 @@ pub def bind_border_657 context:i64 scopeObject:i64 -> Value
 
 pub def bind_border_662 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value880 = if truthy (get (lookup context scopeObject locals "historySearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
-  value880
+  if truthy (get (lookup context scopeObject locals "historySearch") "activeFocus") then (get (lookup context scopeObject locals "Theme") "accent") else (get (lookup context scopeObject locals "Theme") "divider")
 
 pub def bind_anchors_663 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -4074,28 +4041,20 @@ pub def bind_text_708 context:i64 scopeObject:i64 -> Value
     (str "")
   else
     value908 = orDefault (get (lookup context scopeObject locals "item") "doc") (str "")
-    mut value909 = undefined
     if truthy (sne value908 (str ""))
       value910 = if truthy (sne (lookup context scopeObject locals "fetched") (str "")) then (add (str "\n\n") (lookup context scopeObject locals "fetched")) else (str "")
-      value909 = (add (get (lookup context scopeObject locals "item") "doc") value910)
+      (add (get (lookup context scopeObject locals "item") "doc") value910)
     else
-      mut value911 = undefined
       if truthy (call_method (lookup context scopeObject locals "box") "docFetchable" [(lookup context scopeObject locals "item")])
-        mut value912 = undefined
         if truthy (sne (get_idx (get (lookup context scopeObject locals "box") "fetchedDoc") (call_method (lookup context scopeObject locals "box") "docKey" [(lookup context scopeObject locals "item")])) undefined)
           value914 = orElse (get_idx (get (lookup context scopeObject locals "box") "fetchedDoc") (call_method (lookup context scopeObject locals "box") "docKey" [(lookup context scopeObject locals "item")])) (fn () -> Value = (get (lookup context scopeObject locals "item") "detail"))
-          value913 = orDefault value914 (str "")
-          value912 = value913
+          orDefault value914 (str "")
         else
           value915 = orDefault (get (lookup context scopeObject locals "item") "detail") (str "")
           value916 = if truthy (get (lookup context scopeObject locals "item") "detail") then (str "\n\n") else (str "")
-          value912 = (add (add value915 value916) (str "…"))
-        value911 = value912
+          (add (add value915 value916) (str "…"))
       else
-        value917 = orDefault (get (lookup context scopeObject locals "item") "detail") (str "")
-        value911 = value917
-      value909 = value911
-    value909
+        orDefault (get (lookup context scopeObject locals "item") "detail") (str "")
 
 pub def bind_anchors_714 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -4603,8 +4562,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     if truthy (sne (lookup context item_ComposeBox_0 locals "langOverride") (str ""))
       (lookup context item_ComposeBox_0 locals "langOverride")
     else
-      value496 = if truthy (sne (lookup context item_ComposeBox_0 locals "detectedLang") (str "")) then (lookup context item_ComposeBox_0 locals "detectedLang") else (lookup context item_ComposeBox_0 locals "autoLang")
-      value496
+      if truthy (sne (lookup context item_ComposeBox_0 locals "detectedLang") (str "")) then (lookup context item_ComposeBox_0 locals "detectedLang") else (lookup context item_ComposeBox_0 locals "autoLang")
   ui_core.bind item_ComposeBox_0 "detectedLang" fn () -> Value
     locals = rootScope
     evaluateBinding = fn (bindingScope:Arc[Object]) -> Value
@@ -4612,8 +4570,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       value497 = if truthy (sne (lookup context item_ComposeBox_0 expressionScope "contentLang") (str ""))
         (lookup context item_ComposeBox_0 expressionScope "contentLang")
       else
-        value498 = if truthy (sne (lookup context item_ComposeBox_0 expressionScope "magikaLang") (str "")) then (lookup context item_ComposeBox_0 expressionScope "magikaLang") else (lookup context item_ComposeBox_0 expressionScope "aiLang")
-        value498
+        if truthy (sne (lookup context item_ComposeBox_0 expressionScope "magikaLang") (str "")) then (lookup context item_ComposeBox_0 expressionScope "magikaLang") else (lookup context item_ComposeBox_0 expressionScope "aiLang")
       obj_put expressionScope "d" value497
       value500 = andThen (seq (lookup context item_ComposeBox_0 expressionScope "d") (str "python")) (fn () -> Value = orElse (seq (lookup context item_ComposeBox_0 expressionScope "shellName") (str "bensh")) (fn () -> Value = (seq (lookup context item_ComposeBox_0 expressionScope "shellName") (str "tessh"))))
       value499 = andThen (value500) (fn () -> Value = (seq (lookup context item_ComposeBox_0 expressionScope "runShell") (str "")))
@@ -4702,13 +4659,11 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     if truthy (get (lookup context item_ComposeBox_0 locals "promptBar") "visible")
       (add (add (get (lookup context item_ComposeBox_0 locals "promptBar") "y") (get (lookup context item_ComposeBox_0 locals "promptBar") "height")) (num 4.0))
     else
-      value510 = if truthy (get (lookup context item_ComposeBox_0 locals "problemNote") "visible") then (add (add (get (lookup context item_ComposeBox_0 locals "problemNote") "y") (get (lookup context item_ComposeBox_0 locals "problemNote") "height")) (num 4.0)) else (add (add (get (lookup context item_ComposeBox_0 locals "modeTag") "y") (get (lookup context item_ComposeBox_0 locals "modeTag") "height")) (num 4.0))
-      value510
+      if truthy (get (lookup context item_ComposeBox_0 locals "problemNote") "visible") then (add (add (get (lookup context item_ComposeBox_0 locals "problemNote") "y") (get (lookup context item_ComposeBox_0 locals "problemNote") "height")) (num 4.0)) else (add (add (get (lookup context item_ComposeBox_0 locals "modeTag") "y") (get (lookup context item_ComposeBox_0 locals "modeTag") "height")) (num 4.0))
   ui_core.bind item_ComposeBox_0 "cursorColor" fn () -> Value
     locals = rootScope
     value511 = andThen (lookup context item_ComposeBox_0 locals "themeData") (fn () -> Value = (get (lookup context item_ComposeBox_0 locals "themeData") "cursor"))
-    value512 = if truthy value511 then (get (lookup context item_ComposeBox_0 locals "themeData") "cursor") else (get (lookup context item_ComposeBox_0 locals "Theme") "fg")
-    value512
+    if truthy value511 then (get (lookup context item_ComposeBox_0 locals "themeData") "cursor") else (get (lookup context item_ComposeBox_0 locals "Theme") "fg")
   ui_core.bind item_ComposeBox_0 "histIndex" fn () -> Value
     locals = rootScope
     (neg (num 1.0))
@@ -4725,8 +4680,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     onResultStage112 = fn (replyStage112:Call) -> Value
       replyScopeStage112 = childScope locals
       obj_put replyScopeStage112 "e" (arg replyStage112.args 0)
-      value513 = if truthy (seq (get (lookup context item_ExCommands_1 replyScopeStage112 "box") "keys") (str "vi")) then (call_method (lookup context item_ExCommands_1 replyScopeStage112 "box") "viKey" [(lookup context item_ExCommands_1 replyScopeStage112 "e")]) else (bool false)
-      value513
+      if truthy (seq (get (lookup context item_ExCommands_1 replyScopeStage112 "box") "keys") (str "vi")) then (call_method (lookup context item_ExCommands_1 replyScopeStage112 "box") "viKey" [(lookup context item_ExCommands_1 replyScopeStage112 "e")]) else (bool false)
     (fun "" onResultStage112)
   ui_core.bind item_ExCommands_1 "viKeys" fn () -> Value
     locals = rootScope
@@ -4951,12 +4905,10 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     if truthy (seq (lookup context item_ComposeBox_0 locals "indentMode") (str "tabs"))
       (lookup context item_ComposeBox_0 locals "tabWidth")
     else
-      value553 = if truthy (lookup context item_ComposeBox_0 locals "detectedIndent") then (get (lookup context item_ComposeBox_0 locals "detectedIndent") "size") else (get (lookup context item_ComposeBox_0 locals "indentPref") "size")
-      value553
+      if truthy (lookup context item_ComposeBox_0 locals "detectedIndent") then (get (lookup context item_ComposeBox_0 locals "detectedIndent") "size") else (get (lookup context item_ComposeBox_0 locals "indentPref") "size")
   ui_core.bind item_ComposeBox_0 "indentMode" fn () -> Value
     locals = rootScope
-    value554 = if truthy (lookup context item_ComposeBox_0 locals "detectedIndent") then (get (lookup context item_ComposeBox_0 locals "detectedIndent") "mode") else (get (lookup context item_ComposeBox_0 locals "indentPref") "mode")
-    value554
+    if truthy (lookup context item_ComposeBox_0 locals "detectedIndent") then (get (lookup context item_ComposeBox_0 locals "detectedIndent") "mode") else (get (lookup context item_ComposeBox_0 locals "indentPref") "mode")
   ui_core.bind item_ComposeBox_0 "useTabs" fn () -> Value
     locals = rootScope
     (seq (lookup context item_ComposeBox_0 locals "indentMode") (str "tabs"))
@@ -4966,8 +4918,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (call_method (lookup context item_ComposeBox_0 locals "Math") "max" [(num 1.0), (call_method (lookup context item_ComposeBox_0 locals "Math") "min" [(num 16.0), value555])])
   ui_core.bind item_ComposeBox_0 "indentUnit" fn () -> Value
     locals = rootScope
-    value556 = if truthy (lookup context item_ComposeBox_0 locals "useTabs") then (str "\t") else (call_method (str " ") "repeat" [(lookup context item_ComposeBox_0 locals "tabSize")])
-    value556
+    if truthy (lookup context item_ComposeBox_0 locals "useTabs") then (str "\t") else (call_method (str " ") "repeat" [(lookup context item_ComposeBox_0 locals "tabSize")])
   ui_core.bind item_ComposeBox_0 "lineStarts" fn () -> Value
     locals = rootScope
     evaluateBinding = fn (bindingScope:Arc[Object]) -> Value
@@ -4996,12 +4947,10 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (sub (get (call_method (call_method (get (lookup context item_ComposeBox_0 locals "edit") "text") "substring" [(num 0.0), (get (lookup context item_ComposeBox_0 locals "edit") "cursorPosition")]) "split" [(str "\n")]) "length") (num 1.0))
   ui_core.bind item_ComposeBox_0 "lineCount" fn () -> Value
     locals = rootScope
-    value559 = if truthy (seq (get (lookup context item_ComposeBox_0 locals "edPrefs") "editor_line_numbers") (bool false)) then (num 1.0) else (get (call_method (get (lookup context item_ComposeBox_0 locals "edit") "text") "split" [(str "\n")]) "length")
-    value559
+    if truthy (seq (get (lookup context item_ComposeBox_0 locals "edPrefs") "editor_line_numbers") (bool false)) then (num 1.0) else (get (call_method (get (lookup context item_ComposeBox_0 locals "edit") "text") "split" [(str "\n")]) "length")
   ui_core.bind item_ComposeBox_0 "gutterWidth" fn () -> Value
     locals = rootScope
-    value560 = if truthy (gt (lookup context item_ComposeBox_0 locals "lineCount") (num 1.0)) then (add (mul (get (invoke context item_ComposeBox_0 locals "String" [(lookup context item_ComposeBox_0 locals "lineCount")]) "length") (call_method (lookup context item_ComposeBox_0 locals "fm") "advanceWidth" [(str "0")])) (num 10.0)) else (num 0.0)
-    value560
+    if truthy (gt (lookup context item_ComposeBox_0 locals "lineCount") (num 1.0)) then (add (mul (get (invoke context item_ComposeBox_0 locals "String" [(lookup context item_ComposeBox_0 locals "lineCount")]) "length") (call_method (lookup context item_ComposeBox_0 locals "fm") "advanceWidth" [(str "0")])) (num 10.0)) else (num 0.0)
   ui_core.bind item_ComposeBox_0 "indentGuides" fn () -> Value
     locals = rootScope
     evaluateBinding = fn (bindingScope:Arc[Object]) -> Value
@@ -5031,8 +4980,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       onResult57 = fn (inputs57:Call) -> Value
         callbackScope57 = childScope expressionScope
         obj_put callbackScope57 "l" (arg inputs57.args 0)
-        value562 = if truthy (invoke context item_ComposeBox_0 callbackScope57 "blank" [(lookup context item_ComposeBox_0 callbackScope57 "l")]) then (neg (num 1.0)) else (invoke context item_ComposeBox_0 callbackScope57 "cols" [(lookup context item_ComposeBox_0 callbackScope57 "l")])
-        value562
+        if truthy (invoke context item_ComposeBox_0 callbackScope57 "blank" [(lookup context item_ComposeBox_0 callbackScope57 "l")]) then (neg (num 1.0)) else (invoke context item_ComposeBox_0 callbackScope57 "cols" [(lookup context item_ComposeBox_0 callbackScope57 "l")])
       obj_put expressionScope "ind" (call_method (lookup context item_ComposeBox_0 expressionScope "lines") "map" [(fun "" onResult57)])
       obj_put expressionScope "i" (num 0.0)
       while truthy (lt (lookup context item_ComposeBox_0 expressionScope "i") (lookup context item_ComposeBox_0 expressionScope "n"))
@@ -5071,8 +5019,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       onResult59 = fn (inputs59:Call) -> Value
         callbackScope59 = childScope expressionScope
         obj_put callbackScope59 "i" (arg inputs59.args 0)
-        value577 = if truthy (lt (add (lookup context item_ComposeBox_0 callbackScope59 "i") (num 1.0)) (lookup context item_ComposeBox_0 callbackScope59 "n")) then (get (call_method (lookup context item_ComposeBox_0 callbackScope59 "edit") "positionToRectangle" [(get_idx (lookup context item_ComposeBox_0 callbackScope59 "starts") (add (lookup context item_ComposeBox_0 callbackScope59 "i") (num 1.0)))]) "y") else (get (lookup context item_ComposeBox_0 callbackScope59 "edit") "contentHeight")
-        value577
+        if truthy (lt (add (lookup context item_ComposeBox_0 callbackScope59 "i") (num 1.0)) (lookup context item_ComposeBox_0 callbackScope59 "n")) then (get (call_method (lookup context item_ComposeBox_0 callbackScope59 "edit") "positionToRectangle" [(get_idx (lookup context item_ComposeBox_0 callbackScope59 "starts") (add (lookup context item_ComposeBox_0 callbackScope59 "i") (num 1.0)))]) "y") else (get (lookup context item_ComposeBox_0 callbackScope59 "edit") "contentHeight")
       obj_put expressionScope "bottom" (fun "" onResult59)
       obj_put expressionScope "cl" (sub (get (call_method (call_method (lookup context item_ComposeBox_0 expressionScope "text") "substring" [(num 0.0), (get (lookup context item_ComposeBox_0 expressionScope "edit") "cursorPosition")]) "split" [(str "\n")]) "length") (num 1.0))
       obj_put expressionScope "cLevel" (sub (call_method (lookup context item_ComposeBox_0 expressionScope "Math") "floor" [(div (get_idx (lookup context item_ComposeBox_0 expressionScope "ind") (lookup context item_ComposeBox_0 expressionScope "cl")) (lookup context item_ComposeBox_0 expressionScope "tabSize"))]) (num 1.0))
@@ -5208,13 +5155,10 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     value606 = if truthy (sne (get (lookup context item_ComposeBox_0 locals "box") "runShell") (str ""))
       (get_idx (get (lookup context item_ComposeBox_0 locals "box") "shellNames") (get (lookup context item_ComposeBox_0 locals "box") "runShell"))
     else
-      mut value607 = undefined
       if truthy (seq (get (lookup context item_ComposeBox_0 locals "box") "lang") (str "bash"))
-        value608 = orDefault (get (lookup context item_ComposeBox_0 locals "box") "shellName") (str "bash")
-        value607 = value608
+        orDefault (get (lookup context item_ComposeBox_0 locals "box") "shellName") (str "bash")
       else
-        value607 = (get (lookup context item_ComposeBox_0 locals "box") "lang")
-      value607
+        (get (lookup context item_ComposeBox_0 locals "box") "lang")
     value609 = if truthy (sne (get (lookup context item_ComposeBox_0 locals "box") "langOverride") (str "")) then (str "") else (str " · auto")
     (add value606 value609)
   ui_core.bind item_ComposeBox_0 "indentLabel" fn () -> Value
@@ -5228,8 +5172,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.bind item_ComposeBox_0 "ghostSkip" fn () -> Value
     locals = rootScope
     value612 = andThen (sne (lookup context item_ComposeBox_0 locals "closers") (str "")) (fn () -> Value = (sne (lookup context item_ComposeBox_0 locals "ghost") (str "")))
-    value613 = if truthy value612 then (call_method (lookup context item_ComposeBox_0 locals "fm") "advanceWidth" [(get_idx (lookup context item_ComposeBox_0 locals "ghost") (num 0.0))]) else (num 0.0)
-    value613
+    if truthy value612 then (call_method (lookup context item_ComposeBox_0 locals "fm") "advanceWidth" [(get_idx (lookup context item_ComposeBox_0 locals "ghost") (num 0.0))]) else (num 0.0)
   ui_core.set_value item_ComposeBox_0 "aiInline" (bool true)
   ui_core.set_value item_ComposeBox_0 "aiCheck" (bool true)
   ui_core.set_value item_ComposeBox_0 "aiNL" (bool true)
@@ -5364,12 +5307,10 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_h item_Rectangle_5
   ui_core.bind item_Rectangle_5 "height" fn () -> Value
     locals = rootScope
-    value628 = if truthy (get (lookup context item_Rectangle_5 locals "edgeHover") "hovered") then (num 2.0) else (num 1.0)
-    value628
+    if truthy (get (lookup context item_Rectangle_5 locals "edgeHover") "hovered") then (num 2.0) else (num 1.0)
   ui_core.bind item_Rectangle_5 "color" fn () -> Value
     locals = rootScope
-    value629 = if truthy (get (lookup context item_Rectangle_5 locals "edgeHover") "hovered") then (get (lookup context item_Rectangle_5 locals "Theme") "accent") else (get (lookup context item_Rectangle_5 locals "Theme") "divider")
-    value629
+    if truthy (get (lookup context item_Rectangle_5 locals "edgeHover") "hovered") then (get (lookup context item_Rectangle_5 locals "Theme") "accent") else (get (lookup context item_Rectangle_5 locals "Theme") "divider")
   ui_core.set_value item_Item_6 "z" (num 50.0)
   ui_core.bind item_Item_6 "y" fn () -> Value
     locals = rootScope
@@ -5558,8 +5499,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_h item_PromptBar_27
   ui_core.bind item_PromptBar_27 "height" fn () -> Value
     locals = rootScope
-    value662 = if truthy (lookup context item_PromptBar_27 locals "visible") then (lookup context item_PromptBar_27 locals "implicitHeight") else (num 0.0)
-    value662
+    if truthy (lookup context item_PromptBar_27 locals "visible") then (lookup context item_PromptBar_27 locals "implicitHeight") else (num 0.0)
   ui_core.bind item_PromptBar_27 "view" fn () -> Value
     locals = rootScope
     (get (lookup context item_PromptBar_27 locals "box") "view")
@@ -5605,8 +5545,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (call_method (lookup context item_Rectangle_28 locals "Math") "max" [(num 2.0), (call_method (lookup context item_Rectangle_28 locals "Math") "round" [(sub (add (get (lookup context item_Rectangle_28 locals "promptChar") "x") (div (get (lookup context item_Rectangle_28 locals "promptChar") "implicitWidth") (num 2.0))) (div (lookup context item_Rectangle_28 locals "width") (num 2.0)))])])
   ui_core.bind item_Rectangle_28 "y" fn () -> Value
     locals = rootScope
-    value663 = if truthy (get (lookup context item_Rectangle_28 locals "promptBar") "visible") then (add (get (lookup context item_Rectangle_28 locals "promptBar") "y") (call_method (lookup context item_Rectangle_28 locals "Math") "max" [(num 0.0), (div (sub (call_method (lookup context item_Rectangle_28 locals "Math") "min" [(get (lookup context item_Rectangle_28 locals "promptBar") "height"), (add (get (lookup context item_Rectangle_28 locals "box") "lineHeight") (num 6.0))]) (lookup context item_Rectangle_28 locals "height")) (num 2.0))])) else (get (lookup context item_Rectangle_28 locals "modeTag") "y")
-    value663
+    if truthy (get (lookup context item_Rectangle_28 locals "promptBar") "visible") then (add (get (lookup context item_Rectangle_28 locals "promptBar") "y") (call_method (lookup context item_Rectangle_28 locals "Math") "max" [(num 0.0), (div (sub (call_method (lookup context item_Rectangle_28 locals "Math") "min" [(get (lookup context item_Rectangle_28 locals "promptBar") "height"), (add (get (lookup context item_Rectangle_28 locals "box") "lineHeight") (num 6.0))]) (lookup context item_Rectangle_28 locals "height")) (num 2.0))])) else (get (lookup context item_Rectangle_28 locals "modeTag") "y")
   ui_items.mark_explicit_w item_Rectangle_28
   ui_core.set_value item_Rectangle_28 "width" (num 22.0)
   ui_items.mark_explicit_h item_Rectangle_28
@@ -5615,8 +5554,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.bind item_Rectangle_28 "color" fn () -> Value
     locals = rootScope
     value664 = orElse (get (lookup context item_Rectangle_28 locals "optHover") "hovered") (fn () -> Value = (get (lookup context item_Rectangle_28 locals "optionsMenu") "opened"))
-    value665 = if truthy value664 then (call_method (lookup context item_Rectangle_28 locals "Theme") "mix" [(get (lookup context item_Rectangle_28 locals "box") "color"), (get (lookup context item_Rectangle_28 locals "Theme") "fg"), (num 0.28)]) else (call_method (lookup context item_Rectangle_28 locals "Theme") "mix" [(get (lookup context item_Rectangle_28 locals "box") "color"), (get (lookup context item_Rectangle_28 locals "Theme") "fg"), (num 0.14)])
-    value665
+    if truthy value664 then (call_method (lookup context item_Rectangle_28 locals "Theme") "mix" [(get (lookup context item_Rectangle_28 locals "box") "color"), (get (lookup context item_Rectangle_28 locals "Theme") "fg"), (num 0.28)]) else (call_method (lookup context item_Rectangle_28 locals "Theme") "mix" [(get (lookup context item_Rectangle_28 locals "box") "color"), (get (lookup context item_Rectangle_28 locals "Theme") "fg"), (num 0.14)])
   ui_core.set_sub item_Rectangle_28 "border" "width" (num 1.0)
   ui_core.bind_sub item_Rectangle_28 "border" "color" (fn () -> Value = bind_border_407 context item_Rectangle_28)
   value668 = ui_core.attached item_Rectangle_28 "ToolTip"
@@ -5634,8 +5572,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.bind item_Text_29 "text" fn () -> Value
     locals = rootScope
     value672 = andThen (get (lookup context item_Text_29 locals "optionsMenu") "opened") (fn () -> Value = (lnot (get (lookup context item_Text_29 locals "optionsMenu") "up")))
-    value673 = if truthy value672 then (str "▾") else (str "▴")
-    value673
+    if truthy value672 then (str "▾") else (str "▴")
   ui_core.bind item_Text_29 "color" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_29 locals "Theme") "fg")
@@ -5714,8 +5651,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.bind item_Text_38 "color" fn () -> Value
     locals = rootScope
     value678 = andThen (get (lookup context item_Text_38 locals "box") "view") (fn () -> Value = (sne (get (get (lookup context item_Text_38 locals "box") "view") "lastStatus") (num 0.0)))
-    value679 = if truthy value678 then (call_method (lookup context item_Text_38 locals "box") "ansi" [(num 1.0), (str "#e06c75")]) else (call_method (lookup context item_Text_38 locals "box") "ansi" [(num 2.0), (str "#98c379")])
-    value679
+    if truthy value678 then (call_method (lookup context item_Text_38 locals "box") "ansi" [(num 1.0), (str "#e06c75")]) else (call_method (lookup context item_Text_38 locals "box") "ansi" [(num 2.0), (str "#98c379")])
   ui_core.bind item_Text_38 "renderType" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_38 locals "Text") "NativeRendering")
@@ -5950,8 +5886,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     locals = rootScope
     value746 = andThen (get (lookup context item_ExLine_71 locals "box") "themeData") (fn () -> Value = (get (get (lookup context item_ExLine_71 locals "box") "themeData") "ansi"))
     value745 = andThen (value746) (fn () -> Value = (get_idx (get (get (lookup context item_ExLine_71 locals "box") "themeData") "ansi") (num 1.0)))
-    value747 = if truthy value745 then (get_idx (get (get (lookup context item_ExLine_71 locals "box") "themeData") "ansi") (num 1.0)) else (str "#e06c75")
-    value747
+    if truthy value745 then (get_idx (get (get (lookup context item_ExLine_71 locals "box") "themeData") "ansi") (num 1.0)) else (str "#e06c75")
   ui_core.on item_ExLine_71 "closed" fn (arguments:Array[Value]) -> Value
     locals = rootScope
     call_method (lookup context item_ExLine_71 locals "edit") "forceActiveFocus" []
@@ -6005,8 +5940,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     andThen (value751) (fn () -> Value = (get (lookup context item_Text_74 locals "box") "atSuggestEnd"))
   ui_core.bind item_Text_74 "text" fn () -> Value
     locals = rootScope
-    value752 = if truthy (sne (get (lookup context item_Text_74 locals "box") "closers") (str "")) then (call_method (get (lookup context item_Text_74 locals "box") "ghost") "substring" [(num 1.0)]) else (get (lookup context item_Text_74 locals "box") "ghost")
-    value752
+    if truthy (sne (get (lookup context item_Text_74 locals "box") "closers") (str "")) then (call_method (get (lookup context item_Text_74 locals "box") "ghost") "substring" [(num 1.0)]) else (get (lookup context item_Text_74 locals "box") "ghost")
   ui_core.bind item_Text_74 "font" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_74 locals "edit") "font")
@@ -6059,8 +5993,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
       (str "Running — click or tap left Ctrl to queue the next command")
     else
       value758 = andThen (get (lookup context item_Text_76 locals "box") "aiNL") (fn () -> Value = (get (lookup context item_Text_76 locals "box") "chatReady"))
-      value759 = if truthy value758 then (str "Type a command, or # and a request for the AI") else (str "Type a command")
-      value759
+      if truthy value758 then (str "Type a command, or # and a request for the AI") else (str "Type a command")
   ui_core.bind item_Text_76 "color" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_76 locals "Theme") "textDim")
@@ -6119,8 +6052,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.set_value item_NumberAnimation_83 "property" (str "x")
   ui_core.bind item_Text_84 "msg" fn () -> Value
     locals = rootScope
-    value760 = if truthy (sne (get (lookup context item_Text_84 locals "box") "problem") (str "")) then (get (lookup context item_Text_84 locals "box") "problem") else (get (lookup context item_Text_84 locals "box") "lspNote")
-    value760
+    if truthy (sne (get (lookup context item_Text_84 locals "box") "problem") (str "")) then (get (lookup context item_Text_84 locals "box") "problem") else (get (lookup context item_Text_84 locals "box") "lspNote")
   ui_core.set_value item_Text_84 "topPadding" (num 0.001)
   ui_core.bind item_Text_84 "visible" fn () -> Value
     locals = rootScope
@@ -6130,13 +6062,11 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (add (get (lookup context item_Text_84 locals "flick") "x") (num 0.001))
   ui_core.bind item_Text_84 "y" fn () -> Value
     locals = rootScope
-    value761 = if truthy (get (lookup context item_Text_84 locals "modeTag") "visible") then (add (add (get (lookup context item_Text_84 locals "modeTag") "y") (get (lookup context item_Text_84 locals "modeTag") "height")) (num 3.0)) else (num 5.0)
-    value761
+    if truthy (get (lookup context item_Text_84 locals "modeTag") "visible") then (add (add (get (lookup context item_Text_84 locals "modeTag") "y") (get (lookup context item_Text_84 locals "modeTag") "height")) (num 3.0)) else (num 5.0)
   ui_items.mark_explicit_h item_Text_84
   ui_core.bind item_Text_84 "height" fn () -> Value
     locals = rootScope
-    value762 = if truthy (lookup context item_Text_84 locals "visible") then (lookup context item_Text_84 locals "implicitHeight") else (num 0.0)
-    value762
+    if truthy (lookup context item_Text_84 locals "visible") then (lookup context item_Text_84 locals "implicitHeight") else (num 0.0)
   ui_items.mark_explicit_w item_Text_84
   ui_core.bind item_Text_84 "width" fn () -> Value
     locals = rootScope
@@ -6146,8 +6076,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (add (str "⚠ ") (lookup context item_Text_84 locals "msg"))
   ui_core.bind item_Text_84 "color" fn () -> Value
     locals = rootScope
-    value763 = if truthy (sne (get (lookup context item_Text_84 locals "box") "problem") (str "")) then (call_method (lookup context item_Text_84 locals "box") "ansi" [(num 9.0), (str "#e05a5a")]) else (call_method (lookup context item_Text_84 locals "box") "ansi" [(num 3.0), (str "#e5c07b")])
-    value763
+    if truthy (sne (get (lookup context item_Text_84 locals "box") "problem") (str "")) then (call_method (lookup context item_Text_84 locals "box") "ansi" [(num 9.0), (str "#e05a5a")]) else (call_method (lookup context item_Text_84 locals "box") "ansi" [(num 3.0), (str "#e5c07b")])
   ui_core.bind item_Text_84 "wrapMode" fn () -> Value
     locals = rootScope
     (get (lookup context item_Text_84 locals "Text") "Wrap")
@@ -6171,8 +6100,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_h item_Row_85
   ui_core.bind item_Row_85 "height" fn () -> Value
     locals = rootScope
-    value772 = if truthy (lookup context item_Row_85 locals "visible") then (lookup context item_Row_85 locals "implicitHeight") else (num 0.0)
-    value772
+    if truthy (lookup context item_Row_85 locals "visible") then (lookup context item_Row_85 locals "implicitHeight") else (num 0.0)
   ui_core.set_value item_Row_85 "spacing" (num 6.0)
   ui_core.bind item_Canvas_86 "on" fn () -> Value
     locals = rootScope
@@ -6214,21 +6142,17 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     if truthy (sne (get (lookup context item_Text_88 locals "box") "fetchingLang") (str ""))
       (add (add (str "getting ") (get (lookup context item_Text_88 locals "box") "fetchingLang")) (str "…"))
     else
-      mut value775 = undefined
       if truthy (sne (get (lookup context item_Text_88 locals "box") "aiBusy") (str ""))
         value776 = if truthy (seq (get (lookup context item_Text_88 locals "box") "aiBusy") (str "fix")) then (str "fixing the command…") else (str "writing the command…")
-        value775 = (add value776 (str "  esc cancels"))
+        (add value776 (str "  esc cancels"))
       else
-        value777 = if truthy (sne (get (lookup context item_Text_88 locals "box") "aiNote") (str "")) then (add (str "✦ ") (get (lookup context item_Text_88 locals "box") "aiNote")) else (str "")
-        value775 = value777
-      value775
+        if truthy (sne (get (lookup context item_Text_88 locals "box") "aiNote") (str "")) then (add (str "✦ ") (get (lookup context item_Text_88 locals "box") "aiNote")) else (str "")
   ui_core.bind item_Text_88 "color" fn () -> Value
     locals = rootScope
     if truthy (get (lookup context item_Text_88 locals "spinner") "on")
       (get (lookup context item_Text_88 locals "Theme") "accent")
     else
-      value779 = if truthy (sne (get (lookup context item_Text_88 locals "box") "aiNote") (str "")) then (call_method (lookup context item_Text_88 locals "box") "ansi" [(num 3.0), (str "#e5c07b")]) else (get (lookup context item_Text_88 locals "Theme") "textDim")
-      value779
+      if truthy (sne (get (lookup context item_Text_88 locals "box") "aiNote") (str "")) then (call_method (lookup context item_Text_88 locals "box") "ansi" [(num 3.0), (str "#e5c07b")]) else (get (lookup context item_Text_88 locals "Theme") "textDim")
   ui_items.mark_explicit_w item_Text_88
   ui_core.bind item_Text_88 "width" fn () -> Value
     locals = rootScope
@@ -6308,8 +6232,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (gt (get (lookup context item_Chip_94 locals "box") "jobsAll") (num 0.0))
   ui_core.bind item_Chip_94 "base" fn () -> Value
     locals = rootScope
-    value788 = if truthy (gt (get (lookup context item_Chip_94 locals "box") "jobsRunning") (num 0.0)) then (call_method (lookup context item_Chip_94 locals "Theme") "mix" [(get (lookup context item_Chip_94 locals "box") "color"), (get (lookup context item_Chip_94 locals "Theme") "accent"), (num 0.35)]) else (get (lookup context item_Chip_94 locals "box") "color")
-    value788
+    if truthy (gt (get (lookup context item_Chip_94 locals "box") "jobsRunning") (num 0.0)) then (call_method (lookup context item_Chip_94 locals "Theme") "mix" [(get (lookup context item_Chip_94 locals "box") "color"), (get (lookup context item_Chip_94 locals "Theme") "accent"), (num 0.35)]) else (get (lookup context item_Chip_94 locals "box") "color")
   ui_core.bind item_Chip_94 "label" fn () -> Value
     locals = rootScope
     (add (str "⧗ Jobs ") (get (lookup context item_Chip_94 locals "box") "jobsRunning"))
@@ -6493,8 +6416,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.register_connection item_Connections_117 "languageReady" (fn (arguments:Array[Value]) -> Value = handle_languageReady_640 context item_Connections_117 arguments)
   ui_core.bind item_MouseArea_118 "parent" fn () -> Value
     locals = rootScope
-    value863 = if truthy (get (get (lookup context item_MouseArea_118 locals "box") "Window") "window") then (get (get (get (lookup context item_MouseArea_118 locals "box") "Window") "window") "contentItem") else (lookup context item_MouseArea_118 locals "box")
-    value863
+    if truthy (get (get (lookup context item_MouseArea_118 locals "box") "Window") "window") then (get (get (get (lookup context item_MouseArea_118 locals "box") "Window") "window") "contentItem") else (lookup context item_MouseArea_118 locals "box")
   ui_core.bind_sub item_MouseArea_118 "anchors" "fill" (fn () -> Value = bind_anchors_642 context item_MouseArea_118)
   ui_core.set_value item_MouseArea_118 "z" (num 10000.0)
   ui_core.bind item_MouseArea_118 "enabled" fn () -> Value
@@ -6531,8 +6453,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_w item_Rectangle_119
   ui_core.bind item_Rectangle_119 "width" fn () -> Value
     locals = rootScope
-    value874 = if truthy (lookup context item_Rectangle_119 locals "hist") then (sub (get (lookup context item_Rectangle_119 locals "box") "width") (num 16.0)) else (call_method (lookup context item_Rectangle_119 locals "Math") "min" [(sub (get (lookup context item_Rectangle_119 locals "box") "width") (num 16.0)), (num 640.0)])
-    value874
+    if truthy (lookup context item_Rectangle_119 locals "hist") then (sub (get (lookup context item_Rectangle_119 locals "box") "width") (num 16.0)) else (call_method (lookup context item_Rectangle_119 locals "Math") "min" [(sub (get (lookup context item_Rectangle_119 locals "box") "width") (num 16.0)), (num 640.0)])
   ui_items.mark_explicit_h item_Rectangle_119
   ui_core.bind item_Rectangle_119 "height" fn () -> Value
     locals = rootScope
@@ -6568,8 +6489,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_items.mark_explicit_h item_Rectangle_120
   ui_core.bind item_Rectangle_120 "height" fn () -> Value
     locals = rootScope
-    value879 = if truthy (lookup context item_Rectangle_120 locals "visible") then (num 30.0) else (num 0.0)
-    value879
+    if truthy (lookup context item_Rectangle_120 locals "visible") then (num 30.0) else (num 0.0)
   ui_core.set_value item_Rectangle_120 "radius" (num 6.0)
   ui_core.bind item_Rectangle_120 "color" fn () -> Value
     locals = rootScope
@@ -6656,8 +6576,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     if truthy (get (lookup context item_ListView_126 locals "compPopup") "hist")
       (add (get (lookup context item_ListView_126 locals "searchRow") "height") (num 10.0))
     else
-      value888 = if truthy (get (lookup context item_ListView_126 locals "docBox") "visible") then (add (get (lookup context item_ListView_126 locals "docBox") "height") (num 14.0)) else (num 4.0)
-      value888
+      if truthy (get (lookup context item_ListView_126 locals "docBox") "visible") then (add (get (lookup context item_ListView_126 locals "docBox") "height") (num 14.0)) else (num 4.0)
   ui_items.mark_explicit_w item_ListView_126
   ui_core.bind item_ListView_126 "width" fn () -> Value
     locals = rootScope
@@ -6681,8 +6600,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.set_value value889 "vertical" (ref item_ScrollBar_127)
   ui_core.bind item_ScrollBar_127 "policy" fn () -> Value
     locals = rootScope
-    value890 = if truthy (gt (get (lookup context item_ScrollBar_127 locals "compList") "contentHeight") (get (lookup context item_ScrollBar_127 locals "compList") "height")) then (get (lookup context item_ScrollBar_127 locals "ScrollBar") "AlwaysOn") else (get (lookup context item_ScrollBar_127 locals "ScrollBar") "AlwaysOff")
-    value890
+    if truthy (gt (get (lookup context item_ScrollBar_127 locals "compList") "contentHeight") (get (lookup context item_ScrollBar_127 locals "compList") "height")) then (get (lookup context item_ScrollBar_127 locals "ScrollBar") "AlwaysOn") else (get (lookup context item_ScrollBar_127 locals "ScrollBar") "AlwaysOff")
   ui_core.set_value item_ListView_126 "delegate" (ref local_o134)
   ui_core.on item_ListView_126 "currentIndexChanged" fn (arguments:Array[Value]) -> Value
     locals = rootScope
@@ -6742,8 +6660,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     locals = rootScope
     value904 = andThen (lookup context item_Rectangle_139 locals "item") (fn () -> Value = (call_method (lookup context item_Rectangle_139 locals "box") "docFetchable" [(lookup context item_Rectangle_139 locals "item")]))
     if truthy value904
-      value906 = orDefault (get_idx (get (lookup context item_Rectangle_139 locals "box") "fetchedDoc") (call_method (lookup context item_Rectangle_139 locals "box") "docKey" [(lookup context item_Rectangle_139 locals "item")])) (str "")
-      value906
+      orDefault (get_idx (get (lookup context item_Rectangle_139 locals "box") "fetchedDoc") (call_method (lookup context item_Rectangle_139 locals "box") "docKey" [(lookup context item_Rectangle_139 locals "item")])) (str "")
     else
       (str "")
   ui_core.bind item_Rectangle_139 "text" (fn () -> Value = bind_text_708 context item_Rectangle_139)
@@ -6791,8 +6708,7 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
   ui_core.set_value value922 "vertical" (ref item_ScrollBar_142)
   ui_core.bind item_ScrollBar_142 "policy" fn () -> Value
     locals = rootScope
-    value923 = if truthy (gt (get (lookup context item_ScrollBar_142 locals "docFlick") "contentHeight") (get (lookup context item_ScrollBar_142 locals "docFlick") "height")) then (get (lookup context item_ScrollBar_142 locals "ScrollBar") "AlwaysOn") else (get (lookup context item_ScrollBar_142 locals "ScrollBar") "AlwaysOff")
-    value923
+    if truthy (gt (get (lookup context item_ScrollBar_142 locals "docFlick") "contentHeight") (get (lookup context item_ScrollBar_142 locals "docFlick") "height")) then (get (lookup context item_ScrollBar_142 locals "ScrollBar") "AlwaysOn") else (get (lookup context item_ScrollBar_142 locals "ScrollBar") "AlwaysOff")
   ui_core.bind item_MomentumWheel_143 "flick" fn () -> Value
     locals = rootScope
     (lookup context item_MomentumWheel_143 locals "docFlick")
@@ -6805,12 +6721,10 @@ pub def build_ComposeBox buildRequest:ui_core.BuildReq -> i64
     (sub (get (lookup context item_TextEdit_144 locals "docFlick") "width") (num 12.0))
   ui_core.bind item_TextEdit_144 "text" fn () -> Value
     locals = rootScope
-    value924 = if truthy (lookup context item_TextEdit_144 locals "md") then (call_method (lookup context item_TextEdit_144 locals "box") "docRich" [(get (lookup context item_TextEdit_144 locals "docBox") "text")]) else (get (lookup context item_TextEdit_144 locals "docBox") "text")
-    value924
+    if truthy (lookup context item_TextEdit_144 locals "md") then (call_method (lookup context item_TextEdit_144 locals "box") "docRich" [(get (lookup context item_TextEdit_144 locals "docBox") "text")]) else (get (lookup context item_TextEdit_144 locals "docBox") "text")
   ui_core.bind item_TextEdit_144 "textFormat" fn () -> Value
     locals = rootScope
-    value925 = if truthy (lookup context item_TextEdit_144 locals "md") then (get (lookup context item_TextEdit_144 locals "TextEdit") "RichText") else (get (lookup context item_TextEdit_144 locals "TextEdit") "PlainText")
-    value925
+    if truthy (lookup context item_TextEdit_144 locals "md") then (get (lookup context item_TextEdit_144 locals "TextEdit") "RichText") else (get (lookup context item_TextEdit_144 locals "TextEdit") "PlainText")
   ui_core.set_value item_TextEdit_144 "readOnly" (bool true)
   ui_core.set_value item_TextEdit_144 "selectByMouse" (bool true)
   ui_core.bind item_TextEdit_144 "wrapMode" fn () -> Value

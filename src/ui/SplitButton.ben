@@ -9,13 +9,11 @@ from ui_values import undefined, bool, add, mul, lnot, neg
 
 pub def pf_anchors_leftMargin context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value0 = if truthy (seq (lookup context scopeObject locals "side") (str "left")) then (num 1.0) else (num 0.0)
-  value0
+  if truthy (seq (lookup context scopeObject locals "side") (str "left")) then (num 1.0) else (num 0.0)
 
 pub def pf_anchors_rightMargin context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value1 = if truthy (seq (lookup context scopeObject locals "side") (str "right")) then (num 1.0) else (num 0.0)
-  value1
+  if truthy (seq (lookup context scopeObject locals "side") (str "right")) then (num 1.0) else (num 0.0)
 
 pub def buildSplitButtonPaneFill_PaneFill buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
@@ -35,16 +33,14 @@ def view1 -> ui.Entry
     Rectangle
       anchors.fill: ui.lookup s "parent"
       radius:
-        value2 = if truthy (seq (get (ui.lookup s "pf") "side") (str "middle")) then (num 0.0) else (sub (get (ui.lookup s "sb") "r") (num 1.0))
-        value2
+        if truthy (seq (get (ui.lookup s "pf") "side") (str "middle")) then (num 0.0) else (sub (get (ui.lookup s "sb") "r") (num 1.0))
       color: get (ui.lookup s "pf") "fill"
     Rectangle
       visible: sne (get (ui.lookup s "pf") "side") (str "middle")
       width: get (ui.lookup s "sb") "r"
       height: get (ui.lookup s "parent") "height"
       x:
-        value3 = if truthy (seq (get (ui.lookup s "pf") "side") (str "left")) then (sub (get (ui.lookup s "parent") "width") (ui.lookup s "width")) else (num 0.0)
-        value3
+        if truthy (seq (get (ui.lookup s "pf") "side") (str "left")) then (sub (get (ui.lookup s "parent") "width") (ui.lookup s "width")) else (num 0.0)
       color: get (ui.lookup s "pf") "fill"
 
 pub def g_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -178,14 +174,12 @@ def view3 -> ui.Entry
           if truthy (get (ui.lookup s "termTap") "pressed")
             (get (ui.lookup s "sb") "down")
           else
-            value13 = if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value13
+            if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         kind: "terminal"
         ink:
-          value14 = if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-          value14
+          if truthy (get (ui.lookup s "termHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       HoverHandler
         @id termHover
       TapHandler
@@ -217,14 +211,12 @@ def view3 -> ui.Entry
           if truthy (get (ui.lookup s "nbTap") "pressed")
             (get (ui.lookup s "sb") "down")
           else
-            value20 = if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value20
+            if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         kind: "notebook"
         ink:
-          value21 = if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-          value21
+          if truthy (get (ui.lookup s "nbHover") "hovered") then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       HoverHandler
         @id nbHover
       TapHandler
@@ -259,16 +251,14 @@ def view3 -> ui.Entry
           if truthy value27
             (get (ui.lookup s "sb") "down")
           else
-            value29 = if truthy (get (ui.lookup s "menuHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
-            value29
+            if truthy (get (ui.lookup s "menuHover") "hovered") then (get (ui.lookup s "sb") "lit") else (get (ui.lookup s "sb") "base")
       SplitButton.Glyph
         anchors.centerIn: ui.lookup s "parent"
         anchors.horizontalCenterOffset: neg (num 0.5)
         kind: "chevron"
         ink:
           value30 = orElse (get (ui.lookup s "menuHover") "hovered") (fn () -> Value = (get (ui.lookup s "sb") "menuOpen"))
-          value31 = if truthy value30 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
-          value31
+          if truthy value30 then (get (ui.lookup s "Theme") "text") else (get (ui.lookup s "Theme") "textDim")
       HoverHandler
         @id menuHover
       TapHandler

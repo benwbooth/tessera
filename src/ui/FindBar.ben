@@ -57,8 +57,7 @@ pub def bb_value_color context:i64 scopeObject:i64 -> Value
   if truthy (lookup context scopeObject locals "on")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value2 = if truthy (get (lookup context scopeObject locals "h") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
-    value2
+    if truthy (get (lookup context scopeObject locals "h") "hovered") then (get (lookup context scopeObject locals "Theme") "tabHover") else (str "transparent")
 
 pub def bb_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -67,13 +66,11 @@ pub def bb_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value7 = if truthy (get (lookup context scopeObject locals "bb") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
-  value7
+  if truthy (get (lookup context scopeObject locals "bb") "on") then (get (lookup context scopeObject locals "Theme") "bg") else (get (lookup context scopeObject locals "Theme") "text")
 
 pub def Text_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value8 = if truthy (seq (get (lookup context scopeObject locals "bb") "glyph") (str ".*")) then (str "monospace") else (str "")
-  value8
+  if truthy (seq (get (lookup context scopeObject locals "bb") "glyph") (str ".*")) then (str "monospace") else (str "")
 
 pub def buildFindBarBarButton_BarButton buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
@@ -109,8 +106,7 @@ def view1 -> ui.Entry
 
 pub def Connections_value_target context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value9 = if truthy (get (lookup context scopeObject locals "bar") "visible") then (get (lookup context scopeObject locals "bar") "view") else nullValue
-  value9
+  if truthy (get (lookup context scopeObject locals "bar") "visible") then (get (lookup context scopeObject locals "bar") "view") else nullValue
 
 pub def refresh_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -128,13 +124,11 @@ pub def Rectangle_value_radius context:i64 scopeObject:i64 -> Value
 
 pub def field_value_placeholderText context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value14 = if truthy (get (lookup context scopeObject locals "bar") "regex") then (str "Regular expression") else (str "Find")
-  value14
+  if truthy (get (lookup context scopeObject locals "bar") "regex") then (str "Regular expression") else (str "Find")
 
 pub def field_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value15 = if truthy (get (lookup context scopeObject locals "bar") "bad") then (str "#e5534b") else (get (lookup context scopeObject locals "Theme") "text")
-  value15
+  if truthy (get (lookup context scopeObject locals "bar") "bad") then (str "#e5534b") else (get (lookup context scopeObject locals "Theme") "text")
 
 pub def field_returnPressed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -162,19 +156,15 @@ pub def Text_value_text context:i64 scopeObject:i64 -> Value
   if truthy (get (lookup context scopeObject locals "bar") "bad")
     (str "bad regex")
   else
-    mut value24 = undefined
     if truthy (seq (get (lookup context scopeObject locals "field") "text") (str ""))
-      value24 = (str "")
+      (str "")
     else
-      value25 = if truthy (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup context scopeObject locals "bar") "index") (num 1.0)) (str " of ")) (get (lookup context scopeObject locals "bar") "count"))
-      value24 = value25
-    value24
+      if truthy (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup context scopeObject locals "bar") "index") (num 1.0)) (str " of ")) (get (lookup context scopeObject locals "bar") "count"))
 
 pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value26 = orElse (get (lookup context scopeObject locals "bar") "bad") (fn () -> Value = andThen (seq (get (lookup context scopeObject locals "bar") "count") (num 0.0)) (fn () -> Value = (sne (get (lookup context scopeObject locals "field") "text") (str ""))))
-  value28 = if truthy value26 then (str "#e5534b") else (get (lookup context scopeObject locals "Theme") "textDim")
-  value28
+  if truthy value26 then (str "#e5534b") else (get (lookup context scopeObject locals "Theme") "textDim")
 
 pub def FindBar_BarButton_hit context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope

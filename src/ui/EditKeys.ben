@@ -217,8 +217,7 @@ pub def shiftLines context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   onResult2 = fn (inputs2:Call) -> Value
     callbackScope2 = childScope locals
     obj_put callbackScope2 "l" (arg inputs2.args 0)
-    value48 = if truthy (gt (lookup context scopeObject callbackScope2 "dir") (num 0.0)) then (add (lookup context scopeObject callbackScope2 "indentUnit") (lookup context scopeObject callbackScope2 "l")) else (call_method (lookup context scopeObject callbackScope2 "l") "replace" [(construct (lookup context scopeObject callbackScope2 "RegExp") [(add (add (str "^( {1,") (get (lookup context scopeObject callbackScope2 "indentUnit") "length")) (str "}|\t)"))]), (str "")])
-    value48
+    if truthy (gt (lookup context scopeObject callbackScope2 "dir") (num 0.0)) then (add (lookup context scopeObject callbackScope2 "indentUnit") (lookup context scopeObject callbackScope2 "l")) else (call_method (lookup context scopeObject callbackScope2 "l") "replace" [(construct (lookup context scopeObject callbackScope2 "RegExp") [(add (add (str "^( {1,") (get (lookup context scopeObject callbackScope2 "indentUnit") "length")) (str "}|\t)"))]), (str "")])
   obj_put locals "out" (call_method (lookup context scopeObject locals "lines") "map" [(fun "" onResult2)])
   obj_put locals "block" (call_method (lookup context scopeObject locals "out") "join" [(str "\n")])
   obj_put locals "pos" (get (lookup context scopeObject locals "edit") "cursorPosition")

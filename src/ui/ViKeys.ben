@@ -322,8 +322,7 @@ pub def leaveInsert context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       (get (lookup context scopeObject locals "ins") "typed")
     else
       value53 = andThen (ge (lookup context scopeObject locals "p") (get (lookup context scopeObject locals "ins") "start")) (fn () -> Value = (seq (sub (get (lookup context scopeObject locals "t") "length") (get (lookup context scopeObject locals "ins") "len")) (sub (lookup context scopeObject locals "p") (get (lookup context scopeObject locals "ins") "start"))))
-      value54 = if truthy value53 then (call_method (lookup context scopeObject locals "t") "substring" [(get (lookup context scopeObject locals "ins") "start"), (lookup context scopeObject locals "p")]) else (str "")
-      value54
+      if truthy value53 then (call_method (lookup context scopeObject locals "t") "substring" [(get (lookup context scopeObject locals "ins") "start"), (lookup context scopeObject locals "p")]) else (str "")
     obj_put locals "typed" value52
     value56 = andThen (sne (lookup context scopeObject locals "typed") (str "")) (fn () -> Value = (gt (get (lookup context scopeObject locals "ins") "count") (num 1.0)))
     value55 = andThen (value56) (fn () -> Value = (lnot (lookup context scopeObject locals "replacing")))
@@ -1082,8 +1081,7 @@ pub def runNormal context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value133 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "v"))
         (str "v")
       else
-        value134 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "V")) then (str "V") else (str "b")
-        value134
+        if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "V")) then (str "V") else (str "b")
       invoke context scopeObject locals "startVisual" [value133]
       return undefined
     if value123 or value122 == 30
@@ -1151,8 +1149,7 @@ pub def runNormal context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value148 = if truthy (gt (get (lookup context scopeObject locals "r") "count") (num 1.0))
         (add (str ".,.+") (sub (get (lookup context scopeObject locals "r") "count") (num 1.0)))
       else
-        value149 = if truthy (seq (get (lookup context scopeObject locals "r") "count") (num 1.0)) then (str ".") else (str "")
-        value149
+        if truthy (seq (get (lookup context scopeObject locals "r") "count") (num 1.0)) then (str ".") else (str "")
       invoke context scopeObject locals "commandLine" [(str ":"), value148]
       return undefined
     if value123 or value122 == 34
@@ -1237,8 +1234,7 @@ pub def cls context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value156 = if truthy (lookup context scopeObject locals "big")
     (num 1.0)
   else
-    value157 = if truthy (invoke context scopeObject locals "isWord" [(lookup context scopeObject locals "c")]) then (num 2.0) else (num 1.0)
-    value157
+    if truthy (invoke context scopeObject locals "isWord" [(lookup context scopeObject locals "c")]) then (num 2.0) else (num 1.0)
   return value156
   undefined
 
@@ -1823,8 +1819,7 @@ pub def motionTarget context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value276 = if truthy (seq (get (lookup context scopeObject locals "mo") "m") (str "-"))
         (sub (lookup context scopeObject locals "L") (lookup context scopeObject locals "n"))
       else
-        value277 = if truthy (seq (get (lookup context scopeObject locals "mo") "m") (str "_")) then (sub (add (lookup context scopeObject locals "L") (lookup context scopeObject locals "n")) (num 1.0)) else (add (lookup context scopeObject locals "L") (lookup context scopeObject locals "n"))
-        value277
+        if truthy (seq (get (lookup context scopeObject locals "mo") "m") (str "_")) then (sub (add (lookup context scopeObject locals "L") (lookup context scopeObject locals "n")) (num 1.0)) else (add (lookup context scopeObject locals "L") (lookup context scopeObject locals "n"))
       obj_put locals "dest" value276
       value278 = orElse (lt (lookup context scopeObject locals "dest") (num 0.0)) (fn () -> Value = (ge (lookup context scopeObject locals "dest") (lookup context scopeObject locals "total")))
       if truthy value278
@@ -1841,8 +1836,7 @@ pub def motionTarget context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value280 = if truthy (gt (lookup context scopeObject locals "count") (num 0.0))
         (sub (call_method (lookup context scopeObject locals "Math") "min" [(lookup context scopeObject locals "total"), (lookup context scopeObject locals "count")]) (num 1.0))
       else
-        value281 = if truthy (seq (get (lookup context scopeObject locals "mo") "m") (str "G")) then (sub (lookup context scopeObject locals "total") (num 1.0)) else (num 0.0)
-        value281
+        if truthy (seq (get (lookup context scopeObject locals "mo") "m") (str "G")) then (sub (lookup context scopeObject locals "total") (num 1.0)) else (num 0.0)
       obj_put locals "dest" value280
       value282 = new_obj
       obj_put value282 "pos" (invoke context scopeObject locals "firstNonBlank" [(invoke context scopeObject locals "posOfLine" [(lookup context scopeObject locals "dest")])])
@@ -2264,13 +2258,10 @@ pub def wordObject context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if truthy (invoke context scopeObject callbackScope4 "isBlank" [(get_idx (lookup context scopeObject callbackScope4 "t") (lookup context scopeObject callbackScope4 "i"))])
       (num 0.0)
     else
-      mut value343 = undefined
       if truthy (lookup context scopeObject callbackScope4 "big")
-        value343 = (num 1.0)
+        (num 1.0)
       else
-        value344 = if truthy (invoke context scopeObject callbackScope4 "isWord" [(get_idx (lookup context scopeObject callbackScope4 "t") (lookup context scopeObject callbackScope4 "i"))]) then (num 2.0) else (num 1.0)
-        value343 = value344
-      value343
+        if truthy (invoke context scopeObject callbackScope4 "isWord" [(get_idx (lookup context scopeObject callbackScope4 "t") (lookup context scopeObject callbackScope4 "i"))]) then (num 2.0) else (num 1.0)
   obj_put locals "kind" (fun "" onResult4)
   obj_put locals "a" (lookup context scopeObject locals "p")
   obj_put locals "b" (lookup context scopeObject locals "p")
@@ -3032,8 +3023,7 @@ pub def regName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value497 = if truthy value496
     (str "\"")
   else
-    value498 = if truthy (invoke context scopeObject locals "isClip" [(lookup context scopeObject locals "reg")]) then (str "+") else (call_method (lookup context scopeObject locals "reg") "toLowerCase" [])
-    value498
+    if truthy (invoke context scopeObject locals "isClip" [(lookup context scopeObject locals "reg")]) then (str "+") else (call_method (lookup context scopeObject locals "reg") "toLowerCase" [])
   return value497
   undefined
 
@@ -3076,15 +3066,13 @@ pub def getReg context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value505 = if truthy value504
       (get_idx (lookup context scopeObject locals "regKind") (str "+"))
     else
-      value506 = if truthy (call_method (lookup context scopeObject locals "t") "endsWith" [(str "\n")]) then (str "line") else (str "char")
-      value506
+      if truthy (call_method (lookup context scopeObject locals "t") "endsWith" [(str "\n")]) then (str "line") else (str "char")
     obj_put value503 "kind" value505
     return (object value503)
   value507 = if truthy (seq (lookup context scopeObject locals "name") (str "\""))
     (get (lookup context scopeObject locals "ex") "killRing")
   else
-    value508 = orDefault (get_idx (get (lookup context scopeObject locals "ex") "registers") (lookup context scopeObject locals "name")) (str "")
-    value508
+    orDefault (get_idx (get (lookup context scopeObject locals "ex") "registers") (lookup context scopeObject locals "name")) (str "")
   obj_put locals "text" value507
   value509 = new_obj
   obj_put value509 "text" (lookup context scopeObject locals "text")
@@ -3192,8 +3180,7 @@ pub def put context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value532 = if truthy (lookup context scopeObject locals "gMode")
     (add (lookup context scopeObject locals "at") (get (lookup context scopeObject locals "body") "length"))
   else
-    value533 = if truthy (ge (call_method (lookup context scopeObject locals "body") "indexOf" [(str "\n")]) (num 0.0)) then (lookup context scopeObject locals "at") else (sub (add (lookup context scopeObject locals "at") (get (lookup context scopeObject locals "body") "length")) (num 1.0))
-    value533
+    if truthy (ge (call_method (lookup context scopeObject locals "body") "indexOf" [(str "\n")]) (num 0.0)) then (lookup context scopeObject locals "at") else (sub (add (lookup context scopeObject locals "at") (get (lookup context scopeObject locals "body") "length")) (num 1.0))
   invoke context scopeObject locals "setCursor" [value532]
   undefined
 
@@ -3475,8 +3462,7 @@ pub def surroundRange context:i64 scopeObject:i64 arguments:Array[Value] -> Valu
     onResult11 = fn (inputs11:Call) -> Value
       callbackScope11 = childScope locals
       obj_put callbackScope11 "s" (arg inputs11.args 0)
-      value573 = if truthy (seq (lookup context scopeObject callbackScope11 "s") (str "")) then (lookup context scopeObject callbackScope11 "s") else (add (lookup context scopeObject callbackScope11 "indentUnit") (lookup context scopeObject callbackScope11 "s"))
-      value573
+      if truthy (seq (lookup context scopeObject callbackScope11 "s") (str "")) then (lookup context scopeObject callbackScope11 "s") else (add (lookup context scopeObject callbackScope11 "indentUnit") (lookup context scopeObject callbackScope11 "s"))
     obj_put locals "lines" (call_method (call_method (call_method (lookup context scopeObject locals "t") "split" [(str "\n")]) "slice" [(lookup context scopeObject locals "l1"), (add (lookup context scopeObject locals "l2") (num 1.0))]) "map" [(fun "" onResult11)])
     invoke context scopeObject locals "replaceLines" [(lookup context scopeObject locals "l1"), (lookup context scopeObject locals "l2"), (call_method (arr [(add (lookup context scopeObject locals "ind") (call_method (lookup context scopeObject locals "o") "trim" []))]) "concat" [(lookup context scopeObject locals "lines"), (arr [(add (lookup context scopeObject locals "ind") (call_method (lookup context scopeObject locals "c") "trim" []))])])]
     invoke context scopeObject locals "setCursor" [(invoke context scopeObject locals "firstNonBlank" [(invoke context scopeObject locals "posOfLine" [(lookup context scopeObject locals "l1")])])]
@@ -3868,8 +3854,7 @@ pub def runVisual context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       value628 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "v"))
         (str "v")
       else
-        value629 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "V")) then (str "V") else (str "b")
-        value629
+        if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "V")) then (str "V") else (str "b")
       obj_put locals "m" value628
       if truthy (seq (lookup context scopeObject locals "m") (lookup context scopeObject locals "visual"))
         invoke context scopeObject locals "endVisual" []
@@ -4056,8 +4041,7 @@ pub def runVisual context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if value633 or value632 == 19
       value633 = true
       value635 = if truthy (seq (get (get (lookup context scopeObject locals "r") "name") "length") (num 1.0))
-        value636 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "~")) then (str "g~") else (get (lookup context scopeObject locals "r") "name")
-        value636
+        if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "~")) then (str "g~") else (get (lookup context scopeObject locals "r") "name")
       else
         (get (lookup context scopeObject locals "r") "name")
       invoke context scopeObject locals "replace" [(get (lookup context scopeObject locals "rg") "a"), (get (lookup context scopeObject locals "rg") "b"), (invoke context scopeObject locals "caseOp" [value635, (call_method (lookup context scopeObject locals "t") "substring" [(get (lookup context scopeObject locals "rg") "a"), (get (lookup context scopeObject locals "rg") "b")])])]
@@ -4394,8 +4378,7 @@ pub def blockOp context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     if value658 or value657 == 19
       value658 = true
       value668 = if truthy (seq (get (get (lookup context scopeObject locals "r") "name") "length") (num 1.0))
-        value669 = if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "~")) then (str "g~") else (get (lookup context scopeObject locals "r") "name")
-        value669
+        if truthy (seq (get (lookup context scopeObject locals "r") "name") (str "~")) then (str "g~") else (get (lookup context scopeObject locals "r") "name")
       else
         (get (lookup context scopeObject locals "r") "name")
       obj_put locals "op" value668
@@ -4431,8 +4414,7 @@ pub def blockOp context:i64 scopeObject:i64 arguments:Array[Value] -> Value
         obj_put callbackScope20 "s" (arg inputs20.args 0)
         obj_put callbackScope20 "a" (arg inputs20.args 1)
         obj_put callbackScope20 "b" (arg inputs20.args 2)
-        value672 = if truthy (gt (lookup context scopeObject callbackScope20 "b") (lookup context scopeObject callbackScope20 "a")) then (add (add (add (add (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(num 0.0), (lookup context scopeObject callbackScope20 "a")]) (lookup context scopeObject callbackScope20 "o")) (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(lookup context scopeObject callbackScope20 "a"), (lookup context scopeObject callbackScope20 "b")])) (lookup context scopeObject callbackScope20 "c")) (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(lookup context scopeObject callbackScope20 "b")])) else (lookup context scopeObject callbackScope20 "s")
-        value672
+        if truthy (gt (lookup context scopeObject callbackScope20 "b") (lookup context scopeObject callbackScope20 "a")) then (add (add (add (add (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(num 0.0), (lookup context scopeObject callbackScope20 "a")]) (lookup context scopeObject callbackScope20 "o")) (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(lookup context scopeObject callbackScope20 "a"), (lookup context scopeObject callbackScope20 "b")])) (lookup context scopeObject callbackScope20 "c")) (call_method (lookup context scopeObject callbackScope20 "s") "substring" [(lookup context scopeObject callbackScope20 "b")])) else (lookup context scopeObject callbackScope20 "s")
       invoke context scopeObject locals "each" [(fun "" onResult20)]
       invoke context scopeObject locals "setCursor" [(lookup context scopeObject locals "at")]
       return undefined
@@ -4846,21 +4828,15 @@ def view1 -> ui.Entry
     ui.value "edgeLine" (nullValue)
     modeName:
       if truthy (lnot (ui.lookup s "viNormal"))
-        value695 = if truthy (ui.lookup s "replacing") then (str "REPLACE") else (str "INSERT")
-        value695
+        if truthy (ui.lookup s "replacing") then (str "REPLACE") else (str "INSERT")
       else
-        mut value696 = undefined
         if truthy (seq (ui.lookup s "visual") (str "v"))
-          value696 = (str "VISUAL")
+          (str "VISUAL")
         else
-          mut value697 = undefined
           if truthy (seq (ui.lookup s "visual") (str "V"))
-            value697 = (str "V-LINE")
+            (str "V-LINE")
           else
-            value698 = if truthy (seq (ui.lookup s "visual") (str "b")) then (str "V-BLOCK") else (str "NORMAL")
-            value697 = value698
-          value696 = value697
-        value696
+            if truthy (seq (ui.lookup s "visual") (str "b")) then (str "V-BLOCK") else (str "NORMAL")
     ui.bind "help" vi_value_help
     keyBuf: arr []
     wantCol: neg (num 1.0)

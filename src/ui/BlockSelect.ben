@@ -77,8 +77,7 @@ def view1 -> ui.Entry
     toX:
       (call_method (ui.lookup s "Math") "max" [(get (get (ui.lookup s "bs") "from") "x"), (get (get (ui.lookup s "bs") "to") "x")])
     x:
-      value5 = if truthy (seq (get (ui.lookup s "modelData") "a") (get (ui.lookup s "modelData") "b")) then (ui.lookup s "fromX") else (get (ui.lookup s "ra") "x")
-      value5
+      if truthy (seq (get (ui.lookup s "modelData") "a") (get (ui.lookup s "modelData") "b")) then (ui.lookup s "fromX") else (get (ui.lookup s "ra") "x")
     y: get (ui.lookup s "modelData") "y"
     width:
       (call_method (ui.lookup s "Math") "max" [(num 2.0), (sub (ui.lookup s "toX") (ui.lookup s "x"))])

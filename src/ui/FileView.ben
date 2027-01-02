@@ -345,8 +345,7 @@ pub def buildBarField local_req:ui_core.BuildReq -> i64
   ui_core.bind_sub local_o27 "border" "color" fn () -> Value
     local_scope = local_o27
     local_env = rootScope
-    value109 = if truthy (get (lookup local_ctx local_scope local_env "parent") "activeFocus") then (get (lookup local_ctx local_scope local_env "Theme") "accent") else (get (lookup local_ctx local_scope local_env "Theme") "divider")
-    value109
+    if truthy (get (lookup local_ctx local_scope local_env "parent") "activeFocus") then (get (lookup local_ctx local_scope local_env "Theme") "accent") else (get (lookup local_ctx local_scope local_env "Theme") "divider")
   value110 = ui_core.attached local_o26 "Keys"
   ui_core.on value110 "escapePressed" fn (local_args:Array[Value]) -> Value
     local_scope = local_o26
@@ -390,13 +389,11 @@ pub def buildFileRow local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o49 "color" fn () -> Value
     local_scope = local_o49
     local_env = rootScope
-    value115 = if truthy (get (lookup local_ctx local_scope local_env "editor") "activeFocus") then (get (lookup local_ctx local_scope local_env "Theme") "text") else (str "transparent")
-    value115
+    if truthy (get (lookup local_ctx local_scope local_env "editor") "activeFocus") then (get (lookup local_ctx local_scope local_env "Theme") "text") else (str "transparent")
   ui_core.bind_sub local_o49 "border" "width" fn () -> Value
     local_scope = local_o49
     local_env = rootScope
-    value116 = if truthy (get (lookup local_ctx local_scope local_env "editor") "activeFocus") then (num 0.0) else (num 1.0)
-    value116
+    if truthy (get (lookup local_ctx local_scope local_env "editor") "activeFocus") then (num 0.0) else (num 1.0)
   ui_core.bind_sub local_o49 "border" "color" fn () -> Value
     local_scope = local_o49
     local_env = rootScope
@@ -410,8 +407,7 @@ pub def buildFileRow local_req:ui_core.BuildReq -> i64
     else
       value121 = andThen (seq (get (lookup local_ctx local_scope local_env "ek") "keys") (str "vi")) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "ek") "viNormal")))
       value120 = andThen (value121) (fn () -> Value = (get (lookup local_ctx local_scope local_env "editor") "activeFocus"))
-      value122 = if truthy value120 then (num 0.85) else (num 1.0)
-      value122
+      if truthy value120 then (num 0.85) else (num 1.0)
   ui_core.bind_sub local_o50 "anchors" "fill" fn () -> Value
     local_scope = local_o50
     local_env = rootScope
@@ -459,8 +455,7 @@ pub def buildTerminal local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o61 "cwd" fn () -> Value
     local_scope = local_o61
     local_env = rootScope
-    value123 = orDefault (call_method (get (lookup local_ctx local_scope local_env "fv") "termPath") "replace" [(new_regexp "\\/[^\\/]*\$" ""), (str "")]) (str "/")
-    value123
+    orDefault (call_method (get (lookup local_ctx local_scope local_env "fv") "termPath") "replace" [(new_regexp "\\/[^\\/]*\$" ""), (str "")]) (str "/")
   ui_core.bind local_o61 "fontFamily" fn () -> Value
     local_scope = local_o61
     local_env = rootScope
@@ -1331,8 +1326,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o0 "ext" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    value125 = if truthy (gt (call_method (lookup local_ctx local_scope local_env "name") "indexOf" [(str ".")]) (num 0.0)) then (call_method (call_method (lookup local_ctx local_scope local_env "name") "replace" [(new_regexp "^.*\\." ""), (str "")]) "toLowerCase" []) else (str "")
-    value125
+    if truthy (gt (call_method (lookup local_ctx local_scope local_env "name") "indexOf" [(str ".")]) (num 0.0)) then (call_method (call_method (lookup local_ctx local_scope local_env "name") "replace" [(new_regexp "^.*\\." ""), (str "")]) "toLowerCase" []) else (str "")
   ui_core.set_value local_o0 "langOverride" (str "")
   ui_core.bind local_o0 "lang" fn () -> Value
     local_scope = local_o0
@@ -1340,8 +1334,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     if truthy (seq (lookup local_ctx local_scope local_env "langOverride") (str "-"))
       (str "")
     else
-      value127 = if truthy (sne (lookup local_ctx local_scope local_env "langOverride") (str "")) then (lookup local_ctx local_scope local_env "langOverride") else (lookup local_ctx local_scope local_env "detectedLang")
-      value127
+      if truthy (sne (lookup local_ctx local_scope local_env "langOverride") (str "")) then (lookup local_ctx local_scope local_env "langOverride") else (lookup local_ctx local_scope local_env "detectedLang")
   ui_core.bind local_o0 "detectedLang" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
@@ -1528,13 +1521,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o0 "termHost" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    value137 = if truthy (lookup local_ctx local_scope local_env "remote") then (invoke local_ctx local_scope local_env "decodeURIComponent" [(get_idx (lookup local_ctx local_scope local_env "remote") (num 1.0))]) else (str "")
-    value137
+    if truthy (lookup local_ctx local_scope local_env "remote") then (invoke local_ctx local_scope local_env "decodeURIComponent" [(get_idx (lookup local_ctx local_scope local_env "remote") (num 1.0))]) else (str "")
   ui_core.bind local_o0 "termPath" fn () -> Value
     local_scope = local_o0
     local_env = rootScope
-    value138 = if truthy (lookup local_ctx local_scope local_env "remote") then (get_idx (lookup local_ctx local_scope local_env "remote") (num 2.0)) else (lookup local_ctx local_scope local_env "path")
-    value138
+    if truthy (lookup local_ctx local_scope local_env "remote") then (get_idx (lookup local_ctx local_scope local_env "remote") (num 2.0)) else (lookup local_ctx local_scope local_env "path")
   ui_core.set_value local_o0 "termHostUp" (bool false)
   ui_core.set_value local_o0 "termHostError" (str "")
   ui_core.bind local_o0 "termEditors" fn () -> Value
@@ -1589,21 +1580,16 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     if truthy value144
       (lookup local_ctx local_scope local_env "maxHeight")
     else
-      mut value146 = undefined
       if truthy (lookup local_ctx local_scope local_env "editing")
         value147 = orElse (sne (get (lookup local_ctx local_scope local_env "exLine") "kind") (str "")) (fn () -> Value = (ge (call_method (get (lookup local_ctx local_scope local_env "exLine") "message") "indexOf" [(str "\n")]) (num 0.0)))
         value148 = if truthy value147 then (num 230.0) else (num 0.0)
         value149 = if truthy (get (lookup local_ctx local_scope local_env "exLine") "visible") then (get (lookup local_ctx local_scope local_env "exLine") "height") else (num 0.0)
-        value146 = (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (call_method (lookup local_ctx local_scope local_env "Math") "max" [value148, (add (add (add (get (lookup local_ctx local_scope local_env "editBar") "height") (mul (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 3.0), (get (lookup local_ctx local_scope local_env "editor") "lineCount")]) (get (lookup local_ctx local_scope local_env "fm") "lineSpacing"))) (num 14.0)) value149)])])
+        (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (call_method (lookup local_ctx local_scope local_env "Math") "max" [value148, (add (add (add (get (lookup local_ctx local_scope local_env "editBar") "height") (mul (call_method (lookup local_ctx local_scope local_env "Math") "max" [(num 3.0), (get (lookup local_ctx local_scope local_env "editor") "lineCount")]) (get (lookup local_ctx local_scope local_env "fm") "lineSpacing"))) (num 14.0)) value149)])])
       else
-        mut value150 = undefined
         if truthy (seq (lookup local_ctx local_scope local_env "lines") (num 0.0))
-          value151 = if truthy (gt (lookup local_ctx local_scope local_env "heldHeight") (num 0.0)) then (lookup local_ctx local_scope local_env "heldHeight") else (num 40.0)
-          value150 = value151
+          if truthy (gt (lookup local_ctx local_scope local_env "heldHeight") (num 0.0)) then (lookup local_ctx local_scope local_env "heldHeight") else (num 40.0)
         else
-          value150 = (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (add (mul (lookup local_ctx local_scope local_env "lines") (get (lookup local_ctx local_scope local_env "fm") "lineSpacing")) (num 14.0))])
-        value146 = value150
-      value146
+          (call_method (lookup local_ctx local_scope local_env "Math") "min" [(lookup local_ctx local_scope local_env "maxHeight"), (add (mul (lookup local_ctx local_scope local_env "lines") (get (lookup local_ctx local_scope local_env "fm") "lineSpacing")) (num 14.0))])
   ui_core.on local_o0 "langChanged" fn (local_args:Array[Value]) -> Value
     local_scope = local_o0
     local_env = rootScope
@@ -1980,8 +1966,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     local_env = rootScope
     value198 = andThen (get (lookup local_ctx local_scope local_env "fv") "editing") (fn () -> Value = (get (lookup local_ctx local_scope local_env "fv") "toolsShown"))
     value197 = andThen (value198) (fn () -> Value = (lnot (get (lookup local_ctx local_scope local_env "fv") "inTerm")))
-    value199 = if truthy value197 then (add (lookup local_ctx local_scope local_env "implicitHeight") (num 4.0)) else (num 0.0)
-    value199
+    if truthy value197 then (add (lookup local_ctx local_scope local_env "implicitHeight") (num 4.0)) else (num 0.0)
   ui_core.set_value local_o25 "spacing" (num 4.0)
   ui_core.set_value local_o25 "topPadding" (num 2.0)
   ui_core.set_value local_o25 "leftPadding" (num 4.0)
@@ -1994,8 +1979,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o28 "opacity" fn () -> Value
     local_scope = local_o28
     local_env = rootScope
-    value200 = if truthy (get (lookup local_ctx local_scope local_env "editor") "canUndo") then (num 1.0) else (num 0.4)
-    value200
+    if truthy (get (lookup local_ctx local_scope local_env "editor") "canUndo") then (num 1.0) else (num 0.4)
   ui_core.on local_o28 "clicked" fn (local_args:Array[Value]) -> Value
     local_scope = local_o28
     local_env = rootScope
@@ -2010,8 +1994,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o29 "opacity" fn () -> Value
     local_scope = local_o29
     local_env = rootScope
-    value201 = if truthy (get (lookup local_ctx local_scope local_env "editor") "canRedo") then (num 1.0) else (num 0.4)
-    value201
+    if truthy (get (lookup local_ctx local_scope local_env "editor") "canRedo") then (num 1.0) else (num 0.4)
   ui_core.on local_o29 "clicked" fn (local_args:Array[Value]) -> Value
     local_scope = local_o29
     local_env = rootScope
@@ -2080,14 +2063,12 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "replaceNote") (str ""))
       (get (lookup local_ctx local_scope local_env "fv") "replaceNote")
     else
-      value208 = if truthy (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup local_ctx local_scope local_env "fv") "matchAt") (num 1.0)) (str "/")) (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length"))
-      value208
+      if truthy (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0)) then (str "no matches") else (add (add (add (get (lookup local_ctx local_scope local_env "fv") "matchAt") (num 1.0)) (str "/")) (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length"))
   ui_core.bind local_o33 "color" fn () -> Value
     local_scope = local_o33
     local_env = rootScope
     value209 = andThen (seq (get (get (lookup local_ctx local_scope local_env "fv") "matches") "length") (num 0.0)) (fn () -> Value = (seq (get (lookup local_ctx local_scope local_env "fv") "replaceNote") (str "")))
-    value210 = if truthy value209 then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
-    value210
+    if truthy value209 then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
   ui_core.set_sub local_o33 "font" "pixelSize" (num 11.0)
   ui_core.bind local_o33 "renderType" fn () -> Value
     local_scope = local_o33
@@ -2140,8 +2121,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o39 "label" fn () -> Value
     local_scope = local_o39
     local_env = rootScope
-    value211 = if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (str "Wrap ✓") else (str "Wrap")
-    value211
+    if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (str "Wrap ✓") else (str "Wrap")
   ui_core.set_value local_o39 "tip" (str "Wrap long lines")
   ui_core.on local_o39 "clicked" fn (local_args:Array[Value]) -> Value
     local_scope = local_o39
@@ -2155,8 +2135,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o40 "label" fn () -> Value
     local_scope = local_o40
     local_env = rootScope
-    value212 = if truthy (get (lookup local_ctx local_scope local_env "fv") "crlf") then (str "CRLF") else (str "LF")
-    value212
+    if truthy (get (lookup local_ctx local_scope local_env "fv") "crlf") then (str "CRLF") else (str "LF")
   ui_core.bind local_o40 "tip" fn () -> Value
     local_scope = local_o40
     local_env = rootScope
@@ -2196,8 +2175,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o42 "contentWidth" fn () -> Value
     local_scope = local_o42
     local_env = rootScope
-    value215 = if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (lookup local_ctx local_scope local_env "width") else (call_method (lookup local_ctx local_scope local_env "Math") "max" [(lookup local_ctx local_scope local_env "width"), (add (add (get (lookup local_ctx local_scope local_env "fv") "gutterWidth") (get (lookup local_ctx local_scope local_env "editor") "implicitWidth")) (num 24.0))])
-    value215
+    if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (lookup local_ctx local_scope local_env "width") else (call_method (lookup local_ctx local_scope local_env "Math") "max" [(lookup local_ctx local_scope local_env "width"), (add (add (get (lookup local_ctx local_scope local_env "fv") "gutterWidth") (get (lookup local_ctx local_scope local_env "editor") "implicitWidth")) (num 24.0))])
   ui_core.bind local_o42 "contentHeight" fn () -> Value
     local_scope = local_o42
     local_env = rootScope
@@ -2285,14 +2263,12 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o48 "wrapMode" fn () -> Value
     local_scope = local_o48
     local_env = rootScope
-    value223 = if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (get (lookup local_ctx local_scope local_env "TextEdit") "Wrap") else (get (lookup local_ctx local_scope local_env "TextEdit") "NoWrap")
-    value223
+    if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (get (lookup local_ctx local_scope local_env "TextEdit") "Wrap") else (get (lookup local_ctx local_scope local_env "TextEdit") "NoWrap")
   ui_items.mark_explicit_w local_o48
   ui_core.bind local_o48 "width" fn () -> Value
     local_scope = local_o48
     local_env = rootScope
-    value224 = if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (sub (sub (get (lookup local_ctx local_scope local_env "editFlick") "width") (get (lookup local_ctx local_scope local_env "fv") "gutterWidth")) (num 16.0)) else (lookup local_ctx local_scope local_env "implicitWidth")
-    value224
+    if truthy (get (lookup local_ctx local_scope local_env "fv") "wrap") then (sub (sub (get (lookup local_ctx local_scope local_env "editFlick") "width") (get (lookup local_ctx local_scope local_env "fv") "gutterWidth")) (num 16.0)) else (lookup local_ctx local_scope local_env "implicitWidth")
   ui_core.bind local_o48 "color" fn () -> Value
     local_scope = local_o48
     local_env = rootScope
@@ -2426,8 +2402,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o53 "indentUnit" fn () -> Value
     local_scope = local_o53
     local_env = rootScope
-    value237 = if truthy (ge (call_method (arr [(str "python"), (str "rust"), (str "c"), (str "cpp"), (str "java"), (str "go"), (str "haskell")]) "indexOf" [(get (lookup local_ctx local_scope local_env "fv") "lang")]) (num 0.0)) then (str "    ") else (str "  ")
-    value237
+    if truthy (ge (call_method (arr [(str "python"), (str "rust"), (str "c"), (str "cpp"), (str "java"), (str "go"), (str "haskell")]) "indexOf" [(get (lookup local_ctx local_scope local_env "fv") "lang")]) (num 0.0)) then (str "    ") else (str "  ")
   ui_core.bind local_o53 "commentPrefix" fn () -> Value
     local_scope = local_o53
     local_env = rootScope
@@ -2455,8 +2430,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
     obj_put value239 "latex" (str "% ")
     obj_put value239 "erlang" (str "% ")
     obj_put value239 "ini" (str "; ")
-    value238 = orDefault (get_idx (object value239) (get (lookup local_ctx local_scope local_env "fv") "lang")) (str "# ")
-    value238
+    orDefault (get_idx (object value239) (get (lookup local_ctx local_scope local_env "fv") "lang")) (str "# ")
   ui_core.on local_o53 "commandLine" fn (local_args:Array[Value]) -> Value
     local_scope = local_o53
     local_env = rootScope
@@ -2576,13 +2550,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o57 "text" fn () -> Value
     local_scope = local_o57
     local_env = rootScope
-    value250 = if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")) then (get (lookup local_ctx local_scope local_env "fv") "editError") else (get (get (lookup local_ctx local_scope local_env "ek") "vi") "modeName")
-    value250
+    if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")) then (get (lookup local_ctx local_scope local_env "fv") "editError") else (get (get (lookup local_ctx local_scope local_env "ek") "vi") "modeName")
   ui_core.bind local_o57 "color" fn () -> Value
     local_scope = local_o57
     local_env = rootScope
-    value251 = if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")) then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
-    value251
+    if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "editError") (str "")) then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
   ui_core.set_sub local_o57 "font" "pixelSize" (num 11.0)
   ui_core.set_sub local_o57 "font" "bold" (bool true)
   ui_core.bind local_o57 "renderType" fn () -> Value
@@ -2601,8 +2573,7 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o58 "text" fn () -> Value
     local_scope = local_o58
     local_env = rootScope
-    value255 = if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "problem") (str "")) then (get (lookup local_ctx local_scope local_env "fv") "problem") else (str "(empty)")
-    value255
+    if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "problem") (str "")) then (get (lookup local_ctx local_scope local_env "fv") "problem") else (str "(empty)")
   ui_core.bind local_o58 "color" fn () -> Value
     local_scope = local_o58
     local_env = rootScope
@@ -2661,13 +2632,11 @@ pub def build_FileView local_req:ui_core.BuildReq -> i64
   ui_core.bind local_o63 "text" fn () -> Value
     local_scope = local_o63
     local_env = rootScope
-    value259 = if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "termHostError") (str "")) then (add (add (add (str "Can't reach ") (get (lookup local_ctx local_scope local_env "fv") "termHost")) (str ": ")) (get (lookup local_ctx local_scope local_env "fv") "termHostError")) else (add (add (str "Connecting to ") (get (lookup local_ctx local_scope local_env "fv") "termHost")) (str "…"))
-    value259
+    if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "termHostError") (str "")) then (add (add (add (str "Can't reach ") (get (lookup local_ctx local_scope local_env "fv") "termHost")) (str ": ")) (get (lookup local_ctx local_scope local_env "fv") "termHostError")) else (add (add (str "Connecting to ") (get (lookup local_ctx local_scope local_env "fv") "termHost")) (str "…"))
   ui_core.bind local_o63 "color" fn () -> Value
     local_scope = local_o63
     local_env = rootScope
-    value260 = if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "termHostError") (str "")) then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
-    value260
+    if truthy (sne (get (lookup local_ctx local_scope local_env "fv") "termHostError") (str "")) then (call_method (lookup local_ctx local_scope local_env "fv") "ansi" [(num 1.0), (str "#e06c75")]) else (get (lookup local_ctx local_scope local_env "Theme") "textDim")
   ui_core.set_sub local_o63 "font" "pixelSize" (num 12.0)
   ui_core.set_value local_o63 "topPadding" (num 0.001)
   ui_core.bind local_o63 "renderType" fn () -> Value
